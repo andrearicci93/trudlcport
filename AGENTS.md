@@ -35,5 +35,39 @@ Say exactly what was verified **in game**, what only **offline**, and what is a 
 4. Save findings next to the code: a short note in `docs/FINDINGS.md` (verified facts) or `docs/INVESTIGATION.md` (open questions), plus the script that reproduces them in `tools/` or `work/ws/`. Put raw outputs that are large or derived from game data outside the repo.
 5. Keep commits small and focused; do not reformat unrelated files.
 
+## Which project does a change belong to?
+
+Several projects build on this port. The category of a change decides where it lands - not who wrote it.
+Ask in this order; the first "yes" decides:
+
+| # | Question | Category | Goes to |
+|---|---|---|---|
+| 1 | Does the DLC need it to run as on the Xbox with the title update (crash, blocker, wrong behaviour, wrong data)? | `port` | this repository |
+| 2 | Does the Xbox do it this way (retail or title update) and the PC does not? Xbox evidence required (capture, data or code comparison) | `parity` | this repository, optional; the maintainer decides |
+| 3 | Only for development or testing (debug menu, live link, tracing, data checks)? | `tools` | the tools fork |
+| 4 | Only changes how the PC game is operated, not content or picture? | `qol` | the tools fork (player-facing helpers may be offered here) |
+| 5 | Anything else (the Xbox does not do it) | `enhancement` | a separate branch or fork, opt-in, off by default |
+
+- Data fixes go here first ("upstream first"), even when they were found in a fork - and they apply to both DLCs
+  (see Hard rules).
+- **Exe-side changes come as findings, not as code.** The exe stage is built by the maintainer's chain and must stay
+  reproducible, so a plugin that patches `tru.exe` for the port (e.g. shadow power, doppelganger, rock veins) is
+  contributed as a note: addresses, original and new bytes, rationale, and a check script that verifies the bytes.
+- Port plugins never depend on the tools (debug menu, live link). Everything that is not `port` is off by default.
+- Put the category in the commit subject (`[port]`, `[parity]`, `[tools]`, `[qol]`, `[enhancement]`) and in the PR.
+
+### Knowledge and documentation
+
+- `docs/FINDINGS.md` stays the verified reference. Detailed engine knowledge is added topic by topic to
+  `docs/ENGINE.md` (how: addresses, structures, byte orders) and `docs/TRU-Knowledge.md` (what, in plain words),
+  each topic with the contribution it belongs to; open questions go to `docs/INVESTIGATION.md`.
+- Every claim carries its level, with the words of "Reporting": **in game** (seen in the game), **offline** (proven
+  by a tool, a data comparison or the code), **hypothesis**. Promote a claim to `FINDINGS.md` only once verified.
+- Current state and evidence only: no session narration, no private package numbers, no links to private files.
+- **Game data** means assets extracted from the game: audio, video, textures, DRM / CDRM, bigfiles, dumps. They never
+  go into a repository. Allowed: the game's logic (addresses, structures, rules), reimplementations, and files you
+  produced or generated yourself. Lists taken from game files (words, offsets) are decided case by case - small lists
+  that document a fix are usually fine; ask before adding large tables.
+
 ## Useful entry points
 See the table at the end of `docs/AGENT_GUIDE.md` (DRM reading, gates, material/texture lookups, shader harness, exe guards, crash dumps).

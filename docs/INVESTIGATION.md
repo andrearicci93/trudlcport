@@ -53,3 +53,8 @@ Libs 21118 / 20262 / 21164 have no donor. The direct-light path of the harness i
 * Ruled out: chart records 436-470 / 515-530 / 615-622 equal to the Xbox (only 457: remapped section id, as expected); goo-room collision equal to the Xbox (7 meshes, 10 491 faces, flags under the base game's PC byte rule, positions); B274 (dies without it too).
 **Hypotheses:** the ledge-target search does not exclude the current ledge on PC because a field of the tub's ledge markup (owner / id / flags) was converted wrongly (same family as the B272 typelist fault); or record 457's remapped activity 1114 (t3 `0x48e -> 0x3c7`) on the jump branch. Possibly related to A19 (shadow "teleport" between ledges).
 **Next:** dump the tub's type-1 markup records PC vs Xbox field by field; read the target search that fills `+0xa64` for the "same as current" test.
+
+## 11. Water volumes: effect of the linked instance id in game
+**Fact (offline):** 27 water volumes of both DLCs read linked id 0 because block `+0x10` was swapped as u32 (`docs/FINDINGS.md` "Water volumes", `docs/ENGINE.md` 11.1, `tools/watervolume_ids.py`).
+**Hypothesis:** without the linked instance, `WATERVOLUME_Init` skips the surface parameters (flags 0x4 / 0x8), so those water / goo surfaces differ from the Xbox. Not seen in game yet.
+**Next:** after `fix`, compare the surfaces in game (or in Xenia) in `dlc_dungeon`, `dlc_water_wheel`, `dlc2_goo_room` and `dlc_level2_start`; explain the 3 "other" values (`dlc_watertunnel` 1, `dlc_yggdrasil_hall02` 2), whose Xbox value is the same linked id as their neighbouring volumes.

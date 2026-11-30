@@ -13,3 +13,10 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Water levels | Water surfaces are moved by script to the height of placed markers; an unknown marker leaves the level as it is | offline | ENGINE 11.1 |
 | DLC 1 dungeon water | Only the sluice gate at the water wheel (second visit) sets the "water flowing" flag; with it the dungeon raises its water, without it the water stays low | offline | ENGINE 11.1 |
 | Drowning | Land enemies in deep water die a drown death | offline | ENGINE 11.1 |
+
+## Costumes
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Doppelganger costume | The extra doppelganger costume has no Xbox file of its own; it is a copy of the doppelganger's normal file with a new object number. Copied before the audio was filled in, it stayed silent - copied afterwards, it has the real sounds | offline | ENGINE 19.1 |
+| Costume controls in DLC 1 | The copy carries the DLC 2 player's controls; two of them listened to the left stick, so in DLC 1 the stick fired the grapple. The copy now takes these two from the normal Lara | offline | ENGINE 19.1 |

@@ -50,6 +50,10 @@ Detail: `docs/ENGINE.md` 14.1.
 * The collision mesh of a sonar map (type-13 section: header, vertices, faces, KD nodes) has a fixed byte order per word place: floats / counts / indices s32, `+0x54` {u16 vertexType, u16 height} and int16 vertices s16, the 4-byte face / node fields raw. Base game map pairs: 2 250 506 words follow it, 0 against (offline, `tools/map_mesh_fix.py proof`).
 * DLC (offline, B270 / B281): 18 of 22 maps wrong - KD node bytes swapped as u32, or header / counts / face indices left raw so that no mesh is found on PC. `tools/map_mesh_fix.py fix` rewrites 740 611 words in 18 files, `check` then passes 22 / 22. The sonar hang with the swapped KD nodes was seen in game; the fixed maps are not yet confirmed in game.
 
+## Enemy melee records
+Detail: `docs/ENGINE.md` 13.5.
+* Melee attack records (0x21c B + s16 list) that the game reaches only through a follow-up link (`+0x1c8`) have no base twin, so the converter typed them by the learned table; a wrong `+0x78` {type, anim} freezes the enemy (seen in game). Typed by a table from the base game pairs: 12 652 words, 0 contradicting (offline, `tools/melee_link_record_fix.py proof`). B281: 8 words in 3 DLC 2 thrall DRMs; `fix` then `scan` pass (offline).
+
 ## Flashlight shadows (PC, verified in game on GOG, Nov 2026)
 
 The PC flashlight data already has the Xbox shadow spot light (`g_personal_light` DTP 3404, entry 3 = record 3407,

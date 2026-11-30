@@ -35,6 +35,18 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | `dlc_dungeon` water | the dispatcher (script 20418) lowers the water while the sticky `WaterFlowing` is false and raises it otherwise; main room 9594 (script 20415) markers 9622 (low, z -12291) / 9621 (high, z -11126), sewer 9490 (script 20774) markers 9602 / 9623. `WaterFlowing` is set only by the sluice gate in `dlc_water_wheel` (second visit) | offline |
 | Drowning | land enemies in deep water: `ENEMY_CheckThenDrown` (`IsUnderwater` against directionalDeath `+0x34`) -> message 0xab -> drown death | offline |
 
+## 13. Enemies
+
+### 13.5 Melee attack records
+
+| Item | PC | Level |
+|---|---|---|
+| Layout | enemy data = `[DTP + 0xc8]` (magic `0xdaf00018`): byte `+0x18` tune count, `+0x1c` tune array, `+0x20` default tune; tune `+0x1c` = parent tune, tune `+0x80 .. +0xac` = meleeAttack1..12 (pointer to a melee record). Melee record = 0x21c bytes + s16 list (count u32 `+0x218`, entries from `+0x21c`) | offline |
+| Follow-up link | the MeleeAttack update `0x665f10`: after the strike (state data `+0xa4` == 2, record `+0x146` <= 0) `0x65bc10` reads the link fields `+0x1c0` / `+0x1c4` (-> state Attack) and `+0x1c8` (-> MeleeAttack again with the linked record, `0x63d5c0`). The linked record's `+0x78` {u16 type, u16 anim} is played by `0x6276c0` -> `0x626f10`. In the data only `+0x1c8` is ever set | offline |
+| Fault | a record that no tune slot references (reached only through `+0x1c8`) has no base twin at the same place, so the converter takes the learned type-7 table and writes u32 where the record has u16 pairs / bytes. With `+0x78` wrong (type 50 instead of 1) no animation runs, no end message 0x15 arrives and record `+0x136` = -1 has no time-out: the enemy freezes | offline (the freeze was seen in game) |
+| Rule | every word of every reachable melee record gets, per field offset, the byte order of a type table derived from the base game Xbox / PC pairs: 22 pairs, 93 tune records, 12 652 words, 0 contradicting; the base link-only record (mayan_thrall) agrees in 136 / 136 words (`tools/melee_link_record_fix.py proof`). Where the table allows several orders, the tune records of the same file decide; still open -> left alone (UNJUDGED) | offline |
+| DLC data | B281: 8 words wrong (4 in tune records, 4 in link-only records) in 3 thrall DRMs (`viking_thrall_dlc2_`, `yeti_thrall_dlc2_`, `yeti_thrall_armored_dlc2_`); `fix` changes only these words, `scan` then passes | offline |
+
 ## 14. Markup, maps
 
 ### 14.1 Sonar map collision mesh (`*_map.drm`)

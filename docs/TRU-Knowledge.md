@@ -14,6 +14,13 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | DLC 1 dungeon water | Only the sluice gate at the water wheel (second visit) sets the "water flowing" flag; with it the dungeon raises its water, without it the water stays low | offline | ENGINE 11.1 |
 | Drowning | Land enemies in deep water die a drown death | offline | ENGINE 11.1 |
 
+## Enemies
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Combo attacks | An enemy's close-combat attacks can chain: after one strike it may jump to a follow-up attack. Follow-ups that are only reached this way were converted the wrong way round | offline | ENGINE 13.5 |
+| Freezing thralls | With such a broken follow-up the enemy starts an attack that never ends and stands frozen (seen in game). A fix tool sets these values as the base game does; in B281 8 values in the three DLC 2 thralls | offline | ENGINE 13.5 |
+
 ## Maps
 
 | Topic | What it means | Level | Detail |

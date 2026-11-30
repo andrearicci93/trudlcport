@@ -14,6 +14,14 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | DLC 1 dungeon water | Only the sluice gate at the water wheel (second visit) sets the "water flowing" flag; with it the dungeon raises its water, without it the water stays low | offline | ENGINE 11.1 |
 | Drowning | Land enemies in deep water die a drown death | offline | ENGINE 11.1 |
 
+## Maps
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Sonar maps | Each area has its own map file with a simplified 3D shape of the rooms; only the PDA sonar uses it | offline | ENGINE 14.1 |
+| Map byte order | In most DLC map files these shapes were converted the wrong way round: in some the search tree points outside itself (the sonar hung), in others the game does not find the shape at all. A fix tool rewrites them exactly as the base game stores its own maps | offline | ENGINE 14.1 |
+| In game | The sonar hang was seen in game; that the fixed maps show every room without a hang is not yet confirmed | hypothesis | ENGINE 14.1 |
+
 ## Sound
 
 | Topic | What it means | Level | Detail |
@@ -21,3 +29,10 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Which sound plays | A sound tree names the sound it plays by a number. A wrong number does not crash the game - the sound just stays silent | offline | ENGINE 18.1 |
 | DLC 2 sound numbers | In the converted DLC 2 data 215 of these numbers were wrong (converted like other ids, or not converted at all), so these sounds stay silent: the doppelganger, the goo rooms, machines and bridges. A fix tool sets them as the base game does | offline | ENGINE 18.1 |
 | In game | That the sounds are back is not yet confirmed in game | hypothesis | ENGINE 18.1 |
+
+## Costumes
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Doppelganger costume | The extra doppelganger costume has no Xbox file of its own; it is a copy of the doppelganger's normal file with a new object number. Copied before the audio was filled in, it stayed silent - copied afterwards, it has the real sounds | offline | ENGINE 19.1 |
+| Costume controls in DLC 1 | The copy carries the DLC 2 player's controls; two of them listened to the left stick, so in DLC 1 the stick fired the grapple. The copy now takes these two from the normal Lara | offline | ENGINE 19.1 |

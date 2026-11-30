@@ -35,6 +35,18 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | `dlc_dungeon` water | the dispatcher (script 20418) lowers the water while the sticky `WaterFlowing` is false and raises it otherwise; main room 9594 (script 20415) markers 9622 (low, z -12291) / 9621 (high, z -11126), sewer 9490 (script 20774) markers 9602 / 9623. `WaterFlowing` is set only by the sluice gate in `dlc_water_wheel` (second visit) | offline |
 | Drowning | land enemies in deep water: `ENEMY_CheckThenDrown` (`IsUnderwater` against directionalDeath `+0x34`) -> message 0xab -> drown death | offline |
 
+## 14. Markup, maps
+
+### 14.1 Sonar map collision mesh (`*_map.drm`)
+
+| Item | PC | Level |
+|---|---|---|
+| File | every unit has a separate `<unit>_map.drm`, used only by the PDA sonar: type-13 sections - the map header (sentinel `0xbeebbeeb`) and one collision mesh per further section (`dlc_water_wheel_map` has two) | offline |
+| Mesh layout | header 0x58 B, then vertices, faces, KD nodes. Header `+0x00 .. +0x2c` floats, `+0x30 / +0x34 / +0x38` pointers (relocations), `+0x3c` and the counts `+0x40 .. +0x50` 32-bit, `+0x54` {u16 vertexType, u16 height}; vertices float4 (type 1) or int16 x3 (type 0); faces 20 B {u32 i0, i1, i2, 4 bytes, 4 bytes} (16 B: the first four); KD nodes {f32, f32, u32, 4 bytes: u8 axis, u8 leaf face count, 2 bytes} | offline |
+| Byte order | decided by the place of each word, not learned: floats / counts / indices s32, `+0x54` and int16 vertices s16, the 4-byte fields raw. Base game map pairs (Xbox title update / layers vs PC bigfile, mesh of the same size): 23 meshes with the same content, 295 077 nodes, 258 253 faces, 2 250 506 words follow the rule, 0 against (`tools/map_mesh_fix.py proof`); 16 more were re-baked on PC | offline |
+| DLC data | type 13 has no typed converter, so the generic table got it wrong: in B270 / B281, 18 of 22 DLC maps are wrong - KD node bytes swapped as u32 (e.g. `dlc_yggdrasil_hall01_map`: 749 of 5 933 nodes; the walk at `0x46c566` reads `+0xd` as the leaf count, so an inner node points outside the array), or header `+0x54` / counts / face indices left raw so that the PC finds no mesh at all (16 maps, all small `dlc2_*` rooms among them). `map_mesh_fix.py fix` rewrites 740 611 words in those 18 files; `check` then passes 22 / 22 | offline |
+| Effect | with the swapped KD nodes the PDA sonar hung (seen in game, our build, Steam); that the fixed maps remove the hang and show the missing meshes is not yet confirmed in game | hypothesis |
+
 ## 18. Sound
 
 ### 18.1 SoundPlex Wave leaves
@@ -46,6 +58,16 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Proof | base game DTP pairs (same size, same internal relocations): 750 pairs, 4 718 leaves, `+0` = mapped id in all (4 655 changed, 62 identity), `+4` u8u8u16 in all, 0 against; the same rule on the 4 leaves of trees embedded in anim event lists (`tools/soundplex_wave_id_fix.py proof [--embedded]`) | offline |
 | DLC data | the learned type-7 table gave the wave id word the DTP-id class or no class: in B281 215 wave ids in 22 DLC 2 DRMs are wrong (156 converted as DTP ids, 59 not mapped). `fix` rewrites only these words; `scan` then exit 0 (1 930 leaf words ok) | offline |
 | Effect | those leaves play no sound (doppelganger, goo rooms, machines, bridges); not yet confirmed in game | hypothesis |
+
+## 19. Costumes
+
+### 19.1 Doppelganger costume `dlc_doppel_costume_a`
+
+| Item | PC | Level |
+|---|---|---|
+| Source | no Xbox DRM exists (pack20 lists the object, merged id 1031); the B270 file is the converted `doppelganger_casual.drm` with one recipe change: the object section (type 11) gets id 1031 instead of 857, and so does the object's own id word at data `+0x14`; header, dependency names, section list, flags / version / spec / relocations unchanged | offline |
+| Audio | built before `wave_swap.py`, the clone keeps the 630 silence stubs of its source (B281: 1 784 silent wave sections in 5 DRMs - `doppelganger_casual` 630, `lara_doppelganger` 489, `player_tru_dlc2_extension` 1, `wp_dlc_handgun` 34, the clone 630). `wave_swap.py` fixes the first four (it finds no Xbox source for the clone); `tools/doppel_costume_clone.py build` after the swap gives 0 silent sections in all five | offline |
+| Controls | the clone carries the DLC 2 player's state chart (DTP 20212). Two input transitions there use action 0 (the left-stick axes), dormant in DLC 2 but live in a DLC 1 unit: with the costume in DLC 1 the left stick fired the grapple. The tool sets these two action words to the values of the same transitions in the base player chart (`lara.drm` DTP 850): grapple held 0 -> 46, slot-4 item pressed 0 -> 62; `doppelganger_casual` itself is not touched | offline (the fault was seen in game; the fix is not yet seen in game) |
 
 ## How to keep this file current
 

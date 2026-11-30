@@ -34,6 +34,7 @@ Compact reference of facts the project established. "Verified" = checked against
 * Cutscene command lists are records `{u16 type, u16 frame}{u32 uid}{u16,u8,u8}{u16 msg, u16 par}[extra]`; `length = 12 + 4*(type>>12)` (format A) or `8 + ...` (B, with initial DTP id); terminator `ffff0000`. Converting them as plain u32 words swaps type/frame and the cinematic never gets `Cine_Start`.
 * Audio: all DLC audio was initially emitted as silence on purpose; real audio = Xbox XMA decoded and re-encoded as IMA ADPCM into the same-size Wave sections / `.mul` streams.
 * SoundPlex Wave leaves (node type 2) name their wave by id at data `+0`; there is no relocation on that word, so a wrong id is a silent sound, not a crash. PC `+0` = the PC wave id of the Xbox id (base wave map; DLC-new waves keep their id), `+4` = {u8 priority, u8, u16}. Base game: 750 DTP pairs, 4 718 leaves, 0 against (offline, `tools/soundplex_wave_id_fix.py proof`). B281: 215 wave ids wrong in 22 DLC 2 DRMs (156 converted as DTP ids, 59 not mapped) - `fix` then `scan` exit 0 (offline). Detail: `docs/ENGINE.md` 18.1.
+* `dlc_doppel_costume_a.drm` has no Xbox DRM: it is `doppelganger_casual.drm` with the object id 857 -> 1031 (section id and object `+0x14`). Built before `wave_swap.py`, it keeps the 630 silence stubs (B281). Rebuilt after the swap with `tools/doppel_costume_clone.py`, it carries the real audio; B281 then has 0 silent wave sections in the 5 affected DRMs instead of 1 784 (offline). Detail: `docs/ENGINE.md` 19.
 * Physics records for custom-range grapple rings (tag `0x404`): the enable byte at `+4` must stay raw.
 * u16-swapped type words in PC SoundPlex nodes (e.g. `0xB0000`) fall to the walker's default case and return NULL harmlessly (costume DTPs, knight_thrall, adren_trap).
 
@@ -43,6 +44,11 @@ Detail: `docs/ENGINE.md` 11.1; effect in game is open: `docs/INVESTIGATION.md` 1
 * Base game (offline): 21 units, 55 volumes paired Xbox/PC by rounded position: `+0x10` is {u16 0, u16 id} on both sides in 55 / 55 (the id renumbered with the unit's intros), `+0x4c` keeps the u16 pair in 13 / 13 volumes where the two byte orders differ (42 give the same bytes either way).
 * DLC (offline, B270 and B281 identical): 30 volumes in 12 unit DRMs. 27 `+0x10` words in 11 DRMs are whole-word swapped, so the PC reads linked id 0: DLC1 7 of 8 (`dlc_caverns_hall`, `dlc_dungeon`, `dlc_water_wheel`, `dlc_watertunnel`), DLC2 20 of 22 (`dlc2_goo_room`, `dlc2_hall_ceremony_goo`, `dlc2_hall_goo_machine`, `dlc2_hall_machine_ceremony`, `dlc2_machine_room`, `dlc_level2_start`, `dlc_yggdrasil_end`). 3 more hold a value that is neither byte order of the Xbox word (`dlc_watertunnel` 1, `dlc_yggdrasil_hall02` 2) and are only reported. `+0x4c`: 4 right, 26 zero. Check / fix: `tools/watervolume_ids.py` (`check`, `fix`, `selftest`; `--xbox` compares with the Xbox word).
 * Effect in game (hypothesis, not verified in game): with linked id 0 the volume finds no linked instance, so the surface parameters `WATERVOLUME_Init` takes only with a linked instance are skipped (goo / water surfaces of the volumes above).
+
+## Sonar map collision meshes (`*_map.drm`)
+Detail: `docs/ENGINE.md` 14.1.
+* The collision mesh of a sonar map (type-13 section: header, vertices, faces, KD nodes) has a fixed byte order per word place: floats / counts / indices s32, `+0x54` {u16 vertexType, u16 height} and int16 vertices s16, the 4-byte face / node fields raw. Base game map pairs: 2 250 506 words follow it, 0 against (offline, `tools/map_mesh_fix.py proof`).
+* DLC (offline, B270 / B281): 18 of 22 maps wrong - KD node bytes swapped as u32, or header / counts / face indices left raw so that no mesh is found on PC. `tools/map_mesh_fix.py fix` rewrites 740 611 words in 18 files, `check` then passes 22 / 22. The sonar hang with the swapped KD nodes was seen in game; the fixed maps are not yet confirmed in game.
 
 ## Flashlight shadows (PC, verified in game on GOG, Nov 2026)
 

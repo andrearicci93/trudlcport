@@ -22,6 +22,14 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Map byte order | In most DLC map files these shapes were converted the wrong way round: in some the search tree points outside itself (the sonar hung), in others the game does not find the shape at all. A fix tool rewrites them exactly as the base game stores its own maps | offline | ENGINE 14.1 |
 | In game | The sonar hang was seen in game; that the fixed maps show every room without a hang is not yet confirmed | hypothesis | ENGINE 14.1 |
 
+## Sound
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Which sound plays | A sound tree names the sound it plays by a number. A wrong number does not crash the game - the sound just stays silent | offline | ENGINE 18.1 |
+| DLC 2 sound numbers | In the converted DLC 2 data 215 of these numbers were wrong (converted like other ids, or not converted at all), so these sounds stay silent: the doppelganger, the goo rooms, machines and bridges. A fix tool sets them as the base game does | offline | ENGINE 18.1 |
+| In game | That the sounds are back is not yet confirmed in game | hypothesis | ENGINE 18.1 |
+
 ## Costumes
 
 | Topic | What it means | Level | Detail |

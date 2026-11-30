@@ -47,6 +47,18 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | type 13 has no typed converter, so the generic table got it wrong: in B270 / B281, 18 of 22 DLC maps are wrong - KD node bytes swapped as u32 (e.g. `dlc_yggdrasil_hall01_map`: 749 of 5 933 nodes; the walk at `0x46c566` reads `+0xd` as the leaf count, so an inner node points outside the array), or header `+0x54` / counts / face indices left raw so that the PC finds no mesh at all (16 maps, all small `dlc2_*` rooms among them). `map_mesh_fix.py fix` rewrites 740 611 words in those 18 files; `check` then passes 22 / 22 | offline |
 | Effect | with the swapped KD nodes the PDA sonar hung (seen in game, our build, Steam); that the fixed maps remove the hang and show the missing meshes is not yet confirmed in game | hypothesis |
 
+## 18. Sound
+
+### 18.1 SoundPlex Wave leaves
+
+| Item | PC | Level |
+|---|---|---|
+| Reader | the leaf handler `0x591220` reads the data of a Wave leaf (node type 2): `+0` u32 wave id, `+4` u8 FMOD priority, `+5` u8, `+6` u16; the id is looked up among the loaded wave sections (section type 6) by id. There is no relocation on `+0`, so a wrong id gives a silent leaf, not a crash | offline |
+| Rule | PC `+0` = the PC wave id of the Xbox id (base wave map for base waves; DLC-new waves keep their Xbox id); 0 / 0xffffffff stay. PC `+4` = the Xbox word with the u16 half swapped (u8 u8 u16) | offline |
+| Proof | base game DTP pairs (same size, same internal relocations): 750 pairs, 4 718 leaves, `+0` = mapped id in all (4 655 changed, 62 identity), `+4` u8u8u16 in all, 0 against; the same rule on the 4 leaves of trees embedded in anim event lists (`tools/soundplex_wave_id_fix.py proof [--embedded]`) | offline |
+| DLC data | the learned type-7 table gave the wave id word the DTP-id class or no class: in B281 215 wave ids in 22 DLC 2 DRMs are wrong (156 converted as DTP ids, 59 not mapped). `fix` rewrites only these words; `scan` then exit 0 (1 930 leaf words ok) | offline |
+| Effect | those leaves play no sound (doppelganger, goo rooms, machines, bridges); not yet confirmed in game | hypothesis |
+
 ## 19. Costumes
 
 ### 19.1 Doppelganger costume `dlc_doppel_costume_a`

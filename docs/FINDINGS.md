@@ -36,6 +36,13 @@ Compact reference of facts the project established. "Verified" = checked against
 * Physics records for custom-range grapple rings (tag `0x404`): the enable byte at `+4` must stay raw.
 * u16-swapped type words in PC SoundPlex nodes (e.g. `0xB0000`) fall to the walker's default case and return NULL harmlessly (costume DTPs, knight_thrall, adren_trap).
 
+## Water volumes (intro data of object 7)
+Detail: `docs/ENGINE.md` 11.1; effect in game is open: `docs/INVESTIGATION.md` 11.
+* Reader (offline, PC exe): `WATERVOLUME_ProcessIntroData` `0x6ac720` reads the 0xc0-byte intro data block as `+0x12` u16 = intro id of a linked instance (`INSTANCE_Find`, volume `+0xb4`), `+0x4c` u16 -> volume `+0xc0`, `+0x4e` u16 = flags -> volume `+0x7c` (0x2 ocean; 0x4 / 0x8 surface parameters, used only with a linked instance). So block words `+0x10` and `+0x4c` are **u16 pairs**, not u32; the open "Watervolume field `+0x10`" is this linked instance id.
+* Base game (offline): 21 units, 55 volumes paired Xbox/PC by rounded position: `+0x10` is {u16 0, u16 id} on both sides in 55 / 55 (the id renumbered with the unit's intros), `+0x4c` keeps the u16 pair in 13 / 13 volumes where the two byte orders differ (42 give the same bytes either way).
+* DLC (offline, B270 and B281 identical): 30 volumes in 12 unit DRMs. 27 `+0x10` words in 11 DRMs are whole-word swapped, so the PC reads linked id 0: DLC1 7 of 8 (`dlc_caverns_hall`, `dlc_dungeon`, `dlc_water_wheel`, `dlc_watertunnel`), DLC2 20 of 22 (`dlc2_goo_room`, `dlc2_hall_ceremony_goo`, `dlc2_hall_goo_machine`, `dlc2_hall_machine_ceremony`, `dlc2_machine_room`, `dlc_level2_start`, `dlc_yggdrasil_end`). 3 more hold a value that is neither byte order of the Xbox word (`dlc_watertunnel` 1, `dlc_yggdrasil_hall02` 2) and are only reported. `+0x4c`: 4 right, 26 zero. Check / fix: `tools/watervolume_ids.py` (`check`, `fix`, `selftest`; `--xbox` compares with the Xbox word).
+* Effect in game (hypothesis, not verified in game): with linked id 0 the volume finds no linked instance, so the surface parameters `WATERVOLUME_Init` takes only with a linked instance are skipped (goo / water surfaces of the volumes above).
+
 ## Flashlight shadows (PC, verified in game on GOG, Nov 2026)
 
 The PC flashlight data already has the Xbox shadow spot light (`g_personal_light` DTP 3404, entry 3 = record 3407,

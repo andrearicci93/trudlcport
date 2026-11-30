@@ -233,8 +233,35 @@ class Tr:
             self.notes.append('r%d.%s letto prima della scrittura -> 0' % (xreg, ''.join(XYZW[c] for c in miss)))
             for c in miss: w.add(c)
 
+    def defreg_bits(self, vals):
+        """B255: come defreg ma confronta i BIT (defreg confronta per valore: +0 == -0)."""
+        key = struct.pack('<4f', *vals)
+        for r, v in self.defs.items():
+            if struct.pack('<4f', *v) == key: return r
+        r = 223
+        while r in self.used_c or r in self.defs: r -= 1
+        self.defs[r] = tuple(vals)
+        return r
+
+    def abs_const(self, s, cr):
+        """B255 (D3D9 nativo, 20/10 + 31/10): abs/abs_neg su un registro COSTANTE e' rifiutato da CreatePixelShader nativo
+        (AMD; assente nei 4530 PS del PC). Costante def nota -> nuova def con |c| o -|c| (bit esatti, come b133_fix);
+        altrimenti (costante del motore) mov in un temp e modificatore sul temp."""
+        if cr is None or not s.endswith('_abs'): return s, cr
+        neg = s.startswith('-'); body = s[1:] if neg else s
+        reg, sw = body[:-4].split('.', 1)
+        n = int(reg[1:])
+        if n in self.defs:
+            vals = tuple(struct.unpack('<f', struct.pack('<I', (struct.unpack('<I', struct.pack('<f', v))[0] & 0x7FFFFFFF) | (0x80000000 if neg else 0)))[0]
+                         for v in self.defs[n])
+            r = self.defreg_bits(vals)
+            return 'c%d.%s' % (r, sw), 'c%d' % r
+        t = self.tmp(); self.emit('mov r%d, %s' % (t, reg)); self.temps_to_free.append(t)
+        return '%sr%d.%s_abs' % ('-' if neg else '', t, sw), None
+
     def fixc(self, srcs):
-        """srcs: lista di (stringa, creg). Garantisce un solo registro costante distinto."""
+        """srcs: lista di (stringa, creg). Garantisce un solo registro costante distinto e nessun abs su costante (B255)."""
+        srcs = [self.abs_const(s, cr) for s, cr in srcs]
         seen = None; res = []
         for s, cr in srcs:
             if cr is None: res.append(s); continue
@@ -343,7 +370,9 @@ class Tr:
             new_ps = True
         # ---- vettore
         vdst = None
-        if vm:
+        if vm or (v.startswith('kill_') and self.opts.get('vkill')):
+            # b269: un kill vettoriale ha di norma vmask 0 (nessuna scrittura) ma uccide il pixel; senza opts['vkill'] veniva
+            # scartato (comportamento storico invariato per default, vedi work/ws/b269_tubi/LEGGIMI.txt)
             vdst = self.vector(f, v, vm, export)
         # ---- scrittura scalare
         if sm:
@@ -433,10 +462,11 @@ class Tr:
             self.emit_op('mad', 'r%d' % t, [s0(), ('c%d.xxxx' % k, None), ('c%d.yyyy' % k, None)], False, 1)
             self.emit('frc r%d.x, r%d.x' % (t, t))
             self.emit('mad r%d.x, r%d.x, c%d.z, c%d.w' % (t, t, k, k))
-            self.emit('sincos r%d.xy, r%d.x' % (t, t))
+            u = self.tmp()                                       # B255: sincos dst==src rifiutato dal D3D9 nativo
+            self.emit('sincos r%d.xy, r%d.x' % (u, t))
             cc = 'x' if sc == 'cos' else 'y'
-            self.emit_op('mov', 'r%d' % self.t_ps, [('r%d.%s' % (t, cc * 4), None)], ssat, 1)
-            self.rel(t)
+            self.emit_op('mov', 'r%d' % self.t_ps, [('r%d.%s' % (u, cc * 4), None)], ssat, 1)
+            self.rel(u); self.rel(t)
         elif sc.startswith('setp_'):
             self.setp_scalar(f, sc, s0, E, ssat)
         elif sc.startswith('kills_'):
@@ -856,6 +886,7 @@ class Tr:
         if not self.opts.get('noopt'):
             sm3opt.optimize(prog)
         text = sm3asm.format_program(prog)
+        native_guard(prog)
         res = Result()
         res.prog = prog; res.text = text; res.notes = self.notes; res.ntemps = self.maxtemp
         res.cf_mark = dict(self.cf_mark); res.out_start = res_out_start; res.nout = len(self.out); res.nreg = self.nreg
@@ -881,6 +912,22 @@ class Tr:
         res.ninstr = len([i for i in prog.instrs() if i.op not in ('dcl', 'def', 'defi', 'defb')])
         res.exports = dict(self.exp_written)
         return res
+
+
+def native_guard(prog):
+    """B255: rifiuta (Reject) le forme che il D3D9 nativo non accetta: sorgente costante con abs/abs_neg, sincos dst==src.
+    Le correzioni in fixc/abs_const e sin/cos le evitano; questo e' il controllo finale."""
+    for ins in prog.instrs():
+        if ins.op in ('def', 'defi', 'defb', 'dcl'): continue
+        srcs = [o for o in ins.ops if not o.isdst]
+        for o in srcs:
+            if o.rtype in (sm3asm.RT_CONST, sm3asm.RT_CONST2) and o.smod in (11, 12):
+                raise Reject('forma rifiutata dal D3D9 nativo: %s con abs su c%d' % (ins.op, o.num))
+        if ins.op == 'sincos' and ins.ops and ins.ops[0].isdst and any(o.rtype == ins.ops[0].rtype and o.num == ins.ops[0].num for o in srcs):
+            raise Reject('forma rifiutata dal D3D9 nativo: sincos dst==src')
+        cr = {(o.rtype, o.num) for o in srcs if o.rtype in (sm3asm.RT_CONST, sm3asm.RT_CONST2)}
+        if len(cr) >= 2:   # H-B3 (B271, 14/11): 2+ registri costanti diversi tra le sorgenti, rifiutato dal D3D9 nativo AMD
+            raise Reject('forma rifiutata dal D3D9 nativo: %s con %d registri costanti diversi' % (ins.op, len(cr)))
 
 
 def translate(blob, consts, bools=None, samp=None, opts=None):

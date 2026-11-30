@@ -72,6 +72,10 @@ def xbox_sampler_names(dl):
     return names
 
 
+# coppie (tipo Xbox, tipo PC) ammesse: cubemap Xbox (5) convertita in cubemap PC (4) con texture diversa (23/10: 20773, 23462)
+TYPE_PAIRS = {(5, 4)}
+
+
 def derive_slotmap(mid, dl, pc_data, pc_reloc):
     """Mappa dalla trasformazione: entry k dell'Xbox (slot Xbox, nome del sampler) <-> entry k del materiale PC (slot PC).
     Precondizioni verificate: stesso numero di entry, stesso tipo e stesso flag nello stesso ordine, slot unici da entrambe le parti."""
@@ -81,7 +85,7 @@ def derive_slotmap(mid, dl, pc_data, pc_reloc):
     names = xbox_sampler_names(dl)
     rows = []
     for k, (a, b) in enumerate(zip(xe, pe)):
-        if a['type'] != b['type'] or a['flag'] != b['flag']:
+        if (a['type'] != b['type'] and (a['type'], b['type']) not in TYPE_PAIRS) or a['flag'] != b['flag']:
             raise ValueError('mat %d entry %d: tipo/flag Xbox %s/%s PC %s/%s' % (mid, k, a['type'], a['flag'], b['type'], b['flag']))
         rows.append(dict(entry=k, sampler=names.get(a['slot']), xbox_reg=a['slot'], pc_slot=b['slot'], type=a['type'], flag=a['flag'],
                          xbox_tex=a['tex'], pc_tex=b['tex']))

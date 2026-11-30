@@ -34,6 +34,7 @@ Say exactly what was verified **in game**, what only **offline**, and what is a 
 3. Before starting a topic, comment on the related issue (or open one) saying what you are going to work on.
 4. Save findings next to the code: a short note in `docs/FINDINGS.md` (verified facts) or `docs/INVESTIGATION.md` (open questions), plus the script that reproduces them in `tools/` or `work/ws/`. Put raw outputs that are large or derived from game data outside the repo.
 5. Keep commits small and focused; do not reformat unrelated files.
+6. Before a PR that adds or changes Python tools, run `python -I tools/import_audit.py` on the checkout you push: every import, also inside functions, must resolve (exit 0). A test run that reuses cached inputs does not reach every import. A helper that comes with a later PR is loaded through `_require()` (clear message, listed as OPTIONAL).
 
 ## Which project does a change belong to?
 

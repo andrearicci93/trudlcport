@@ -54,10 +54,23 @@ Modes (from the repository root):
         (anim list / object event list / effect node / VM code / state chart / markup / other; set --pack)
 Library: run_tree(srcs, out, steps, names=None, check_only=False) -> result dict.
 """
+import importlib
 import sys, os, json, struct, collections, shutil, tempfile, hashlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import drm_write as DW, drm_reloc as R
+
+
+def _require(name, needed_by):
+    """import a helper module that may not be in this repository yet: stop with a clear message instead of a bare
+    ModuleNotFoundError (tools/import_audit.py lists these calls as OPTIONAL)"""
+    try:
+        return importlib.import_module(name)
+    except ModuleNotFoundError as e:
+        if e.name != name:
+            raise
+        raise SystemExit('%s needs tools/%s.py, which is not in this repository yet (it comes with a later PR)'
+                         % (needed_by, name))
 
 W = os.path.join(HERE, '..', 'work')
 REF_DIR = os.path.join(W, 'rebuild', 'converter_faults_ref')
@@ -146,7 +159,8 @@ class Ctx:
 
     def oe_table(self):
         if self._T is None:
-            import io, contextlib, obj_eventlist_fix as OE
+            import io, contextlib
+            OE = _require('obj_eventlist_fix', 'oe_table')
             with contextlib.redirect_stdout(io.StringIO()):
                 self._T = OE.proof_table(self.xref, self.pref)[0]
         return self._T
@@ -154,7 +168,7 @@ class Ctx:
     def chart_base(self):
         """(id, type, Xbox value) -> {PC value} of the base pair's chart (chart_idvalue_fix --base)"""
         if self._base is None:
-            import state_actlist_fix as SA
+            SA = _require('state_actlist_fix', 'chart_base')
             BX = [s for s in DW.read(open(self.xref, 'rb').read(), 'be').sections if s.type == 7 and s.id == CHART_X][0]
             BP = [s for s in DW.read(open(self.pref, 'rb').read(), 'le').sections if s.type == 7 and s.id == CHART_P][0]
             self._base = base_chart_table(BX, BP)
@@ -162,7 +176,7 @@ class Ctx:
 
 
 def base_chart_table(BX, BP, types=(3, 5)):
-    import state_actlist_fix as SA
+    SA = _require('state_actlist_fix', 'base_chart_table')
     out = {}
     for tx, tp in zip(SA.records(BX, 'be'), SA.records(BP, 'le')):
         for i in range(tx[2][5]):
@@ -213,7 +227,8 @@ class Result:
 # each: (ctx, rel, XD, PD, res, fix) -> number of words set (fix) / found wrong (check); PD sections changed in place
 
 def s_objevent(ctx, rel, XD, PD, res, fix):
-    import io, contextlib, obj_eventlist_fix as OE
+    import io, contextlib
+    OE = _require('obj_eventlist_fix', 's_objevent')
     T = ctx.oe_table(); c = res.cnt['objevent']
     # lists check_lists cannot compare (it only prints them): another size, or the Xbox list does not walk
     for (_, xs, xl), (_, ps, pl) in zip(OE.objects(XD, 'be'), OE.objects(PD, 'le')):
@@ -248,7 +263,7 @@ def s_objevent(ctx, rel, XD, PD, res, fix):
 
 
 def s_idword(ctx, rel, XD, PD, res, fix):
-    import obj_eventlist_fix as OE
+    OE = _require('obj_eventlist_fix', 's_idword')
     c = res.cnt['idword']; n = 0
     ids = {s.id for s in PD.sections}
     index = {id(s): k for k, s in enumerate(PD.sections)}
@@ -281,7 +296,7 @@ def s_idword(ctx, rel, XD, PD, res, fix):
 def same_framing(T, x, p, lw):
     """every structural word (record header u16 h / s16 frame, terminator) of the PC list = the rule's conversion of
     the Xbox list's word"""
-    import animlist_check as AL
+    AL = _require('animlist_check', 'same_framing')
     for o, kk, a in lw:
         if kk != 'T' and kk[2] != 0: continue
         exp, cl = AL.expected(T, x, o, kk, a)
@@ -290,7 +305,8 @@ def same_framing(T, x, p, lw):
 
 
 def s_animlist(ctx, rel, XD, PD, res, fix):
-    import animlist_check as AL, animfx as AF
+    import animfx as AF
+    AL = _require('animlist_check', 's_animlist')
     T = ctx.oe_table(); c = res.cnt['animlist']; n = 0
     for k, x, p in pairs_by_position(XD, PD):
         if x.type != 7 or len(x.data) != len(p.data): continue
@@ -321,7 +337,7 @@ def s_animlist(ctx, rel, XD, PD, res, fix):
 
 
 def s_fxnode(ctx, rel, XD, PD, res, fix):
-    import fxnode_id_fix as FX
+    FX = _require('fxnode_id_fix', 's_fxnode')
     c = res.cnt['fxnode']; n = 0
     ids = {s.id for s in PD.sections}
     for k, x, p in pairs_by_position(XD, PD):
@@ -374,7 +390,7 @@ def s_fxnode(ctx, rel, XD, PD, res, fix):
 
 
 def s_statevm(ctx, rel, XD, PD, res, fix):
-    import statevm_check as SV
+    SV = _require('statevm_check', 's_statevm')
     c = res.cnt['statevm']; n = 0
     for k, x, p in pairs_by_position(XD, PD):
         if x.type != 7: continue
@@ -402,7 +418,9 @@ def s_statevm(ctx, rel, XD, PD, res, fix):
 
 
 def s_chartid(ctx, rel, XD, PD, res, fix):
-    import statechart_corpus as CO, state_actlist_fix as SA, chart_idvalue_fix as CI
+    CO = _require('statechart_corpus', 's_chartid')
+    SA = _require('state_actlist_fix', 's_chartid')
+    CI = _require('chart_idvalue_fix', 's_chartid')
     c = res.cnt['chartid']; n = 0; M = None
     for k, x, p in pairs_by_position(XD, PD):
         if x.type != 7 or CO.fam_be(bytes(x.data), x.id) != 'chart': continue
@@ -510,8 +528,12 @@ def failed(r):
 def proof(xref=None, pref=None):
     """every rule applied to the base pair itself, sections paired by order (the PC renumbers base ids)"""
     import io, contextlib
-    import statevm_check as SV, fxnode_id_fix as FX, animlist_check as AL, animfx as AF, obj_eventlist_fix as OE
-    import state_actlist_fix as SA
+    import animfx as AF
+    SV = _require('statevm_check', 'proof')
+    FX = _require('fxnode_id_fix', 'proof')
+    AL = _require('animlist_check', 'proof')
+    OE = _require('obj_eventlist_fix', 'proof')
+    SA = _require('state_actlist_fix', 'proof')
     ctx = Ctx(xref, pref)
     XD = DW.read(open(ctx.xref, 'rb').read(), 'be'); PD = DW.read(open(ctx.pref, 'rb').read(), 'le')
     got = {}
@@ -548,7 +570,7 @@ def proof(xref=None, pref=None):
     for l in lay: print('fxnode node layout differs (not compared): %s' % l)
     # chartid: every type-3 / 5 value = the PC id of the aligned DTP or the base value (the table is the pair itself,
     # so the check that matters is the DTP map: entries the map explains)
-    import chart_idvalue_fix as CI
+    CI = _require('chart_idvalue_fix', 'proof')
     M = CI.id_map(XD, PD)
     BX = [s for s in XD.sections if s.type == 7 and s.id == CHART_X][0]; BP = [s for s in PD.sections if s.type == 7 and s.id == CHART_P][0]
     ent = bad = by_map = 0
@@ -622,12 +644,16 @@ class Regions:
     """which structure a word of an Xbox section belongs to (for explaining differences): 'anim list', 'object
     event list' (records / after the terminator), 'effect node', 'VM code', 'state chart', 'markup', else 'other'"""
     def __init__(self, XD, PD):
-        import obj_eventlist_fix as OE
+        OE = _require('obj_eventlist_fix', 'Regions')
         self.XD = XD; self.cache = {}; self.xk = {k: x for k, x, p in pairs_by_position(XD, PD)}
         self.lists = {xl.id for _, _, xl in OE.objects(XD, 'be') if xl is not None}
 
     def of(self, k, o):
-        import animfx as AF, obj_eventlist_fix as OE, fxnode_id_fix as FX, statevm_check as SV, statechart_corpus as CO
+        import animfx as AF
+        OE = _require('obj_eventlist_fix', 'Regions.of')
+        FX = _require('fxnode_id_fix', 'Regions.of')
+        SV = _require('statevm_check', 'Regions.of')
+        CO = _require('statechart_corpus', 'Regions.of')
         if k not in self.xk: return 'no Xbox partner'
         x = self.xk[k]
         if x.type != 7: return 'type %d' % x.type

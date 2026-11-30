@@ -58,3 +58,20 @@ Libs 21118 / 20262 / 21164 have no donor. The direct-light path of the harness i
 **Fact (offline):** 27 water volumes of both DLCs read linked id 0 because block `+0x10` was swapped as u32 (`docs/FINDINGS.md` "Water volumes", `docs/ENGINE.md` 11.1, `tools/watervolume_ids.py`).
 **Hypothesis:** without the linked instance, `WATERVOLUME_Init` skips the surface parameters (flags 0x4 / 0x8), so those water / goo surfaces differ from the Xbox. Not seen in game yet.
 **Next:** after `fix`, compare the surfaces in game (or in Xenia) in `dlc_dungeon`, `dlc_water_wheel`, `dlc2_goo_room` and `dlc_level2_start`; explain the 3 "other" values (`dlc_watertunnel` 1, `dlc_yggdrasil_hall02` 2), whose Xbox value is the same linked id as their neighbouring volumes.
+
+## 12. Tool steps whose helper modules are not in the repository yet
+**Fact (offline, `python -I tools/import_audit.py`, nothing executed):** `tools/converter_faults_fix.py` came in with the SoundPlex wave-id step, which only uses its `base_refs` / `pairs_by_position`. Its own steps load helper modules that have not been contributed yet:
+
+| Caller | Needs |
+|---|---|
+| `converter_faults_fix` step `objevent`, `idword` | `obj_eventlist_fix` |
+| step `animlist` | `animlist_check` |
+| step `fxnode` | `fxnode_id_fix` |
+| step `statevm` | `statevm_check` |
+| step `chartid` | `statechart_corpus`, `state_actlist_fix`, `chart_idvalue_fix` |
+| `proof`, `compare` (difference regions) | the modules above |
+| `soundplex_sequence_fix scan --profile` | `objdata_texlist_check` |
+
+These imports go through `_require()`: the tool stops with "X needs tools/Y.py, which is not in this repository yet" instead of a bare `ModuleNotFoundError`, and the audit lists them as OPTIONAL. The only remaining MISSING import is `minidump` in `tools/dump_info.py`, the PyPI package (`minidump.minidumpfile`), which is not in `requirements.txt`.
+**Why it was missed:** the test runs of the wave-id step read cached base references from the contributor's checkout, so `base_refs()` never reached its import of `bigfile_extract` (now read through `archive.py`). A run that reuses cached inputs does not reach every import; the audit reads every import of every function instead.
+**Next:** the helper modules come with the contributions of those steps; run the audit on every checkout before a PR (`AGENTS.md`).

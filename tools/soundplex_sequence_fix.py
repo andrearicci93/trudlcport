@@ -43,9 +43,22 @@ Modes (from the repository root):
         nothing but DRMs lands in a mods tree)
 Library (tools/dlc_struct_fixes.py step seqrepeat): plan(XD, PD), fix_drm(XD, raw) -> (new raw or None, changes, info).
 """
+import importlib
 import sys, os, struct, collections, hashlib, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R, drm_write as DW
+
+
+def _require(name, needed_by):
+    """import a helper module that may not be in this repository yet: stop with a clear message instead of a bare
+    ModuleNotFoundError (tools/import_audit.py lists these calls as OPTIONAL)"""
+    try:
+        return importlib.import_module(name)
+    except ModuleNotFoundError as e:
+        if e.name != name:
+            raise
+        raise SystemExit('%s needs tools/%s.py, which is not in this repository yet (it comes with a later PR)'
+                         % (needed_by, name))
 from soundplex_nodes import nodes
 
 PERMS = {'raw': (0, 1, 2, 3), 'u32': (3, 2, 1, 0), 'u16u16': (1, 0, 3, 2), 'u8u8u16': (0, 1, 3, 2)}
@@ -373,7 +386,8 @@ def main(a):
     if a[0] == 'scan' and (len(a) >= 2 or profiles):
         out = {'result': 'ok', 'scans': []}
         if profiles:
-            import glob, objdata_texlist_check as TLC
+            import glob
+            TLC = _require('objdata_texlist_check', 'scan --profile')
             todo = []
             for pat in profiles: todo += sorted(glob.glob(pat)) or [pat]
             for p in todo:

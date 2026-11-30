@@ -33,6 +33,7 @@ Compact reference of facts the project established. "Verified" = checked against
 ## Cutscenes, audio, physics
 * Cutscene command lists are records `{u16 type, u16 frame}{u32 uid}{u16,u8,u8}{u16 msg, u16 par}[extra]`; `length = 12 + 4*(type>>12)` (format A) or `8 + ...` (B, with initial DTP id); terminator `ffff0000`. Converting them as plain u32 words swaps type/frame and the cinematic never gets `Cine_Start`.
 * Audio: all DLC audio was initially emitted as silence on purpose; real audio = Xbox XMA decoded and re-encoded as IMA ADPCM into the same-size Wave sections / `.mul` streams.
+* `dlc_doppel_costume_a.drm` has no Xbox DRM: it is `doppelganger_casual.drm` with the object id 857 -> 1031 (section id and object `+0x14`). Built before `wave_swap.py`, it keeps the 630 silence stubs (B281). Rebuilt after the swap with `tools/doppel_costume_clone.py`, it carries the real audio; B281 then has 0 silent wave sections in the 5 affected DRMs instead of 1 784 (offline). Detail: `docs/ENGINE.md` 19.
 * Physics records for custom-range grapple rings (tag `0x404`): the enable byte at `+4` must stay raw.
 * u16-swapped type words in PC SoundPlex nodes (e.g. `0xB0000`) fall to the walker's default case and return NULL harmlessly (costume DTPs, knight_thrall, adren_trap).
 

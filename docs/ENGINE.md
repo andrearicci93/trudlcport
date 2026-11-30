@@ -47,6 +47,16 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | type 13 has no typed converter, so the generic table got it wrong: in B270 / B281, 18 of 22 DLC maps are wrong - KD node bytes swapped as u32 (e.g. `dlc_yggdrasil_hall01_map`: 749 of 5 933 nodes; the walk at `0x46c566` reads `+0xd` as the leaf count, so an inner node points outside the array), or header `+0x54` / counts / face indices left raw so that the PC finds no mesh at all (16 maps, all small `dlc2_*` rooms among them). `map_mesh_fix.py fix` rewrites 740 611 words in those 18 files; `check` then passes 22 / 22 | offline |
 | Effect | with the swapped KD nodes the PDA sonar hung (seen in game, our build, Steam); that the fixed maps remove the hang and show the missing meshes is not yet confirmed in game | hypothesis |
 
+## 19. Costumes
+
+### 19.1 Doppelganger costume `dlc_doppel_costume_a`
+
+| Item | PC | Level |
+|---|---|---|
+| Source | no Xbox DRM exists (pack20 lists the object, merged id 1031); the B270 file is the converted `doppelganger_casual.drm` with one recipe change: the object section (type 11) gets id 1031 instead of 857, and so does the object's own id word at data `+0x14`; header, dependency names, section list, flags / version / spec / relocations unchanged | offline |
+| Audio | built before `wave_swap.py`, the clone keeps the 630 silence stubs of its source (B281: 1 784 silent wave sections in 5 DRMs - `doppelganger_casual` 630, `lara_doppelganger` 489, `player_tru_dlc2_extension` 1, `wp_dlc_handgun` 34, the clone 630). `wave_swap.py` fixes the first four (it finds no Xbox source for the clone); `tools/doppel_costume_clone.py build` after the swap gives 0 silent sections in all five | offline |
+| Controls | the clone carries the DLC 2 player's state chart (DTP 20212). Two input transitions there use action 0 (the left-stick axes), dormant in DLC 2 but live in a DLC 1 unit: with the costume in DLC 1 the left stick fired the grapple. The tool sets these two action words to the values of the same transitions in the base player chart (`lara.drm` DTP 850): grapple held 0 -> 46, slot-4 item pressed 0 -> 62; `doppelganger_casual` itself is not touched | offline (the fault was seen in game; the fix is not yet seen in game) |
+
 ## How to keep this file current
 
 - Add to the chapter the topic belongs to (or add the chapter); keep the current state, not the history of how it

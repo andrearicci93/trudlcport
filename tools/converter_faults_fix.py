@@ -118,15 +118,23 @@ def encode(PD, like):
     return DW.cdrm_encode(raw, 'le') if like[:4] == b'CDRM' else raw
 
 
+XB_LAYER2 = '/path/to/TombRaiderUnderworld_Patched/layer2.000'      # Xbox base layer 2 (scripts/set_root.sh rewrites /path/to/)
+PC_BIGFILE = '/path/to/trudlcport/pc/bigfile.000'                   # PC bigfile
+
+
 def base_refs(xref=None, pref=None):
-    """(x_lara, pc_lara) paths; extracted once from the game archives (tools/bigfile_extract.py)"""
+    """(x_lara, pc_lara) paths; extracted once from the game archives (Xbox layer2 xenon-w, PC bigfile pc-w)"""
     if xref: return xref, pref
     xl, pl = os.path.join(REF_DIR, 'x_lara.drm'), os.path.join(REF_DIR, 'pc_lara.drm')
     if not (os.path.exists(xl) and os.path.exists(pl)):
-        import io, contextlib, bigfile_extract as BE
+        from archive import Archive
+        from names import crc
         os.makedirs(REF_DIR, exist_ok=True)
-        with contextlib.redirect_stdout(io.StringIO()):
-            BE.main(['xbase2', 'lara.drm', xl]); BE.main(['pcbig', 'lara.drm', pl])
+        for path, endian, key, dst in ((XB_LAYER2, 'be', 'xenon-w' + chr(92) + 'lara.drm', xl), (PC_BIGFILE, 'le', 'pc-w' + chr(92) + 'lara.drm', pl)):
+            a = Archive(path, endian)
+            hits = [r for r in a.find(crc(key)) if endian == 'le' or r['spec'] == 0xffffffff]
+            if not hits: raise SystemExit('%s has no %s' % (path, key))
+            with open(dst, 'wb') as f: f.write(a.read(hits[0]))
     return xl, pl
 
 

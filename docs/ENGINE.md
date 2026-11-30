@@ -35,6 +35,18 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | `dlc_dungeon` water | the dispatcher (script 20418) lowers the water while the sticky `WaterFlowing` is false and raises it otherwise; main room 9594 (script 20415) markers 9622 (low, z -12291) / 9621 (high, z -11126), sewer 9490 (script 20774) markers 9602 / 9623. `WaterFlowing` is set only by the sluice gate in `dlc_water_wheel` (second visit) | offline |
 | Drowning | land enemies in deep water: `ENEMY_CheckThenDrown` (`IsUnderwater` against directionalDeath `+0x34`) -> message 0xab -> drown death | offline |
 
+## 18. Sound
+
+### 18.1 SoundPlex Wave leaves
+
+| Item | PC | Level |
+|---|---|---|
+| Reader | the leaf handler `0x591220` reads the data of a Wave leaf (node type 2): `+0` u32 wave id, `+4` u8 FMOD priority, `+5` u8, `+6` u16; the id is looked up among the loaded wave sections (section type 6) by id. There is no relocation on `+0`, so a wrong id gives a silent leaf, not a crash | offline |
+| Rule | PC `+0` = the PC wave id of the Xbox id (base wave map for base waves; DLC-new waves keep their Xbox id); 0 / 0xffffffff stay. PC `+4` = the Xbox word with the u16 half swapped (u8 u8 u16) | offline |
+| Proof | base game DTP pairs (same size, same internal relocations): 750 pairs, 4 718 leaves, `+0` = mapped id in all (4 655 changed, 62 identity), `+4` u8u8u16 in all, 0 against; the same rule on the 4 leaves of trees embedded in anim event lists (`tools/soundplex_wave_id_fix.py proof [--embedded]`) | offline |
+| DLC data | the learned type-7 table gave the wave id word the DTP-id class or no class: in B281 215 wave ids in 22 DLC 2 DRMs are wrong (156 converted as DTP ids, 59 not mapped). `fix` rewrites only these words; `scan` then exit 0 (1 930 leaf words ok) | offline |
+| Effect | those leaves play no sound (doppelganger, goo rooms, machines, bridges); not yet confirmed in game | hypothesis |
+
 ## How to keep this file current
 
 - Add to the chapter the topic belongs to (or add the chapter); keep the current state, not the history of how it

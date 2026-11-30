@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B282 — Nov 2026 (Windows, native D3D9; kit not published)
+
+| Build | Area | Change | Status |
+|---|---|---|---|
+| B282_waterlink | DLC2 / DLC1 water volumes | The linked instance id and the flags of the water volume records are u16 pairs, not 32-bit words: 27 words in 11 DRM (DLC1 7, DLC2 20) were whole-word swapped, so the PC read linked id 0; 3 values that match neither byte order are left alone. `tools/watervolume_ids.py` checks and fixes them (base game 55 / 55, B281 fixed to exit 0). Found by the community fork, re-checked against the base game | Offline |
+
 ## B276–B281 — Nov 2026 (Windows, native D3D9; kit not published)
 
 Data fixes derived from the rules of the community fork (LukasKurthRocks, each one re-checked against the Xbox data) and from the machine_room investigation. Every build was installed in the owner's game after the offline gates (484/484 files compared); none is confirmed as a fix in game yet.

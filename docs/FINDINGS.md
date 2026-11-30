@@ -43,6 +43,11 @@ Detail: `docs/ENGINE.md` 11.1; effect in game is open: `docs/INVESTIGATION.md` 1
 * DLC (offline, B270 and B281 identical): 30 volumes in 12 unit DRMs. 27 `+0x10` words in 11 DRMs are whole-word swapped, so the PC reads linked id 0: DLC1 7 of 8 (`dlc_caverns_hall`, `dlc_dungeon`, `dlc_water_wheel`, `dlc_watertunnel`), DLC2 20 of 22 (`dlc2_goo_room`, `dlc2_hall_ceremony_goo`, `dlc2_hall_goo_machine`, `dlc2_hall_machine_ceremony`, `dlc2_machine_room`, `dlc_level2_start`, `dlc_yggdrasil_end`). 3 more hold a value that is neither byte order of the Xbox word (`dlc_watertunnel` 1, `dlc_yggdrasil_hall02` 2) and are only reported. `+0x4c`: 4 right, 26 zero. Check / fix: `tools/watervolume_ids.py` (`check`, `fix`, `selftest`; `--xbox` compares with the Xbox word).
 * Effect in game (hypothesis, not verified in game): with linked id 0 the volume finds no linked instance, so the surface parameters `WATERVOLUME_Init` takes only with a linked instance are skipped (goo / water surfaces of the volumes above).
 
+## Sonar map collision meshes (`*_map.drm`)
+Detail: `docs/ENGINE.md` 14.1.
+* The collision mesh of a sonar map (type-13 section: header, vertices, faces, KD nodes) has a fixed byte order per word place: floats / counts / indices s32, `+0x54` {u16 vertexType, u16 height} and int16 vertices s16, the 4-byte face / node fields raw. Base game map pairs: 2 250 506 words follow it, 0 against (offline, `tools/map_mesh_fix.py proof`).
+* DLC (offline, B270 / B281): 18 of 22 maps wrong - KD node bytes swapped as u32, or header / counts / face indices left raw so that no mesh is found on PC. `tools/map_mesh_fix.py fix` rewrites 740 611 words in 18 files, `check` then passes 22 / 22. The sonar hang with the swapped KD nodes was seen in game; the fixed maps are not yet confirmed in game.
+
 ## Flashlight shadows (PC, verified in game on GOG, Nov 2026)
 
 The PC flashlight data already has the Xbox shadow spot light (`g_personal_light` DTP 3404, entry 3 = record 3407,

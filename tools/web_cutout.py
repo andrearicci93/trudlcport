@@ -94,6 +94,12 @@ def patch_material(d, reloc, ref):
     struct.pack_into('<4I', out, 0x28, *TUPLE)
     struct.pack_into('<I', out, 0x40, struct.unpack_from('<I', rd, 0x40)[0])
     out[0x50:0x54] = rd[0x50:0x54]
+    # Giro 11 (crash B108-B115, dump work/crash/B115_webs): header rule n_entry == b52 + b50 (2248 base materials, 0 exceptions).
+    # The group-C counter 0x50 must count THIS material's texture entries, not the reference's (3741 has 5, 20265 has 4 -> phantom entry).
+    n_ent = sum(1 for t, o in rel.idref + rel.idref_a if t == 5)
+    assert n_ent >= out[0x52], (n_ent, out[0x52])
+    out[0x50] = n_ent - out[0x52]
+    out[0x4f] = n_ent                                    # R6: byte 0x4f == n_entry (2248/2248 base)
     # VS input lists: same set as the reference, order as the reference
     ip = dict(rel.internal); rip = dict(R.parse(rr, 'le').internal)
     for f in (0x08, 0x0C, 0x10):

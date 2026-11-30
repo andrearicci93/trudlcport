@@ -1,4 +1,4 @@
-"""Learn MaterialParams repacking rules per Xbox shader-id tuple from base pairs -> work/render/param_rules.pkl
+"""Learn MaterialParams repacking rules per Xbox shader-id tuple from base pairs -> work/render/param_rules.pkl (only with --write)
 and re-validate material_convert with the rules (in-sample and leave-one-out)."""
 import sys, os, pickle, struct, collections, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -22,7 +22,11 @@ for k, l in ex.items():
     if any(vx != vp for _, vx, vp in l):
         r = MC.learn_rule([(vx, vp) for _, vx, vp in l])
         if r: rules[k] = r
-pickle.dump(rules, open(W + '/render/param_rules.pkl', 'wb'))
+if '--write' in sys.argv:      # senza --write solo verifica: nessuna sovrascrittura del pkl (incidente 17/10, ws/audit178)
+    pickle.dump(rules, open(W + '/render/param_rules.pkl', 'wb'))
+else:
+    print('solo verifica (param_rules.pkl non scritto; --write per rigenerare); regole in memoria = file:',
+          rules == pickle.load(open(W + '/render/param_rules.pkl', 'rb')))
 st = collections.Counter()
 for mid, (a, b) in mats.items():
     k = MC.shader_key(a['data'])

@@ -17,7 +17,8 @@ def apply_virt(T, virt, XPm):
     if not virt: return T, {}
     B = body(T); hdr = header(T)
     taken = {o.num for i in T.instrs() for o in i.ops if o.rtype == sm3asm.RT_CONST}
-    free = [r for r in range(223, 0, -1) if r not in taken and not 100 <= r < 116]
+    NP = max(16, len(XPm))
+    free = [r for r in range(223, 0, -1) if r not in taken and not 100 <= r < 100 + NP]
     newdefs = []; remap = {}; info = {}
     for vr, spec in sorted(virt.items()):
         v = [0.0] * 4

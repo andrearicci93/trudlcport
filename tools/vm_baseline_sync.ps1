@@ -2,7 +2,8 @@
 #   -Mode dryrun  (default) non cambia nulla: elenca differenze
 #   -Mode verify  come dryrun, ma md5 di TUTTI i file (lento) e exit code 1 se differisce
 #   -Mode apply   copia i file mancanti/diversi dalla baseline; i file in piu' in mods\ vengono SPOSTATI in
-#                 <gioco>\mods_quarantine\<timestamp>\ (mai cancellati); poi verifica md5 dei file critici
+#                 <gioco>\mods_quarantine\<timestamp>\ (mai cancellati); confronto e post-verifica md5 di TUTTI i file
+#                 (prima solo i critici: un file non critico modificato a pari dimensione restava vecchio, audit 17/10)
 #   -RestoreSave <nome>  copia saves\<nome>\* della baseline in Documents\Eidos\Tomb Raider - Underworld (backup prima)
 # uso: powershell -NoProfile -ExecutionPolicy Bypass -File Z:\tru-port\tools\vm_baseline_sync.ps1 -Baseline B1 -Mode dryrun
 param([string]$Baseline = 'B1', [ValidateSet('dryrun', 'verify', 'apply')][string]$Mode = 'dryrun', [string]$RestoreSave = '')
@@ -21,7 +22,7 @@ foreach ($m in $man) {
     $f = Join-Path $mods ($m.rel.Replace('/', '\'))
     if (-not (Test-Path $f)) { $missing += $m.rel; continue }
     if ((Get-Item $f).Length -ne $m.size) { $diff += $m.rel; continue }
-    if ($Mode -eq 'verify' -or $m.crit) { if ((Md5 $f) -ne $m.md5) { $diff += $m.rel; continue } }
+    if ($Mode -ne 'dryrun' -or $m.crit) { if ((Md5 $f) -ne $m.md5) { $diff += $m.rel; continue } }
     $ok++
 }
 $extra = @()
@@ -36,8 +37,8 @@ if ($Mode -eq 'apply') {
         Copy-Item (Join-Path "$b\mods" ($r.Replace('/', '\'))) $t -Force
     }
     $bad = 0
-    foreach ($m in $man) { if ($m.crit) { $f = Join-Path $mods ($m.rel.Replace('/', '\')); if (-not (Test-Path $f) -or (Md5 $f) -ne $m.md5) { $bad++; "  POST-VERIFICA FALLITA $($m.rel)" } } }
-    "apply fatto: copiati=$($missing.Count + $diff.Count) in quarantena=$($extra.Count) verifica critici fallita=$bad"
+    foreach ($m in $man) { $f = Join-Path $mods ($m.rel.Replace('/', '\')); if (-not (Test-Path $f) -or (Md5 $f) -ne $m.md5) { $bad++; "  POST-VERIFICA FALLITA $($m.rel)" } }
+    "apply fatto: copiati=$($missing.Count + $diff.Count) in quarantena=$($extra.Count) verifica md5 (tutti i file) fallita=$bad"
     if ($bad) { exit 2 }
     New-Item -ItemType Directory -Force -Path 'C:\TRU_state' | Out-Null; Set-Content -LiteralPath 'C:\TRU_state\baseline.txt' -Value $id -Encoding ASCII
 }

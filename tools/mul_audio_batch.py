@@ -7,6 +7,7 @@ import numpy as np
 from concurrent.futures import ProcessPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mul_audio as MA
+import mul_audio_nch as MN   # Giro 11: swap planare con nch dall'header (MA.swap assumeva 2 canali: VO mono / musiche 4-6 canali rotte)
 from archive import Archive
 from names import crc
 from convert_dlc import R, PACKS
@@ -27,7 +28,7 @@ def job(args):
     r = dict(file=rel, pack=pack, spec=hex(sp) if sp else None, variants=specs)
     if xd is None: r['status'] = 'SKIP sorgente Xbox non trovata'; return r
     try:
-        o, info = MA.swap(xd, pd)
+        o, info = MN.swap(xd, pd)
     except Exception as e:
         r['status'] = 'SKIP ' + str(e)[:120]; return r
     q = MA.pc_pcm(o)

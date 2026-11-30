@@ -22,10 +22,12 @@ DESC_IDS = (456, 457, 458, 459, 460, 461)   # descrizioni missione 1..6 (PC ids;
 WIDTH = 52                                   # ~740 px a ~14 px/carattere: dentro la meta' destra (centro x=8, largh. ~16 unita')
 FILES = ('001', '002', '004', '008', '016', '032')
 
+REWRAP = '--rewrap' in sys.argv    # 24/10: ri-avvolge anche le stringhe gia' con '\n' (unisce le righe e riavvolge a WIDTH)
 def wrap(s, width):
     t = s.decode('utf-8')
-    if len(t) <= width or '\n' in t:
-        return s
+    if REWRAP: t = t.replace('\n', ' ')
+    if len(t) <= width or ('\n' in t and not REWRAP):
+        return t.encode('utf-8') if REWRAP else s
     lines = textwrap.wrap(t, width=width, break_long_words=False, break_on_hyphens=False)
     return '\n'.join(lines).encode('utf-8')
 
@@ -41,8 +43,9 @@ def process(raw, width, ids=DESC_IDS):
     return lang, st, offs, new, changed
 
 def main():
-    src, out = sys.argv[1], sys.argv[2]
-    width = int(sys.argv[3]) if len(sys.argv) > 3 else WIDTH
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    src, out = args[0], args[1]
+    width = int(args[2]) if len(args) > 2 else WIDTH
     if os.path.exists(out) and os.listdir(out):
         sys.exit('OUT_LOCAL_DIR non vuota: rifiuto di sovrascrivere ' + out)
     os.makedirs(out, exist_ok=True)
@@ -58,7 +61,7 @@ def main():
         assert len(back) == len(st)
         diff = [i for i in range(len(st)) if back[i] != st[i]]
         assert diff == changed, (sfx, diff, changed)
-        assert all(back[i].replace(b'\n', b' ') == st[i] for i in changed), 'il testo cambia oltre agli a-capo'
+        assert all(back[i].replace(b'\n', b' ') == st[i].replace(b'\n', b' ') for i in changed), 'il testo cambia oltre agli a-capo'
         # nessuna riga oltre width
         mx = max((max(len(r) for r in back[i].decode('utf-8').split('\n')) for i in changed), default=0)
         open(os.path.join(out, 'locals.bin_' + sfx), 'wb').write(b)

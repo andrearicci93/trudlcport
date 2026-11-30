@@ -71,6 +71,8 @@ def convert(xd, xreloc, shader_map=None, tex_map=None, param_rule=None, flags_ru
         rel.internal = [(sh(a), sh(b)) for a, b in rel.internal]
         rel.idref = [(t, sh(o)) for t, o in rel.idref]
         rel.idref_a = [(t, sh(o)) for t, o in rel.idref_a]
+        rel.external = [(si, sh(so), do) for si, so, do in rel.external]   # sorgente qui; i puntatori ENTRANTI non sono gestiti
+        # (0 reloc esterne da/verso materiali in pack10/11/1/2, work/ws/audit178/mat_ext_scan.py)
     return bytes(out), R.write(rel, 'le')
 
 # ---------------- MaterialParams repacking rules (learned from base pairs) ----------------

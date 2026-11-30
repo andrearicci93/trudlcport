@@ -45,13 +45,18 @@ public class LT {
 }
 "@
 New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
-$t0 = Get-Date; $last = 0
+$t0 = Get-Date; $last = 0; $lastPid = 0; $cur = $Out
 $swc = [Diagnostics.Stopwatch]::StartNew()   # cronometro: immune ai salti dell'orologio della VM
 while ($swc.Elapsed.TotalSeconds -lt $Seconds) {
   $p = Get-Process tru -ErrorAction SilentlyContinue | Select -First 1
   if ($p) {
+    if ($p.Id -ne $lastPid) {   # nuovo processo: $last azzerato e file proprio (il primo PID scrive su $Out, i successivi su <Out>_pid<N>)
+      if ($lastPid) { $cur = [IO.Path]::ChangeExtension($Out, $null).TrimEnd('.') + "_pid$($p.Id)" + [IO.Path]::GetExtension($Out) }
+      $lastPid = $p.Id; $last = 0
+      "pid $($p.Id) avvio $($p.StartTime.ToString('s')) -> $cur"
+    }
     $s = [LT]::Scan($p.Id)
-    if ($s -and $s.Length -ge $last) { [IO.File]::WriteAllText($Out, $s, [Text.Encoding]::UTF8); $last = $s.Length }
+    if ($s -and $s.Length -ge $last) { [IO.File]::WriteAllText($cur, $s, [Text.Encoding]::UTF8); $last = $s.Length }
   }
   Start-Sleep $Interval
 }

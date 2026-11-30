@@ -471,10 +471,11 @@ def compare(base, cur, fail_tier):
         elif bf[k]['md5'] != v['md5']: out['changed_files'].append(dict(file=k, change='modified', src=v['src'], base_src=bf[k]['src']))
     if cur['scope'] != 'selftests':
         for k in bf:
-            if k not in cf and (not cur['overlay'].get('only') or True): out['missing_in_current'].append(k)
+            if k not in cf: out['missing_in_current'].append(k)
     out['regressions'] = sorted([f for f in out['new'] if f['tier'] <= fail_tier], key=lambda f: (f['tier'], f['file'], f['key']))
     out['n_selftest_regressions'] = sum(1 for s in out['selftest'] if s['kind'] in ('regression', 'tool_error'))
-    out['fail'] = bool(out['regressions'] or out['tool_regressions'] or out['n_selftest_regressions'])
+    # un file della baseline assente dall'overlay corrente e' bloccante (audit 17/10: prima passava con fail=False)
+    out['fail'] = bool(out['regressions'] or out['tool_regressions'] or out['n_selftest_regressions'] or out['missing_in_current'])
     return out
 
 def print_compare(c, fail_tier):

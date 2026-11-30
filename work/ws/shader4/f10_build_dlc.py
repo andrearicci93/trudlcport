@@ -21,14 +21,15 @@ OUT = os.path.join(HERE, 'B77')
 def bind_material(prog, XP, PP):
     """letture c100+j: se il vec4 Xbox == PC (componenti lette) resta il registro PC, altrimenti def col valore Xbox."""
     B = body(prog); st = stypes(prog)
+    NP = max(16, len(XP))     # materiali Xbox con >16 parametri (DLC2): anche c116.. sono parametri veri (i registri virtuali partono sopra, f9m.VBASE)
     used = collections.defaultdict(set)
     for i in B:
         for j, o in enumerate(i.ops):
-            if not o.isdst and o.rtype == sm3asm.RT_CONST and 100 <= o.num < 100 + 16:
+            if not o.isdst and o.rtype == sm3asm.RT_CONST and 100 <= o.num < 100 + NP:
                 for c in lanes(i, j, st): used[o.num - 100].add(c)
     defs = {i.ops[0].num for i in header(prog) if i.op == 'def'}
     taken = {o.num for i in prog.instrs() for o in i.ops if o.rtype == sm3asm.RT_CONST} | defs
-    free = [r for r in range(223, 0, -1) if r not in taken and not 100 <= r < 116]
+    free = [r for r in range(223, 0, -1) if r not in taken and not 100 <= r < 100 + NP]
     remap = {}; newdefs = []; info = {}
     for j, cs in sorted(used.items()):
         if j >= len(XP): raise Fail('MaterialParams[%d] letto ma il materiale Xbox ne ha %d' % (j, len(XP)))

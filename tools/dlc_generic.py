@@ -780,7 +780,16 @@ def _convert_drm(xsecs, ids, store, media=None, T=None, use_pc_copy=True, use_te
             if t == 7 and route in ('convert', 'template') and len(out[k].data) == len(xsecs[k]['data']):
                 nb, lg = link_ratio_fix.fix_section(xsecs[k]['data'], R.parse(xsecs[k]['reloc'], 'be'), out[k].data)
                 if lg: out[k].data = bytes(nb)
-    pcl = {k for k, (_, t, xid, _, route) in enumerate(rep) if route == 'pc_reauthored' or (route == 'pc_copy' and (t, xid) in reauthored(store, ids))}
+    if extra_fixes:      # model target-point ID [model+0x60]+0x1c: the PC numbers it differently (permutation 1..28, thrall 12 -> 25). Only a key matched
+        import model_class_fix                         # inside the same model (hygiene, not a functional fix); 79 base models, 0 exceptions,
+        for k, (_, t, _, _, route) in enumerate(rep):  # 0 words changed on 8964 base pairs; DLC-only values 29..32 left as is (internal keys).
+            if t == 7 and route in ('convert', 'template', 'analog') and len(out[k].data) == len(xsecs[k]['data']):
+                nb, lg = model_class_fix.fix_section(xsecs[k]['data'], R.parse(xsecs[k]['reloc'], 'be'), out[k].data)
+                if lg: out[k].data = bytes(nb)
+    if extra_fixes:      # NavPower navmesh (Level+0x60): little-endian already on Xbox, base Xbox == PC byte for byte except [Level+0x68] (s32);
+        import navmesh_fix                             # the learned table swapped u16 halves (1.0f -> 00003f80): corrupt navmesh, enemies frozen (VM B121).
+        navmesh_fix.fix_secs(xsecs, out)
+    pcl ={k for k, (_, t, xid, _, route) in enumerate(rep) if route == 'pc_reauthored' or (route == 'pc_copy' and (t, xid) in reauthored(store, ids))}
     if pcl:         # external pointers of our converted sections INTO PC-layout re-authored scripts: translate offsets
         for k, sec in enumerate(out):
             if not sec.reloc or rep[k][4] not in ('convert', 'template'): continue
@@ -819,8 +828,8 @@ def default_media(t, s, nid, ids, wave='silence'):
         return tex_convert.convert(xd), b''
     if t == 6:
         import wave_convert
-        f = wave_convert.silence_for_xbox_wave if wave == 'silence' else wave_convert.xbox_wave_to_pc
-        return f(xd), b''
+        if wave == 'silence': return wave_convert.silence_for_xbox_wave(xd), b''
+        return wave_convert.xbox_wave_to_pc(xd)[0], b''      # xbox_wave_to_pc -> (payload, info)
     if t == 12:
         import terrain_convert, mesh_convert
         if terrain_convert.is_terrain(xd):

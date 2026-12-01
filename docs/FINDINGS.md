@@ -65,6 +65,11 @@ Detail: `docs/ENGINE.md` 9.1.
 * B281 (offline): `dlc2_uo_machine_column` DTP 25548 has 4 wrong words - entry 2 record 0 value `00 00 02 00` (command 0x20000 instead of 2 for link 0, sent by the third switch) and entry 5 record 1 kept in Xbox order; no other uber DTP of B281 breaks a rule. `fix` changes exactly these words, `scan` then passes.
 * In game (our build, Steam, 2026-12-01, the same rule on our tree): the column rose stage by stage to `idle_three` on all three links; leaving the room powered the machine off, the energy pillars and yetis appeared and DLC 2 played to the credits.
 
+## Data words in the wrong byte order (markup poly lines, f32 values as u16 halves)
+Detail: `docs/ENGINE.md` 13.6 and 14.2; catalogue `docs/DATA_FIXES.md`.
+* Object markup poly lines (ledge lines, rings: object DTP `+0x58` records, record `+0x58` poly line) are u32 words only: base game 3 876 words, 0 against (offline, `tools/markup_poly_fix.py proof`). Our conversion of `dlc2_uo_gooconverter` had one ring point z (DTP 22645 +0x938) as a u16 pair, the coarse key of the learned type-7 table being the cause; with the word fixed Lara climbs the whole upper goo ring (in game 2026-12-01, our build). B281 has this word right (offline: 0 wrong words).
+* An f32 that the PC holds as a u16 pair while the same Xbox value is a u32 elsewhere in the same section is a wrong word (rule VF): base game 115 980 tested words, 0 hits (offline, `tools/halfswap_value_fix.py proof`). B281: 6 words in the DLC 2 yeti thralls (`yeti_thrall_dlc2_` DTP 24577, `yeti_thrall_armored_dlc2_` DTP 24890), e.g. 10.0 / 90.0 / 199.78 read as almost 0 (offline). Integers are not ruled this way (the base holds both forms of the same small value thousands of times).
+
 ## Flashlight shadows (PC, verified in game on GOG, Nov 2026)
 
 The PC flashlight data already has the Xbox shadow spot light (`g_personal_light` DTP 3404, entry 3 = record 3407,

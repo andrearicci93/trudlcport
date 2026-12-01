@@ -22,6 +22,15 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | DLC 1 dungeon water | Only the sluice gate at the water wheel (second visit) sets the "water flowing" flag; with it the dungeon raises its water, without it the water stays low | offline | ENGINE 11.1 |
 | Drowning | Land enemies in deep water die a drown death | offline | ENGINE 11.1 |
 
+## Scripts
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Reading another object's values | A script can look into another object (for example a switch) and read one of its values. It finds the value by its place in that object, counted from the start | offline | ENGINE 7.1 |
+| Why places moved | Some objects grew on the PC because the PC version of their base type is bigger, so their own values sit further back. The converter moved them and the object's own code, but not the code of OTHER scripts that read them | offline | ENGINE 7.1 |
+| Machine room crash | In the DLC 2 machine room the room script reads a saved yes / no flag of a switch 12 bytes too early and gets a different value; the game crashed right after "Machine power turned off". A fix tool corrects this one place in 10 DLC 2 files, as the base game does it in its own scripts | in game (crash) + offline | ENGINE 7.1 |
+| In game | With the same correction on our own data the machine room passed, the checkpoint was saved and DLC 2 was played to the end | in game | ENGINE 7.1 |
+
 ## Enemies
 
 | Topic | What it means | Level | Detail |

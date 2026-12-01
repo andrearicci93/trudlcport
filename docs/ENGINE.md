@@ -17,6 +17,22 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Field offsets | `+0x2c` relative to the object named in the row; `[[a]+b]` = pointer chain |
 | Game data | no assets extracted from the game in this file (see `AGENTS.md`); addresses, structures and rules only |
 
+## 9. Uber objects (state graph in a DTP)
+
+### 9.1 Object command table
+
+| Item | PC | Level |
+|---|---|---|
+| Uber block | `[object DTP + 0xc8]` (magic `0x8080b00b`): `+0x8` node-list count, `+0xc` node lists (0x54 B: `+0x4` node count, `+0x8` nodes of 28 B with transitions `+0xc` / `+0x10` and actions `+0x14` / `+0x18`), `+0x10` / `+0x14` the object command table. Each link (part) of a multibody object is in its own node at run time | offline (per-link nodes seen in game) |
+| Command table | `+0x10` entry count, `+0x14` entries of 12 B {`+0` word, `+4` record count, `+8` records}; records of 12 B {link index, message kind, value}. The script native `uberobjectcommand (object, entry)` sends one entry: every record goes to its link | offline |
+| Executor | vf+4 of the multibody anchor `0x4d77a0`: entry index checked against `+0x10`; per record the link index is checked `0 <= link < anchor+0x70` (`0x4d77e1` / `0x4d77e7` / `0x4d77e9`; out of range = record skipped, no crash), the link found through `0x5b39d0`, the record sent to `0x4d7680` (call at `0x4d7827`) | offline |
+| Delivery | message kind 4 = command: a transition with condition 16 whose argument equals the value fires (`0x4d5bb0`). A value that no transition of the link's current node matches is dropped silently, as is every event while the link runs a transition (`[uber+0x80] != 0`) - there is no queue | offline |
+| Byte order (rule R8) | every word of the table (count, entry words, record words) is a u32. Base game, 207 objects with an uber block (Xbox title update / layers vs PC patch / bigfile): 1 214 informative words byte-reversed Xbox -> PC, 0 kept, 0 other (`tools/uber_record_order_fix.py proof`) | offline |
+| Other uber records (R1 - R7) | the same tool checks the record fields the converter got wrong elsewhere: joint record bytes `+0xc` / `+0xd` (two u8 indices, kept), joint-range `+4` (u32), object-check count (u32; a kept Xbox count 3 reads 50331648 and the check is never true), joint mask `+0x5c` and limit masks (u8, kept), transition `+0x34` and `+0x10` (kept). Proof on the same 207 base objects: 0 words would change | offline |
+| DLC data | B281: `dlc2_uo_machine_column` DTP 25548, 4 of the 67 table words wrong (6 entries, 18 records): entry 2 record 0 value `00 00 02 00` (swapped as a u16 pair) = command 0x20000 instead of 2 for link 0; entry 5 record 1 kept in Xbox order (link 0x01000000, skipped by the bounds check). No other word of the 73 uber DTPs in B281 breaks R1 - R8 (`scan`). `fix` changes exactly these 4 words (headers and relocations identical); `scan` then exit 0. Another conversion of the same file (our tree, 2026-11-29) had the u16-pair value in entry 2 record 2 (link 2) and entry 5 record 2 value `00 00 00 05` wrong as well - the same rule finds both | offline |
+| Machine column sequence | multibody 11688 with links 0 / 1 / 2 (three nested stages, models 0 / 1 / 2). The switches of `dlc2_machine_room` send one entry each: entry 0 from dispatcher 10175 (corkscrew 11676), entry 1 from dispatcher 10181 (weight switch 11685, also punch switch 11693), entries 2 and 5 from dispatcher 10183 (weight switch 11687, the third switch), entry 3 from dispatcher 10184 (trigger volume 11695). Entry 2 = command 2 to links 0, 1, 2 (`idle_two -> idle_three`) | offline (script scan) |
+| Fault and fix in game | the link whose entry-2 record carries command 131072 stays in `idle_two` while the other two reach `idle_three` (B281: link 0 - this matches "column part 0 stays at its second stage" in `CHANGELOG.md`; our tree: link 2, seen in game 2026-11-30 with the table showing `command 131072`). The column is never complete; pillars, rays and a yeti that follow are never born. With R8 applied (our build, 2026-12-01): the table reads `command 2` for every link, the column rises stage by stage (`idle_one`, `idle_two`, then all three links `idle_three` after weight switch 11687); leaving through trigger volume 11695 / dispatcher 10184 puts all links in `idle_sunk`, "Machine power turned off", the energy pillars and yetis appear; DLC 2 played to the credits | in game (our build, Steam) |
+
 ## 11. Triggers, trigger volumes, planes
 
 ### 11.1 Water volumes

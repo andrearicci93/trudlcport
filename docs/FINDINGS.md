@@ -9,6 +9,11 @@ Compact reference of facts the project established. "Verified" = checked against
 * Same material id ⇒ the engine must see identical shader-lib bytes in every DRM (gate `gate_stesso_id`); each translated material gets its own lib id (2756–2774, 2775–2781, 2782; 975/976 are VS/PS donors copied into streamgroups).
 * The engine has **16352 "dead bits"** (unique-id bits); uids ≥ 16352 are no-ops for set and read as alive. DLC ids were shifted by +20000 for 5 intro uids.
 
+## Generalbank title-update data
+Detail: `docs/ENGINE.md` 20.1 and 21.1.
+* The title update only appends to two generalbank tables the DLC 2 player needs: the input action map (Xbox DTP 48 = retail + 6 bindings in set 17, actions 141..147 from pad sources 32 / 3 / 2 / 33) and the GlobalInfo player object list (DTP 2, 28 ids + 857 `doppelganger_casual`). The PC generalbank (and B281) has neither (offline, `tools/generalbank_tu_data_fix.py proof` / `scan`).
+* Both values live in the file the game loads, so they are fixed as data: `tools/generalbank_tu_data_fix.py fix` appends the TU-only entries (taken from `TitleUpdate.000` minus the retail layer at run time); B281: 6 bindings + 1 id, only DTP 47 and DTP 2 change (offline). Without 857 in the list a reload in DLC 2 crashed the camera; with it, no crash (in game, our build).
+
 ## Materials
 * Header: `+0x28..0x37` tuple of 4 shader lib ids (PS pass 0, PS pass 1, lit PS, VS); `+0x38` blend type (5 = alpha-blend additive `SRCALPHA/ONE`, 6 = reverse-subtract variant, 2–4 and 7–9 other modes; via `FUN_00527a80`); `+0x40` bits 3/7 (`0x88`) = translucent sort class only; `+0x4c..0x53` per-pass bytes (`+0x50..0x52` index the 16-byte MaterialParams records); MaterialParams at the internal reloc `0x5C`, count at `+0x58`, registers start at `c100`.
 * PC and Xbox MaterialParams layouts differ per shader family; the mapping is a per-lib-pair permutation/compaction, derived by role signatures (`param_rules`, `work/ws/visual2/rolefix*.py`, `work/ws/contratti`). Blindly scaling them (B41) produced neon-green planks and red tints.

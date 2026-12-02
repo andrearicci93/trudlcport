@@ -51,6 +51,21 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | `dlc_dungeon` water | the dispatcher (script 20418) lowers the water while the sticky `WaterFlowing` is false and raises it otherwise; main room 9594 (script 20415) markers 9622 (low, z -12291) / 9621 (high, z -11126), sewer 9490 (script 20774) markers 9602 / 9623. `WaterFlowing` is set only by the sluice gate in `dlc_water_wheel` (second visit) | offline |
 | Drowning | land enemies in deep water: `ENEMY_CheckThenDrown` (`IsUnderwater` against directionalDeath `+0x34`) -> message 0xab -> drown death | offline |
 
+## 12. Lara's state chart (player moves)
+
+### 12.1 DLC 2 player chart (`doppelganger_casual` DTP 20212): child ids and transition-index lists
+
+| Item | PC | Level |
+|---|---|---|
+| Child id list | an object DRM's root DTP (type-11 section `+0` = DTP id) points at `+0x48` to a 0-terminated u16 list of the objects loaded with the object. PC id = the Xbox id remapped by name through the object lists (base objects 1..821 change their id, the DLC objects from 822 keep it, as `tools/objlists.py` merges the lists). Base game: 794 object DRMs with a list pointer on both sides, 96 lists not empty, 178 ids, every one renumbered and every one equal to the remapped Xbox id, 0 against (`tools/dlc2_player_chart_fix.py proof`) | offline |
+| State records and transition-index lists | state record 0x28 bytes: `+0x00` u16 id, `+0x0e` u16 transition count, pointers at `+0x14` / `+0x18` / `+0x1c` (= `+0x20`), `+0x10` / `+0x24` zero. `[+0x1c]` = u16 list of indices into the chart's transition pointer array; transition block 0x14 bytes {u16 target, u16 kind count, u16 condition count, u16, pointer kinds, pointer conditions, u32}, condition {u16 key, u16 id, u16 value, u8 flags (bit 0 = NOT), u8} | offline |
+| Order is data | the chart walk `0x787570` checks a record's own transitions in list order and takes the first whose conditions hold, then the parent record's | offline |
+| Rule | the PC keeps the order of every list. Base `lara.drm` (Xbox DTP 12647 / PC DTP 850): 1 418 records, the PC array has one transition more (2 374 against 2 373 slots, the later slots renumbered); of 1 015 lists 183 keep the same indices, 1 013 the same transitions in the same order, 2 hold other transitions (PC content changes), 0 the same transitions in another order; no PC index out of range. So when a converted chart has the Xbox transition array slot by slot (same size, same block per slot), its lists are the Xbox lists, each u16 on its own | offline |
+| B281 | `doppelganger_casual` DTP 20212 (root DTP of object 857): child list `+0xde` holds 53, 52, **70**, 858, **71**; the Xbox list (pack11) is 69 bullet_hit, 68 fx_saving_grab_prompt, 70 camerashakes, 858 player_tru_dlc2_extension, 71 g_healthpack -> PC 53, 52, **54**, 858, **55** (in the merged list 70 / 71 are `pr_spear_concentrated` / `pr_thorbolt`). Two records with id 65535 (`+0x3e5b8`, 5 transitions at `+0x56810`; `+0x3e810`, 4 at `+0x56870`) hold `1765 4 9 8 12` / `1765 4 9 8` instead of the Xbox `... 8 9 ...`: the word `+0x56814` / `+0x56874` was swapped as one u32, the neighbours as u16. The transition array (2 480 slots) points to the same blocks as the Xbox, so the indices mean the same transitions. 6 u16 words; check / fix: `tools/dlc2_player_chart_fix.py` | offline |
+| Effect of the child ids | with 70 / 71 the player object loads the spear and thor-bolt projectiles instead of the camera shakes and the health pack object; what that changes in game was not checked | hypothesis |
+| Effect of the order 8 / 9 | slot 8 (-> record 90) needs condition 610 == 1 NOT to hold, slot 9 (-> record 618) needs 610 == 1, neither has kinds; so in one check at most one of them holds and both orders take the same transition - no change in game expected (offline from the data, assuming condition 610, the markup test `0x782810`, gives one value per check) | offline / hypothesis |
+| Costume clone | `dlc_doppel_costume_a` is built from `doppelganger_casual` (19.1) and carries the same DTP 20212: in B281 the same 6 words; `tools/doppel_costume_clone.py build` on the fixed file gives the clone the fixed words | offline |
+
 ## 13. Enemies
 
 ### 13.5 Melee attack records

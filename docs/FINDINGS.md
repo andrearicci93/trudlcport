@@ -19,6 +19,11 @@ Detail: `docs/ENGINE.md` 20.1 and 21.1.
 * PC and Xbox MaterialParams layouts differ per shader family; the mapping is a per-lib-pair permutation/compaction, derived by role signatures (`param_rules`, `work/ws/visual2/rolefix*.py`, `work/ws/contratti`). Blindly scaling them (B41) produced neon-green planks and red tints.
 * Xbox DXN (2-channel normal) textures become PC DXT5 with `x` in R, `y` in A; the translator has an option `dxn` for materials whose normal sampler isn't named `*_Normal_`.
 
+## Particle and light record bytes
+Detail: `docs/ENGINE.md` 4.1 and 5.1.
+* Particle records (0x17c B, object data DTP `[+0x10]`, count u16 `+0x0c`): 66 of 95 word offsets have one byte class on all base objects (471 objects, 11 032 records, 328 877 informative samples, 0 against; offline, `tools/particle_light_bytes_fix.py proof`). B281: `+0x004` (raw) swapped as u32 in 4 records each of `dlc1_uo_raft_bridge` / `dlc1_uo_raft_bridge_spawned` (8 words); `fix` then `scan` exit 0 (offline).
+* Unit light records (0xe0 B, Level `+0x74` -> unit DTP): the light build reads 16 words only as bytes, and the base game keeps the Xbox bytes in all 9 168 such words of 573 records but one re-authored word (offline, same tool). B281: `+0xa8` swapped as u32 in `dlc2_treasure_room_cine` and `dlc_level2_start` (2 words); `fix` then `scan` exit 0 (offline). The effect of both in game is not checked.
+
 ## Shaders
 * Xbox pixel shaders are lit with a light model different from PC's; "transplant" copies the PC light block into the translated Xbox shader using numerically matched inputs/outputs (oracle: base-game pairs, 300/300 self-test).
 * PC stock lit lib 242 has 8 slots (which slot the engine selects for a given draw was not established); the final colour is `lerp(color, c0, fog)` with `fog = tex(s15, (v4.w, c54.z)).x` (the Xbox shaders do the same with their `AttenuationSampler`/s15 read); a harness must return 0 for that fog read.

@@ -1,0 +1,59 @@
+# Data fixes (files the game loads) - catalogue
+
+Every known fault in a file the game loads that the port has to correct, one row per fault family (a tool or one rule
+of a tool): the site, the origin, the rule that fixes it and its test level. Detail per row in `docs/ENGINE.md`.
+
+## What belongs here (and what does not)
+
+A fault belongs in this catalogue when the wrong value lives in a **file the game loads**: a DLC DRM converted from the
+Xbox originals (or data the Xbox title update has and the PC never received). The game takes those values from the
+file at load time, so a patch of the exe or of the running game's memory does not fix them (writing the corrected goo
+ring ledge word into the running game had no effect). Such a fault is a **conversion fault**: the fix is a **rule in a
+tool / in the conversion** that builds the file correctly from the player's own Xbox originals, proven on the base game
+(Eidos' own Xbox -> PC conversion). A DLC file is never shipped or patched as a file.
+
+A fault in **code** or in a constant inside the executable does not belong here.
+
+Rule of thumb: where the wrong value lives decides (loaded file -> here; exe code / constant -> not here); the origin
+(conversion, TU data, upstream) is a separate column.
+
+## Columns
+
+| Column | Meaning |
+|---|---|
+| ID | `D.<name>` = one fault family; `D.<name>.<rule>` = one rule of a tool |
+| Site | DRM / DTP / offset, or the record family the rule covers |
+| Origin | `conversion` = the Xbox -> PC converter wrote a wrong word; `TU data` = data the Xbox title update has and the PC never received; `upstream` = a value the upstream build introduced |
+| What | the fault and its effect |
+| Rule / tool | the tool (and rule) that checks / fixes it; the base proof is named in the tool's docstring and in `docs/ENGINE.md` |
+| Known since / Fixed since | date of the finding / the PR that brings the rule |
+| Needed for | `DLC 1` / `DLC 2` / `DLCs` / `unknown` - where a wrong word was found, never guessed |
+| Test level | `offline` (tool, data compare, code) / `tested in game <date> (place)` - the same levels as `docs/ENGINE.md` |
+
+## Catalogue
+
+| ID | Site | Origin | What | Rule / tool | Known since | Fixed since | Needed for | Test level |
+|---|---|---|---|---|---|---|---|---|
+| D.markuppoly | `dlc2_uo_gooconverter` DTP 22645 +0x938 (markup 2207 poly line, point 24 z) | conversion | ring z 3273.258 written as a u16 pair (-0.0): the upper goo ring ledge ends at the seam, the last piece slanted. Found in our conversion; B281 has the word right (0 wrong words), so the tool is a guard there | rule P1 (every poly-line word u32), `tools/markup_poly_fix.py` | 2026-11-30 | this PR | DLC 2 | tested in game 2026-12-01 (goo room, upper ring: climbed all the way round, our build) |
+| D.halfswap | `yeti_thrall_dlc2_` DTP 24577, `yeti_thrall_armored_dlc2_` DTP 24890 (B281: 4 + 2 words; our conversion: 7 + 10) | conversion | f32 values (B281: 10.0, 90.0, 99.89, 199.78) written as u16 pairs while the same value is a u32 elsewhere in the DTP (read as almost 0); the goo ring word above has the same signature | rule VF, `tools/halfswap_value_fix.py` | 2026-12-01 | this PR | DLC 2 | tested in game 2026-12-01 (yeti thrall and armored yeti: attacks, turning, running normal; our build) - which records the words belong to is open |
+| D.uberorder.R8 | `dlc2_uo_machine_column` DTP 25548 (object command table) | conversion | command value 2 written as a u16 pair (0x20000) and one record kept in Xbox order: one column part stays at its second stage after the third switch | rule R8, `tools/uber_record_order_fix.py` | 2026-11-30 | see separate PR (machine column: object command table) | DLC 2 | see that PR |
+| D.castmember | DLC 2 machine room scripts (member access after a cast) | conversion | a member operand kept from the Xbox layout: crash after "Machine power turned off" | see separate PR (script cast member) | 2026-12-01 | see separate PR (script cast member) | DLC 2 | see that PR |
+| D.meleelink | melee attack records reached only through a follow-up link (`+0x1c8`) | conversion | per-field byte order; a wrong `+0x78` freezes the enemy (B281: 8 words in 3 DLC 2 thralls) | `tools/melee_link_record_fix.py` | - | #22 | DLC 2 | offline (the freeze was seen in game) |
+| D.waveid | SoundPlex Wave leaves `+0` / `+4` | conversion | wave id converted as a DTP id or not mapped: silent leaves (B281: 215 ids in 22 DLC 2 DRMs) | `tools/soundplex_wave_id_fix.py` | - | #20 | DLC 2 | offline |
+| D.mapmesh | sonar map collision meshes (`*_map.drm`, type 13) | conversion | KD nodes swapped as u32 / header and counts left raw: sonar hang, meshes not found (B281: 18 of 22 maps) | `tools/map_mesh_fix.py` | - | #19 | DLCs | offline (the hang was seen in game) |
+| D.watervolume | water volume intro data `+0x10` (unit DRMs) | conversion | linked instance id swapped as u32: the PC reads id 0 (B270 / B281: 27 words in 11 DRMs) | `tools/watervolume_ids.py` | - | #14 | DLCs | offline |
+| D.doppelcostume | `dlc_doppel_costume_a` (clone of `doppelganger_casual`) | conversion | clone built before the audio swap (silent), two input actions 0 of the DLC 2 chart fire the grapple in DLC 1 | `tools/doppel_costume_clone.py` | - | #18 | DLCs | offline |
+
+"Known since" is given where the finding date is recorded; `-` = before this catalogue.
+
+## Open (found, no rule yet)
+
+| Site | What | State |
+|---|---|---|
+| integer words (not a plausible f32) held as a u16 pair while the same Xbox value is a u32 in the same section | many DLC type-7 words of this kind | no general rule: the base game holds the same small value both ways in one section thousands of times; only structure rules (such as R8 of `tools/uber_record_order_fix.py`) can decide |
+| mesh sections (type 12) | a few f32-shaped words of the same kind | no base pairs for type 12 in the pair cache; not ruled |
+
+## How to keep this file current
+
+- One row per fault family; add the row in the PR that brings the rule. Keep the current state, not the history.
+- Name the tool that reproduces the result; no game assets, no private paths, no personal names.

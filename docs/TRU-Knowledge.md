@@ -28,6 +28,15 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 |---|---|---|---|
 | Combo attacks | An enemy's close-combat attacks can chain: after one strike it may jump to a follow-up attack. Follow-ups that are only reached this way were converted the wrong way round | offline | ENGINE 13.5 |
 | Freezing thralls | With such a broken follow-up the enemy starts an attack that never ends and stands frozen (seen in game). A fix tool sets these values as the base game does; in B281 8 values in the three DLC 2 thralls | offline | ENGINE 13.5 |
+| Yeti numbers | A few decimal numbers in the two DLC 2 yetis (such as 10, 90, 199.78) were converted as two half-numbers, so the game reads almost 0. The same number stands correctly a little further on in the same data, which is how a tool finds them; it never fires on the base game. Which yeti setting they are is not known yet | offline | ENGINE 13.6 |
+| Yetis in game | With these numbers fixed (our build) the yeti thrall and the armored yeti attack, turn and run normally, without freezing | in game | ENGINE 13.6 |
+
+## Ledges and rings
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Ledge lines | Objects carry their own ledge lines (edges and rings Lara can hang from) as a list of points. Each number of a point is one 32-bit value, in the base game without exception | offline | ENGINE 14.2 |
+| Goo ring | In our conversion the last point of the upper goo ring in DLC 2 had its height converted as two half-numbers (0 instead of the ring height): the ledge ended at the seam and Lara hung lower on a slanted last piece. Fixed, she climbs all the way round. In B281 this point is already right | in game | ENGINE 14.2 |
 
 ## Maps
 

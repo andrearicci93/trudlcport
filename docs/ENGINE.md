@@ -78,6 +78,20 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Rule | every word of every reachable melee record gets, per field offset, the byte order of a type table derived from the base game Xbox / PC pairs: 22 pairs, 93 tune records, 12 652 words, 0 contradicting; the base link-only record (mayan_thrall) agrees in 136 / 136 words (`tools/melee_link_record_fix.py proof`). Where the table allows several orders, the tune records of the same file decide; still open -> left alone (UNJUDGED) | offline |
 | DLC data | B281: 8 words wrong (4 in tune records, 4 in link-only records) in 3 thrall DRMs (`viking_thrall_dlc2_`, `yeti_thrall_dlc2_`, `yeti_thrall_armored_dlc2_`); `fix` changes only these words, `scan` then passes | offline |
 
+### 13.6 f32 values held as swapped u16 halves (yetis)
+
+| Item | PC | Level |
+|---|---|---|
+| Signature | inside ONE section the same Xbox 32-bit value is a u32 at one offset (PC = Xbox byte-reversed) and a u16 pair at another (PC = Xbox `b1 b0 b3 b2`). For an f32 that is a wrong word: 60.0 reads as 1.2e-41, i.e. practically 0. The goo ring word of 14.2 has the same signature (`454c9422` at DTP 22645 +0x928 as u32, +0x938 as u16 pair) | offline |
+| Cause | the converter (`dlc_generic._convert_drm` route `convert` -> `generic_type0.convert_section0`) types a DLC-new DTP word by the learned type-7 table; where no base structure reached the offset, a coarse key answers and can say u16 pair for a word that is one f32 | offline |
+| Rule VF | in a section of type 0 / 2 / 7 / 13, a word whose Xbox value is a plausible f32 (finite, 1e-5 <= abs <= 1e6) with a non-zero low 24 bits, is not four printable bytes and not a byte-pair run (`b0 == b1`, `b2 == b3`), and that the PC holds as the u16 pair while the same Xbox value is a u32 elsewhere in the section, is a u32. Relocation slots, 0, 0xffffffff and words with the same bytes in both orders are never tested | offline |
+| Proof | base retail pairs (`work/generic/pairs.pkl` of `tools/generic_cache.py`): 990 DRMs, 58 469 sections of types 0 / 2 / 7 / 13, 115 980 f32 u16-pair words tested, the rule fires on 0 (`tools/halfswap_value_fix.py proof`). Without the low-24-bit condition it would hit 186 base byte flags `XX000000` ({u16 0x4000 / 0xc000, u16 0} next to f32 2.0 / -2.0) | offline |
+| Integers | not ruled: the base game holds the same small integer as u32 and as u16 pair in one section thousands of times; only structure rules (such as R8 of the uber command table) can decide | offline |
+| DLC data | B281: 6 words in 2 DRMs - `yeti_thrall_dlc2_` DTP 24577 +0x46a4 (99.89), +0x538c (10.0), +0x5e28 (199.78), +0x627c (90.0); `yeti_thrall_armored_dlc2_` DTP 24890 +0x538c (10.0), +0x6050 (199.78). `fix` changes only these words, `scan` then passes. Our own conversion of the same files had 17 such words (7 / 10) | offline |
+| Which records | `+0x538c` of both DTPs is field `+0x1b8` of a melee tune record (13.5): `tools/melee_link_record_fix.py scan` reaches it and leaves it UNJUDGED (no base evidence; the other tune records of the same file hold the field as a u32), rule VF settles it; no word is changed by both tools | offline |
+| Other words | the record kind and the reader of the other 4 B281 words are not identified | hypothesis |
+| In game | with the rule applied to our conversion (17 words), yeti thrall and armored yeti attack, turn and run normally, with two hits inside one attack and no freeze (2026-12-01, our build, Steam); no before / after comparison of the single values | in game |
+
 ## 14. Markup, maps
 
 ### 14.1 Sonar map collision mesh (`*_map.drm`)
@@ -89,6 +103,16 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Byte order | decided by the place of each word, not learned: floats / counts / indices s32, `+0x54` and int16 vertices s16, the 4-byte fields raw. Base game map pairs (Xbox title update / layers vs PC bigfile, mesh of the same size): 23 meshes with the same content, 295 077 nodes, 258 253 faces, 2 250 506 words follow the rule, 0 against (`tools/map_mesh_fix.py proof`); 16 more were re-baked on PC | offline |
 | DLC data | type 13 has no typed converter, so the generic table got it wrong: in B270 / B281, 18 of 22 DLC maps are wrong - KD node bytes swapped as u32 (e.g. `dlc_yggdrasil_hall01_map`: 749 of 5 933 nodes; the walk at `0x46c566` reads `+0xd` as the leaf count, so an inner node points outside the array), or header `+0x54` / counts / face indices left raw so that the PC finds no mesh at all (16 maps, all small `dlc2_*` rooms among them). `map_mesh_fix.py fix` rewrites 740 611 words in those 18 files; `check` then passes 22 / 22 | offline |
 | Effect | with the swapped KD nodes the PDA sonar hung (seen in game, our build, Steam); that the fixed maps remove the hang and show the missing meshes is not yet confirmed in game | hypothesis |
+
+### 14.2 Object markup poly lines (ledges, rings)
+
+| Item | PC | Level |
+|---|---|---|
+| Layout | object DTP `+0x54` u32 markup count, `+0x58` relocated pointer to the markup records (0x5c bytes each); record `+0x58` = relocated pointer to its poly line {`+0x00` s32 point count, `+0x04 .. +0x0c` zero, `+0x10` points of 16 bytes {f32 x, y, z, w}}. Record `+0x2c` is the markup id (remapped on the PC: 267 base records carry another id) | offline |
+| Rule P1 | every word of a poly line (count, header words, all point words) is a u32: PC = the Xbox word byte-reversed. Base game Xbox / PC pairs: 79 object DTPs, 265 poly lines, 704 points, 3 876 words (2 311 informative) follow it, 0 against (`tools/markup_poly_fix.py proof`) | offline |
+| Cause | the converter types a DLC-new object DTP word by the learned type-7 table, keyed by the label of the region (the record `+0x58` path) and the offset in it. Where no base poly line of that label reaches the offset (from offset 0x180 = point 23 on) the coarse key ('C', root, last path component, offset) answers - u16 pair at offsets 0x180 / 0x18c / 0x198 / 0x19c | offline |
+| DLC data | `dlc2_uo_gooconverter` DTP 22645, poly line of markup 2207 (the upper goo ring, 25 points): our conversion had `+0x938` (point 24 z, 3273.258) as a u16 pair (= -0.0), so the last ring point lay below the ring. B281 has this word right: 0 wrong words in 288 DRMs with an Xbox original (29 object DTPs, 83 poly lines, 2 288 words) - in B281 the tool is a guard | offline |
+| In game | upper goo ring in our build before the fix (2026-11-30): the ledge ended at the seam, Lara hung on the last slanted piece 253 units lower and the camera tilted. After the fix (2026-12-01, two visits): Lara climbed all the way round; second visit 106 of 114 hang log lines at the same height, camera mode 11 throughout, jump-off with a target set (our build, Steam) | in game |
 
 ## 18. Sound
 

@@ -30,6 +30,11 @@ Compact reference of facts the project established. "Verified" = checked against
 | `FUN_004d7680`, `FUN_004d4be0`, `FUN_004d4a00` | UberObject command list / transition | used to trace gate/bridge logic |
 | `FUN_0057ce50` (PC) / `FUN_82223398` (Xbox) | script interpreter, 133 cases | same structure on both |
 
+## Script member operands (cast accesses)
+Detail: `docs/ENGINE.md` 7.1.
+* Script code reaches a member of another object as `op7e <script T>` (cast) then `op11..op15 X`; X is compiled against T's class layout. `dlc_generic.script_rebase` re-lays a DLC class whose base grew on the PC and shifts only the member ops of that class's own code (op0c / op0f / op10), so a cast access from another script keeps the Xbox offset. Rule X_pc = the same member (chain level + index) in T's PC chain; a level with another member count on the PC is matched by name Symbol through proven Symbol pairs only (a guessed Symbol = unprovable, never written). Base game pairs, 21 148 member operands: with `main`'s `DlcIds` 21 132 proven, 40 moved, 16 unprovable, 0 against; with a Symbol twin table 21 148 proven, 53 moved, 0 against (offline, `tools/script_cast_member_fix.py --selftest`).
+* DLC 2 machine room crash at `0x7b35de` after "Machine power turned off" (in game, 2026-11-30): room script 25417 reads the stickybool of switch class 25894 at Xbox +108 instead of PC +120 and the sticky getter `0x7b35a0` takes another member as sticky data. B281: this one word in 10 DLC 2 DRMs; `fix` then `check` 0 wrong (offline). With the same rule on our tree the line passed, the checkpoint was saved and DLC 2 was played to the credits (in game, 2026-12-01, Steam).
+
 ## Cutscenes, audio, physics
 * Cutscene command lists are records `{u16 type, u16 frame}{u32 uid}{u16,u8,u8}{u16 msg, u16 par}[extra]`; `length = 12 + 4*(type>>12)` (format A) or `8 + ...` (B, with initial DTP id); terminator `ffff0000`. Converting them as plain u32 words swaps type/frame and the cinematic never gets `Cine_Start`.
 * Audio: all DLC audio was initially emitted as silence on purpose; real audio = Xbox XMA decoded and re-encoded as IMA ADPCM into the same-size Wave sections / `.mul` streams.

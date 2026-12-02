@@ -17,6 +17,24 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Field offsets | `+0x2c` relative to the object named in the row; `[[a]+b]` = pointer chain |
 | Game data | no assets extracted from the game in this file (see `AGENTS.md`); addresses, structures and rules only |
 
+## 7. Scripts
+
+### 7.1 Script VM: member operands
+
+| Item | PC | Level |
+|---|---|---|
+| Interpreter | `0x57ce50`, jump table `0x57e52c` (index opcode - 1), 133 cases; Xbox `0x82223398`, same structure | offline |
+| Members of the running object | `[self data] + X`: op0c u8 `0x57cf68`, op0d u16 `0x57cf82`, op0e / op10 u32 (one handler `0x57cf9e`), op0f address `0x57cfb8` | offline |
+| Members of another object | `[[obj]+0xc] + X` (obj = the value on the stack, null-safe): op11 u8 `0x57cfcf`, op12 u16 `0x57cffa`, op13 u32 `0x57d029`, op14 address `0x57d04b`, op15 u32 `0x57d06d` | offline |
+| Class of the operand X | own ops: the running script. Other-object ops: the instruction before it - `op7e <script T>` (cast, extra word = id reference to T), an own u32 push op0e / op10 N (declared type of member N) or op13 / op15 N (declared type of that member). Base pairs: nothing else precedes a member op (locals, arguments, return values and array elements are cast with op7e first). X is compiled against T's layout (T, its super, ...) | offline |
+| Converter | `dlc_generic.script_rebase` re-lays a DLC class whose super chain grew on the PC (root size, member offsets, sfi) and shifts op0c / op0f / op10 of **its own** code only. Cast accesses from other scripts keep the Xbox offset; op0d / op0e are not shifted either (0 such words move in the base game or in our DLC tree today) | offline |
+| Fault (DLC 2 machine room) | room script 25417, code `+0x1b0`: `op7e 25894; op14 0x6c; op65 stickybool get`. Class 25894 (base 16787 -> PC 12424: Xbox 108 B, PC 120 B) has its stickybool at Xbox +108, PC +120; the PC kept 108, the `animation` member of the PC base. The stickybool get native `0x7b6220` -> getter `0x7b35a0` takes it as sticky member data (`+8` store, `+0xc` index) and reads `[[+8]+0x14]` -> access violation `0x7b35de` right after the script line "Machine power turned off" | in game (crash 2026-11-30, dump) + offline |
+| Rule | X_pc = the offset of the same member (chain level + index in that class's member list) in T's PC class chain; the PC chain of a DLC target = its copy in the same PC DRM, its supers there, then the PC base store. A word is changed only while it still holds the Xbox operand; any other value is reported (NOT PAIRED) | offline |
+| Name match | a level with another member count on the PC (base class re-authored, e.g. 13962 / PC 9516: 31 vs 43 own members) is matched by the member's name Symbol, through **proven** Xbox -> PC Symbol pairs only: the learned Symbol map, plus a Symbol twin table / placeholder evidence where `dlc_generic.DlcIds` has them. A Symbol that `DlcIds.sym` would interpolate or guess makes the operand unprovable (never wrong, never written): a guessed name can equal another PC member's name (13962 +220: guess 9644 = the PC member at +256, the PC operand is +352) | offline |
+| Base proof | every member op of the base game Xbox / PC script pairs: 21 148 operands (cast 2 195, own 18 291, own push 241, chain 421); 21 112 matched by index, 36 by name (20 through the learned map, 16 need a Symbol twin table). Without twin table (`DlcIds` of current `main`): 21 132 proven, 40 moved, 16 unprovable (classes 13272, 13962, 14512), 0 against the rule. With a twin table: 21 148 proven, 53 moved, 0 against (`tools/script_cast_member_fix.py --selftest`) | offline |
+| DLC data | B281 (253 DRMs with an Xbox original): 10 words wrong, all `25417 +0x1b0` 108 -> 120, one in each DLC 2 DRM that carries script 25417 (`dlc2_ceremony_room`, `dlc2_goo_room`, `dlc2_hall_ceremony_goo`, `dlc2_hall_goo_machine`, `dlc2_hall_machine_ceremony`, `dlc2_machine_room`, `dlc2_treasure_room_cine`, `dlc2_uo_goo_grinder`, `dlc2_uo_gooconverter`, `dlc2_uo_treadmill_block_spawner`); `fix` changes only that word (`6c000014` -> `78000014`), `check` then finds 0. Same with and without twin table (that member is matched by index) | offline |
+| Repaired data | the same rule applied to our own tree: on the second visit of the machine room the script line "Machine power turned off" comes, the checkpoint is saved and the game goes on; DLC 2 then played to the credits (Steam, 2026-12-01). Not yet run with B281 + `fix` | in game (our tree) |
+
 ## 9. Uber objects (state graph in a DTP)
 
 ### 9.1 Object command table

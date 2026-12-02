@@ -154,6 +154,32 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Audio | built before `wave_swap.py`, the clone keeps the 630 silence stubs of its source (B281: 1 784 silent wave sections in 5 DRMs - `doppelganger_casual` 630, `lara_doppelganger` 489, `player_tru_dlc2_extension` 1, `wp_dlc_handgun` 34, the clone 630). `wave_swap.py` fixes the first four (it finds no Xbox source for the clone); `tools/doppel_costume_clone.py build` after the swap gives 0 silent sections in all five | offline |
 | Controls | the clone carries the DLC 2 player's state chart (DTP 20212). Two input transitions there use action 0 (the left-stick axes), dormant in DLC 2 but live in a DLC 1 unit: with the costume in DLC 1 the left stick fired the grapple. The tool sets these two action words to the values of the same transitions in the base player chart (`lara.drm` DTP 850): grapple held 0 -> 46, slot-4 item pressed 0 -> 62; `doppelganger_casual` itself is not touched | offline (the fault was seen in game; the fix is not yet seen in game) |
 
+## 20. Player
+
+### 20.1 GlobalInfo player object list (generalbank DTP 2)
+
+| Item | PC | Level |
+|---|---|---|
+| List | GlobalInfo `[0xe7ee50]` = generalbank DTP 2 `+0xf0`; GlobalInfo `+4` -> {u16 count, u16 pad, `+4` pointer -> u16 object ids} = the player / costume objects | offline |
+| Readers | `0x5c1820` requests a unit's intro objects and `0x5c1900` dumps them on unit unload (`STREAM_DumpObject` `0x5c16d0`), both except the ids in the list; `0x5d4166` rewrites intro records whose object is in the list to the current costume `[0xe7f1c8]`; `0x583441` index of the current costume, `0x6f0acd` next costume of the cycle, `0x5de62d` level init (intro flag 0x80 except for list ids) | offline |
+| TU data | `TitleUpdate.000` generalbank: 29 ids = the 28 retail ids (objects 8..35) + 857 `doppelganger_casual` (the DLC 2 player), appended; retail, PC 1.1 and B281: the 28 | offline |
+| Effect without 857 | the unit unload dumps the DLC 2 player object with the unit's intro objects; on a reload the player spawn returns 0 and the camera faults at `0x5ff851` (seen in game on our build before the fix; no crash on reload with it) | in game |
+| Fix (data) | `tools/generalbank_tu_data_fix.py` rule `playerlist`: a new id block (PC ids + TU-only ids) at the end of DTP 2, the list pointer `+4` retargeted, count 29; the old block stays as unused bytes. Base proof: TU = retail + [857], PC base list = retail. B281: 1 id | offline |
+| Exe alternative (upstream chain stage `keep`) | the call to `0x5c1760` at `0x5de3b5` (level init) goes to `0x1241600`: when `[0xe7f1c8]` is not 0 and not in the list (count <= 62), the list is copied to `0x1241e00`, the GlobalInfo list pointer is set to the copy and the id appended; when the id is already in the list nothing is written. With the data fix and costume 857 the stub finds 857 and changes nothing; it still appends a costume outside the TU list (for example 1031) | offline (disassembly of the B270 exe) |
+
+## 21. Input
+
+### 21.1 Input action map (generalbank PC DTP 47 / Xbox DTP 48)
+
+| Item | PC | Level |
+|---|---|---|
+| Layout | {u32 binding count, u32 -> bindings, u32 source count, u32 -> sources}; binding = 4 bytes {action, set, source A, source B (0xff none)}; source = 0x18 bytes {u8, u8, u16 code, 5 x u32}. PC DTP 47: 167 bindings, 63 sources (PC-authored); Xbox DTP 48: 34 sources | offline |
+| Readers | Lara's chart conditions 150 / 151 / 152 / 153 test bit 4 / not 4 / 0x10 / 0x20 of input action record `<value>` (`0x760b50` / `0x760bc0` / `0x760c40` / `0x760cb0`, the same code on the TU) | offline |
+| TU data | TU DTP 48 = retail (139) + 6 bindings in set 17 (Lara): 141 <- source 32, 142 <- 3, 143 <- 2, 145 <- 33, 146 <- 2, 147 <- 3. The PC has none of them; the 4 sources have the TU descriptor on the PC and are the sources the PC binds to set 1 actions 22 / 12 / 11 / 21 | offline |
+| Effect without them | records 142 / 143 / 147 (the DLC 2 chart's attack requests) and 141 / 145 (shadow power buttons) never see the pad | in game (our build: the states they lead to ran after the fix) |
+| Fix (data) | rule `inputmap`: the TU-only bindings (TU minus retail, TU order) appended after the PC's last binding, sources moved up, pointer `+0xc` and count follow. B281: 6 bindings | offline |
+| Exe alternative (upstream chain stage `loge`) | hook at `0x7820e0` (chart condition check): in doppelganger mode the state bits of set 1 actions 22 / 12 / 11 / 21 are copied into 141..147 (table `0x1240f60`), 141 also from the Shift key. With the data fix these records already read the same sources, in every mode as on the TU | offline (code read) / hypothesis (same bits) |
+
 ## How to keep this file current
 
 - Add to the chapter the topic belongs to (or add the chapter); keep the current state, not the history of how it

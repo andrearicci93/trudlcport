@@ -43,3 +43,12 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 |---|---|---|---|
 | Doppelganger costume | The extra doppelganger costume has no Xbox file of its own; it is a copy of the doppelganger's normal file with a new object number. Copied before the audio was filled in, it stayed silent - copied afterwards, it has the real sounds | offline | ENGINE 19.1 |
 | Costume controls in DLC 1 | The copy carries the DLC 2 player's controls; two of them listened to the left stick, so in DLC 1 the stick fired the grapple. The copy now takes these two from the normal Lara | offline | ENGINE 19.1 |
+
+## Player
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| What the DLC 2 player loads | The DLC 2 player (the doppelganger) names a few objects that are loaded with it. Two of these numbers were not translated to the PC numbering, so it names a spear and a thor-bolt projectile instead of the camera shakes and the health pack object. A fix tool translates them as the base game does | offline | ENGINE 12.1 |
+| Order of the player's moves | For each move state the game tries the possible next moves in a fixed order and takes the first that fits. In two states of the DLC 2 player two entries were swapped; these two can never fit at the same time, so the swap changes nothing - the fix only restores the Xbox order | offline | ENGINE 12.1 |
+| Costume copy | The extra doppelganger costume is a copy of the DLC 2 player and has the same two faults; built again from the fixed file it has them fixed | offline | ENGINE 12.1, 19.1 |
+| In game | What the two wrong object numbers change in game was not checked | hypothesis | ENGINE 12.1 |

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""exe_patches.py - catalogue of every patch site of the PC tru.exe: check an exe, build one, diff two.
+"""exe_patches.py - catalogue of every patch site of the PC tru.exe: check an exe, diff two, list the catalogue.
 
 The catalogue is docs/data/exe_patches.json (human view: docs/EXE_PATCHES.md). One entry per patch (upstream chain
 stage, title-update translation, crash guard, own fix), each with one or more sites:
@@ -7,8 +7,9 @@ stage, title-update translation, crash guard, own fix), each with one or more si
   len       bytes at the site
   file_off  file offset of the site in the patched layout (sections added by a patch are appended to the file)
   orig      expected original bytes (hex), or orig_md5 for long sites; kind "section" = absent in the original
-  patched   patched bytes (hex), or patched_md5 for long sites (the bytes then come from --upstream-exe)
-Entries may name `requires` (other entries that must be in the same exe) and `conflicts` (alternatives).
+  patched   patched bytes (hex), or patched_md5 for long sites (compared by md5)
+Entries may name `requires` (other entries that must be in the same exe) and `conflicts` (alternatives; `check`
+reports the unused side as `replaced`).
 Every entry names `needed_for` (base game / DLC 1 / DLC 2 / DLCs / tool / unknown) with `needed_for_evidence`;
 `list` counts them and refuses (exit 1) a catalogue with a missing or unknown value. Top-level `candidates`: TU
 functions without evidence, not patched (listed only).
@@ -17,17 +18,13 @@ Commands (from the repository root):
   python -I tools/exe_patches.py check EXE [--json OUT] [--catalog CAT]
       every entry: original / patched / mixed / unknown (other bytes), then a summary and the matching profile.
       Exit 0 = every entry is in a known state (original or patched), 1 = at least one mixed / unknown.
-  python -I tools/exe_patches.py build STEAMLESS_EXE OUT_EXE [--profile NAME] [--only ID,..] [--without ID,..]
-                                       [--upstream-exe EXE] [--any-input] [--json OUT]
-      starts from the Steamless output (md5 checked unless --any-input), writes only over checked original bytes,
-      reads every site back and checks the whole result; prints the md5 (and the profile's expected md5).
-      Default selection: --profile ours. Exit 0 = OUT written and verified, 1 = refused (OUT not written).
   python -I tools/exe_patches.py diff OLD_EXE NEW_EXE [--gap N] [--json OUT]
       changed ranges (gap <= N merged, default 8) and new sections; per range the catalogue entry (ID) or "new".
   python -I tools/exe_patches.py list [--catalog CAT]          entries, profiles, Needed for / origin counts,
                                                                 candidates; exit 1 = an entry without a valid Needed for
   python -I tools/exe_patches.py --selftest                     synthetic PE + catalogue, no game data; exit 0 = pass
-Only addresses, lengths, md5 values and states are printed - never game bytes.
+The tool only reads exes; it never writes one. Only addresses, lengths, md5 values and states are printed - never
+game bytes.
 "upstream" in IDs and texts = this repository's exe chain (work/ws/exe_chain/CATENA.md, tools/chain.py).
 """
 import argparse
@@ -41,7 +38,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 DEFAULT_CATALOG = os.path.join(REPO, 'docs', 'data', 'exe_patches.json')
 LONG_ORIG = 64        # original bytes longer than this are kept as md5 only (game code)
-LONG_PATCHED = 256    # patched bytes longer than this are kept as md5 only (taken from the upstream exe)
+LONG_PATCHED = 256    # patched bytes longer than this are kept as md5 only (compared by md5)
 NEEDED_FOR = ('base game', 'DLC 1', 'DLC 2', 'DLCs', 'tool', 'unknown')
 
 
@@ -110,7 +107,6 @@ def load_catalog(path):
     for entry in cat['patches']:
         for site in entry['sites']:
             site['va_int'] = int(site['va'], 16)
-            site['file_off_int'] = int(site['file_off'], 16) if 'file_off' in site else None
     return cat
 
 
@@ -203,156 +199,6 @@ def print_check(path, data, rows, profile):
         count[row['state']] = count.get(row['state'], 0) + 1
     print('entries %d: %s' % (len(rows), ', '.join('%s %d' % (k, count[k]) for k in sorted(count))))
     print('profile: %s' % (profile or 'none (no catalogue profile has exactly these patched entries)'))
-
-
-# ---------------------------------------------------------------- selection
-
-def select(cat, profile, only, without):
-    entries = entry_map(cat)
-    if only:
-        ids = list(only)
-    else:
-        if profile not in cat.get('profiles', {}):
-            raise SystemExit('unknown profile %s (have: %s)' % (profile, ', '.join(cat.get('profiles', {}))))
-        ids = list(cat['profiles'][profile]['ids'])
-    ids = [i for i in ids if i not in set(without)]
-    unknown = [i for i in ids + list(without) if i not in entries]
-    if unknown:
-        raise SystemExit('unknown entry id(s): %s' % ', '.join(unknown))
-    added = add_requires(entries, ids)
-    clash = conflicts(entries, ids)
-    if clash:
-        raise SystemExit('conflicting entries selected: %s' % '; '.join('%s / %s' % pair for pair in clash))
-    return ids, added
-
-
-def add_requires(entries, ids):
-    added = []
-    queue = list(ids)
-    while queue:
-        for need in entries[queue.pop()].get('requires', []):
-            if need not in ids:
-                ids.append(need)
-                added.append(need)
-                queue.append(need)
-    return added
-
-
-def conflicts(entries, ids):
-    chosen = set(ids)
-    pairs = set()
-    for ident in ids:
-        for other in entries[ident].get('conflicts', []):
-            if other in chosen:
-                pairs.add(tuple(sorted((ident, other))))
-    return sorted(pairs)
-
-
-# ---------------------------------------------------------------- build
-
-def patched_bytes(site, upstream):
-    if site.get('patched') is not None:
-        return bytes.fromhex(site['patched'])
-    if upstream is None:
-        raise BuildError('site 0x%x (%d B) needs --upstream-exe (bytes kept as md5 only)' % (site['va_int'], site['len']))
-    off = site['file_off_int']
-    data = upstream[off:off + site['len']]
-    if md5(data) != site['patched_md5']:
-        raise BuildError('upstream exe has other bytes at 0x%x (md5 %s, expected %s)' % (site['va_int'], md5(data)[:8],
-                                                                                       site['patched_md5'][:8]))
-    return data
-
-
-class BuildError(Exception):
-    pass
-
-
-def apply_site(out, site, upstream):
-    off = site['file_off_int']
-    new = patched_bytes(site, upstream)
-    if len(new) != site['len']:
-        raise BuildError('site 0x%x: patched length %d != %d' % (site['va_int'], len(new), site['len']))
-    if site.get('kind') == 'section':
-        if len(out) < off + site['len']:
-            out.extend(bytes(off + site['len'] - len(out)))
-        if bytes(out[off:off + site['len']]) == new:
-            return 'already'
-        if out[off:off + site['len']].strip(b'\0'):
-            raise BuildError('section 0x%x: file range 0x%x is not empty' % (site['va_int'], off))
-        out[off:off + site['len']] = new
-        return 'written'
-    have = bytes(out[off:off + site['len']])
-    if have == new:
-        return 'already'
-    if not matches(have, site.get('orig'), site.get('orig_md5')):
-        raise BuildError('site 0x%x: bytes are not the expected original (md5 %s)' % (site['va_int'], md5(have)[:8]))
-    out[off:off + site['len']] = new
-    return 'written'
-
-
-def build(cat, data, ids, upstream):
-    entries = entry_map(cat)
-    out = bytearray(data)
-    log = []
-    ordered = sorted(ids, key=lambda i: entries[i].get('order', 1000))
-    for ident in ordered:
-        for site in entries[ident]['sites']:
-            if site['file_off_int'] is None:
-                raise BuildError('entry %s site 0x%x has no file_off' % (ident, site['va_int']))
-            log.append((ident, site['va'], apply_site(out, site, upstream)))
-    verify_build(cat, bytes(out), ids)
-    return bytes(out), log
-
-
-def verify_build(cat, data, ids):
-    pe = Pe(data)
-    entries = entry_map(cat)
-    for ident in ids:
-        state, _ = entry_state(pe, entries[ident])
-        if state != 'patched':
-            raise BuildError('read-back: entry %s is %s after the build' % (ident, state))
-
-
-def run_build(args, cat):
-    data = open(args.input, 'rb').read()
-    base = cat['base']['steamless_md5']
-    if md5(data) != base and not args.any_input:
-        print('refused: input md5 %s is not the Steamless output %s (use --any-input to start elsewhere)' % (md5(data), base))
-        return 1
-    if os.path.abspath(args.output) == os.path.abspath(args.input):
-        print('refused: output = input')
-        return 1
-    ids, added = select(cat, args.profile, split_ids(args.only), split_ids(args.without))
-    upstream = open(args.upstream_exe, 'rb').read() if args.upstream_exe else None
-    try:
-        out, log = build(cat, data, ids, upstream)
-    except BuildError as err:
-        print('refused: %s (nothing written)' % err)
-        return 1
-    with open(args.output, 'wb') as handle:
-        handle.write(out)
-    report_build(args, cat, ids, added, log, out)
-    return 0
-
-
-def report_build(args, cat, ids, added, log, out):
-    written = sum(1 for row in log if row[2] == 'written')
-    print('input md5 %s' % md5(open(args.input, 'rb').read()))
-    print('entries %d (%s)%s' % (len(ids), ', '.join(sorted(ids)), '; added as required: ' + ', '.join(added) if added else ''))
-    print('sites %d: written %d, already patched %d' % (len(log), written, len(log) - written))
-    rows, profile = check_exe(cat, out)
-    bad = unknown_rows(rows)
-    print('read-back: %d entries checked, %d mixed / unknown%s' % (len(rows), len(bad), (': ' + ', '.join(bad)) if bad else ''))
-    expect = cat.get('profiles', {}).get(profile or '', {}).get('md5')
-    print('output %s  md5 %s  %d bytes  profile %s%s' % (args.output, md5(out), len(out), profile or 'none',
-                                                         '' if not expect else ('  (expected %s: %s)' % (expect[:8], 'MATCH' if expect == md5(out) else 'DIFFERENT'))))
-    if args.json:
-        write_json(args.json, {'output_md5': md5(out), 'entries': sorted(ids), 'added': added, 'profile': profile,
-                               'sites': [{'id': i, 'va': v, 'result': r} for i, v, r in log]})
-
-
-def split_ids(text):
-    return [part.strip() for part in (text or '').split(',') if part.strip()]
 
 
 # ---------------------------------------------------------------- diff
@@ -556,12 +402,34 @@ def prepare(cat):
     return cat
 
 
+def selftest_patch(cat, data, ids, payload):
+    """self-test only: the synthetic PE with the patched bytes of the entries `ids` at their file offsets"""
+    entries = entry_map(cat)
+    out = bytearray(data)
+    for ident in ids:
+        for site in entries[ident]['sites']:
+            write_site(out, site, payload)
+    return bytes(out)
+
+
+def write_site(out, site, payload):
+    """self-test only: hex sites from the catalogue, md5-only sites from the synthetic payload at the same offset"""
+    off = site['file_off_int']
+    end = off + site['len']
+    if len(out) < end:
+        out.extend(bytes(end - len(out)))
+    if site.get('patched') is not None:
+        out[off:end] = bytes.fromhex(site['patched'])
+        return
+    out[off:end] = payload[off:end]
+
+
 def selftest():
     base, table = synth_pe()
     cat, section = synth_catalog(base, table)
     prepare(cat)
-    upstream = bytearray(base) + bytearray(0x200)
-    upstream[0x1600:0x1800] = section
+    payload = bytearray(base) + bytearray(0x200)
+    payload[0x1600:0x1800] = section
     results = []
 
     def expect(name, cond):
@@ -570,54 +438,27 @@ def selftest():
 
     rows, _ = check_exe(cat, base)
     expect('check: plain exe = every entry original', all(r['state'] == 'original' for r in rows))
-    ids, added = select(cat, 'all', [], [])
-    expect('select: profile all (4 entries, nothing added)', len(ids) == 4 and not added)
-    try:
-        build(cat, base, ids, None)
-        expect('build: long section without --upstream-exe is refused', False)
-    except BuildError:
-        expect('build: long section without --upstream-exe is refused', True)
-    out, log = build(cat, base, ids, bytes(upstream))
+    out = selftest_patch(cat, base, cat['profiles']['all']['ids'], bytes(payload))
     rows, profile = check_exe(cat, out)
-    expect('build all: read-back every selected entry patched, profile all', profile == 'all')
-    expect('build all: section appended (file grew by 0x200)', len(out) == len(base) + 0x200)
-    expect('build all: Pe sees 3 sections', len(Pe(out).sections) == 3)
+    expect('check: exe with every entry of profile all patched -> profile all', profile == 'all')
+    expect('check: Pe sees the appended section (3 sections)', len(Pe(out).sections) == 3)
     states = {r['id']: r['state'] for r in rows}
     expect('check: unselected alternative inplace2 reads as replaced (by inplace)', states['inplace2'] == 'replaced')
-    expect('check: built exe has no mixed / unknown entry', not unknown_rows(rows))
-    ids2, added2 = select(cat, None, ['hook'], [])
-    expect('select: --only hook adds the required newsec', 'newsec' in ids2 and added2 == ['newsec'])
-    try:
-        select(cat, None, ['inplace', 'inplace2'], [])
-        expect('select: conflicting entries are refused', False)
-    except SystemExit:
-        expect('select: conflicting entries are refused', True)
-    ids3, _ = select(cat, 'all', [], ['inplace'])
-    out3, _ = build(cat, base, ids3, bytes(upstream))
-    expect('build --without inplace leaves its site original',
-           {r['id']: r['state'] for r in check_exe(cat, out3)[0]}['inplace'] == 'original')
+    expect('check: patched exe has no mixed / unknown entry', not unknown_rows(rows))
     broken = bytearray(base)
     broken[0x410] ^= 0xff
-    try:
-        build(cat, bytes(broken), ['laa', 'hook', 'newsec'], bytes(upstream))
-        expect('build: foreign bytes at a site are refused', False)
-    except BuildError:
-        expect('build: foreign bytes at a site are refused', True)
     rows_b, _ = check_exe(cat, bytes(broken))
     expect('check: foreign bytes read as unknown', {r['id']: r['state'] for r in rows_b}['hook'] == 'unknown')
     half = bytearray(base)
     half[0x96:0x98] = bytes.fromhex('2301')
     rows_h, prof_h = check_exe(cat, bytes(half))
     expect('check: only laa patched -> profile small', prof_h == 'small')
-    rebuilt, log2 = build(cat, out, ['laa', 'hook', 'inplace', 'newsec'], bytes(upstream))
-    expect('build on an already built exe: hooks reported as already patched',
-           any(result == 'already' for _, _, result in log2) and rebuilt == out)
     ranges = changed_ranges(base, out, 8)
     kinds = [(k, va) for k, va, _, _ in ranges]
     expect('diff: new section reported', ('section', 0x403000) in kinds)
     expect('diff: hook range catalogued as hook', any(owners(cat, va, n) == ['hook'] for k, va, n, _ in ranges if va == 0x401010))
     exact = changed_ranges(base, out, 0)
-    expect('diff: every merged range of a full build is catalogued',
+    expect('diff: every merged range of the fully patched exe is catalogued',
            all(range_status(cat, owners(cat, va, n), exact, va, n) == 'catalogued' for _, va, n, _ in ranges))
     extra = bytearray(out)
     extra[0x420] ^= 0x55
@@ -637,22 +478,13 @@ def selftest():
 # ---------------------------------------------------------------- main
 
 def parse_args(argv):
-    ap = argparse.ArgumentParser(description='tru.exe patch catalogue: check / build / diff')
+    ap = argparse.ArgumentParser(description='tru.exe patch catalogue: check / diff / list / --selftest')
     ap.add_argument('--selftest', action='store_true')
     ap.add_argument('--catalog', default=DEFAULT_CATALOG)
     sub = ap.add_subparsers(dest='cmd')
     c = sub.add_parser('check')
     c.add_argument('exe')
     c.add_argument('--json')
-    b = sub.add_parser('build')
-    b.add_argument('input')
-    b.add_argument('output')
-    b.add_argument('--profile', default='ours')
-    b.add_argument('--only')
-    b.add_argument('--without')
-    b.add_argument('--upstream-exe')
-    b.add_argument('--any-input', action='store_true')
-    b.add_argument('--json')
     d = sub.add_parser('diff')
     d.add_argument('old')
     d.add_argument('new')
@@ -672,8 +504,6 @@ def main(argv):
     cat = load_catalog(args.catalog) if os.path.isfile(args.catalog) else {'patches': [], 'profiles': {}, 'base': {}}
     if args.cmd == 'check':
         return run_check(args, cat)
-    if args.cmd == 'build':
-        return run_build(args, cat)
     if args.cmd == 'diff':
         return run_diff(args, cat)
     return run_list(cat)

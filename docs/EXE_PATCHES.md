@@ -3,8 +3,8 @@
 Every known change to the PC executable that the port needs, applies or considers: the upstream exe chain (crash
 guards, title-update (TU) code translated by upstream, upstream's own code), TU code we translate in place, and the
 state of each one. One entry per patch, one or more sites per entry. Machine-readable twin (the source of truth for
-the tool): `docs/data/exe_patches.json`. Tool: `tools/exe_patches.py` (`check` / `build` / `diff` / `list`,
-`--selftest`).
+the tool): `docs/data/exe_patches.json`. Tool: `tools/exe_patches.py` (`check` / `diff` / `list`, `--selftest`; it
+only reads exes).
 
 Addresses are PC virtual addresses (image base 0x400000; header bytes = 0x400000 + file offset) of the
 Steamless-unpacked Steam `tru.exe` v1.1. TU / retail addresses are Xbox 360 (base 0x82000000). `tru+X` in older notes =
@@ -39,8 +39,8 @@ evidence at hand.
 A fault belongs in this catalogue when it lives in **code** (or in constants inside the executable): the PC exe
 never received the Xbox title update, so TU logic and TU constants are missing and can only be added by patching the
 exe (in place or in a new section). Upstream crash guards and upstream code fixes are exe changes for the same reason.
-The fix is a byte patch of the player's own Steam exe, applied by `tools/exe_patches.py build` after checking the
-original bytes.
+The fix is a byte patch of the player's own Steam exe; this catalogue records every site with its original and
+patched bytes, and `tools/exe_patches.py check` verifies any exe against them.
 
 A fault in a **file the game loads** (DLC DRMs converted from the Xbox originals, TU data files) does not belong here,
 even when the symptom looks the same in game: the game takes those values from the file at load time, so patching
@@ -66,16 +66,18 @@ fixes); the origin (TU, conversion, upstream) is a separate column.
 | ours_b138 (first) | `2ce1444f1a2bded1b6a7ac5ced9b3e1e` | B138 + `B274` + `ours.k13a` + `ours.k13b` + `ours.tu5e7db0` (no upstream payload), 2026-12-01 | `ours_b138_0112` |
 | ours_b138 | `a077a515b3d674faab281e8651a0d065` | the first ours_b138 + `ours.tu6fe790` (hook + cave in the `.text` zero tail, no new section); the exe the fork played on 2026-12-01 | `ours_b138` |
 
-All profiles were built from the Steamless output with `tools/exe_patches.py build` on 2026-12-01; the four
-upstream md5 values (build_exe.sh, B138, B270, B274) came out exactly, so the catalogue covers every byte upstream
-changes. The upstream chain itself (35 stages + `tu616`, stage -> md5 -> script) is in
+Every profile was rebuilt in our fork on 2026-12-01 from the Steamless output and the catalogue sites, byte for byte
+(md5 MATCH: `build_exe_sh` `f47814ff`, `b138` `5560abac`, `b270` `2b7ee74c`, `b274` `eee91f78`, `ours` `6f795ed4`,
+`ours_b138_0112` `2ce1444f`, `ours_b138` `a077a515`); the build mode used for that is not part of this repository.
+The four upstream md5 values (build_exe.sh, B138, B270, B274) came out exactly, so the catalogue covers every byte
+upstream changes. The upstream chain itself (35 stages + `tu616`, stage -> md5 -> script) is in
 `work/ws/exe_chain/CATENA.md` / `tools/chain.py`; most stage scripts are not in this repository, so the catalogue
 takes those bytes from the exe compare (Steamless -> B270, 1306 changed bytes outside the new sections, every one
 assigned to exactly one entry; `diff` Steamless -> B270: 106 ranges, all catalogued).
 
 ## In game 2026-12-01
 
-Steam PC, exe `ours_b138` (md5 `a077a515...`, built with `build --profile ours_b138`), DLC 2 played to the credits
+Steam PC, exe `ours_b138` (md5 `a077a515...`, rebuilt in our fork from that profile), DLC 2 played to the credits
 without a crash. A/B = the same spot with the entry's original bytes and with the patch:
 
 | Entry | Original | Patched | Level |
@@ -188,24 +190,20 @@ the doppelganger camera settings (TU DTP 21237; the PC settings DTP 20 has no en
 
 ```
 python -I tools/exe_patches.py check EXE [--json OUT]                 # state per entry; exit 0 = all known
-python -I tools/exe_patches.py build STEAMLESS_EXE OUT_EXE --profile ours_b138
-python -I tools/exe_patches.py build STEAMLESS_EXE OUT_EXE --profile b274 --upstream-exe B270_EXE
-python -I tools/exe_patches.py build STEAMLESS_EXE OUT_EXE --profile b138 --only B274,ours.k13a
 python -I tools/exe_patches.py diff OLD_EXE NEW_EXE [--json OUT]       # changed ranges -> entry or "new (candidate)"
 python -I tools/exe_patches.py list                                    # entries, profiles, Needed for / origin counts; exit 1 = Needed for missing
-python -I tools/exe_patches.py --selftest                              # synthetic PE, 22 checks
+python -I tools/exe_patches.py --selftest                              # synthetic PE, 14 checks
 ```
 
-`--profile b274` with the B270 exe as `--upstream-exe` rebuilds the unpublished B274 exe (`eee91f78...`) from the
-Steamless output. The JSON was generated in the fork from the exe compare (Steamless -> B270) and the stage table of
-`CATENA.md`; the generator is not part of this repository, so new entries are added to the JSON by hand and checked
-with `list` (Needed for) and `check` / `build` (bytes).
+The tool only reads exes. A profile names the entries of one reference exe and its md5; `check` names the profile an
+exe matches (`b274` = the unpublished B274 exe `eee91f78...`). Each profile was rebuilt in our fork byte for byte (see
+"Reference executables"). The JSON was generated in the fork from the exe compare (Steamless -> B270) and the stage
+table of `CATENA.md`; the generator is not part of this repository, so new entries are added to the JSON by hand and
+checked with `list` (Needed for) and `check` / `diff` (bytes, against an exe that holds them).
 
-`build` writes only over checked original bytes (or skips a site that already holds the patch), reads every entry
-back and prints the md5 and the matching profile. Sites longer than 256 bytes (the four new sections, the `dlc2data`
-cave) are kept as md5 only; they come from `--upstream-exe` (the B270 exe) and are checked by md5. `--only` adds
-required entries (`requires`, e.g. every hook into a new section needs `up.sections`) and refuses alternatives chosen
-together (`conflicts`).
+Sites longer than 256 bytes (the four new sections, the `dlc2data` cave) are kept as md5 only; `check` compares them by
+md5. `requires` names entries that must be in the same exe (e.g. every hook into a new section needs `up.sections`);
+`conflicts` names alternatives on the same site, and `check` reports the unused side as `replaced`.
 
 ## Run-time patches in the fork
 

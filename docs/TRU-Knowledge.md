@@ -4,6 +4,14 @@ The same knowledge as `docs/ENGINE.md`, without addresses: what the game does an
 Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (seen in a running game), **offline**
 (proven by a tool, a data comparison or the code), **hypothesis** (not proven).
 
+## Puzzle machines
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Command lists | A moving puzzle object (a machine with several parts) has a small list of commands; a switch sends one line of it, and each line tells each part which step to go to. Every number in that list is a plain 32-bit value, and the PC base game stores all of them turned round from the Xbox | offline | ENGINE 9.1 |
+| DLC 2 machine column | In the converted machine column one command was turned round the wrong way, so after the third switch one of the three column parts got a step number it does not know and stayed one stage down; the column was never complete and what follows it (energy pillars, light rays, a yeti) never came. A fix tool turns these numbers round as the base game does - in B281 4 numbers in this one file | offline | ENGINE 9.1 |
+| In game | With the fixed command list the column rose all the way, the room powered down when leaving it and DLC 2 could be played to the end (our build, same rule) | in game | ENGINE 9.1 |
+
 ## Water
 
 | Topic | What it means | Level | Detail |

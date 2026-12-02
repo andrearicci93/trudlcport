@@ -54,6 +54,12 @@ Detail: `docs/ENGINE.md` 14.1.
 Detail: `docs/ENGINE.md` 13.5.
 * Melee attack records (0x21c B + s16 list) that the game reaches only through a follow-up link (`+0x1c8`) have no base twin, so the converter typed them by the learned table; a wrong `+0x78` {type, anim} freezes the enemy (seen in game). Typed by a table from the base game pairs: 12 652 words, 0 contradicting (offline, `tools/melee_link_record_fix.py proof`). B281: 8 words in 3 DLC 2 thrall DRMs; `fix` then `scan` pass (offline).
 
+## Uber object command table (machine column)
+Detail: `docs/ENGINE.md` 9.1.
+* The object command table of an uber block (`+0x10` count, `+0x14` entries {word, record count, records}, records {link index, message kind, value}) holds u32 words only: the base game has all 1 214 informative words byte-reversed Xbox -> PC, 0 kept (offline, `tools/uber_record_order_fix.py proof`, which also proves the other uber record rules R1 - R7 with 0 words to change). The executor `0x4d77a0` skips a record whose link index is out of range; a command value that no transition matches is dropped silently.
+* B281 (offline): `dlc2_uo_machine_column` DTP 25548 has 4 wrong words - entry 2 record 0 value `00 00 02 00` (command 0x20000 instead of 2 for link 0, sent by the third switch) and entry 5 record 1 kept in Xbox order; no other uber DTP of B281 breaks a rule. `fix` changes exactly these words, `scan` then passes.
+* In game (our build, Steam, 2026-12-01, the same rule on our tree): the column rose stage by stage to `idle_three` on all three links; leaving the room powered the machine off, the energy pillars and yetis appeared and DLC 2 played to the credits.
+
 ## Flashlight shadows (PC, verified in game on GOG, Nov 2026)
 
 The PC flashlight data already has the Xbox shadow spot light (`g_personal_light` DTP 3404, entry 3 = record 3407,

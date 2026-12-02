@@ -12,17 +12,6 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | DLC 2 machine column | In the converted machine column one command was turned round the wrong way, so after the third switch one of the three column parts got a step number it does not know and stayed one stage down; the column was never complete and what follows it (energy pillars, light rays, a yeti) never came. A fix tool turns these numbers round as the base game does - in B281 4 numbers in this one file | offline | ENGINE 9.1 |
 | In game | With the fixed command list the column rose all the way, the room powered down when leaving it and DLC 2 could be played to the end (our build, same rule) | in game | ENGINE 9.1 |
 
-## The game program (exe)
-
-| Topic | What it means | Level | Detail |
-|---|---|---|---|
-| Why the exe is patched | The PC game never received the Xbox title update. Rules the DLCs rely on that live in the program itself (new climbing types, new damage types, the doppelganger player) are missing and can only be added by changing bytes of the player's own exe | offline | EXE_PATCHES |
-| Exe or data | A wrong value inside the program is fixed in the exe; a wrong value in a DLC file the game loads is fixed by the converter. Writing a corrected DLC value into memory while the game ran changed nothing | in game | EXE_PATCHES "What belongs here" |
-| One list of every change | Every exe change of the B-numbered builds, stage by stage, is listed with its bytes, what it is for and how far it is tested; a tool checks any exe against the list; the known exes were rebuilt from the list byte for byte | offline | EXE_PATCHES |
-| Ledge depth (B274) | The title update lets Lara grab a ledge above a slightly higher floor than PC 1.1 does. Without it she does not grab one DLC 2 goo-room ledge and falls into the goo; with it she grabs it | in game | EXE_PATCHES B274 |
-| Rock-vein jumps (K13a) | DLC 2 adds new climbing types (rock veins). PC 1.1 does not know their jump settings, so a jump from a ledge aimed at the wrong place; with the title-update rule it aims at the vein | in game | EXE_PATCHES ours.k13a |
-| Camera on a vein | While Lara hangs on a vein the title update switches the camera to a climbing mode; PC 1.1 keeps the normal mode | in game | EXE_PATCHES ours.tu5e7db0 |
-
 ## Water
 
 | Topic | What it means | Level | Detail |
@@ -71,3 +60,14 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Order of the player's moves | For each move state the game tries the possible next moves in a fixed order and takes the first that fits. In two states of the DLC 2 player two entries were swapped; these two can never fit at the same time, so the swap changes nothing - the fix only restores the Xbox order | offline | ENGINE 12.1 |
 | Costume copy | The extra doppelganger costume is a copy of the DLC 2 player and has the same two faults; built again from the fixed file it has them fixed | offline | ENGINE 12.1, 19.1 |
 | In game | What the two wrong object numbers change in game was not checked | hypothesis | ENGINE 12.1 |
+
+## The game program (exe)
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Why the exe is patched | The PC game never received the Xbox title update. Rules the DLCs rely on that live in the program itself (new climbing types, new damage types, the doppelganger player) are missing and can only be added by changing bytes of the player's own exe | offline | EXE_PATCHES |
+| Exe or data | A wrong value inside the program is fixed in the exe; a wrong value in a DLC file the game loads is fixed by the converter. Writing a corrected DLC value into memory while the game ran changed nothing | in game | EXE_PATCHES "What belongs here" |
+| One list of every change | Every exe change of the B-numbered builds, stage by stage, is listed with its bytes, what it is for and how far it is tested; a tool checks any exe against the list; the known exes were rebuilt from the list byte for byte | offline | EXE_PATCHES |
+| Ledge depth (B274) | The title update lets Lara grab a ledge above a slightly higher floor than PC 1.1 does. Without it she does not grab one DLC 2 goo-room ledge and falls into the goo; with it she grabs it | in game | EXE_PATCHES B274 |
+| Rock-vein jumps (K13a) | DLC 2 adds new climbing types (rock veins). PC 1.1 does not know their jump settings, so a jump from a ledge aimed at the wrong place; with the title-update rule it aims at the vein | in game | EXE_PATCHES ours.k13a |
+| Camera on a vein | While Lara hangs on a vein the title update switches the camera to a climbing mode; PC 1.1 keeps the normal mode | in game | EXE_PATCHES ours.tu5e7db0 |

@@ -4,6 +4,16 @@ The same knowledge as `docs/ENGINE.md`, without addresses: what the game does an
 Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (seen in a running game), **offline**
 (proven by a tool, a data comparison or the code), **hypothesis** (not proven).
 
+## Converted data, byte order
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Learned typing | The converter turns most DLC data round by a table it learned from the base game. Where the base game never showed a field, the table guesses - and some values end up with their bytes in the wrong order | offline | ENGINE 2.2 |
+| Copies of base data | Some DLC data is an exact copy of base-game data (for example colour ramps in the DLC 2 Yggdrasil areas). The PC already has these copies, so the fix takes them word for word | offline | ENGINE 2.2 |
+| Area set-up data | Each area lists what it places (objects, markers, water); parts of that list were turned round in 13 DLC areas. A fix tool sets them as the base game stores its own areas | offline | ENGINE 2.2 |
+| Switches and machines | One action value of the DLC 2 adrenaline capsule switch and three sound-switch values of the DLC 1 dragon slider were turned round as well | offline | ENGINE 2.2 |
+| In game | What each single value changes was not measured in game | hypothesis | ENGINE 2.2 |
+
 ## Puzzle machines
 
 | Topic | What it means | Level | Detail |

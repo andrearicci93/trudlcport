@@ -48,6 +48,11 @@ Detail: `docs/ENGINE.md` 7.1.
 * Physics records for custom-range grapple rings (tag `0x404`): the enable byte at `+4` must stay raw.
 * u16-swapped type words in PC SoundPlex nodes (e.g. `0xB0000`) fall to the walker's default case and return NULL harmlessly (costume DTPs, knight_thrall, adren_trap).
 
+## Typed record families (learned type-7 table)
+Detail: `docs/ENGINE.md` 2.2.
+* DLC DTPs without a same-size base twin are typed word by word by the learned type-7 table; where no base sample reached a field the word comes out with the right bytes in the wrong order. Four record families have a firm rule from the base-game pairs (offline, `tools/typed_family_fix.py proof`, 0 against): base copies (8 979 ids, the PC base copy word for word), unit DTP intro data (intro `+0x7c` u32, intro data blocks by object and size, names raw, water volume u16 pairs, a pointer-path table over 77 base units), uber action argument words (kind 6 `+4` raw, kind 11 / 20 `+4` s32) and SoundPlex type 9 record `+0` (u16 pair, 934 base words).
+* B281 (offline): 322 words in 16 DRMs - base copies 206 in 3 (`dlc_yggdrasil_end`, `dlc_yggdrasil_hall01`, `dlc_yggdrasil_hall02`), unit DTP intro data 112 in 13, uber action 1 (`dlc2_uo_capsuleadren_switch`), SoundPlex type 9 3 (`dlc1_uo_dragon_slider`). `fix` then `scan` exit 0; only the planned words change.
+
 ## Water volumes (intro data of object 7)
 Detail: `docs/ENGINE.md` 11.1; effect in game is open: `docs/INVESTIGATION.md` 11.
 * Reader (offline, PC exe): `WATERVOLUME_ProcessIntroData` `0x6ac720` reads the 0xc0-byte intro data block as `+0x12` u16 = intro id of a linked instance (`INSTANCE_Find`, volume `+0xb4`), `+0x4c` u16 -> volume `+0xc0`, `+0x4e` u16 = flags -> volume `+0x7c` (0x2 ocean; 0x4 / 0x8 surface parameters, used only with a linked instance). So block words `+0x10` and `+0x4c` are **u16 pairs**, not u32; the open "Watervolume field `+0x10`" is this linked instance id.

@@ -17,6 +17,22 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Field offsets | `+0x2c` relative to the object named in the row; `[[a]+b]` = pointer chain |
 | Game data | no assets extracted from the game in this file (see `AGENTS.md`); addresses, structures and rules only |
 
+## 2. Containers, sections, ids, relocations
+
+### 2.2 Typed record families (words the learned type-7 table typed wrong)
+
+| Item | PC | Level |
+|---|---|---|
+| Cause | a DLC DTP without a same-size base twin takes the converter's generic `convert` route: each word is classed by the learned type-7 table (label key + Xbox value shape). Where no base sample reached the field, a coarse key answers and the word gets the right four bytes in the wrong order for the field width (u32 swapped where the field is a u16 pair or bytes, or the other way round) | offline |
+| Rule frame | each family below is ruled from base-game Xbox / PC pairs (`tools/typed_family_fix.py proof`, counts pinned); a word is changed only when the PC word is another byte order of the Xbox word, anything else is reported and left | offline |
+| Base copies | a DLC DTP whose Xbox payload equals the base Xbox DTP of the same id: the PC payload is the PC base copy word for word; a 36-byte DLC trailer after the payload (ends `cafebabe`) is kept. Base game: 8 979 DTP ids with one Xbox content, every one with exactly one PC content | offline |
+| Unit DTP intro data | unit DTP = target of Level `+0x74`; intro records of 0x90 bytes (count `+0xc`, array `+0x10`, object id u16 `+0x50`, data pointer `+0x78`). Intro `+0x7c` is a u32 (595 base intros); intro data blocks have one byte order per (PC object id, block size) over the base intros of four l7 units (10 keys, 181 words); name strings at pointer targets stay raw (1 167 words); the water volume block words `+0x10` / `+0x4c` are u16 pairs (11.1); root `+0xa4` block `+0x90` / `+0x94` follow the unit's base twin (the l7 unit whose Level shares at least half of the non-zero words at the same offset) | offline |
+| Unit DTP path table | every other region of the unit DTP labelled by its pointer path from the root; votes from 77 base units with equal intro lists (774 257 samples). One unit held out at a time: exact key 3 wrong of 315 349 decided, wildcard key 21 of 203 862, root `+0x1a4` stride key 0 of 19 526; a key decides only with at least 10 votes of the same zero / non-zero byte shape as the word | offline |
+| Uber action argument words | action records of 16 bytes {kind, `+4`, `+8`, `+0xc`} in the node lists of an uber object (object DTP `+0xc8` -> block with magic `0x8080b00b`). Base game: 195 uber DTPs; firm rules kind 6 `+4` raw (the reader `0x4837d0` takes one byte), kind 11 and 20 `+4` s32; kind 2 / 3 `+4` are play-anim requests and not ruled here | offline |
+| SoundPlex type 9 records | node type 9: record count byte `+6`, records of 0x1c bytes at `[+8]`; record `+0` is read as a u16 (`movzx` at `0x587ff6` / `0x592728`), so the PC word is the u16 pair of the Xbox word. Base game: 138 DTPs, 934 words, 0 against (128 more read the same either way) | offline |
+| B281 | 322 words in 16 DRMs: base copies 206 in 3 (colour ramp DTP 18577 in `dlc_yggdrasil_end` / `dlc_yggdrasil_hall02`, 82 each; DTP 19397 in `dlc_yggdrasil_hall01`, 42; ramp bytes 00 01 02 03 ... swapped as u32), unit DTP intro data 112 in 13 DLC 1 / DLC 2 units (26 of them are water volume words of 11.1), uber action 1 (`dlc2_uo_capsuleadren_switch` DTP 25839 `+0x6c4`), SoundPlex type 9 3 (`dlc1_uo_dragon_slider` DTP 23637). Check / fix: `tools/typed_family_fix.py` | offline |
+| Effect | the single words were not measured in game | hypothesis |
+
 ## 7. Scripts
 
 ### 7.1 Script VM: member operands

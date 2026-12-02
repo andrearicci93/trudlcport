@@ -15,9 +15,12 @@ index +0xc) -> access violation.
 
 Rule: X is the offset of one member of T's class chain (level = T, its super, ...; index in that class's member
 list). X_pc = the offset of the member with the same level and index in T's PC class chain (same chain length and the
-same member count at that level, else the word is not touched and reported). The PC chain of a DLC target is its
+same member count at that level, else by name as below; no match = not touched). The PC chain of a DLC target is its
 copy in the same PC DRM, then its supers in that DRM, then the PC base store (resident / base-game scripts).
 Only words whose PC operand is still the Xbox operand are changed; a PC operand that is neither is NOT PAIRED.
+Base classes re-authored on the PC (other member count at a level) are matched by the member's name Symbol, but only
+through a proven Xbox -> PC Symbol pair (proven_sym: learned map, plus Symbol twins / placeholder evidence where
+dlc_generic.DlcIds has them); a Symbol DlcIds.sym would have to guess makes the operand unprovable, never written.
 
 All member paths (2026-12-01, workspace notes; handlers read through the jump table
 0x57e52c): the member ops of ANOTHER object are op11 u8 / op12 u16 / op13 u32 / op14 address / op15 u32
@@ -53,6 +56,7 @@ OBJ_OWN = (0x0c, 0x0d, 0x0e, 0x10)               # own member pushes that can fe
 OBJ_CHAIN = (0x13, 0x15)                         # other-object u32 loads that can feed a member op
 EXTRA_WORDS = {0x02: 1, 0x05: 1, 0x34: 1, 0x65: 1, 0x66: 1, 0x67: 2, 0x68: 1, 0x69: 1, 0x6a: 1, 0x6b: 1, 0x77: 1,
                0x7e: 1}                          # script_conv.Walk.EXTRA plus op02 (float literal)
+SYM = 100                                        # generic_learn.SYM: pseudo id type of script Symbols
 _ST = None
 
 
@@ -136,10 +140,26 @@ class Chains:
         return None
 
 
+def proven_sym(ids):
+    """Xbox Symbol -> PC Symbol only where the DlcIds in use holds a proven pair, else None (never a guess). Proven:
+    the learned Symbol map (base[SYM], from the base Xbox / PC pairs) and, where that DlcIds has them, the Symbol twins
+    (sym_twins) and the placeholder evidence (sym_placeholder), both taken from the base script pairs. Not used:
+    DlcIds.sym's interpolation, neighbour guess, DLC-new shift and calibration entries - a guessed name that equals
+    another PC member's name would give a wrong offset (class 13962 without twins: 1 wrong, 3 unprovable)."""
+    tables = [ids.base.get(SYM, {})] + [getattr(ids, k, None) or {} for k in ('sym_twins', 'sym_placeholder')]
+
+    def exact(xs):
+        for t in tables:
+            if xs in t: return t[xs]
+        return None
+    return exact
+
+
 def map_member(xc, pc, xo, sym):
     """PC offset of the member at Xbox offset xo: same level, same index when the level has the same member count on
     both platforms, else the one PC member of that level whose name Symbol = sym(Xbox name Symbol) (classes
-    re-authored on the PC). None = not provable (no exact member, other chain shape, name not unique)"""
+    re-authored on the PC; sym = proven_sym(ids): None for a Symbol without a proven pair). None = not provable (no
+    exact member, other chain shape, name not proven or not unique)"""
     if xc is None or pc is None or len(xc) != len(pc): return None
     for lv, mem in enumerate(xc):
         offs = [m[0] for m in mem]
@@ -147,6 +167,7 @@ def map_member(xc, pc, xo, sym):
         k = offs.index(xo)
         if len(pc[lv]) == len(mem): return pc[lv][k][0]
         want = sym(mem[k][1])
+        if want is None: return None
         hit = [m[0] for m in pc[lv] if m[1] == want]
         return hit[0] if len(hit) == 1 else None
     return None
@@ -212,7 +233,7 @@ def _sec(stmap, t):
 def selftest():
     st, ids = store()
     XC, PC = Chains([_sec(st['xb_store'], 8)], 'be'), Chains([_sec(st['pc_store'], 8)], 'le')
-    c = collections.Counter(); per = collections.Counter(); bad = []
+    c = collections.Counter(); per = collections.Counter(); bad = []; sym = proven_sym(ids)
     for (t, x), xb in st['xb_store'].items():
         if t != 8 or len(xb['data']) < 0x54: continue
         pc = st['pc_store'].get((8, ids.base[8].get(x)))
@@ -222,7 +243,7 @@ def selftest():
             per[path] += 1
             if tx is None: c['untyped'] += 1; bad.append((x, o, -1, xo, -1, -1)); continue
             tp = ids.base[8].get(tx)
-            want = map_member(XC.plain(tx), PC.plain(tp), xo, ids.sym)
+            want = map_member(XC.plain(tx), PC.plain(tp), xo, sym)
             if want is None: c['unprovable'] += 1; continue
             pw = struct.unpack_from('<I', pc['data'], o)[0]
             if pw >> 24 != op: c['op_differs'] += 1; continue
@@ -257,7 +278,7 @@ def fix_drm(XD, cur):
     PC = Chains([ploc.get, _sec(st['pc_store'], 8)], 'le')
     pool = collections.defaultdict(list)
     for o in PD.sections: pool[o.type, o.id].append(o)
-    changes, unexpected = [], []
+    changes, unexpected = [], []; sym = proven_sym(ids)
     for s in XD.sections:
         if s.type != 8 or len(s.data) < 0x54: continue
         lst = pool.get((8, ids(8, s.id)))
@@ -269,7 +290,7 @@ def fix_drm(XD, cur):
         b = bytearray(o.data)
         for off, tx, op, xo, path in hits:
             if tx is None: unexpected.append((o.id, off, -1, xo, -1, -1)); continue
-            want = map_member(XC.plain(tx), PC.plain(ids(8, tx)), xo, ids.sym)
+            want = map_member(XC.plain(tx), PC.plain(ids(8, tx)), xo, sym)
             if want is None: continue
             pw = struct.unpack_from('<I', b, off)[0]
             if pw >> 24 != op:

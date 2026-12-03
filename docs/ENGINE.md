@@ -45,6 +45,16 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | B281: 2 words swapped as u32 - `dlc2_treasure_room_cine` record 5 and `dlc_level2_start` record 2, `+0xa8` Xbox `00000001`, PC `01000000`: the build reads byte `+0xa8` = 1 instead of 0 and byte `+0xab` = 0 instead of 1. `fix` writes the Xbox bytes; the colour word `+0x50` is also written when it is no byte order of the Xbox word (none in B281) | offline |
 | Effect | which light setting bytes `+0xa8` / `+0xab` hold is not known; whether the two lights look different in game was not checked | hypothesis |
 
+### 4.2 UnderWaterRay records (underwater light rays)
+
+| Item | PC | Level |
+|---|---|---|
+| Layout | unit DTP root `+0x160` u32 count, `+0x164` -> that many records of 0x100 bytes. Unit init `0x5d4ab0` calls `0x6da130`, which gives each record an `UnderWaterRayDrawable` (vtable `0x85d5c4`, stored at record `+0xe8`) | offline (code) |
+| Record `+0` | {u16 intro id, u16 0}: read at `0x6d7585` (position helper `0x6d7510`) and `0x6d98c6` (per-frame update) when record `+0x84` bit 0 is clear: `INSTANCE_Find` (`0x5b3950`, ids < 0x4000 through the table at `0xd99000`, filled from intro uid `+0x58` at birth) -> the rays follow that instance's position; NULL -> the record's own position `+0x40` plus the unit offset | offline (code) |
+| Base game | 27 units, 84 records, Xbox / PC counts equal: every record of a unit holds the same id; PC = Xbox id renumbered as an intro id in 84 / 84 (`tools/unit_intro_id_fix.py proof`, rule `unitid`). Only `l4_pool` (5607) names an existing instance | offline |
+| DLC data | B286: 20 record ids wrong (Symbol-map value in records 1-2 of `dlc_dungeon`, `dlc_dungeonhallb`, `dlc2_machine_room` and record 1 of `dlc_dungeonhalla`, `dlc_water_wheel`; `dlc_dungeon` records 3-14 swapped as a u32, the u16 reads 0). Fixed by rule `unitid` | offline |
+| Effect | no DLC ray id, right or wrong, is an intro or marker uid of a DLC unit, so `INSTANCE_Find` returns NULL either way: no visible change expected | offline + hypothesis (not seen in game) |
+
 ## 5. Objects and instances
 
 ### 5.1 Particle records of the object data

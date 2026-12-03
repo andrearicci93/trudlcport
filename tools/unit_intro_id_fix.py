@@ -9,15 +9,20 @@ Rules (select with --rules, default all):
              Xbox id renumbered as an intro uniqueID (level blocks: the nearest pair of the base intro map, unit_ids
              space 113, at or below the id, plus its offset), first u16 equal. The Symbol id map (DlcIds.sym, idmap
              type 100) gives the right value only by chance.
-  unitid     unit DTP root +0x164 = +0x1f4 (internal pointers to one record) -> {u16 unit-level id, u16 0}; the id
-             is the one the water links of the unit name. Base: the same intro renumbering.
+  unitid     (name kept for compatibility) the UnderWaterRay record array of the unit DTP (underwater light rays):
+             count u32 at root +0x160, root +0x164 -> that many records of 0x100 bytes; record +0 = {u16 intro id of
+             the instance the rays attach to, u16 0}. tru.exe reads the u16 at 0x6d7585 / 0x6d98c6 through
+             INSTANCE_Find (0x5b3950) when record +0x84 bit 0 is clear. Every record below the count is judged. Base:
+             the same intro renumbering; every record of a unit holds the same id (in the base game it is also the id
+             the unit's water links name).
   intro70    Intro record (0x90 B, unit DTP +0x10 -> records) word +0x70: the base game keeps its bytes raw (Xbox byte
              order) in every word where the byte orders differ.
 DLC side: the DLC intro ids are kept (the converter's intro rule: an id outside the base map stays as it is unless it
 collides with a PC base intro id). So for waterlink / unitid the PC id must be the Xbox id; an Xbox id that is a base
 Xbox intro id or a PC base intro id is AMBIGUOUS (never written, the scan fails). The fault form the converter wrote is
-the Symbol map: a PC id = sym(Xbox id) (other half equal) is set (SYM); any other disagreement is UNEXPECTED (never
-written, the scan fails). intro70: a PC word that is another byte order of the Xbox word is set to the Xbox bytes
+the Symbol map: a PC id = sym(Xbox id) (other half equal) is set (SYM); unitid also knows the record word swapped as a
+u32 (PC word = the Xbox word in u32 byte order, so the u16 reads the other half; U32), set as well; any other
+disagreement is UNEXPECTED (never written, the scan fails). intro70: a PC word that is another byte order of the Xbox word is set to the Xbox bytes
 (ORDER); a PC word that is no byte order of it is UNEXPECTED. Relocated words are never judged or written.
 
 Inputs (all read with the repository's own loaders; no cache):
@@ -30,8 +35,8 @@ Inputs (all read with the repository's own loaders; no cache):
 Modes (from the repository root; read-only except `fix`):
   python -I tools/unit_intro_id_fix.py proof [--rules R1,R2] [--perturb] [--report R.json]
         base proof (pinned counts); exit 1 on any difference or when an input is not readable.
-        --perturb is the harness check: Xbox id + 1 (waterlink, unitid), u32 order instead of raw (intro70); the
-        proof must then FAIL
+        --perturb is the harness check: Xbox id + 1 (waterlink, unitid: every record), u32 order instead of raw
+        (intro70); the proof must then FAIL
   python -I tools/unit_intro_id_fix.py scan TREE[,TREE2] [--rules ..] [--names a.drm,b.drm] [--pack P] [--all]
                                        [--report R.json]
         per unit DRM the words a fix would change (nothing written); exit 1 when a word is to fix, a word is
@@ -52,11 +57,11 @@ from unit_ids import level_info
 
 RULES = ('waterlink', 'unitid', 'intro70')
 LINK = 0x10                                  # water volume block word {u16 0, u16 linked id}
-ROOT_A, ROOT_B = 0x164, 0x1f4                # unit DTP root pointers to the unit-id record
+RAY_N, RAY_A, RAY = 0x160, 0x164, 0x100      # unit DTP root: UnderWaterRay count, pointer to the records, record size
 INTRO70 = 0x70
 ORDERS = TE.ORDERS                           # raw, u32, u16x2, u8u8u16, u16u8u8
 STOP = ('UNEXPECTED', 'AMBIGUOUS')           # never written; the scan fails, fix refuses the file
-FIXES = ('SYM', 'ORDER')                     # the known fault forms, written by fix
+FIXES = ('SYM', 'U32', 'ORDER')              # the known fault forms, written by fix
 UNITLIST = 'pc_unitlist.txt'
 
 PROOF_EXPECT = {
@@ -64,9 +69,12 @@ PROOF_EXPECT = {
     # Xbox id in 64 / 64, the Symbol map only in 6; first u16 equal in all
     'waterlink': {'units': 21, 'volumes': 64, 'unpaired': 0, 'relocated': 0, 'first_equal': 64,
                   'R_block': 64, 'R_sym': 6, 'contradicting': 0},
-    # 27 base units with the root +0x164 / +0x1f4 record; id = intro renumbering 27 / 27 (Symbol map 3), second u16 0
-    'unitid': {'units': 27, 'one_side': 0, 'relocated': 0, 'second_zero': 27, 'R_block': 27, 'R_sym': 3,
-               'contradicting': 0, 'water_units': 15, 'water_link_is_unit_id': 15},
+    # 27 base units with UnderWaterRay records, 84 records (Xbox / PC counts equal; l2_cliffclimb and l2_puzzleroom
+    # hold the array at another offset on each side); id = intro renumbering in 84 / 84 records (Symbol map 5),
+    # second u16 0, every record = record 0 of its unit on both sides; 15 / 15 units with water: a water link = the id
+    'unitid': {'units': 27, 'records': 84, 'one_side': 0, 'count_differs': 0, 'outside': 0, 'relocated': 0,
+               'second_zero': 84, 'same_as_rec0': 84, 'R_block': 84, 'R_sym': 5, 'contradicting': 0,
+               'water_units': 15, 'water_link_is_unit_id': 15},
     # intro +0x70 of every paired intro (77 units, 7 287 words): raw in 7 287 / 7 287; informative words (byte orders
     # differ) raw in 1 619 / 1 619
     'intro70': {'units': 77, 'words': 7287, 'raw_all': 7287, 'informative': 1619, 'raw': 1619, 'contradicting': 0,
@@ -136,14 +144,20 @@ class Unit:
             if so == 0x74 and do == 0 and self.secs[si]['type'] == 7: return si
         return None
 
-    def root(self):
-        """(section index, record offset) of the unit-id record (+0x164 and +0x1f4 point to it), or None"""
+    def rays(self):
+        """(section index, offset of record 0, count) of the UnderWaterRay array (root +0x160 count, root +0x164 ->
+        records of 0x100 bytes), or None when the unit DTP has no +0x164 pointer"""
         si = self.dtp()
         if si is None: return None
-        it = self.rel(si)[0]
-        t = it.get(ROOT_A)
-        if t is None or it.get(ROOT_B) != t or t + 4 > self.secs[si]['size']: return None
-        return si, t
+        it, slots = self.rel(si)
+        t = it.get(RAY_A)
+        if t is None or RAY_N in slots: return None
+        return si, t, struct.unpack_from(self.E + 'I', self.secs[si]['data'], RAY_N)[0]
+
+    def ray_offsets(self, r):
+        """record offsets of rays() r, or None when a record lies outside the section"""
+        si, t, n = r
+        return None if t + n * RAY > self.secs[si]['size'] else [t + k * RAY for k in range(n)]
 
     def volumes(self):
         return WV.volumes(self.secs, self.e) if self.info else []
@@ -159,8 +173,9 @@ def perm(w, p):
     return bytes(w[i] for i in p)
 
 
-def judge_id(xw, pw, want_id, note, ids, id_half):
-    """u16-pair word whose half id_half (0 / 1) is an id: -> (status, wanted bytes or None, note)"""
+def judge_id(xw, pw, want_id, note, ids, id_half, u32=False):
+    """u16-pair word whose half id_half (0 / 1) is an id: -> (status, wanted bytes or None, note); u32: the word
+    swapped as a u32 is a known fault form too"""
     x = list(struct.unpack('>HH', xw)); p = list(struct.unpack('<HH', pw))
     if want_id is None:
         return 'AMBIGUOUS', None, note
@@ -169,6 +184,8 @@ def judge_id(xw, pw, want_id, note, ids, id_half):
     if pw == want: return 'ok', want, note
     if p[1 - id_half] == x[1 - id_half] and p[id_half] == ids.sym(x[id_half]) and p[id_half] != want_id:
         return 'SYM', want, 'PC = sym(Xbox %d), want %d' % (x[id_half], want_id)
+    if u32 and pw == perm(xw, ORDERS['u32']):
+        return 'U32', want, 'PC = Xbox word in u32 order, want %d' % want_id
     return 'UNEXPECTED', want, 'PC %d/%d, want %d, sym(Xbox) %d' % (p[0], p[1], want_id, ids.sym(x[id_half]))
 
 
@@ -222,14 +239,21 @@ def plan(rules, XD, PD):
             add('waterlink', x['sec'], x['off'] + LINK, v['sec'], v['off'] + LINK, 'blk+10 uid %d' % v['uid'],
                 lambda xw, pw, w=want, n=note: judge_id(xw, pw, w, n, ids, 1))
     if 'unitid' in rules:
-        rx, rp = X.root(), P.root()
+        rx, rp = X.rays(), P.rays()
         if (rx is None) != (rp is None):
-            res['layout'].append('unitid: root record on one side only (Xbox %s, PC %s)' % (rx, rp))
+            res['layout'].append('unitid: UnderWaterRay array on one side only (Xbox %s, PC %s)' % (rx, rp))
         elif rx is not None:
-            xid = struct.unpack_from('>H', X.secs[rx[0]]['data'], rx[1])[0]
-            want, note = ids.dlc(xid)
-            add('unitid', rx[0], rx[1], rp[0], rp[1], 'root+164',
-                lambda xw, pw, w=want, n=note: judge_id(xw, pw, w, n, ids, 0))
+            xo, po = X.ray_offsets(rx), P.ray_offsets(rp)
+            if rx[2] != rp[2]:
+                res['layout'].append('unitid: UnderWaterRay count Xbox %d, PC %d' % (rx[2], rp[2]))
+            elif xo is None or po is None:
+                res['layout'].append('unitid: UnderWaterRay records outside the section (count %d)' % rx[2])
+            else:
+                for k, (a, b) in enumerate(zip(xo, po)):
+                    xid = struct.unpack_from('>H', X.secs[rx[0]]['data'], a)[0]
+                    want, note = ids.dlc(xid)
+                    add('unitid', rx[0], a, rp[0], b, 'ray %d' % k,
+                        lambda xw, pw, w=want, n=note: judge_id(xw, pw, w, n, ids, 0, u32=True))
     if 'intro70' in rules and prs is not None:
         for (xs, xo), (ps, po) in prs:
             add('intro70', xs, xo + INTRO70, ps, po + INTRO70, 'i+70 uid %d' % P.uid(ps, po), judge_70)
@@ -344,19 +368,27 @@ def proof_all(rules, log, perturb=False):
                     if not ok: log('  waterlink %s vol uid %d: Xbox %d PC %d block %s' % (nm, v['uid'], xb, pb, ids.block(xb)))
         if 'unitid' in rules:
             cu = c['unitid']
-            rx, rp = X.root(), P.root()
-            if (rx is None) != (rp is None): cu['one_side'] += 1; log('  unitid %s: root on one side only' % nm)
-            elif rx is not None:
-                if rx[1] in X.rel(rx[0])[1] or rp[1] in P.rel(rp[0])[1]: cu['relocated'] += 1
+            rx, rp = X.rays(), P.rays()
+            if (rx is None) != (rp is None): cu['one_side'] += 1; log('  unitid %s: ray array on one side only' % nm)
+            elif rx is not None and (rx[2] or rp[2]):
+                xo, po = X.ray_offsets(rx), P.ray_offsets(rp)
+                if rx[2] != rp[2]: cu['count_differs'] += 1; log('  unitid %s: count Xbox %d PC %d' % (nm, rx[2], rp[2]))
+                elif xo is None or po is None: cu['outside'] += 1; log('  unitid %s: records outside the section' % nm)
                 else:
-                    xa, xb = struct.unpack('>HH', X.word(*rx)); pa, pb = struct.unpack('<HH', P.word(*rp))
                     cu['units'] += 1
-                    cu['second_zero'] += xb == 0 and pb == 0
-                    ok = ids.block(xa + dx) == pa
-                    cu['R_block'] += ok; cu['R_sym'] += ids.sym(xa + dx) == pa; cu['contradicting'] += not ok
-                    if links:
-                        cu['water_units'] += 1; cu['water_link_is_unit_id'] += xa in links
-                    if not ok: log('  unitid %s: Xbox %d PC %d block %s' % (nm, xa + dx, pa, ids.block(xa + dx)))
+                    x0 = p0 = None
+                    for k, (a, b) in enumerate(zip(xo, po)):
+                        if a in X.rel(rx[0])[1] or b in P.rel(rp[0])[1]: cu['relocated'] += 1; continue
+                        xa, xb = struct.unpack('>HH', X.word(rx[0], a)); pa, pb = struct.unpack('<HH', P.word(rp[0], b))
+                        if x0 is None: x0, p0 = xa, pa
+                        cu['records'] += 1
+                        cu['second_zero'] += xb == 0 and pb == 0
+                        cu['same_as_rec0'] += xa == x0 and pa == p0
+                        ok = ids.block(xa + dx) == pa
+                        cu['R_block'] += ok; cu['R_sym'] += ids.sym(xa + dx) == pa; cu['contradicting'] += not ok
+                        if not ok: log('  unitid %s ray %d: Xbox %d PC %d block %s' % (nm, k, xa + dx, pa, ids.block(xa + dx)))
+                    if links and x0 is not None:
+                        cu['water_units'] += 1; cu['water_link_is_unit_id'] += x0 in links
         if 'intro70' in rules:
             prs = intro_pairs(X, P)
             if prs is None: continue

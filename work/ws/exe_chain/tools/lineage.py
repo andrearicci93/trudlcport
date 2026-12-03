@@ -1,6 +1,6 @@
-"""lineage.py: per ogni exe distinto (md5) trova il 'genitore' piu' vicino (min byte diversi nel file) tra quelli piu' vicini al vanilla."""
+"""lineage.py: for each distinct exe (md5) finds the closest 'parent' (fewest differing bytes in the file) among those closer to the vanilla."""
 import sys, hashlib, numpy as np, os
-ROOT='C:/tru-port/'
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..')).replace(os.sep, '/') + '/'
 lst=[l.split(None,1) for l in open(ROOT+'work/ws/exe_chain/md5_sorted.txt')]
 seen={}; 
 for m,p in lst:

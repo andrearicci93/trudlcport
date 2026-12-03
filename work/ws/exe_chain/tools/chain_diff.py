@@ -1,10 +1,10 @@
-"""chain_diff.py - verifica la catena (md5 di ogni anello), salva i delta per stadio (deltas/NN_stadio.json) e scrive PATCHES.tsv
-(differenze byte 56d1ce2d -> 2b7ee74c per intervallo contiguo, stadio responsabile = ultimo stadio che ha scritto quei byte).
-uso: python -I -B chain_diff.py"""
+"""chain_diff.py - checks the chain (md5 of every link), saves the per-stage deltas (deltas/NN_<stage>.json) and writes PATCHES.tsv
+(byte differences 56d1ce2d -> 2b7ee74c per contiguous range, responsible stage = last stage that wrote those bytes).
+usage: python -I -B chain_diff.py"""
 import sys, os, json, hashlib, numpy as np, pefile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from chain import CHAIN, W
-OUT = 'C:/tru-port/work/ws/exe_chain/'
+from chain import CHAIN, W, ROOT
+OUT = ROOT + 'work/ws/exe_chain/'
 
 
 def secmap(path):
@@ -41,7 +41,7 @@ for i, (nm, m, p, sc, ex) in enumerate(nodes):
         json.dump(delta, open(OUT + 'deltas/%02d_%s.json' % (i, nm), 'w'))
         rows.append((nm, prev[2], md, len(idx), len(rs), len(b) - prev[3]))
     prev = (nm, A, md, len(b))
-print('stadio\tin\tout\tbyte\tintervalli\tdelta_size')
+print('stage\tin\tout\tbytes\tranges\tdelta_size')
 for r in rows: print('%s\t%s\t%s\t%d\t%d\t%+d' % r)
 vb = open(W + nodes[0][2], 'rb').read()
 V = np.frombuffer(vb + bytes(L - len(vb)), np.uint8)
@@ -51,7 +51,7 @@ newsec = {s[0] for s in FS if s[0] not in vanilla_secs}
 idx = np.nonzero(F != V)[0]
 names = [n[0] for n in nodes]
 out = open(OUT + 'PATCHES.tsv', 'w', newline='\n')
-out.write('va\tfile_off\tlen\tsezione\tbyte_orig(<=32B)\tbyte_nuovi(<=32B)\tstadio\n')
+out.write('va\tfile_off\tlen\tsection\torig_bytes(<=32B)\tnew_bytes(<=32B)\tstage\n')
 
 
 def emit(a, z):
@@ -72,7 +72,7 @@ for nm, rp, rs, va, vs in FS:
     if nm in newsec:
         st = sorted({names[x] for x in last[rp:rp + rs].tolist() if x >= 0}, key=names.index)
         blob = final[rp:rp + rs]
-        out.write('%s\t0x%x\t%d\t%s\t(sezione nuova: vsize 0x%x raw 0x%x md5 %s, %d byte non nulli)\t-\t%s\n' % (
+        out.write('%s\t0x%x\t%d\t%s\t(new section: vsize 0x%x raw 0x%x md5 %s, %d non-zero bytes)\t-\t%s\n' % (
             hex(va), rp, rs, nm, vs, rs, hashlib.md5(blob).hexdigest(), int(np.count_nonzero(np.frombuffer(blob, np.uint8))), '+'.join(st)))
 out.close()
-print('PATCHES.tsv: %d intervalli nelle sezioni originali/header + %d sezioni nuove; byte diversi totali %d' % (n, len(newsec), len(idx)))
+print('PATCHES.tsv: %d ranges in the original sections/header + %d new sections; total differing bytes %d' % (n, len(newsec), len(idx)))

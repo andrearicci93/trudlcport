@@ -1,0 +1,45 @@
+# Exe chain: how the shipped `tru.exe` is built
+
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 36 patch stages. Each
+stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
+reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
+`CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`.
+
+| Output | MD5 | Stage |
+|---|---|---|
+| Steamless output (input) | `56d1ce2dffa62f16354063da2df44d5a` | - |
+| B270 kit exe | `2b7ee74c37394be208195efd0952cd5f` | 35 `cs2` |
+| current (B274) | `eee91f786b7d198a51de2b2d7c7cddab` | 36 `tu616` |
+
+The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
+it unchanged.
+
+## Rebuild
+
+Requirements: Python 3 with `capstone`, `numpy`, `pefile` (`requirements.txt`), and clang for
+the stages that assemble code (`asmx.py`; folder in `CLANG_DIR`, default `C:/Program Files/LLVM/bin`).
+
+Inputs (your own files):
+- `work/laa/tru_steam.exe.unpacked.exe`: Steamless output of your Steam `tru.exe` (or the normalised GOG exe);
+- `pc/bigfile.000` of the PC game (stage `dlc2data` reads `lara.drm`);
+- `TRU_XBOX_BASE`: folder with the Xbox base layers (`layer1.000`, `layer2.000`; stage `dlc2data`);
+- `TRU_XENIA`: folder that holds `Content/534307EC/00000002/…/pack11.000` (stage `fin`).
+
+    set TRU_XBOX_BASE=<folder with layer1.000>
+    set TRU_XENIA=<folder with Content/534307EC>
+    python -I -B work/ws/exe_chain/tools/rebuild.py catena
+
+`rebuild.py` copies the stage scripts into `work/ws/exe_chain/rebuild/src/`, replaces the `/path/to/…` placeholders there
+(the originals are not touched), runs every stage on the output of the previous one and prints one line per stage with
+the expected and the obtained MD5 (`SI` = equal). Outputs and the log go to `work/ws/exe_chain/rebuild/catena/`; they
+are game-derived files and stay out of the repository.
+
+`rebuild.py solo` runs every stage on its own reference input exe; it needs the intermediate exes, which are not
+published. `tools/chain_diff.py` regenerates `PATCHES.tsv` and the per-stage deltas from the intermediate exes.
+`tools/run_gates.py` (emulator gates) needs crash dumps and helper scripts that are not in the repository.
+
+## Stage scripts
+
+The stage scripts stay where they were written (`tools/*_guard.py`, `work/ws/<topic>/patch_*.py`); `tools/chain.py`
+maps stage -> script. Stage `s8n` (`tools/patch_nullfilter.py`) was rebuilt from its delta because the original script
+was lost. `log`, `loge` and `logf` are diagnostics (loggers, button map) that later stages build on.

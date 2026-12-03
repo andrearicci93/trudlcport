@@ -58,6 +58,11 @@ Detail: `docs/ENGINE.md` 2.2.
 * DLC DTPs without a same-size base twin are typed word by word by the learned type-7 table; where no base sample reached a field the word comes out with the right bytes in the wrong order. Four record families have a firm rule from the base-game pairs (offline, `tools/typed_family_fix.py proof`, 0 against): base copies (8 979 ids, the PC base copy word for word), unit DTP intro data (intro `+0x7c` u32, intro data blocks by object and size, names raw, water volume u16 pairs, a pointer-path table over 77 base units), uber action argument words (kind 6 `+4` raw, kind 11 / 20 `+4` s32) and SoundPlex type 9 record `+0` (u16 pair, 934 base words).
 * B281 (offline): 322 words in 16 DRMs - base copies 206 in 3 (`dlc_yggdrasil_end`, `dlc_yggdrasil_hall01`, `dlc_yggdrasil_hall02`), unit DTP intro data 112 in 13, uber action 1 (`dlc2_uo_capsuleadren_switch`), SoundPlex type 9 3 (`dlc1_uo_dragon_slider`). `fix` then `scan` exit 0; only the planned words change.
 
+## Object and anim event lists
+Detail: `docs/ENGINE.md` 5.2.
+* Object event lists (object `+4`) and anim event lists (type-7 DTP with a u32 0 head) share one record format; each record word key (kind, payload words, word index, payload byte 0, event type) has one byte class on the base pairs: object lists 324 lists / 11 271 words, anim lists 13 483 lists / 633 456 words, 0 against (offline, `tools/object_event_lists_fix.py proof`). The kind-1 sub `0x32` id word is one u32 by its reader (`0x5486b2`, `mov eax, dword [esi + 4]` -> `0x54df80`), although its key is a u16 pair on the base; the tool takes it from the reader (offline, code).
+* B281 (offline): object lists 0 words (the six sub `0x32` ids hold the u32); anim lists 2 words in `doppelganger_casual` (kind-2 events of type 14 / 13, DTPs 22271 / 24382, base class u16 pair); `fix` then `scan` exit 0. The effect of the two words in game is not checked.
+
 ## Water volumes (intro data of object 7)
 Detail: `docs/ENGINE.md` 11.1; effect in game is open: `docs/INVESTIGATION.md` 11.
 * Reader (offline, PC exe): `WATERVOLUME_ProcessIntroData` `0x6ac720` reads the 0xc0-byte intro data block as `+0x12` u16 = intro id of a linked instance (`INSTANCE_Find`, volume `+0xb4`), `+0x4c` u16 -> volume `+0xc0`, `+0x4e` u16 = flags -> volume `+0x7c` (0x2 ocean; 0x4 / 0x8 surface parameters, used only with a linked instance). So block words `+0x10` and `+0x4c` are **u16 pairs**, not u32; the open "Watervolume field `+0x10`" is this linked instance id.
@@ -80,9 +85,19 @@ Detail: `docs/ENGINE.md` 13.6 and 14.2; catalogue `docs/DATA_FIXES.md`.
 * Object markup poly lines (ledge lines, rings: object DTP `+0x58` records, record `+0x58` poly line) are u32 words only: base game 3 876 words, 0 against (offline, `tools/markup_poly_fix.py proof`). Our conversion of `dlc2_uo_gooconverter` had one ring point z (DTP 22645 +0x938) as a u16 pair, the coarse key of the learned type-7 table being the cause; with the word fixed Lara climbs the whole upper goo ring (in game 2026-12-01, our build). B281 has this word right (offline: 0 wrong words).
 * An f32 that the PC holds as a u16 pair while the same Xbox value is a u32 elsewhere in the same section is a wrong word (rule VF): base game 115 980 tested words, 0 hits (offline, `tools/halfswap_value_fix.py proof`). B281: 6 words in the DLC 2 yeti thralls (`yeti_thrall_dlc2_` DTP 24577, `yeti_thrall_armored_dlc2_` DTP 24890), e.g. 10.0 / 90.0 / 199.78 read as almost 0 (offline). Integers are not ruled this way (the base holds both forms of the same small value thousands of times).
 
+## Chunkdoll owner id (thrall pieces)
+Detail: `docs/ENGINE.md` 13.4; catalogue `docs/DATA_FIXES.md`.
+* Chunkdoll object data `+0x08` holds the object id of the creature the chunkdoll belongs to; the base game renumbers it like every object id (3 / 3 base chunkdolls, offline, `tools/chunkdoll_owner_fix.py proof`). B281 and B270: `viking_thrall_chunkdoll_dlc2_` holds 932 (`yeti_thrall_dlc2_extension`) for the Xbox 927 (`viking_thrall_dlc2_`); the three other DLC chunkdolls are right. `fix` then `scan` pass (offline).
+* The B281 owner words with Xbox + 5 (this one and the three thrall extension owners, ENGINE 13.7) equal the converter's symbol id map (`DlcIds.sym`) of the Xbox ids, not the object id remap (offline, with our copy of the id tables); which conversion path chose the symbol map is not traced (hypothesis). No other DLC object id at Xbox + 5 in B281 (offline, aligned u16 words of all paired type-7 sections).
+
 ## Enemy melee records
 Detail: `docs/ENGINE.md` 13.5.
 * Melee attack records (0x21c B + s16 list) that the game reaches only through a follow-up link (`+0x1c8`) have no base twin, so the converter typed them by the learned table; a wrong `+0x78` {type, anim} freezes the enemy (seen in game). Typed by a table from the base game pairs: 12 652 words, 0 contradicting (offline, `tools/melee_link_record_fix.py proof`). B281: 8 words in 3 DLC 2 thrall DRMs; `fix` then `scan` pass (offline).
+
+## Thrall extension data (DLC 2 companion objects)
+Detail: `docs/ENGINE.md` 13.7; catalogue `docs/DATA_FIXES.md`.
+* The `_extension` objects of the DLC 2 thralls (object data type `0x3d`, read by the Xbox title update at 47 places) have no base twin; the converter typed their words by the learned table. Field widths from the TU readers, the embedded hit reaction struct from the base enemies (19 pairs, 9 405 words, 0 contradicting), the move records they point at by the melee record table (offline, `tools/thrall_extension_fix.py proof`). B281: 196 + 33 words in 3 DRMs; `fix` then `scan` pass (offline).
+* Two value faults: the anim id at `+0x3c` of the viking extension went through the object id remap (Xbox 108 = `co_recorder` -> PC 124); the owner id at `+0x08` holds Xbox + 5 in B281 (932 / 936 / 948 instead of 927 / 931 / 943), ids of other objects in the build's own object list. `objlists.build_remap` keeps DLC ids, so the PC value is the Xbox id (offline).
 
 ## Uber object command table (machine column)
 Detail: `docs/ENGINE.md` 9.1.
@@ -109,6 +124,16 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
 * Box class `0x5e7db0` (TU `0x822ac0c8`): TU type 22 -> `0x3d`; the caller `0x5e8295` stores it as the camera mode. In game 2026-12-01 hanging on the vein: camera mode 61 with the patch, 1 without.
 * Segment step `0x6fe790` (TU `0x82400598`): the TU returns -1 for a box with flag `0x400000` **or** markup type 22, PC 1.1 tests only the flag; the chain has the TU logic since B159 in stage s7 (hook `0x6fe798` -> `.tuext` `0x123f586`). `ours.tu6fe790` does the same without a new section (cave `0x83dee8` in the `.text` zero tail). It and K13b (`0x759a90`, types 22 / 23 like 15) were in the exe of the 2026-12-01 play-through (DLC 2 to the credits, no crash) but are not tested on their own.
 * Exe or data: a wrong value in exe code or an exe constant is an exe patch; a wrong value in a file the game loads is a converter fix - writing the corrected ledge word of a DLC file into memory at run time had no effect (2026-11-30, in game).
+
+## Unit and water volume ids (offline, Dec 2026)
+* Water volume links (intro data `+0x10`) and the unit's own id (record at unit DTP root `+0x164` / `+0x1f4`, first u16)
+  are intro ids. Base game: PC = Xbox id renumbered in the intro-id numbering (level-block offsets) in 64 / 64 volumes and
+  27 / 27 units; the Symbol id map would give the right value in only 6 / 64 and 3 / 27. In 15 / 15 base units with water a
+  water link equals the unit id. On the DLC the converter ran 3 volume links and all 10 unit ids through the Symbol map;
+  the DLC intro ids are kept, so the PC value is the Xbox id. Intro word `+0x70` keeps the Xbox bytes raw (base 1 619 /
+  1 619); the only DLC breach is the `dlc2_goo_room` water volume. Tool: `tools/unit_intro_id_fix.py` (proof / scan / fix,
+  rules `waterlink`, `unitid`, `intro70`). What reads the unit-id record in `tru.exe` is not known yet (in-game effect:
+  hypothesis).
 
 ## GOG `tru.exe` (offline, Dec 2026)
 * The GOG exe (`76b4da2f`) is the Steamless output of the Steam exe (`56d1ce2d`) with two differences, both outside the

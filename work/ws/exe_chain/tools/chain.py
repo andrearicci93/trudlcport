@@ -1,6 +1,8 @@
-"""chain.py - catena exe 56d1ce2d -> 2b7ee74c (linea principale). Importato da chain_diff.py e rebuild.py.
-Ogni voce: (stadio, prefisso md5 uscita, exe di riferimento sotto work/ (None = non conservato), script sotto C:/tru-port/, argomenti extra)."""
-W = 'C:/tru-port/work/'
+"""chain.py - exe chain 56d1ce2d -> 2b7ee74c (main line). Imported by chain_diff.py and rebuild.py.
+Each entry: (stage, output md5 prefix, reference exe under work/ (None = not kept), script under the checkout root, extra arguments)."""
+import os
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..')).replace(os.sep, '/') + '/'   # checkout root
+W = ROOT + 'work/'
 CHAIN = [
  ('vanilla',  '56d1ce2dffa62f16354063da2df44d5a', 'laa/tru_steam.exe.unpacked.exe', None, []),
  ('laa',      'bf5b1611', 'laa/tru_unpacked_laa.exe', 'BUILTIN:laa (FILE_HEADER.Characteristics |= 0x20)', []),

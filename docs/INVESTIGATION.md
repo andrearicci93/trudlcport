@@ -57,7 +57,8 @@ Libs 21118 / 20262 / 21164 have no donor. The direct-light path of the harness i
 ## 11. Water volumes: effect of the linked instance id in game
 **Fact (offline):** 27 water volumes of both DLCs read linked id 0 because block `+0x10` was swapped as u32 (`docs/FINDINGS.md` "Water volumes", `docs/ENGINE.md` 11.1, `tools/watervolume_ids.py`).
 **Hypothesis:** without the linked instance, `WATERVOLUME_Init` skips the surface parameters (flags 0x4 / 0x8), so those water / goo surfaces differ from the Xbox. Not seen in game yet.
-**Next:** after `fix`, compare the surfaces in game (or in Xenia) in `dlc_dungeon`, `dlc_water_wheel`, `dlc2_goo_room` and `dlc_level2_start`; explain the 3 "other" values (`dlc_watertunnel` 1, `dlc_yggdrasil_hall02` 2), whose Xbox value is the same linked id as their neighbouring volumes.
+**Explained (offline, Dec 2026):** the 3 "other" values (`dlc_watertunnel` 1, `dlc_yggdrasil_hall02` 2) are the Xbox id run through the Symbol id map; the same fault hits the unit-id record of all 10 DLC units that have one (`docs/FINDINGS.md` "Unit and water volume ids", `tools/unit_intro_id_fix.py`).
+**Next:** find what reads the unit-id record (unit DTP root `+0x164`) and what `INSTANCE_Find` compares against; then compare the surfaces in game (or in Xenia) in `dlc_dungeon`, `dlc_water_wheel`, `dlc_yggdrasil_hall02`, `dlc2_goo_room` and `dlc_level2_start`.
 
 ## 12. Tool steps whose helper modules are not in the repository yet
 **Fact (offline, `python -I tools/import_audit.py`, nothing executed):** `tools/converter_faults_fix.py` came in with the SoundPlex wave-id step, which only uses its `base_refs` / `pairs_by_position`. Its own steps load helper modules that have not been contributed yet:

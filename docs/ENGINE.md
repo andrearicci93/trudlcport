@@ -57,6 +57,19 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | B281: 8 words - `dlc1_uo_raft_bridge` DTP 20763 and `dlc1_uo_raft_bridge_spawned` DTP 23465, records 1 / 2 / 3 / 5 `+0x004` (raw on the base): Xbox `41010000`, PC `00000141` (swapped as u32). `fix` sets a word only when its PC bytes are another order of the Xbox bytes, never a relocated slot, in every copy of the DTP (the engine loads the first) | offline |
 | Effect | what bytes `+0x004` / `+0x005` select is not known; whether the raft bridge particles look different in game was not checked | hypothesis |
 
+### 5.2 Object and anim event lists
+
+| Item | PC | Level |
+|---|---|---|
+| Record format | both list kinds: records {`+0` u16 h (bits 0-1 kind, bit 2 skip, bits 4-9 id, bits 12-15 payload words), `+2` s16 frame (anim lists), `+4` u8 event type, 3 bytes, `+8` payload of (h >> 12) * 4 bytes}; next record at rec + (h >> 12) * 4 + 8, end at u16 h = `0xffff`. Every paired base list walks with the same records on both sides (324 object lists, 13 483 anim lists) | offline |
+| Object event list | the DTP an object section (type 11) names at `+4` (id reference to type 7), walked from byte 0 at instance init (`0x5ba480` -> `0x5ba000`); after the terminator follow the sound structs the kind-0 records point to, each holding the list DTP's own id (PC: the u32 of the PC DTP id, 657 of 657 base words) | offline |
+| Anim event list | a type-7 DTP that starts with a u32 0, walked by the anim player (`0x5b26c0`) | offline |
+| Kind handlers | kind 0 -> `0x5b99c0`: payload byte 0 = 0 passes the u32 pointer at payload `+4` to the emitter `0x5935d0`; 1 passes the u32 at payload `+8`, a section id, to `0x5953e0` (looked up by `0x54df80` = `[0xc36f28 + 4 * id]`). Kind 1 -> `0x547b40`: `movzx eax, word [esi]` (u16 sub type at payload `+0`), `dec`, `jmp [eax*4 + 0x54872c]`; sub `0x32` (`0x5486b2`) reads payload word 1 with `mov eax, dword [esi + 4]` and passes it to `0x535eb0` -> `0x54df80`: one u32 section id | offline (code) |
+| Rule | per record word the key (kind, payload words, word index; payload byte 0 from word 2 on; for kind 2 with one payload word also the u16 event type) has the byte class (u16 pair, u32, raw, u8u8u16, u16u8u8) that fits every base word of that key; header word 0 {u16 h, s16 frame} and the terminator are u16 pairs (every header key fits u16 on the base). Base game (Xbox layers vs PC bigfile, 1 054 pairs): object lists 22 keys, 11 271 words (8 653 informative), all with a class; anim lists 118 keys, 633 456 words (428 391 informative), 106 with a class; 0 against. Computed at run time (`tools/object_event_lists_fix.py proof`) | offline |
+| Taken from the reader | the sub `0x32` id word is the u32 of the Xbox word, although its key (1, 2, 3, 0) is a u16 pair on the base (no base record of sub `0x32` holds an id; one anim word, value 0). A class rule alone turns such an id into its swapped halves (`0x688c` -> `0x688c0000`). The kind-0 section id of 8-word records (key (0, 8, 4, 1)) has no class (the PC renumbers base ids): only a u16 pair of an id <= `0xffff` is set to the u32. A word whose key allows two classes that give different bytes for it is left | offline |
+| DLC data | B281: object lists 0 words - the six sub `0x32` id words (`doppelganger_casual` DTP 20172 `+0xc58` / `+0xc68`, the four DLC 2 thralls `+0x39c`) already hold the u32. Anim lists 2 words in `doppelganger_casual`: DTP 22271 `+0x1c` (kind 2, event type 14: Xbox `000e0009`, PC `000e0900`) and DTP 24382 `+0x12c` (type 13: Xbox `000d0008`, PC `08000d00`); base class u16 pair (242 / 241 base words). `fix` sets a word only when its PC bytes are another order of the wanted bytes | offline |
+| Effect | the u16-halves form of a sub `0x32` id faulted in `0x54df80` in an older build of ours; what the two kind-2 events of type 13 / 14 do, and whether their wrong order shows in game, was not checked | in game (the fault, our build) / hypothesis (the two events) |
+
 ## 7. Scripts
 
 ### 7.1 Script VM: member operands
@@ -126,6 +139,18 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 
 ## 13. Enemies
 
+### 13.4 Chunkdoll owner id (thrall pieces)
+
+| Item | PC | Level |
+|---|---|---|
+| Layout | chunkdoll object data D = `[DTP + 0xc8]` (internal pointer): `+0x00` {u16 1, u16 `0x3b`}, `+0x04` u16 `0xb00b`, `+0x08` {u16 object id, u16 0}, `+0x18` piece count, `+0x1c` -> piece records of 0x14 bytes (`tools/chunkdoll_record_fix.py`) | offline |
+| Owner id | `+0x08` is the object id of the creature the chunkdoll belongs to. Base game, all 3 chunkdolls of the Xbox TU list: `viking_thrall_chunkdoll` -> `viking_thrall` (Xbox 361, PC 603), `yeti_thrall_chunkdoll` -> `yeti_thrall` (363 / 705), `panther_thrall_chunkdoll` -> `panther_thrall` (690 / 516). The PC holds the renumbered id, the high u16 is 0 on both platforms, the word is not relocated. No reader of `+0x08` is known (the chunkdoll create reads `+0x18` / `+0x1c`) | offline |
+| Rule owner | PC word = {u16 `objlists.build_remap(PC list, Xbox TU list)`[Xbox id], u16 0}: base ids by name, DLC ids (>= 822) kept, the remap of rule ownerid in 13.7. Base proof 3 / 3 pairs, all renumbered, 0 contradicting (`tools/chunkdoll_owner_fix.py proof`) | offline |
+| DLC data | 4 DLC chunkdolls: `knight_thrall_chunkdoll` (DLC 1, 855 `knight_thrall`), `yeti_thrall_chunkdoll_dlc2_` and `yeti_thrall_armored_chunkdoll_dlc_2_` (both 363 = base `yeti_thrall`, PC 705), `viking_thrall_chunkdoll_dlc2_` DTP 24559 `+0x108` (D `+0x100`, Xbox 927 `viking_thrall_dlc2_`). B281 and B270: 3 right; the viking holds 932 = Xbox + 5, which is `yeti_thrall_dlc2_extension`. `fix` sets 927, `scan` then passes | offline |
+| Tree-wide | B281, every paired type-7 section of the 294 DRMs: aligned u16 words outside relocations that hold a DLC object id (822 .. 1045) on the Xbox and Xbox + 5 on the PC: 4 words in 4 DRMs - this one and the three extension owners `+0x08` of 13.7 | offline |
+| Source of the + 5 | the four B281 owner words with Xbox + 5 equal the converter's symbol id map (`dlc_generic.DlcIds.sym`, type 100) of the Xbox ids: 927 -> 932, 931 -> 936, 943 -> 948 (with our copy of `work/generic/idmap.json`); the object id remap (type 11) gives 927 / 931 / 943. A replay of the class choice of `generic_type0.lookup` with our copy of the type-7 table gives class `s16` (Xbox id kept) for all 7 DLC owner words (4 chunkdolls, 3 extensions; same key, shape `0H`), so which conversion path chose the symbol map was not traced. The base-id owners (yeti chunkdolls, 363) are right in B281 | hypothesis |
+| Effect | what the wrong owner id does in game is not known (no reader) | hypothesis |
+
 ### 13.5 Melee attack records
 
 | Item | PC | Level |
@@ -149,6 +174,20 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Which records | `+0x538c` of both DTPs is field `+0x1b8` of a melee tune record (13.5): `tools/melee_link_record_fix.py scan` reaches it and leaves it UNJUDGED (no base evidence; the other tune records of the same file hold the field as a u32), rule VF settles it; no word is changed by both tools | offline |
 | Other words | the record kind and the reader of the other 4 B281 words are not identified | hypothesis |
 | In game | with the rule applied to our conversion (17 words), yeti thrall and armored yeti attack, turn and run normally, with two hits inside one attack and no freeze (2026-12-01, our build, Steam); no before / after comparison of the single values | in game |
+
+### 13.7 Thrall extension data (DLC 2 companion objects)
+
+| Item | PC | Level |
+|---|---|---|
+| Objects | the DLC 2 thralls carry an `_extension` object (`viking_thrall_dlc2_extension` 870, also used by the tutorial viking; `yeti_thrall_dlc2_extension` 932; `yeti_thrall_armored_dlc2_extension` 944): the first child with object data type `0x3d`. The Xbox title update creates a companion instance from it (`0x822da800`) and reads its data (`[comp+0x50]` = object data, DTP `+0xc8` -> root) at 47 places. No base-game object has such data | offline (code) |
+| Layout | root R: header 0x50 bytes ({u16 1, u16 `0x3d`}, u16 `0xb00b`, `+0x08` {u16 id, u16 0}, u8 `+0x0c` / `+0x18` / `+0x1c` / `+0x38`, anim pairs `+0x10` / `+0x14` / `+0x3a` / `+0x3c`); step table `+0x20` / `+0x24` (entries of 0x14: two anim pairs, u32, f32, u8); hit records `+0x28` / `+0x2c` (0xc4 bytes: u32 damage type, u8, pointer, then the hit reaction struct of the enemy hit switch data with one f32 inserted at record `+0x40`); {kind, f32} pairs `+0x30` / `+0x34`; regeneration list `+0x40` / `+0x44` (three u32). Every field width from its TU reader (addresses in the tool docstring); the hit reaction struct words from the base game (PC twin of the slot select `0x6159a0`) | offline |
+| Fault | the converter typed these words by its learned table: u32 / u16 pair / raw mixed per word; one anim id (`+0x3c`) was run through the object id remap; the `+0x08` id got another value | offline |
+| Rule ext | PC = the reader's width in little-endian (u8 raw, u16 swapped on its own, u32 / f32 reversed); the 45 struct words by a table from the base enemies' hit switch data: 19 Xbox / PC pairs, 209 structs, 9 405 words, 0 contradicting (`tools/thrall_extension_fix.py proof`; `--tu-image` / `--pc-exe` also check the 66 reader instruction words). Bytes no reader touches are judged only when every candidate order gives the same bytes | offline |
+| Anim ids | `+0x10` / `+0x14` / `+0x38` / `+0x3c` and the step entry pairs are compared with the playing anim (`lhz +0x3c` `0x8235e828`, `lhz 0xe22(r30)` `0x8235e838`): the PC value is the Xbox value. B281 holds 124 for the Xbox 108 at `viking_thrall_dlc2_extension` `+0x3c`; 108 is the Xbox object id of `co_recorder` and 124 its PC id, so the anim id went through `objlists.build_remap` | offline |
+| Rule ownerid | `+0x08` = {u16 object id, u16 0}; the Xbox value is the object id of the thrall that owns the extension (927 `viking_thrall_dlc2_`, 931 `yeti_thrall_dlc2_`, 943 `yeti_thrall_armored_dlc2_`). PC value = `objlists.build_remap(PC list, Xbox TU list)` of the Xbox id: base ids by name, DLC ids (>= 822) kept, so 927 / 931 / 943. B281 holds 932 / 936 / 948 (Xbox + 5), which name `yeti_thrall_dlc2_extension`, `dlc2_uo_falling_rune_block` and `dlc_fx_goo_tube_upper` in the merged list and in the build's own `objectlist.txt`. No reader of `+0x08` was found | offline |
+| Move records | `+0x48` and hit record `+0x08` point at melee records of the 13.5 layout inside the extension DTP (yeti and armored yeti: `+0xc10`, `+0xe34`; the viking's `+0x48` target is a 0x60-byte block, no record). A target counts when the whole record fits and the Xbox words `+0x4c .. +0x57` are the anchor floats every base melee record holds (94 / 94); its words are typed by the type table of `tools/melee_link_record_fix.py` (re-derived, 0 contradicting), the follow-up links are followed | offline |
+| DLC data | B281, 3 DRMs: ext 196 words (viking 58, armored yeti 63, yeti 75; 195 byte orders + the anim id), ownerid 3, move 33 (armored yeti 12, yeti 21); 4 more move words of the yeti (record `+0x1b4` / `+0x1b8`, two records) stay UNJUDGED, the base table allows several orders there. `fix` changes only these words, `scan` then passes | offline |
+| Effect | which of these words change behaviour in game was not compared; the effect of the wrong `+0x08` id is unknown (no reader) | hypothesis |
 
 ## 14. Markup, maps
 

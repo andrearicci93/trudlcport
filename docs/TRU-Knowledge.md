@@ -42,14 +42,26 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Machine room crash | In the DLC 2 machine room the room script reads a saved yes / no flag of a switch 12 bytes too early and gets a different value; the game crashed right after "Machine power turned off". A fix tool corrects this one place in 10 DLC 2 files, as the base game does it in its own scripts | in game (crash) + offline | ENGINE 7.1 |
 | In game | With the same correction on our own data the machine room passed, the checkpoint was saved and DLC 2 was played to the end | in game | ENGINE 7.1 |
 
+## Animation and object events
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Event lists | Objects and animations carry small lists of events: when an object starts, or at a frame of an animation, the game plays a sound, starts an effect or runs an action. The base game stores each value of such an entry in one fixed byte order | offline | ENGINE 5.2 |
+| Numbers that name a part of the file | One kind of action names another part of the same file by its number, and the game reads that number as one 32-bit value. The base game has no such entry to learn from, so the tool takes this value from how the game reads it; copied from the base-game pattern it would become two swapped half-numbers (an older build of ours crashed on that) | offline; the crash in game (our build) | ENGINE 5.2 |
+| DLC data (B281) | In the converted DLC 2 player (the doppelganger) two animation events had their values turned round; the fix tool puts them back as the base game stores them. The object event lists of B281 are already right | offline | ENGINE 5.2 |
+| In game | What these two events do, and whether the wrong order shows, was not checked in game | hypothesis | ENGINE 5.2 |
+
 ## Enemies
 
 | Topic | What it means | Level | Detail |
 |---|---|---|---|
+| Thrall pieces | When a thrall breaks apart, its pieces come from a "chunkdoll" object that names the creature it belongs to by object number. In the DLC 2 viking thrall this number was shifted by 5 and names another object (the same shift as in the thrall companions, ENGINE 13.7); a fix tool puts the Xbox number back. What the wrong number does in game has not been watched | offline | ENGINE 13.4 |
 | Combo attacks | An enemy's close-combat attacks can chain: after one strike it may jump to a follow-up attack. Follow-ups that are only reached this way were converted the wrong way round | offline | ENGINE 13.5 |
 | Freezing thralls | With such a broken follow-up the enemy starts an attack that never ends and stands frozen (seen in game). A fix tool sets these values as the base game does; in B281 8 values in the three DLC 2 thralls | offline | ENGINE 13.5 |
 | Yeti numbers | A few decimal numbers in the two DLC 2 yetis (such as 10, 90, 199.78) were converted as two half-numbers, so the game reads almost 0. The same number stands correctly a little further on in the same data, which is how a tool finds them; it never fires on the base game. Which yeti setting they are is not known yet | offline | ENGINE 13.6 |
 | Yetis in game | With these numbers fixed (our build) the yeti thrall and the armored yeti attack, turn and run normally, without freezing | in game | ENGINE 13.6 |
+| Thrall companions | Each DLC 2 thrall brings a hidden companion object (its "extension") with its own data: steps, how it reacts to each kind of hit, a regeneration list and its attacks. Nothing like it exists in the base game, so the converter guessed the byte order word by word and got many of them wrong. A fix tool sets them as the Xbox reads them | offline | ENGINE 13.7 |
+| Wrong numbers | In this data one animation number was converted as if it were an object number (108 became 124), and the number of the thrall itself was shifted by 5, so it names another object. The tool puts the Xbox values back; what these two change in game has not been watched | offline | ENGINE 13.7 |
 
 ## Ledges and rings
 

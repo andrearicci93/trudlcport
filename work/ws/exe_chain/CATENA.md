@@ -1,131 +1,131 @@
-# Catena exe del port: 56d1ce2d → 2b7ee74c (14/11/2026, offline, Windows)
+# Port exe chain: 56d1ce2d -> 2b7ee74c (14/11/2026, offline, Windows)
 
-**Esito: catena RIPRODOTTA byte per byte su Windows.** Da `work/laa/tru_steam.exe.unpacked.exe` (56d1ce2d) rieseguendo 28 passi
-(copie degli script, clang 23 di `C:\Program Files\LLVM\bin`) si ottiene `rebuild/catena/35_cs2.exe` con MD5
-`2b7ee74c37394be208195efd0952cd5f`, identico all'exe installato e a `work/ws/b269_crash/tru_s8n_sap_cs2_cs.exe`.
-Ogni stadio è stato anche provato isolato sul proprio ingresso di riferimento (`rebuild/solo/`, s1…s7 compresi): 35/35 MD5 identici.
-Unica eccezione: lo script dello stadio **s8n** (`patch_nullfilter.py`, scratchpad Mac) non c'è più; l'ho **ricostruito dal delta**
-(`tools/patch_nullfilter.py`, 76 byte, asserzioni su md5 di ingresso/uscita e byte originali).
+**Result: chain REPRODUCED byte for byte on Windows.** From `work/laa/tru_steam.exe.unpacked.exe` (56d1ce2d), re-running 28 steps
+(copies of the scripts, clang 23 from `C:\Program Files\LLVM\bin`) gives `rebuild/catena/35_cs2.exe` with MD5
+`2b7ee74c37394be208195efd0952cd5f`, identical to the installed exe and to `work/ws/b269_crash/tru_s8n_sap_cs2_cs.exe`.
+Every stage was also tested in isolation on its own reference input (`rebuild/solo/`, s1...s7 included): 35/35 MD5 identical.
+Only exception: the script of stage **s8n** (`patch_nullfilter.py`, Mac scratchpad) no longer exists; I **rebuilt it from the delta**
+(`tools/patch_nullfilter.py`, 76 bytes, assertions on the input/output md5 and on the original bytes).
 
-## MD5 di riferimento
+## Reference MD5s
 | file | md5 |
 |---|---|
-| `pc/tru.exe` = `work/laa/tru_steam.exe` (Steam originale) | b36da327a320eab8b5c8464b27685840 |
+| `pc/tru.exe` = `work/laa/tru_steam.exe` (original Steam exe) | b36da327a320eab8b5c8464b27685840 |
 | `work/laa/tru_steam.exe.unpacked.exe` (Steamless `--realign`) | 56d1ce2dffa62f16354063da2df44d5a |
-| `<gioco>\tru.exe` = `work/ws/b269_crash/tru_s8n_sap_cs2_cs.exe` = ricostruito | 2b7ee74c37394be208195efd0952cd5f |
-| `work/ws/b269_crash/out/tru_s8n_sap_cs2_aa_cs.exe` (patch_aa_mask, NON installato, 43 B sopra 2b7ee74c) | 877b1bc5… |
+| `<game>\tru.exe` = `work/ws/b269_crash/tru_s8n_sap_cs2_cs.exe` = rebuilt | 2b7ee74c37394be208195efd0952cd5f |
+| `work/ws/b269_crash/out/tru_s8n_sap_cs2_aa_cs.exe` (patch_aa_mask, NOT installed, 43 B on top of 2b7ee74c) | 877b1bc5… |
 
-Elenco completo (94 exe sotto `work/` e `pc/`): `md5_sorted.txt`; genealogia per vicinanza di byte: `lineage.txt` (`tools/lineage.py`).
+Full list (94 exes under `work/` and `pc/`): `md5_sorted.txt`; lineage by byte proximity: `lineage.txt` (`tools/lineage.py`).
 
-**Il suffisso `_cs` non è un checksum** (il campo CheckSum PE è 0 sia nel vanilla sia nel finale): indica la
-**guardia camerashakes** (`tools/camerashakes_guard.py`, 28 byte: 0x5ee94d → cave 0x83df90), aggiunta da `tru_b159_s8_fe_cs.exe`
-in poi; il nome di ogni stadio successivo si inserisce prima di `_cs`. `cs2` = seconda guardia camerashakes (0x5ee9bc → 0x83dfa8).
-Varianti `tuload_cs`, `s1_cs`, `s2_cs`, `s4_cs`, `s1n_log*`, `s2*`, `s4n`, `s8nh`, `logb/c/d`, `tap/probe_*` sono rami laterali (diagnostica/bisect).
+**The `_cs` suffix is not a checksum** (the PE CheckSum field is 0 in both the vanilla and the final exe): it marks the
+**camerashakes guard** (`tools/camerashakes_guard.py`, 28 bytes: 0x5ee94d -> cave 0x83df90), added from `tru_b159_s8_fe_cs.exe`
+on; the name of each later stage is inserted before `_cs`. `cs2` = second camerashakes guard (0x5ee9bc -> 0x83dfa8).
+Variants `tuload_cs`, `s1_cs`, `s2_cs`, `s4_cs`, `s1n_log*`, `s2*`, `s4n`, `s8nh`, `logb/c/d`, `tap/probe_*` are side branches (diagnostics/bisect).
 
-## Tabella degli stadi (ordine della catena)
-"in"/"out" = primi 8 caratteri dell'MD5. Script relativi a `C:\tru-port\`. Siti = VA toccati fuori dalle sezioni nuove (vedi `deltas/`).
+## Stage table (chain order)
+"in"/"out" = first 8 characters of the MD5. Scripts relative to `C:\tru-port\`. Sites = VAs touched outside the new sections (see `deltas/`).
 
-| # | stadio | script | in | out | scopo | riprodotto |
+| # | stage | script | in | out | purpose | reproduced |
 |---|---|---|---|---|---|---|
-| 1 | laa | (interno: Characteristics \|= 0x20) | 56d1ce2d | bf5b1611 | flag LARGE_ADDRESS_AWARE (1 byte header) | sì |
-| 2 | fmodinit | tools/fmod_init_guard.py | bf5b1611 | 40f76950 | 0x582200: azzera 3 locali dell'init FMOD (AV 0x7b92fb), cave 0x83de00 | sì |
-| 3 | lighttex | tools/light_tex_guard.py | 40f76950 | 919209ca | guardia X+0x418 luce proiettata (0x50a645/0x50a683), cave 0x83de60; .text diventa RWX | sì |
-| 4 | soundplex | tools/soundplex_guard.py | 919209ca | f47814ff | guardia dispatcher SoundPlex 0x5920d5, cave 0x83df40 | sì |
-| 5 | reticle | work/ws/giro10/out_b117/exe/reticle_guard.py | f47814ff | 5560abac | (B117) guardia reticolo granata 0x71e710, cave 0x83dfd0 | sì |
-| 6 | nullret | work/ws/dlc2_prot/attach/patch_exe_nullret.py | 5560abac | 7eda68ed | 0x4d0959 je → epilogo (risolutore anim UI ritorna NULL); exe non conservato, rigenerato | sì |
-| 7 | dlc2data | work/ws/dlc2_wallvein/patch_exe_dlc2data.py (include patch_exe_wall) | 7eda68ed | 9974175d | native NsLaraBase 70..73 (0x7b5d23→0x83dc80) + classe nativa `dlc2data` (0x7ab6a3→0x83dd10) | sì |
-| 8 | tuload | work/ws/dlc2_tuport/spec_load/build_tuload.py | 9974175d | 7f3dcdc5 | sezione .tuload: selezione TU lara_doppelganger→doppelganger_casual, flag game+0x1244 | sì |
-| 9–16 | s1…s8 | work/ws/dlc2_tuport/exe_build/patch_exe_shadow.py `--stage N` (sempre da tuload, cumulativo) | 7f3dcdc5 | d74264f1, ce372986, e4498234, ae7b493b, 1a59c60f, 221dcb99, 573f750e, **f2889b3a** | modulo ombra S' (sezione .tuext): s1 tabelle id TU + guardia 0x785967; s2 hook per-frame 0x7228ae + cond 0x416/0x417; s3 azione 0x3fa; s4 TM 10 slot; s5 azioni di movimento; s6 markup 22/23; s7 navigazione tipo 22; s8 guardia chiave azione nulla 0x785dc6 | sì (tutti 8) |
-| 17 | fmodempty | tools/fmod_empty_guard.py | f2889b3a | 1ee81820 | 0x7c497b: lista FMOD vuota (boot-crash 0x7c4984), cave 0x83de40 | sì |
-| 18 | cs | tools/camerashakes_guard.py | 1ee81820 | 9cb61a7d | guardia camerashakes 0x5ee94d, cave 0x83df90 (= suffisso `_cs`) | sì |
-| 19 | s8n | **exe_chain/tools/patch_nullfilter.py (RICOSTRUITO; originale perso)** | 9cb61a7d | 149d3132 | 3 guardie filtro markup nullo 0x723330/0x723380/0x7295a0 → .tuext 0x123f800.. | sì (script ricostruito) |
-| 20 | log | work/ws/dlc2_tuport/animlog/patch_animlog3.py poi patch_condlog.py | 149d3132 | 268bded0 | logger animazioni (0x441fb0) + logger condizioni grafo (0x785968), solo diagnostica | sì |
-| 21 | loge | work/ws/dlc2_tuport/animlog/patch_btnmap.py (v3) | 268bded0 | 7d8ccfb0 | pulsanti logici TU 141..147 dai record PC dello stesso tasto (hook 0x7820e0) | sì |
-| 22 | logf | work/ws/dlc2_tuport/animlog/patch_probe.py | 7d8ccfb0 | 8693889e | logger sonda parete 0x7594c0 (diagnostica) | sì |
-| 23 | att | work/ws/b236/patch_attach608.py | 8693889e | 0f0970d4 | caso 608: aggancio al markup tipo 22 (vena) nel tick azione 0xe6 (0x772f8a → .tuext 0x1240f80) | sì |
-| 24 | g0 | work/ws/b236/patch_native0_guard.py | 0f0970d4 | d478d4bf | guardia native script 0 (0x448100 → cave .shad 0x10d9f00) | sì |
-| 25 | fx | work/ws/b236/patch_fx.py | d478d4bf | 39052325 | sezione .tufx: FX del potere ombra (catena hook_lara 0x123e044) | sì |
-| 26 | fx2 | work/ws/b236/patch_fx2.py | 39052325 | 84b3ef59 | contenimento corruzione liste istanze (0x5bc70d, .tufx+0x400) | sì |
-| 27 | keep | work/ws/b236/patch_keep.py | 84b3ef59 | 030ca860 | keep-list del player sostitutivo, pozza/morte (0x5de3b5, .tufx+0x600/+0xe00) | sì |
-| 28 | gp7 | work/ws/b245_fx/patch_b245.py | 030ca860 | 8c7ec513 | GlobalParams[7] TU + suoni S' (0x773bea, .tufx+0x60/+0x800) | sì |
-| 29 | dmg | work/ws/b245_qe/patch_dmg.py (applicato su gp7 → `b245_all`) | 8c7ec513 | 153c64cf | tipi di danno DLC2 0x12..0x1b nel danno nemici (0x63761b, 0x6376d5) | sì |
-| 30 | fin | work/ws/b245_fin/patch_fin.py (legge pack11 Xbox da C:\Xenia-SteveRepack) | 153c64cf | aa6c4c9a | sezione .tufin: finisher del doppel sui thrall + morte definitiva; maschera 0x1242020 | sì |
-| 31 | dtpg | work/ws/b246_crash/patch_dtpg.py | aa6c4c9a | 1c257f71 | guardia di range id DTP nei getter 0x54df80/0x54dfa0 (.tufin+0xc00) | sì |
-| 32 | chunk | work/ws/b247_chunk/patch_chunk.py | 1c257f71 | 649cc396 | niente ChunkDoll a mondo fisico bloccato (0x697067, 0x624d0b, .tufin+0xc80; maschera 0x1f→0x3f) | sì |
-| 33 | hairdt | work/ws/b262_hairdump/patch_hairdt.py | 649cc396 | d114a34e | dt del cloth del player senza time-scale (0x5bbec2, .tufx+0x700) | sì |
-| 34 | sap | work/ws/b265_sap/patch_sap3000.py | d114a34e | 981ea0b3 | SweepAndPrune 1000/200 → 3000/500 come TU (0x5be3a7/ac/c4) | sì |
-| 35 | cs2 | work/ws/b269_crash/camerashakes_guard2.py | 981ea0b3 | **2b7ee74c** | seconda guardia camerashakes 0x5ee9bc, cave 0x83dfa8 | sì |
+| 1 | laa | (internal: Characteristics \|= 0x20) | 56d1ce2d | bf5b1611 | LARGE_ADDRESS_AWARE flag (1 header byte) | yes |
+| 2 | fmodinit | tools/fmod_init_guard.py | bf5b1611 | 40f76950 | 0x582200: zeroes 3 locals of the FMOD init (AV 0x7b92fb), cave 0x83de00 | yes |
+| 3 | lighttex | tools/light_tex_guard.py | 40f76950 | 919209ca | projected-light X+0x418 guard (0x50a645/0x50a683), cave 0x83de60; .text becomes RWX | yes |
+| 4 | soundplex | tools/soundplex_guard.py | 919209ca | f47814ff | SoundPlex dispatcher guard 0x5920d5, cave 0x83df40 | yes |
+| 5 | reticle | work/ws/giro10/out_b117/exe/reticle_guard.py | f47814ff | 5560abac | (B117) grenade reticle guard 0x71e710, cave 0x83dfd0 | yes |
+| 6 | nullret | work/ws/dlc2_prot/attach/patch_exe_nullret.py | 5560abac | 7eda68ed | 0x4d0959 je -> epilogue (UI anim resolver returns NULL); exe not kept, regenerated | yes |
+| 7 | dlc2data | work/ws/dlc2_wallvein/patch_exe_dlc2data.py (includes patch_exe_wall) | 7eda68ed | 9974175d | native NsLaraBase 70..73 (0x7b5d23->0x83dc80) + native class `dlc2data` (0x7ab6a3->0x83dd10) | yes |
+| 8 | tuload | work/ws/dlc2_tuport/spec_load/build_tuload.py | 9974175d | 7f3dcdc5 | .tuload section: TU selection lara_doppelganger->doppelganger_casual, flag game+0x1244 | yes |
+| 9-16 | s1...s8 | work/ws/dlc2_tuport/exe_build/patch_exe_shadow.py `--stage N` (always from tuload, cumulative) | 7f3dcdc5 | d74264f1, ce372986, e4498234, ae7b493b, 1a59c60f, 221dcb99, 573f750e, **f2889b3a** | shadow module S' (.tuext section): s1 TU id tables + guard 0x785967; s2 per-frame hook 0x7228ae + cond 0x416/0x417; s3 action 0x3fa; s4 TM 10 slots; s5 movement actions; s6 markup 22/23; s7 type-22 navigation; s8 null action key guard 0x785dc6 | yes (all 8) |
+| 17 | fmodempty | tools/fmod_empty_guard.py | f2889b3a | 1ee81820 | 0x7c497b: empty FMOD list (boot crash 0x7c4984), cave 0x83de40 | yes |
+| 18 | cs | tools/camerashakes_guard.py | 1ee81820 | 9cb61a7d | camerashakes guard 0x5ee94d, cave 0x83df90 (= `_cs` suffix) | yes |
+| 19 | s8n | **exe_chain/tools/patch_nullfilter.py (REBUILT; original lost)** | 9cb61a7d | 149d3132 | 3 null-markup filter guards 0x723330/0x723380/0x7295a0 -> .tuext 0x123f800.. | yes (script rebuilt) |
+| 20 | log | work/ws/dlc2_tuport/animlog/patch_animlog3.py then patch_condlog.py | 149d3132 | 268bded0 | animation logger (0x441fb0) + graph condition logger (0x785968), diagnostics only | yes |
+| 21 | loge | work/ws/dlc2_tuport/animlog/patch_btnmap.py (v3) | 268bded0 | 7d8ccfb0 | TU logical buttons 141..147 from the PC records of the same key (hook 0x7820e0) | yes |
+| 22 | logf | work/ws/dlc2_tuport/animlog/patch_probe.py | 7d8ccfb0 | 8693889e | wall probe logger 0x7594c0 (diagnostics) | yes |
+| 23 | att | work/ws/b236/patch_attach608.py | 8693889e | 0f0970d4 | case 608: attach to the type-22 markup (vein) in the tick of action 0xe6 (0x772f8a -> .tuext 0x1240f80) | yes |
+| 24 | g0 | work/ws/b236/patch_native0_guard.py | 0f0970d4 | d478d4bf | native script 0 guard (0x448100 -> cave .shad 0x10d9f00) | yes |
+| 25 | fx | work/ws/b236/patch_fx.py | d478d4bf | 39052325 | .tufx section: shadow power FX (hook_lara chain 0x123e044) | yes |
+| 26 | fx2 | work/ws/b236/patch_fx2.py | 39052325 | 84b3ef59 | containment of instance list corruption (0x5bc70d, .tufx+0x400) | yes |
+| 27 | keep | work/ws/b236/patch_keep.py | 84b3ef59 | 030ca860 | keep-list of the substitute player, pool/death (0x5de3b5, .tufx+0x600/+0xe00) | yes |
+| 28 | gp7 | work/ws/b245_fx/patch_b245.py | 030ca860 | 8c7ec513 | TU GlobalParams[7] + S' sounds (0x773bea, .tufx+0x60/+0x800) | yes |
+| 29 | dmg | work/ws/b245_qe/patch_dmg.py (applied on gp7 -> `b245_all`) | 8c7ec513 | 153c64cf | DLC2 damage types 0x12..0x1b in enemy damage (0x63761b, 0x6376d5) | yes |
+| 30 | fin | work/ws/b245_fin/patch_fin.py (reads the Xbox pack11 from C:\Xenia-SteveRepack) | 153c64cf | aa6c4c9a | .tufin section: doppel finisher on the thralls + permanent death; mask 0x1242020 | yes |
+| 31 | dtpg | work/ws/b246_crash/patch_dtpg.py | aa6c4c9a | 1c257f71 | DTP id range guard in the getters 0x54df80/0x54dfa0 (.tufin+0xc00) | yes |
+| 32 | chunk | work/ws/b247_chunk/patch_chunk.py | 1c257f71 | 649cc396 | no ChunkDoll while the physics world is locked (0x697067, 0x624d0b, .tufin+0xc80; mask 0x1f->0x3f) | yes |
+| 33 | hairdt | work/ws/b262_hairdump/patch_hairdt.py | 649cc396 | d114a34e | player cloth dt without time-scale (0x5bbec2, .tufx+0x700) | yes |
+| 34 | sap | work/ws/b265_sap/patch_sap3000.py | d114a34e | 981ea0b3 | SweepAndPrune 1000/200 -> 3000/500 as in the TU (0x5be3a7/ac/c4) | yes |
+| 35 | cs2 | work/ws/b269_crash/camerashakes_guard2.py | 981ea0b3 | **2b7ee74c** | second camerashakes guard 0x5ee9bc, cave 0x83dfa8 | yes |
 
-Esiti macchina: `rebuild/catena/esito_catena.tsv`, `rebuild/solo/esito_solo.tsv`, log completi `rebuild/*/rebuild_*.log`.
-Gli exe dei rami laterali (nullret_cs/gold B231, b157_wall_nat, tuload_flag11, s8nh, logb/c/d…) NON sono nella catena.
+Machine results: `rebuild/catena/esito_catena.tsv`, `rebuild/solo/esito_solo.tsv`, full logs `rebuild/*/rebuild_*.log`.
+The side-branch exes (nullret_cs/gold B231, b157_wall_nat, tuload_flag11, s8nh, logb/c/d...) are NOT in the chain.
 
-## File prodotti
-- `PATCHES.tsv`: 212 intervalli contigui di byte diversi 56d1ce2d→2b7ee74c nelle sezioni originali + header (VA, offset file, lunghezza,
-  sezione, byte originali/nuovi troncati a 32 B, stadio responsabile = ultimo stadio che ha scritto quei byte), più una riga per ciascuna
-  delle 4 sezioni nuove (.tuload, .tuext, .tufx, .tufin: VA, dimensione, md5, stadi che vi scrivono). 25 014 byte diversi in tutto.
-- `deltas/NN_stadio.json`: differenza byte esatta di ogni anello (offset file → byte nuovi), con md5 di ingresso/uscita.
-- `tools/chain.py` (definizione catena), `tools/chain_diff.py` (verifica md5 + delta + PATCHES.tsv), `tools/rebuild.py` (ricostruzione),
-  `tools/patch_nullfilter.py` (stadio s8n ricostruito), `tools/run_gates.py` (gate su Windows), `tools/freespace.py` (spazio libero), `tools/lineage.py`.
-- `rebuild/src/`: copie degli script con percorsi `/Users/andrearicci/Downloads/...` → `C:/tru-port` e `C:/Xenia-SteveRepack`; i `sys.path` puntano
-  alle copie. Originali mai modificati (verificato: nessun file nuovo fuori da exe_chain; cartella del gioco solo letta).
-- Spazio: `rebuild/solo` 222 MB, `rebuild/catena` 179 MB (exe intermedi; si possono eliminare, si rigenerano in ~1 min ciascuno).
+## Produced files
+- `PATCHES.tsv`: 212 contiguous ranges of differing bytes 56d1ce2d->2b7ee74c in the original sections + header (VA, file offset, length,
+  section, original/new bytes truncated to 32 B, responsible stage = last stage that wrote those bytes), plus one row for each
+  of the 4 new sections (.tuload, .tuext, .tufx, .tufin: VA, size, md5, stages that write to it). 25 014 differing bytes in total.
+- `deltas/NN_<stage>.json`: exact byte difference of each link (file offset -> new bytes), with input/output md5.
+- `tools/chain.py` (chain definition), `tools/chain_diff.py` (md5 check + deltas + PATCHES.tsv), `tools/rebuild.py` (rebuild),
+  `tools/patch_nullfilter.py` (rebuilt s8n stage), `tools/run_gates.py` (gates on Windows), `tools/freespace.py` (free space), `tools/lineage.py`.
+- `rebuild/src/`: copies of the scripts with the `/path/to/...` placeholders replaced by the checkout root, `TRU_XENIA` and `TRU_XBOX_BASE`; the `sys.path`
+  entries point to the copies. Originals never modified (verified: no new file outside exe_chain; game folder only read).
+- Space: `rebuild/solo` 222 MB, `rebuild/catena` 179 MB (intermediate exes; they can be deleted, each one is regenerated in ~1 min).
 
-Comandi (PowerShell o Git Bash, da `C:\tru-port\work\ws\exe_chain`):
+Commands (PowerShell or Git Bash, from `C:\tru-port\work\ws\exe_chain`):
 ```
 python -I -B tools/rebuild.py catena     # 56d1ce2d -> 2b7ee74c, ~1 min
-python -I -B tools/rebuild.py solo       # ogni stadio sul suo ingresso di riferimento
-python -I -B tools/chain_diff.py         # rigenera deltas/ e PATCHES.tsv
+python -I -B tools/rebuild.py solo       # every stage on its reference input
+python -I -B tools/chain_diff.py         # regenerates deltas/ and PATCHES.tsv
 python -I -B tools/run_gates.py nat|fin [EXE]
 ```
-Sempre `-B` (gli script importano moduli dagli originali in sola lettura: niente `__pycache__`). Serve clang (`C:\Program Files\LLVM\bin`,
-aggiunto al PATH da rebuild.py) per tutti gli stadi che usano `asmx.py` (s1…s8, log*, fx*, keep, gp7, fin, dtpg, chunk, hairdt).
+Always `-B` (the scripts import modules from the originals read-only: no `__pycache__`). clang is needed (`C:\Program Files\LLVM\bin`,
+added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log*, fx*, keep, gp7, fin, dtpg, chunk, hairdt).
 
-## Aggiungere un NUOVO stadio sopra 2b7ee74c
-1. **Script** `patch_xxx.py IN.exe OUT.exe` sul modello di `work/ws/b247_chunk/patch_chunk.py`: `assert md5(IN) == '2b7ee74c…'`; mappa VA→offset
-   dalle sezioni; `pat(va, old, new)` che asserisce i byte originali e la stessa lunghezza; codice in Intel syntax assemblato con
-   `asmx.assemble(ASM, CODE_VA, SYMS)` (clang i386); manifest `OUT.json` (siti, etichette, dati); nome `tru_s8n_sap_cs2_<nuovo>_cs.exe`.
-   Poi aggiungere la riga in `tools/chain.py` e verificare con `rebuild.py catena`.
-2. **Dove mettere il codice** (`freespace_2b7ee74c.txt`, corse di zeri senza riferimenti assoluti né call/jmp rel32 verso di esse):
-   - **.tufin 0x1242d0a..0x1243000 (758 B, RWX)**: subito dopo il codice chunk (0x1242c80, 138 B). È la scelta naturale (stessa logica di chunk/dtpg).
-   - .tufin 0x12420f1..0x1242200 (271 B) è senza riferimenti ma sta nella zona dati di fin (0..0x200): evitarla.
-   - .tuext ha corse libere tra le tabelle estese (es. 0x123bcaf..0x123c000 849 B, 0x1237e03..0x1238000 509 B, 0x123d9b8..0x123db00 328 B,
-     0x123f785..0x123f800 123 B): sono code di tabelle/dati di s1–s8, usarle solo dopo averne verificato il layout in RAPPORTO_exe_build.txt.
-     La grande corsa 0x123f9e2..0x1240e00 NON è libera (ring dei logger animazioni/condizioni/sonda, scritti a runtime).
-   - .tufx: la coda 0x1241bac..0x1242000 contiene la keep-list a .tufx+0xe00: non è libera per intero.
-   - .text: la coda storica 0x83dc5f..0x83e000 è **piena** (wall, dlc2data, fmod×2, lighttex, soundplex, cs, cs2, reticle fino a 0x83dffc).
-   - .shad 0x10d9e0e..0x10d9f00 (242 B, RX, prima della cave g0): non scrivibile, solo codice.
-   - Alternativa pulita: **nuova sezione** come fin/fx (`patch_fin.py` righe 36–47): c'è posto nell'header (10 sezioni, tabella finisce a
-     0x388, zeri fino a 0x1000); nuova VA 0x1243000, raw 0x62d000 (= fine file), aggiornare NumberOfSections e SizeOfImage.
-3. **Interruttori**: le guardie recenti sono condizionate da bit della maschera fin a 0x1242020 (oggi 0x3f: bit0–4 fin F1–F5, bit5 chunk):
-   un nuovo stadio può usare bit6 (0x40) per poterlo spegnere a runtime. Per agganciarsi al frame del player si concatena `hook_lara`
-   (0x123e044 → gp7 0x1241800 → fx2 → fx → shadow_update 0x123df0c), mai sostituirlo.
-4. **Gate di emulazione** (modello: `b269_crash/emu_guard2.py`, `b265_sap/emu_sapctor.py` per i semplici; `b247_chunk/emu_chunk.py`,
-   `b246_crash/emu_dtpg.py` per i completi): unicorn `UC_MODE_32`, si mappa 0x400000 e si copia `.text` (o tutte le sezioni) dal file
-   (`fmod_init_guard.va2off`), si mappano stack e memoria finta (o la memoria di un minidump), si mette un indirizzo sentinella come
-   ritorno e si esegue `emu_start(sito, sentinella)` su ORIG e su NEW confrontando eax/esp/memoria scritta e le chiamate (hook
-   `UC_HOOK_CODE`). I gate completi controllano anche: NEW riproducibile da ORIG + script, byte cambiati solo nei siti dichiarati,
-   decodifica capstone del codice nuovo. Aggiungere il gate in `tools/run_gates.py` (liste GATES/SINGLE).
+## Adding a NEW stage on top of 2b7ee74c
+1. **Script** `patch_xxx.py IN.exe OUT.exe` modelled on `work/ws/b247_chunk/patch_chunk.py`: `assert md5(IN) == '2b7ee74c…'`; VA->offset map
+   from the sections; `pat(va, old, new)` that asserts the original bytes and the same length; code in Intel syntax assembled with
+   `asmx.assemble(ASM, CODE_VA, SYMS)` (clang i386); manifest `OUT.json` (sites, labels, data); name `tru_s8n_sap_cs2_<new>_cs.exe`.
+   Then add the row in `tools/chain.py` and check with `rebuild.py catena`.
+2. **Where to put the code** (`freespace_2b7ee74c.txt`, runs of zeros with no absolute references and no call/jmp rel32 into them):
+   - **.tufin 0x1242d0a..0x1243000 (758 B, RWX)**: right after the chunk code (0x1242c80, 138 B). It is the natural choice (same logic as chunk/dtpg).
+   - .tufin 0x12420f1..0x1242200 (271 B) has no references but lies in the fin data area (0..0x200): avoid it.
+   - .tuext has free runs between the extended tables (e.g. 0x123bcaf..0x123c000 849 B, 0x1237e03..0x1238000 509 B, 0x123d9b8..0x123db00 328 B,
+     0x123f785..0x123f800 123 B): they are tails of the s1-s8 tables/data; use them only after checking their layout in RAPPORTO_exe_build.txt.
+     The large run 0x123f9e2..0x1240e00 is NOT free (rings of the animation/condition/probe loggers, written at run time).
+   - .tufx: the tail 0x1241bac..0x1242000 contains the keep-list at .tufx+0xe00: it is not entirely free.
+   - .text: the historical tail 0x83dc5f..0x83e000 is **full** (wall, dlc2data, fmod x2, lighttex, soundplex, cs, cs2, reticle up to 0x83dffc).
+   - .shad 0x10d9e0e..0x10d9f00 (242 B, RX, before the g0 cave): not writable, code only.
+   - Clean alternative: a **new section** like fin/fx (`patch_fin.py` lines 36-47): there is room in the header (10 sections, the table ends at
+     0x388, zeros up to 0x1000); new VA 0x1243000, raw 0x62d000 (= end of file), update NumberOfSections and SizeOfImage.
+3. **Switches**: the recent guards are conditioned on bits of the fin mask at 0x1242020 (today 0x3f: bit0-4 fin F1-F5, bit5 chunk):
+   a new stage can use bit6 (0x40) so that it can be switched off at run time. To hook into the player's frame, chain onto `hook_lara`
+   (0x123e044 -> gp7 0x1241800 -> fx2 -> fx -> shadow_update 0x123df0c), never replace it.
+4. **Emulation gate** (model: `b269_crash/emu_guard2.py`, `b265_sap/emu_sapctor.py` for the simple ones; `b247_chunk/emu_chunk.py`,
+   `b246_crash/emu_dtpg.py` for the complete ones): unicorn `UC_MODE_32`, map 0x400000 and copy `.text` (or all the sections) from the file
+   (`fmod_init_guard.va2off`), map a stack and fake memory (or the memory of a minidump), put a sentinel address as the
+   return address and run `emu_start(site, sentinel)` on ORIG and on NEW, comparing eax/esp/written memory and the calls (hook
+   `UC_HOOK_CODE`). The complete gates also check: NEW reproducible from ORIG + script, bytes changed only at the declared sites,
+   capstone decoding of the new code. Add the gate to `tools/run_gates.py` (GATES/SINGLE lists).
 
-## I gate girano su Windows?
-- `work/ws/b253_catena/run_gates_b253.sh` **no, così com'è**: è zsh (`#!/bin/zsh`, `typeset -A`), con `cd /Users/...` e il venv Mac; zsh qui non c'è.
-  Chiama solo script Python (`emu_att`, `emu_att3`, `emu_g0`, `b250_verifica/emu_fx_local`, `emu_fx2`, `emu_keep`, `emu_b245`, `emu_dmg`,
-  `b250_verifica/emu_fin_local`, `emu_dtpg`, `emu_chunk`) con argomenti `ORIG PAT`. Sostituito da `tools/run_gates.py` (stesse coppie, + sap e cs2).
-- Esito su Windows (`gates/nat/ESITO.txt`, coppie naturali): att PASS 6, att3 PASS 9, g0 PASS 30, fx PASS 43, fx2 PASS 18, keep PASS 15,
-  b245 PASS 32, dmg PASS 13, fin PASS 59, sap 3000 box prima di NULL, cs2 4 casi ok ret. **dtpg e chunk NON eseguibili**: mancano i dump
-  `work/crash/B245_lotta/tru.exe.7852.dmp` e `work/crash/B246_finisher/live_t43.dmp`; anche `b262_hairdump/emu_hairdt.py` richiede i
-  dump `hair_*.dmp` (B262_hair contiene solo keydump.log).
-- Modo `fin` (ingresso dello stadio → 2b7ee74c, `gates/fin/`): att/att3/g0 PASS; fx, fx2, keep, b245, dmg, fin danno FAIL **solo nei controlli
-  strutturali** (riproducibilità NEW = ORIG+script, "byte cambiati solo nei siti", hook_lara rediretto dagli stadi successivi), con gli stessi
-  FAIL dei log Mac `b253_catena/logs_ref/*_fin.txt` (fatti contro chunk); differenza in più: b245 "codice fx/fx2/keep in .tufx invariati" ora
-  FAIL perché hairdt ha scritto in .tufx+0x700 (atteso). I controlli funzionali in emulazione sono tutti OK.
+## Do the gates run on Windows?
+- `work/ws/b253_catena/run_gates_b253.sh` **no, not as is**: it is zsh (`#!/bin/zsh`, `typeset -A`), with `cd /Users/...` and the Mac venv; there is no zsh here.
+  It only calls Python scripts (`emu_att`, `emu_att3`, `emu_g0`, `b250_verifica/emu_fx_local`, `emu_fx2`, `emu_keep`, `emu_b245`, `emu_dmg`,
+  `b250_verifica/emu_fin_local`, `emu_dtpg`, `emu_chunk`) with the arguments `ORIG PAT`. Replaced by `tools/run_gates.py` (same pairs, + sap and cs2).
+- Result on Windows (`gates/nat/ESITO.txt`, natural pairs): att PASS 6, att3 PASS 9, g0 PASS 30, fx PASS 43, fx2 PASS 18, keep PASS 15,
+  b245 PASS 32, dmg PASS 13, fin PASS 59, sap 3000 boxes before NULL, cs2 4 cases ok ret. **dtpg and chunk NOT runnable**: the dumps
+  `work/crash/B245_lotta/tru.exe.7852.dmp` and `work/crash/B246_finisher/live_t43.dmp` are missing; `b262_hairdump/emu_hairdt.py` also needs the
+  `hair_*.dmp` dumps (B262_hair contains only keydump.log).
+- `fin` mode (stage input -> 2b7ee74c, `gates/fin/`): att/att3/g0 PASS; fx, fx2, keep, b245, dmg, fin give FAIL **only in the structural
+  checks** (reproducibility NEW = ORIG+script, "bytes changed only at the sites", hook_lara redirected by the later stages), with the same
+  FAILs as the Mac logs `b253_catena/logs_ref/*_fin.txt` (made against chunk); one extra difference: b245 "fx/fx2/keep code in .tufx unchanged" now
+  FAILs because hairdt wrote to .tufx+0x700 (expected). The functional checks in emulation are all OK.
 
-**Nota (scrittura fuori da exe_chain):** al primo giro di `run_gates.py fin` il gate `emu_fin_local` ha rilanciato `patch_fin.py` con
-`python -I` senza `-B`, e Python ha scritto 3 file di cache bytecode in `C:\tru-port\tools\__pycache__\` (`archive`, `bigfile`,
-`names.cpython-312.pyc`, ore 15:12). Sono solo cache (nessun effetto sul contenuto). Non li ho cancellati. Corretto: ora `run_gates.py`
-aggiunge `-B` nelle copie; un nuovo giro completo non ha scritto più nulla.
+**Note (write outside exe_chain):** on the first run of `run_gates.py fin` the gate `emu_fin_local` re-ran `patch_fin.py` with
+`python -I` without `-B`, and Python wrote 3 bytecode cache files to `C:\tru-port\tools\__pycache__\` (`archive`, `bigfile`,
+`names.cpython-312.pyc`, at 15:12). They are only caches (no effect on the content). I did not delete them. Fixed: `run_gates.py` now
+adds `-B` in the copies; a new full run did not write anything else.
 
-## Incertezze residue
-- s8n: lo script è ricostruito dai byte (non è il sorgente originale); semantica dedotta dal disassemblato + MEMORIA (guardie <0x10000).
-- Nessuna prova runtime (offline): la ricostruzione dimostra solo l'identità dei byte, non il comportamento in gioco.
-- Riproduzione dipendente da clang: ottenuta con clang 23.1.5; un'altra versione potrebbe codificare diversamente qualche istruzione.
-- "Spazio libero" = zeri senza riferimenti statici: aree scritte solo tramite registro+offset non sono rilevabili così; controllare il layout dichiarato dagli script.
+## Remaining uncertainties
+- s8n: the script is rebuilt from the bytes (it is not the original source); semantics inferred from the disassembly + the project memory notes (guards <0x10000).
+- No runtime test (offline): the rebuild proves only byte identity, not the in-game behaviour.
+- Reproduction depends on clang: obtained with clang 23.1.5; another version might encode some instruction differently.
+- "Free space" = zeros without static references: areas written only through register+offset cannot be detected this way; check the layout declared by the scripts.

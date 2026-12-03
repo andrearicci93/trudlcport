@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-credits_convert.py - crea credits_DLC1.bik (Bink 1) dai crediti Xbox 360 del DLC1 "Beneath the Ashes".
-credits_convert.py - builds credits_DLC1.bik (Bink 1) from the Xbox 360 credits movie of DLC1.
+credits_convert.py - builds credits_DLC1.bik (Bink 1) from the Xbox 360 credits movie of DLC1 "Beneath the Ashes".
 
-Solo libreria standard di Python 3.8+ (nessun pacchetto da installare).
 Python 3.8+ standard library only (nothing to pip-install).
 
-NON include ne' distribuisce ffmpeg, RAD Video Tools, il filmato Xbox o il .bik prodotto.
 It does NOT bundle or redistribute ffmpeg, RAD Video Tools, the Xbox movie or the produced .bik.
 
-Esito / exit code: 0 = .bik creato e validato, 1 = errore (vedi messaggio e log).
 Exit code: 0 = .bik created and validated, 1 = error (see message and log).
 """
 import argparse, json, os, shutil, struct, subprocess, sys, time
 
-# parametrizzato per DLC1/DLC2 (b266): --dlc 1|2 (default 1 = comportamento originale)
+# parameterized for DLC1/DLC2 (b266): --dlc 1|2 (default 1 = original behaviour)
 PROFILES = {
     '1': dict(frames=12271, dur=409.5),
     '2': dict(frames=12181, dur=406.5),
@@ -23,12 +19,12 @@ PROFILES = {
 DLC = '1'
 SRC_NAME = 'credits_DLC1.wmv'
 OUT_NAME = 'credits_DLC1.bik'
-# profilo validato (confronto con credits.bik del gioco base, vedi REPORT.md)
+# validated profile (compared with credits.bik of the base game, see REPORT.md)
 EXPECT = dict(container='asf', vcodec='wmv3', w=1280, h=720, fps=30.0, acodec='wmav2', frames=12271, dur=409.5)
-RAD_VIDEO_ARGS = ['/V100', '/F30', '/D200000', '/O']   # Bink 1, 30 fps, data rate 200000 B/s, sovrascrivi
-RAD_AUDIO_LEVEL = '5'                                   # /L5 ~ 12.5-13 KB/s, come credits.bik base
-URL_RAD = 'https://www.radgametools.com/bnkdown.htm (RAD Video Tools, 7z cifrato, password: RAD)'
-URL_FFMPEG = 'https://www.gyan.dev/ffmpeg/builds/ (Windows) / https://evermeet.cx/ffmpeg/ (macOS) / pacchetto ffmpeg della distro'
+RAD_VIDEO_ARGS = ['/V100', '/F30', '/D200000', '/O']   # Bink 1, 30 fps, data rate 200000 B/s, overwrite
+RAD_AUDIO_LEVEL = '5'                                   # /L5 ~ 12.5-13 KB/s, as the base credits.bik
+URL_RAD = 'https://www.radgametools.com/bnkdown.htm (RAD Video Tools, encrypted 7z, password: RAD)'
+URL_FFMPEG = 'https://www.gyan.dev/ffmpeg/builds/ (Windows) / https://evermeet.cx/ffmpeg/ (macOS) / the ffmpeg package of your distro'
 
 LOG = None
 
@@ -40,37 +36,31 @@ def log(s):
         LOG.write(line + '\n'); LOG.flush()
 
 
-def msg(it, en):
-    return it + '\n          ' + en
-
-
 class Fail(Exception):
     pass
 
 
-def fail(it, en):
-    raise Fail(msg(it, en))
+def fail(s):
+    raise Fail(s)
 
 
-# ---------------------------------------------------------------- ricerca / find
+# ---------------------------------------------------------------- find
 def find_source(path):
     if os.path.isfile(path):
         return path
     if not os.path.isdir(path):
-        fail('ERRORE: percorso non trovato: %s' % path, 'ERROR: path not found: %s' % path)
+        fail('ERROR: path not found: %s' % path)
     hits = []
     for root, _dirs, files in os.walk(path):
         for f in files:
             if f.lower() == SRC_NAME.lower():
                 hits.append(os.path.join(root, f))
     if not hits:
-        fail('ERRORE: %s non trovato sotto %s. Passare la cartella del contenuto Xbox del DLC1 '
-             '(es. .../Content/534307EC/00000002/<id>/).' % (SRC_NAME, path),
-             'ERROR: %s not found under %s. Pass the DLC1 Xbox content folder '
+        fail('ERROR: %s not found under %s. Pass the DLC1 Xbox content folder '
              '(e.g. .../Content/534307EC/00000002/<id>/).' % (SRC_NAME, path))
     hits.sort()
     if len(hits) > 1:
-        log('ATTENZIONE/WARNING: piu\' copie trovate, uso la prima / several copies, using first: ' + hits[0])
+        log('WARNING: several copies found, using the first: ' + hits[0])
     return hits[0]
 
 
@@ -78,17 +68,16 @@ def find_tool(name, explicit):
     if explicit:
         if os.path.isfile(explicit):
             return explicit
-        fail('ERRORE: %s indicato ma non esiste: %s' % (name, explicit),
-             'ERROR: %s given but does not exist: %s' % (name, explicit))
+        fail('ERROR: %s given but does not exist: %s' % (name, explicit))
     return shutil.which(name)
 
 
 def find_rad(explicit):
-    """Cerca radvideo64.exe / radvideo32.exe (RAD Video Tools, contiene il compressore Bink 1 da riga di comando)."""
+    """Find radvideo64.exe / radvideo32.exe (RAD Video Tools, contains the command-line Bink 1 compressor)."""
     if explicit:
         if os.path.isfile(explicit):
             return explicit
-        fail('ERRORE: --rad indicato ma non esiste: %s' % explicit, 'ERROR: --rad given but does not exist: %s' % explicit)
+        fail('ERROR: --rad given but does not exist: %s' % explicit)
     cands = []
     env = os.environ.get('RAD_VIDEO_TOOLS')
     if env:
@@ -110,13 +99,12 @@ def find_rad(explicit):
     return None
 
 
-# ---------------------------------------------------------------- ffprobe / formato
+# ---------------------------------------------------------------- ffprobe / format
 def probe(ffprobe, src):
     r = subprocess.run([ffprobe, '-v', 'error', '-show_format', '-show_streams', '-of', 'json', src],
                        capture_output=True, text=True)
     if r.returncode != 0:
-        fail('ERRORE: ffprobe non riesce a leggere %s:\n%s' % (src, r.stderr.strip()),
-             'ERROR: ffprobe cannot read %s:\n%s' % (src, r.stderr.strip()))
+        fail('ERROR: ffprobe cannot read %s:\n%s' % (src, r.stderr.strip()))
     return json.loads(r.stdout)
 
 
@@ -129,12 +117,12 @@ def check_format(info, force):
     if 'asf' not in fmt.get('format_name', ''):
         probs.append('container %s != asf' % fmt.get('format_name'))
     if not v:
-        probs.append('nessun video / no video stream')
+        probs.append('no video stream')
     else:
         if v.get('codec_name') != EXPECT['vcodec']:
             probs.append('video %s != %s' % (v.get('codec_name'), EXPECT['vcodec']))
         if (v.get('width'), v.get('height')) != (EXPECT['w'], EXPECT['h']):
-            probs.append('risoluzione/resolution %sx%s != %dx%d' % (v.get('width'), v.get('height'), EXPECT['w'], EXPECT['h']))
+            probs.append('resolution %sx%s != %dx%d' % (v.get('width'), v.get('height'), EXPECT['w'], EXPECT['h']))
         try:
             n, d = v.get('r_frame_rate', '0/1').split('/')
             fps = float(n) / float(d)
@@ -143,7 +131,7 @@ def check_format(info, force):
         if abs(fps - EXPECT['fps']) > 0.01:
             probs.append('fps %.3f != %.1f' % (fps, EXPECT['fps']))
     if not a:
-        probs.append('nessun audio / no audio stream')
+        probs.append('no audio stream')
     elif a.get('codec_name') != EXPECT['acodec']:
         probs.append('audio %s != %s' % (a.get('codec_name'), EXPECT['acodec']))
     try:
@@ -151,26 +139,23 @@ def check_format(info, force):
     except Exception:
         dur = 0.0
     if abs(dur - EXPECT['dur']) > 5.0:
-        probs.append('durata/duration %.1f s != ~%.1f s' % (dur, EXPECT['dur']))
+        probs.append('duration %.1f s != ~%.1f s' % (dur, EXPECT['dur']))
     if probs:
         text = '; '.join(probs)
         if force:
-            log('ATTENZIONE/WARNING: formato diverso dall\'atteso (--force): ' + text)
+            log('WARNING: format differs from the expected one (--force): ' + text)
         else:
-            fail('ERRORE: formato inatteso: %s.\n          Atteso: ASF, WMV3 1280x720 30 fps, WMA2, ~%.1f s. '
-                 'Se e\' il file giusto usare --force.' % (text, EXPECT['dur']),
-                 'ERROR: unexpected format: %s.\n          Expected: ASF, WMV3 1280x720 30 fps, WMA2, ~%.1f s. '
+            fail('ERROR: unexpected format: %s.\n          Expected: ASF, WMV3 1280x720 30 fps, WMA2, ~%.1f s. '
                  'Use --force if it is really the right file.' % (text, EXPECT['dur']))
     return v, a, dur
 
 
-# ---------------------------------------------------------------- decodifica
+# ---------------------------------------------------------------- decoding
 def run(cmd, what):
     log('> ' + ' '.join('"%s"' % c if ' ' in c else c for c in cmd))
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
-        fail('ERRORE: %s fallito (codice %d):\n%s' % (what, r.returncode, r.stderr[-1500:]),
-             'ERROR: %s failed (code %d):\n%s' % (what, r.returncode, r.stderr[-1500:]))
+        fail('ERROR: %s failed (code %d):\n%s' % (what, r.returncode, r.stderr[-1500:]))
     return r
 
 
@@ -181,7 +166,7 @@ def decode(ffmpeg, src, work, limit):
     for f in os.listdir(png):
         if f.endswith('.png'):
             os.remove(os.path.join(png, f))
-    # video -> sequenza PNG senza perdita (provata con RAD; un AVI utvideo in VM non ha prodotto output, vedi REPORT)
+    # video -> lossless PNG sequence (tested with RAD; a utvideo AVI produced no output in the VM, see REPORT)
     vcmd = [ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-map', '0:v:0', '-an',
             '-start_number', '1', '-compression_level', '3']
     if limit:
@@ -193,13 +178,13 @@ def decode(ffmpeg, src, work, limit):
     run(acmd + [wav], 'ffmpeg audio->WAV')
     n = len([f for f in os.listdir(png) if f.endswith('.png')])
     if n == 0 or not os.path.isfile(wav):
-        fail('ERRORE: la decodifica non ha prodotto frame/audio.', 'ERROR: decoding produced no frames/audio.')
+        fail('ERROR: decoding produced no frames/audio.')
     return png, wav, n
 
 
-# ---------------------------------------------------------------- RAD (GUI con riga di comando)
+# ---------------------------------------------------------------- RAD (GUI with a command line)
 def _windows_titles(pid):
-    """Titoli delle finestre di primo livello del processo (solo Windows, ctypes)."""
+    """Titles of the top-level windows of the process (Windows only, ctypes)."""
     import ctypes
     from ctypes import wintypes
     user32 = ctypes.windll.user32
@@ -222,7 +207,7 @@ def _windows_titles(pid):
 
 
 def run_rad(rad, args, out_file, timeout, what):
-    """Lancia RADVideo (applicazione a finestra: non termina da sola, mostra 'Done!' nel titolo)."""
+    """Launch RADVideo (a windowed application: it does not exit by itself, it shows 'Done!' in the title)."""
     if os.path.exists(out_file):
         os.remove(out_file)
     cmd = [rad] + args
@@ -247,7 +232,7 @@ def run_rad(rad, args, out_file, timeout, what):
                 break
             time.sleep(2)
         else:
-            fail('ERRORE: %s: timeout dopo %d s.' % (what, timeout), 'ERROR: %s: timeout after %d s.' % (what, timeout))
+            fail('ERROR: %s: timeout after %d s.' % (what, timeout))
     finally:
         if p.poll() is None:
             time.sleep(1)
@@ -257,46 +242,43 @@ def run_rad(rad, args, out_file, timeout, what):
             except Exception:
                 p.kill()
     if not done or not os.path.isfile(out_file) or os.path.getsize(out_file) < 1024:
-        fail('ERRORE: %s non ha prodotto %s (finestra RAD chiusa o errore: controllare i percorsi, niente spazi/accenti).' % (what, out_file),
-             'ERROR: %s did not produce %s (RAD window closed or error: check paths, avoid odd characters).' % (what, out_file))
+        fail('ERROR: %s did not produce %s (RAD window closed or error: check the paths, no spaces or accented characters).' % (what, out_file))
 
 
-# ---------------------------------------------------------------- validazione .bik
+# ---------------------------------------------------------------- .bik validation
 def validate_bik(path, ffmpeg, nframes, dur):
     d = open(path, 'rb').read(4096)
     magic = d[:4]
     if magic[:3] != b'BIK' or magic[3:4] not in b'fghi':
-        fail('ERRORE: intestazione non Bink 1 f-i: %r (il gioco accetta solo BIKf/g/h/i).' % magic,
-             'ERROR: header is not Bink 1 f-i: %r (the game only accepts BIKf/g/h/i).' % magic)
+        fail('ERROR: header is not Bink 1 f-i: %r (the game only accepts BIKf/g/h/i).' % magic)
     size, frames, _largest, _f2, w, h, fn, fd, flags, ntr = struct.unpack_from('<IIIIIIIIII', d, 4)
     probs = []
     if (w, h) != (EXPECT['w'], EXPECT['h']):
-        probs.append('dimensioni/size %dx%d' % (w, h))
+        probs.append('size %dx%d' % (w, h))
     if frames != nframes:
         probs.append('frame %d != %d' % (frames, nframes))
     if fd == 0 or abs(fn / fd - 30.0) > 0.01:
         probs.append('fps %d/%d' % (fn, fd))
     if ntr < 1:
-        probs.append('nessuna traccia audio / no audio track')
+        probs.append('no audio track')
     else:
         info, = struct.unpack_from('<I', d, 44 + 4 * ntr)
         if (info & 0xffff) != 44100 or (info >> 16) != 0x7000:
-            probs.append('audio rate=%d flags=0x%x (atteso 44100 / 0x7000)' % (info & 0xffff, info >> 16))
+            probs.append('audio rate=%d flags=0x%x (expected 44100 / 0x7000)' % (info & 0xffff, info >> 16))
     if os.path.getsize(path) - 8 != size:
-        probs.append('dimensione file incoerente con intestazione / file size mismatch')
+        probs.append('file size does not match the header')
     if probs:
-        fail('ERRORE: validazione .bik fallita: ' + '; '.join(probs), 'ERROR: .bik validation failed: ' + '; '.join(probs))
-    log('Intestazione/header OK: %s %dx%d %d frame %.3f fps, %d traccia/e audio, %d byte' %
+        fail('ERROR: .bik validation failed: ' + '; '.join(probs))
+    log('Header OK: %s %dx%d %d frames %.3f fps, %d audio track(s), %d bytes' %
         (magic.decode(), w, h, frames, fn / fd, ntr, os.path.getsize(path)))
     if ffmpeg:
         r = subprocess.run([ffmpeg, '-hide_banner', '-nostats', '-v', 'error', '-xerror', '-i', path, '-f', 'null', '-'],
                            capture_output=True, text=True)
         if r.returncode != 0:
-            fail('ERRORE: ffmpeg non decodifica il .bik fino in fondo:\n' + r.stderr[-800:],
-                 'ERROR: ffmpeg cannot decode the .bik to the end:\n' + r.stderr[-800:])
-        log('Decodifica completa con ffmpeg OK / full ffmpeg decode OK')
+            fail('ERROR: ffmpeg cannot decode the .bik to the end:\n' + r.stderr[-800:])
+        log('Full ffmpeg decode OK')
     else:
-        log('ATTENZIONE/WARNING: ffmpeg assente, decodifica non verificata / no ffmpeg, decode not verified')
+        log('WARNING: no ffmpeg, decode not verified')
 
 
 # ---------------------------------------------------------------- main
@@ -310,21 +292,19 @@ def set_dlc(n):
 
 def main():
     global LOG
-    ap = argparse.ArgumentParser(description='Converte i crediti Xbox del DLC1 in credits_DLC1.bik (Bink 1). / '
-                                 'Converts the DLC1 Xbox credits movie to credits_DLC1.bik (Bink 1).')
-    ap.add_argument('xbox_content', help='cartella del contenuto Xbox del DLC1 (ricerca ricorsiva di credits_DLC1.wmv) o il file stesso / '
-                    'DLC1 Xbox content folder (recursive search for credits_DLC1.wmv) or the file itself')
-    ap.add_argument('-o', '--out', default='.', help='cartella di uscita (o file .bik) / output folder (or .bik file) [default: .]')
-    ap.add_argument('--game-dir', help='cartella del gioco: copia anche in <game-dir>\\movies\\ / game folder: also copy to <game-dir>\\movies\\')
-    ap.add_argument('--work', help='cartella di lavoro (serve ~1.5 GB liberi) / work folder (~1.5 GB free)')
+    ap = argparse.ArgumentParser(description='Converts the DLC1 Xbox credits movie to credits_DLC1.bik (Bink 1).')
+    ap.add_argument('xbox_content', help='DLC1 Xbox content folder (recursive search for credits_DLC1.wmv) or the file itself')
+    ap.add_argument('-o', '--out', default='.', help='output folder (or .bik file) [default: .]')
+    ap.add_argument('--game-dir', help='game folder: also copy to <game-dir>\\movies\\')
+    ap.add_argument('--work', help='work folder (needs ~1.5 GB free)')
     ap.add_argument('--ffmpeg'); ap.add_argument('--ffprobe')
-    ap.add_argument('--rad', help='percorso di radvideo64.exe (RAD Video Tools) / path to radvideo64.exe')
-    ap.add_argument('--prepare-only', action='store_true', help='solo decodifica (PNG+WAV) e istruzioni manuali RAD / decode only + manual RAD instructions')
-    ap.add_argument('--force', action='store_true', help='ignora il controllo del formato / ignore the format check')
-    ap.add_argument('--keep-work', action='store_true', help='non cancellare i file intermedi / keep intermediate files')
-    ap.add_argument('--limit-frames', type=int, default=0, help='(solo test) converte solo i primi N frame / (test only) first N frames')
-    ap.add_argument('--timeout', type=int, default=3 * 3600, help='timeout per ogni passo RAD in secondi / per-RAD-step timeout in seconds')
-    ap.add_argument('--dlc', choices=sorted(PROFILES), default='1', help='quale DLC (1 o 2) / which DLC (1 or 2) [default: 1]')
+    ap.add_argument('--rad', help='path to radvideo64.exe (RAD Video Tools)')
+    ap.add_argument('--prepare-only', action='store_true', help='decode only (PNG+WAV) + manual RAD instructions')
+    ap.add_argument('--force', action='store_true', help='ignore the format check')
+    ap.add_argument('--keep-work', action='store_true', help='keep intermediate files')
+    ap.add_argument('--limit-frames', type=int, default=0, help='(test only) convert only the first N frames')
+    ap.add_argument('--timeout', type=int, default=3 * 3600, help='timeout for each RAD step in seconds')
+    ap.add_argument('--dlc', choices=sorted(PROFILES), default='1', help='which DLC (1 or 2) [default: 1]')
     a = ap.parse_args()
     set_dlc(a.dlc)
 
@@ -340,36 +320,33 @@ def main():
     log('=== credits_convert %s ===' % time.strftime('%Y-%m-%d %H:%M:%S'))
     try:
         src = find_source(a.xbox_content)
-        log('Sorgente / source: ' + src)
+        log('Source: ' + src)
         ffmpeg = find_tool('ffmpeg', a.ffmpeg)
         ffprobe = find_tool('ffprobe', a.ffprobe) or (os.path.join(os.path.dirname(ffmpeg), 'ffprobe' + ('.exe' if os.name == 'nt' else '')) if ffmpeg else None)
         if not ffmpeg or not ffprobe or not os.path.isfile(ffprobe):
-            fail('ERRORE: ffmpeg/ffprobe non trovati. Scaricarli da %s e passare --ffmpeg/--ffprobe oppure metterli nel PATH.' % URL_FFMPEG,
-                 'ERROR: ffmpeg/ffprobe not found. Download from %s and pass --ffmpeg/--ffprobe or add them to PATH.' % URL_FFMPEG)
+            fail('ERROR: ffmpeg/ffprobe not found. Download from %s and pass --ffmpeg/--ffprobe or add them to PATH.' % URL_FFMPEG)
         v, _a, dur = check_format(probe(ffprobe, src), a.force)
-        log('Formato OK / format OK: WMV3 %sx%s, durata %.1f s' % (v.get('width'), v.get('height'), dur))
+        log('Format OK: WMV3 %sx%s, duration %.1f s' % (v.get('width'), v.get('height'), dur))
         png, wav, n = decode(ffmpeg, src, work, a.limit_frames)
-        log('Decodificati %d frame + WAV / decoded %d frames + WAV' % (n, n))
+        log('Decoded %d frames + WAV' % n)
 
         rad = find_rad(a.rad)
         if a.prepare_only or not rad or os.name != 'nt':
-            manual = ('PASSI MANUALI / MANUAL STEPS (RAD Video Tools, solo Windows / Windows only):\n'
-                      '  1) Scaricare/Download RAD Video Tools: %s\n'
-                      '  2) Da una finestra comandi / from a command prompt, nella cartella %s:\n'
+            manual = ('MANUAL STEPS (RAD Video Tools, Windows only):\n'
+                      '  1) Download RAD Video Tools: %s\n'
+                      '  2) From a command prompt, in the folder %s:\n'
                       '     radvideo64.exe Binkc "%s" credits_DLC%s_v.bik %s\n'
-                      '     (attendere "Done!" nella finestra, poi chiuderla / wait for "Done!" then close the window)\n'
+                      '     (wait for "Done!" in the window, then close it)\n'
                       '     radvideo64.exe BinkMix credits_DLC%s_v.bik "%s" credits_DLC%s.bik /L%s /T0 /O\n'
-                      '  3) Equivale in GUI a: Bink 1 (/V100), 30 fps, data rate 200000 B/s, audio 44100 Hz stereo, livello audio %s, traccia 0.\n'
-                      '  4) Copiare credits_DLC%s.bik in <cartella del gioco>\\movies\\' %
+                      '  3) Same as in the GUI: Bink 1 (/V100), 30 fps, data rate 200000 B/s, audio 44100 Hz stereo, audio level %s, track 0.\n'
+                      '  4) Copy credits_DLC%s.bik to <game folder>\\movies\\' %
                       (URL_RAD, work, os.path.join(png, 'f?????.png*1-%d' % n), DLC, ' '.join(RAD_VIDEO_ARGS), DLC, wav, DLC, RAD_AUDIO_LEVEL, RAD_AUDIO_LEVEL, DLC))
             if a.prepare_only:
-                log('Preparazione completata / preparation done.\n' + manual)
+                log('Preparation done.\n' + manual)
                 return 0
             if not rad:
-                fail('ERRORE: RAD Video Tools (radvideo64.exe) non trovato.\n' + manual,
-                     'ERROR: RAD Video Tools (radvideo64.exe) not found: install it or pass --rad.\n' + manual)
-            fail('ERRORE: la compressione RAD Bink funziona solo su Windows.\n' + manual,
-                 'ERROR: RAD Bink compression only runs on Windows.\n' + manual)
+                fail('ERROR: RAD Video Tools (radvideo64.exe) not found: install it or pass --rad.\n' + manual)
+            fail('ERROR: RAD Bink compression only runs on Windows.\n' + manual)
         log('RAD Video Tools: ' + rad)
         vtmp = os.path.join(work, 'credits_DLC%s_v.bik' % DLC)
         run_rad(rad, ['Binkc', os.path.join(png, 'f?????.png*1-%d' % n), vtmp, '/V100', '/F30', '/D200000', '/O'],
@@ -378,20 +355,18 @@ def main():
         run_rad(rad, ['BinkMix', vtmp, wav, mixed, '/L' + RAD_AUDIO_LEVEL, '/T0', '/O'], mixed, a.timeout, 'BinkMix')
         validate_bik(mixed, ffmpeg, n, dur)
         shutil.copyfile(mixed, out_file)
-        log('Creato / created: %s (%d byte)' % (out_file, os.path.getsize(out_file)))
+        log('Created: %s (%d bytes)' % (out_file, os.path.getsize(out_file)))
         if a.game_dir:
             mv = os.path.join(a.game_dir, 'movies')
             if not os.path.isdir(a.game_dir):
-                fail('ERRORE: --game-dir non esiste: %s' % a.game_dir, 'ERROR: --game-dir does not exist: %s' % a.game_dir)
+                fail('ERROR: --game-dir does not exist: %s' % a.game_dir)
             try:
                 os.makedirs(mv, exist_ok=True)
                 shutil.copyfile(out_file, os.path.join(mv, OUT_NAME))
             except OSError as e:
-                fail('ERRORE: copia in %s non riuscita (%s). Il file e\' pronto in %s: copiarlo a mano in <gioco>\\movies\\ '
-                     'oppure rilanciare come amministratore (le cartelle sotto Program Files sono protette).' % (mv, e, out_file),
-                     'ERROR: could not copy to %s (%s). The file is ready at %s: copy it by hand to <game>\\movies\\ '
+                fail('ERROR: could not copy to %s (%s). The file is ready at %s: copy it by hand to <game>\\movies\\ '
                      'or rerun as administrator (folders under Program Files are protected).' % (mv, e, out_file))
-            log('Copiato in / copied to: ' + os.path.join(mv, OUT_NAME))
+            log('Copied to: ' + os.path.join(mv, OUT_NAME))
         if not a.keep_work:
             shutil.rmtree(png, ignore_errors=True)
             for f in (wav, vtmp):
@@ -402,7 +377,7 @@ def main():
         log(str(e))
         return 1
     except Exception as e:  # noqa
-        log('ERRORE imprevisto / unexpected error: %r' % (e,))
+        log('ERROR: unexpected error: %r' % (e,))
         return 1
     finally:
         LOG.close()

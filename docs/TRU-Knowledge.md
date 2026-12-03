@@ -42,6 +42,15 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Machine room crash | In the DLC 2 machine room the room script reads a saved yes / no flag of a switch 12 bytes too early and gets a different value; the game crashed right after "Machine power turned off". A fix tool corrects this one place in 10 DLC 2 files, as the base game does it in its own scripts | in game (crash) + offline | ENGINE 7.1 |
 | In game | With the same correction on our own data the machine room passed, the checkpoint was saved and DLC 2 was played to the end | in game | ENGINE 7.1 |
 
+## Animation and object events
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Event lists | Objects and animations carry small lists of events: when an object starts, or at a frame of an animation, the game plays a sound, starts an effect or runs an action. The base game stores each value of such an entry in one fixed byte order | offline | ENGINE 5.2 |
+| Numbers that name a part of the file | One kind of action names another part of the same file by its number, and the game reads that number as one 32-bit value. The base game has no such entry to learn from, so the tool takes this value from how the game reads it; copied from the base-game pattern it would become two swapped half-numbers (an older build of ours crashed on that) | offline; the crash in game (our build) | ENGINE 5.2 |
+| DLC data (B281) | In the converted DLC 2 player (the doppelganger) two animation events had their values turned round; the fix tool puts them back as the base game stores them. The object event lists of B281 are already right | offline | ENGINE 5.2 |
+| In game | What these two events do, and whether the wrong order shows, was not checked in game | hypothesis | ENGINE 5.2 |
+
 ## Enemies
 
 | Topic | What it means | Level | Detail |

@@ -126,14 +126,19 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
 * Exe or data: a wrong value in exe code or an exe constant is an exe patch; a wrong value in a file the game loads is a converter fix - writing the corrected ledge word of a DLC file into memory at run time had no effect (2026-11-30, in game).
 
 ## Unit and water volume ids (offline, Dec 2026)
-* Water volume links (intro data `+0x10`) and the unit's own id (record at unit DTP root `+0x164` / `+0x1f4`, first u16)
-  are intro ids. Base game: PC = Xbox id renumbered in the intro-id numbering (level-block offsets) in 64 / 64 volumes and
-  27 / 27 units; the Symbol id map would give the right value in only 6 / 64 and 3 / 27. In 15 / 15 base units with water a
-  water link equals the unit id. On the DLC the converter ran 3 volume links and all 10 unit ids through the Symbol map;
-  the DLC intro ids are kept, so the PC value is the Xbox id. Intro word `+0x70` keeps the Xbox bytes raw (base 1 619 /
-  1 619); the only DLC breach is the `dlc2_goo_room` water volume. Tool: `tools/unit_intro_id_fix.py` (proof / scan / fix,
-  rules `waterlink`, `unitid`, `intro70`). What reads the unit-id record in `tru.exe` is not known yet (in-game effect:
-  hypothesis).
+* Water volume links (intro data `+0x10`) and the UnderWaterRay records (underwater light rays) of a unit carry intro
+  ids. The ray records: unit DTP root `+0x160` = count, `+0x164` -> that many records of 0x100 bytes; record `+0` =
+  {u16 intro id of the instance the rays attach to, u16 0}. `tru.exe` reads that u16 at `0x6d7585` / `0x6d98c6` and looks
+  it up with `INSTANCE_Find` (`0x5b3950`) when record `+0x84` bit 0 is clear; with no instance the rays use the record's
+  own position. Base game: PC = Xbox id renumbered in the intro-id numbering (level-block offsets) in 64 / 64 volumes and
+  84 / 84 ray records (27 units; every record of a unit holds the same id on both platforms); the Symbol id map would give
+  the right value in only 6 / 64 and 5 / 84. In 15 / 15 base units with water a water link equals the ray id. On the DLC
+  the converter ran 3 volume links and 18 ray ids through the Symbol map and wrote 12 ray ids (`dlc_dungeon` records
+  3-14) swapped as a u32; the DLC intro ids are kept, so the PC value is the Xbox id. In the DLC neither the right nor the
+  wrong ray ids name an existing instance (none is an intro or marker uid of a DLC unit; the swapped words read 0), so
+  `INSTANCE_Find` returns NULL either way: no visible change is expected (data parity). Intro word `+0x70` keeps the
+  Xbox bytes raw (base 1 619 / 1 619); the only DLC breach is the `dlc2_goo_room` water volume. Tool:
+  `tools/unit_intro_id_fix.py` (proof / scan / fix, rules `waterlink`, `unitid` = the ray records, `intro70`).
 
 ## GOG `tru.exe` (offline, Dec 2026)
 * The GOG exe (`76b4da2f`) is the Steamless output of the Steam exe (`56d1ce2d`) with two differences, both outside the

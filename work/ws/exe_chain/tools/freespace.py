@@ -2,7 +2,7 @@
 abs = dword nel file con valore dentro la corsa (puntatori/indirizzi assoluti, anche dati a runtime come contatori o ring);
 rel = destinazioni di call/jmp rel32 (E8/E9) che cadono nella corsa. Una corsa con riferimenti NON e' libera (e' un'area dati azzerata)."""
 import sys, numpy as np, pefile
-p = sys.argv[1] if len(sys.argv) > 1 else 'C:/tru-port/work/ws/b269_crash/tru_s8n_sap_cs2_cs.exe'
+p = sys.argv[1] if len(sys.argv) > 1 else os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'b269_crash', 'tru_s8n_sap_cs2_cs.exe'))
 d = open(p, 'rb').read(); A = np.frombuffer(d, np.uint8)
 pe = pefile.PE(p, fast_load=True)
 secs = [(s.Name.rstrip(b'\0').decode(), s.PointerToRawData, s.SizeOfRawData, 0x400000 + s.VirtualAddress, s.Misc_VirtualSize, s.Characteristics) for s in pe.sections]

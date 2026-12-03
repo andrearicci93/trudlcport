@@ -84,6 +84,11 @@ Detail: `docs/ENGINE.md` 13.6 and 14.2; catalogue `docs/DATA_FIXES.md`.
 Detail: `docs/ENGINE.md` 13.5.
 * Melee attack records (0x21c B + s16 list) that the game reaches only through a follow-up link (`+0x1c8`) have no base twin, so the converter typed them by the learned table; a wrong `+0x78` {type, anim} freezes the enemy (seen in game). Typed by a table from the base game pairs: 12 652 words, 0 contradicting (offline, `tools/melee_link_record_fix.py proof`). B281: 8 words in 3 DLC 2 thrall DRMs; `fix` then `scan` pass (offline).
 
+## Thrall extension data (DLC 2 companion objects)
+Detail: `docs/ENGINE.md` 13.7; catalogue `docs/DATA_FIXES.md`.
+* The `_extension` objects of the DLC 2 thralls (object data type `0x3d`, read by the Xbox title update at 47 places) have no base twin; the converter typed their words by the learned table. Field widths from the TU readers, the embedded hit reaction struct from the base enemies (19 pairs, 9 405 words, 0 contradicting), the move records they point at by the melee record table (offline, `tools/thrall_extension_fix.py proof`). B281: 196 + 33 words in 3 DRMs; `fix` then `scan` pass (offline).
+* Two value faults: the anim id at `+0x3c` of the viking extension went through the object id remap (Xbox 108 = `co_recorder` -> PC 124); the owner id at `+0x08` holds Xbox + 5 in B281 (932 / 936 / 948 instead of 927 / 931 / 943), ids of other objects in the build's own object list. `objlists.build_remap` keeps DLC ids, so the PC value is the Xbox id (offline).
+
 ## Uber object command table (machine column)
 Detail: `docs/ENGINE.md` 9.1.
 * The object command table of an uber block (`+0x10` count, `+0x14` entries {word, record count, records}, records {link index, message kind, value}) holds u32 words only: the base game has all 1 214 informative words byte-reversed Xbox -> PC, 0 kept (offline, `tools/uber_record_order_fix.py proof`, which also proves the other uber record rules R1 - R7 with 0 words to change). The executor `0x4d77a0` skips a record whose link index is out of range; a command value that no transition matches is dropped silently.

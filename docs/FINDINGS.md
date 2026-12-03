@@ -124,3 +124,13 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
 * Box class `0x5e7db0` (TU `0x822ac0c8`): TU type 22 -> `0x3d`; the caller `0x5e8295` stores it as the camera mode. In game 2026-12-01 hanging on the vein: camera mode 61 with the patch, 1 without.
 * Segment step `0x6fe790` (TU `0x82400598`): the TU returns -1 for a box with flag `0x400000` **or** markup type 22, PC 1.1 tests only the flag; the chain has the TU logic since B159 in stage s7 (hook `0x6fe798` -> `.tuext` `0x123f586`). `ours.tu6fe790` does the same without a new section (cave `0x83dee8` in the `.text` zero tail). It and K13b (`0x759a90`, types 22 / 23 like 15) were in the exe of the 2026-12-01 play-through (DLC 2 to the credits, no crash) but are not tested on their own.
 * Exe or data: a wrong value in exe code or an exe constant is an exe patch; a wrong value in a file the game loads is a converter fix - writing the corrected ledge word of a DLC file into memory at run time had no effect (2026-11-30, in game).
+
+## Unit and water volume ids (offline, Dec 2026)
+* Water volume links (intro data `+0x10`) and the unit's own id (record at unit DTP root `+0x164` / `+0x1f4`, first u16)
+  are intro ids. Base game: PC = Xbox id renumbered in the intro-id numbering (level-block offsets) in 64 / 64 volumes and
+  27 / 27 units; the Symbol id map would give the right value in only 6 / 64 and 3 / 27. In 15 / 15 base units with water a
+  water link equals the unit id. On the DLC the converter ran 3 volume links and all 10 unit ids through the Symbol map;
+  the DLC intro ids are kept, so the PC value is the Xbox id. Intro word `+0x70` keeps the Xbox bytes raw (base 1 619 /
+  1 619); the only DLC breach is the `dlc2_goo_room` water volume. Tool: `tools/unit_intro_id_fix.py` (proof / scan / fix,
+  rules `waterlink`, `unitid`, `intro70`). What reads the unit-id record in `tru.exe` is not known yet (in-game effect:
+  hypothesis).

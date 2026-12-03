@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""mul_audio_nch.py - variante di tools/mul_audio.swap corretta per .mul con nch != 2 (VO mono, musica a 4/6 canali).
+"""mul_audio_nch.py - variant of tools/mul_audio.swap fixed for .mul with nch != 2 (mono VO, 4/6-channel music).
 
-Difetto di tools/mul_audio.swap: assume SEMPRE 2 canali (nb = nbytes // 72, scrive L poi R). Il PC invece usa nch dall'header
-(word [3]) e il blocco audio e' PLANARE: nch piani consecutivi da nbytes/nch byte, piano k = canale k Xbox (verificato su
-l2_cliffclimb_mus_01 nch 4 e l2_cliffclimb_mus_02 nch 6: corr 1.00 canale per canale). Con nch=1 swap scrive meta' blocco
-(campioni [a, a+S/2)) due volte; con nch=4/6 scrive solo i canali Xbox 0/1, sfasati di un blocco, e perde gli strati 2..5.
+Defect of tools/mul_audio.swap: it ALWAYS assumes 2 channels (nb = nbytes // 72, writes L then R). The PC instead uses nch from the header
+(word [3]) and the audio block is PLANAR: nch consecutive planes of nbytes/nch bytes, plane k = Xbox channel k (verified on
+l2_cliffclimb_mus_01 nch 4 and l2_cliffclimb_mus_02 nch 6: corr 1.00 per channel). With nch=1 swap writes half a block
+(samples [a, a+S/2)) twice; with nch=4/6 it writes only the Xbox channels 0/1, shifted by one block, and loses layers 2..5.
 
-uso: mul_audio_nch.py swap XBOX.mul PC_IN.mul PC_OUT.mul
-     mul_audio_nch.py check PC.mul XBOX.mul          (corr per canale, planare)
-     mul_audio_nch.py selftest                      (coppie base work/music/*.mul.pc|xb: re-encode in place, corr con la verita' PC)
+usage: mul_audio_nch.py swap XBOX.mul PC_IN.mul PC_OUT.mul
+     mul_audio_nch.py check PC.mul XBOX.mul          (corr per channel, planar)
+     mul_audio_nch.py selftest                      (base pairs work/music/*.mul.pc|xb: re-encode in place, corr against the true PC)
 """
 import sys, os, struct, glob
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..', '..', 'tools'))
@@ -41,7 +41,7 @@ def swap(xd, pd):
     nch = nch_of(pd)
     if pcm.shape[1] != nch:
         raise ValueError('canali Xbox %d != PC %d' % (pcm.shape[1], nch))
-    bpc = 36 * nch                                   # byte per 64 campioni (tutti i canali)
+    bpc = 36 * nch                                   # bytes per 64 samples (all channels)
     n = 0
     for t, a, b, p in M.blocks(pd, '<'):
         if t == 0: n = max(n, a + (struct.unpack_from('<I', p, 0)[0] // bpc) * 64)
@@ -60,7 +60,7 @@ def swap(xd, pd):
             out[o + 32:o + 32 + nbytes] = b''.join(enc[k][k0:k0 + nb].tobytes() for k in range(nch)); nsw += 1
         o += 16 + sz
     assert o == len(out) and len(out) == len(pd)
-    # tutto cio' che non e' payload IMA dei blocchi audio resta identico
+    # everything that is not IMA payload of the audio blocks stays identical
     for (t1, a1, b1, p1), (t2, a2, b2, p2) in zip(M.blocks(pd, '<'), M.blocks(bytes(out), '<')):
         assert (t1, a1, b1, len(p1)) == (t2, a2, b2, len(p2))
         if t1: assert p1 == p2
@@ -78,7 +78,7 @@ if __name__ == '__main__':
     if cmd == 'swap':
         xd = open(sys.argv[2], 'rb').read(); pd = open(sys.argv[3], 'rb').read()
         o, info = swap(xd, pd); open(sys.argv[4], 'wb').write(o)
-        print(info, 'corr per canale', check(o, xd))
+        print(info, 'corr per channel', check(o, xd))
     elif cmd == 'check':
         print(check(open(sys.argv[2], 'rb').read(), open(sys.argv[3], 'rb').read()))
     elif cmd == 'selftest':
@@ -88,4 +88,4 @@ if __name__ == '__main__':
             q0 = planar_pcm(pd); q1 = planar_pcm(o)
             m = min(len(q0), len(q1), 44100 * 20)
             cs = [round(float(np.corrcoef(q0[:m, k], q1[:m, k])[0, 1]), 3) for k in range(info['nch'])]
-            print('%-40s nch %d  corr(nostro, PC vero) per canale %s' % (os.path.basename(f), info['nch'], cs), flush=True)
+            print('%-40s nch %d  corr(ours, true PC) per channel %s' % (os.path.basename(f), info['nch'], cs), flush=True)

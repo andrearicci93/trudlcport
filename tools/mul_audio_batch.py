@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Applica mul_audio.swap a tutti i .mul di un overlay (cinstream, music, audio\\streams) prendendo la sorgente Xbox dai
-pacchetti DLC (stessa scelta di variante di music_convert: 0xffffffff, poi 0xffffffe1 = inglese, poi la prima).
-uso: mul_audio_batch.py SRC_MODS_DIR OUT_DIR"""
+"""Applies mul_audio.swap to all the .mul files of an overlay (cinstream, music, audio\\streams), taking the Xbox source from the
+DLC packages (same variant choice as music_convert: 0xffffffff, then 0xffffffe1 = English, then the first one).
+usage: mul_audio_batch.py SRC_MODS_DIR OUT_DIR"""
 import sys, os, json
 import numpy as np
 from concurrent.futures import ProcessPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mul_audio as MA
-import mul_audio_nch as MN   # Giro 11: swap planare con nch dall'header (MA.swap assumeva 2 canali: VO mono / musiche 4-6 canali rotte)
+import mul_audio_nch as MN   # Round 11: planar swap with nch from the header (MA.swap assumed 2 channels: mono VO / 4-6 channel music broken)
 from archive import Archive
 from names import crc
 from convert_dlc import R, PACKS
@@ -26,14 +26,14 @@ def job(args):
     pd = open(src, 'rb').read()
     xd, pack, sp, specs = find_xb(rel)
     r = dict(file=rel, pack=pack, spec=hex(sp) if sp else None, variants=specs)
-    if xd is None: r['status'] = 'SKIP sorgente Xbox non trovata'; return r
+    if xd is None: r['status'] = 'SKIP Xbox source not found'; return r
     try:
         o, info = MN.swap(xd, pd)
     except Exception as e:
         r['status'] = 'SKIP ' + str(e)[:120]; return r
     q = MA.pc_pcm(o)
     r.update(info); r['rms'] = int(np.sqrt((q.astype(float) ** 2).mean()))
-    if len(o) != len(pd): r['status'] = 'SKIP dimensione'; return r
+    if len(o) != len(pd): r['status'] = 'SKIP size'; return r
     os.makedirs(os.path.dirname(out), exist_ok=True); open(out, 'wb').write(o)
     r['status'] = 'OK'; return r
 
@@ -51,4 +51,4 @@ if __name__ == '__main__':
             reps.append(r); print('%-75s %-6s %s rms=%s campioni=%s/%s %s' % (r['file'], r['pack'], r['spec'], r.get('rms'), r.get('samples'), r.get('xb_total'), r['status']), flush=True)
     os.makedirs(dst, exist_ok=True)
     json.dump(reps, open(os.path.join(dst, 'mul_audio_report.json'), 'w'), indent=1)
-    print('OK', sum(r['status'] == 'OK' for r in reps), 'di', len(reps))
+    print('OK', sum(r['status'] == 'OK' for r in reps), 'of', len(reps))

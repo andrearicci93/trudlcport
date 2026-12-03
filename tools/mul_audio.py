@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Audio vero per i .mul (cinstream, music, audio\\streams): decodifica XMA Xbox -> IMA stereo PC, sostituito IN PLACE
-negli stub di silenzio dei .mul gia' convertiti (mul_convert / music_convert), senza toccare i blocchi cine.
+"""Real audio for the .mul files (cinstream, music, audio\\streams): decodes Xbox XMA -> PC stereo IMA, replaced IN PLACE
+in the silence stubs of the already converted .mul files (mul_convert / music_convert), without touching the cinematic blocks.
 
-Formato blocco audio Xbox (verificato su 001_pro_corridor): payload = 1..N sotto-pacchetti
+Xbox audio block format (verified on 001_pro_corridor): payload = 1..N sub-packets
   {u32 BE 2048, u32 BE canale, 0, 0} + 2048 B di pacchetto XMA1 -> un flusso XMA1 MONO per canale.
-Il flusso di ogni canale si decodifica avvolgendolo in un RIFF XMA1 mono (fmt come le sezioni Wave) con ffmpeg.
-Blocco audio PC: {u32 nbytes, 0, 0, 0} + PRIMA tutti i blocchi IMA da 36 B (64 campioni) del canale sinistro, POI tutti
-quelli del destro (verificato: correlazione 0,98 con l'audio PC vero; l'alternanza L/R per 64 campioni da' 0); il blocco i
-copre i campioni [a_i, a_i + 64 * nblocchi_per_canale) e a_i e' nel campo 'a' dell'intestazione del blocco.
-uso: mul_audio.py validate NOME            (work/mul/NOME.xb.mul vs .pc.mul: correlazione con l'audio PC vero)
+Each channel's stream is decoded by wrapping it in a mono RIFF XMA1 (fmt like the Wave sections) with ffmpeg.
+PC audio block: {u32 nbytes, 0, 0, 0} + FIRST all the IMA blocks of 36 B (64 samples) of the left channel, THEN all
+those of the right (verified: correlation 0.98 with the real PC audio; alternating L/R per 64 samples gives 0); block i
+covers the samples [a_i, a_i + 64 * blocks_per_channel) and a_i is in the 'a' field of the block header.
+usage: mul_audio.py validate NAME            (work/mul/NAME.xb.mul vs .pc.mul: correlation with the real PC audio)
      mul_audio.py swap XBOX.mul PC_IN.mul PC_OUT.mul
 """
 import sys, os, struct, subprocess
@@ -26,13 +26,13 @@ def xb_channels(xd):
         o = 0
         while o + 16 <= len(p):
             sz, c = struct.unpack_from('>II', p, o)
-            if sz == 0 or o + 16 + sz > len(p): raise ValueError('sotto-pacchetto anomalo a %x' % o)
+            if sz == 0 or o + 16 + sz > len(p): raise ValueError('anomalous sub-packet at %x' % o)
             ch.setdefault(c, bytearray()).extend(p[o + 16:o + 16 + sz]); o += 16 + sz
     return rate, total, nch, [bytes(ch[k]) for k in sorted(ch)]
 
 def riff_xma1_mono(data, rate):
     fmt = struct.pack('<HHHHBBBx', 0x165, 16, 0x10d6, 0, 1, 0, 2)   # tag, bits, encOpts, largestSkip, nStreams, loop, ver
-    fmt += struct.pack('<IIIIBBH', rate * 2 // 3, rate, 0, 0, 0, 1, 1)    # bytes/s (indicativo), rate, loop, subframe, ch, mask
+    fmt += struct.pack('<IIIIBBH', rate * 2 // 3, rate, 0, 0, 0, 1, 1)    # bytes/s (indicative), rate, loop, subframe, ch, mask
     body = b'WAVE' + b'fmt ' + struct.pack('<I', len(fmt)) + fmt + b'data' + struct.pack('<I', len(data)) + data
     return b'RIFF' + struct.pack('<I', len(body)) + body
 
@@ -66,12 +66,12 @@ def pc_pcm(pd):
     return out
 
 def encode_stereo(pcm):
-    """pcm [n,2] -> (L [nblk,36], R [nblk,36]) blocchi IMA da 64 campioni per canale"""
+    """pcm [n,2] -> (L [nblk,36], R [nblk,36]) IMA blocks of 64 samples per channel"""
     L, nb = ima_encode_fsb(pcm[:, 0]); R, _ = ima_encode_fsb(pcm[:, 1] if pcm.shape[1] > 1 else pcm[:, 0])
     return np.frombuffer(L, dtype=np.uint8).reshape(nb, 36), np.frombuffer(R, dtype=np.uint8).reshape(nb, 36)
 
 def swap(xd, pd):
-    """sostituisce i dati IMA dei blocchi audio di pd (stub di silenzio) con l'audio Xbox decodificato; stessa dimensione"""
+    """replaces the IMA data of the audio blocks of pd (silence stubs) with the decoded Xbox audio; same size"""
     rate, total, pcm = xb_pcm(xd)
     n = max(a + (struct.unpack_from('<I', p, 0)[0] // 72) * 64 for t, a, p in pc_audio_blocks(pd))
     if len(pcm) < n: pcm = np.vstack([pcm, np.zeros((n - len(pcm), pcm.shape[1]), dtype=np.int32)])
@@ -89,7 +89,7 @@ def swap(xd, pd):
     return bytes(out), dict(rate=rate, xb_total=total, samples=len(pcm), blocks=nsw)
 
 def corr(a, b, maxs=44100 * 8):
-    """correlazione normalizzata massima (FFT) e ritardo, sui primi maxs campioni"""
+    """maximum normalised correlation (FFT) and lag, over the first maxs samples"""
     n = min(len(a), len(b), maxs); u = a[:n].astype(float); v = b[:n].astype(float)
     u -= u.mean(); v -= v.mean(); N = 1 << int(np.ceil(np.log2(2 * n)))
     c = np.fft.irfft(np.fft.rfft(u, N) * np.conj(np.fft.rfft(v, N)), N)
@@ -102,12 +102,12 @@ if __name__ == '__main__':
         for name in sys.argv[2:]:
             xd = open(os.path.join(W, name + '.xb.mul'), 'rb').read(); pd = open(os.path.join(W, name + '.pc.mul'), 'rb').read()
             rate, total, x = xb_pcm(xd); p = pc_pcm(pd)
-            print(name, 'xb rate', rate, 'total', total, 'decodificati', len(x), '| pc campioni', len(p),
+            print(name, 'xb rate', rate, 'total', total, 'decoded', len(x), '| pc samples', len(p),
                   'corr L', '%.3f lag %d' % corr(x[:, 0], p[:, 0]), 'corr R', '%.3f lag %d' % corr(x[:, -1], p[:, 1]),
                   'rms xb', int(np.sqrt((x.astype(float) ** 2).mean())), 'rms pc', int(np.sqrt((p.astype(float) ** 2).mean())))
-            # prova di swap: il .mul PC con l'audio sostituito deve avere la stessa dimensione
+            # swap test: the PC .mul with the replaced audio must have the same size
             out, info = swap(xd, pd); q = pc_pcm(out)
-            print('   swap', info, 'corr(ricodificato, pc) L %.3f' % corr(q[:, 0], p[:, 0])[0])
+            print('   swap', info, 'corr(re-encoded, pc) L %.3f' % corr(q[:, 0], p[:, 0])[0])
     elif sys.argv[1] == 'swap':
         xd = open(sys.argv[2], 'rb').read(); pd = open(sys.argv[3], 'rb').read()
         out, info = swap(xd, pd); open(sys.argv[4], 'wb').write(out); print(info)

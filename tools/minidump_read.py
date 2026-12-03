@@ -1,10 +1,10 @@
-"""Lettore minimale di minidump x86 (ProcDump -ma / MiniDumpWriteDump), senza dipendenze.
+"""Minimal x86 minidump reader (ProcDump -ma / MiniDumpWriteDump), no dependencies.
 
-Uso:
-  tools/venv/bin/python -I tools/minidump_read.py DUMP.dmp                 riepilogo: stream, eccezione, registri del thread colpito, moduli
-  tools/venv/bin/python -I tools/minidump_read.py DUMP.dmp --mem VA N      N byte a VA (hex)
-Come modulo: d = Minidump(path); d.read(va, n) -> bytes|None; d.u32(va); d.exception; d.context(tid); d.threads; d.modules
-Formato: documentazione pubblica MINIDUMP_* (dbghelp). Solo CONTEXT x86 (716 byte).
+Usage:
+  tools/venv/bin/python -I tools/minidump_read.py DUMP.dmp                 summary: streams, exception, registers of the faulting thread, modules
+  tools/venv/bin/python -I tools/minidump_read.py DUMP.dmp --mem VA N      N bytes at VA (hex)
+As a module: d = Minidump(path); d.read(va, n) -> bytes|None; d.u32(va); d.exception; d.context(tid); d.threads; d.modules
+Format: public MINIDUMP_* documentation (dbghelp). CONTEXT x86 only (716 bytes).
 """
 import struct, sys
 
@@ -19,7 +19,7 @@ class Minidump:
         self.d = d = open(path, 'rb').read()
         sig, ver, n, rva = struct.unpack_from('<IIII', d, 0)
         if sig != 0x504d444d:
-            raise ValueError('non e\' un minidump (firma %08x)' % sig)
+            raise ValueError('not a minidump (signature %08x)' % sig)
         self.streams = {}
         for i in range(n):
             t, size, r = struct.unpack_from('<III', d, rva + 12 * i)
@@ -92,22 +92,22 @@ def main():
     m = Minidump(sys.argv[1])
     if '--mem' in sys.argv:
         i = sys.argv.index('--mem'); va, n = int(sys.argv[i + 1], 16), int(sys.argv[i + 2], 0)
-        b = m.read(va, n); print(b.hex() if b is not None else 'NON NEL DUMP'); return 0
+        b = m.read(va, n); print(b.hex() if b is not None else 'NOT IN THE DUMP'); return 0
     print('stream:', ', '.join('%s(%d B)' % (STREAMS.get(t, t), s) for t, (s, _) in sorted(m.streams.items())))
-    print('memoria: %d intervalli, %.1f MB' % (len(m.ranges), sum(s for _, s, _ in m.ranges) / 1e6))
-    print('thread: %d, moduli: %d' % (len(m.threads), len(m.modules)))
+    print('memory: %d ranges, %.1f MB' % (len(m.ranges), sum(s for _, s, _ in m.ranges) / 1e6))
+    print('threads: %d, modules: %d' % (len(m.threads), len(m.modules)))
     e = m.exception
     if e:
-        print('ECCEZIONE thread %d codice %08x indirizzo %08x (%s) info %s' % (
+        print('EXCEPTION thread %d code %08x address %08x (%s) info %s' % (
             e['tid'], e['code'], e['addr'], m.module_of(e['addr']), ['%x' % x for x in e['info']]))
         r = m.regs(e['ctx'])
         print('  ' + ' '.join('%s=%08x' % kv for kv in r.items()))
         b = m.read(r['eip'], 16)
-        print('  byte a eip:', b.hex() if b else 'NON NEL DUMP')
+        print('  bytes at eip:', b.hex() if b else 'NOT IN THE DUMP')
         st = m.read(r['esp'], 64)
-        print('  stack:', st.hex() if st else 'NON NEL DUMP')
+        print('  stack:', st.hex() if st else 'NOT IN THE DUMP')
     else:
-        print('nessuno stream Exception (dump su richiesta)')
+        print('no Exception stream (dump on request)')
     return 0
 
 

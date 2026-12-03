@@ -1,19 +1,19 @@
-"""navmesh_fix.py - navmesh NavPower dei livelli (sezione puntata da Level+0x60, secondo blocco a Level+0x68).
-Il blob NavPower e' little-endian GIA' sull'Xbox: nel base Xbox e PC sono identici byte per byte (81 livelli: 0 parole con scambio a
-16 bit; differenze solo nei livelli ri-esportati dal PC), tranne la parola d'intestazione del secondo blocco [Level+0x68]:
-00000000 -> 00000000 (67) / 00000001 -> 01000000 (14) = s32, 0 eccezioni.
-Il convertitore generico DLC trattava la sezione (tipo 0) con la tabella appresa e scambiava a 16 bit centinaia di parole
-(1.0f 0000803f -> 00003f80): dlc_dungeon 1026 parole, hallA 99, hallB 79, pillory 174, level1_start 187, caverns 13 ...
--> mesh di navigazione corrotta, nemici (thrall e ragni) nati ma immobili (prova VM B121, 19/10/2026).
-Correzione: sezione = byte Xbox, parola [Level+0x68] scambiata s32.
+"""navmesh_fix.py - NavPower navmesh of the levels (section pointed to by Level+0x60, second block at Level+0x68).
+The NavPower blob is ALREADY little-endian on the Xbox: in the base Xbox and PC are identical byte for byte (81 levels: 0 words with a swap at
+16 bit; differences only in the levels re-exported from the PC), except the header word of the second block [Level+0x68]:
+00000000 -> 00000000 (67) / 00000001 -> 01000000 (14) = s32, 0 exceptions.
+The generic DLC converter treated the section (type 0) with the learned table and swapped hundreds of words at 16 bit
+(1.0f 0000803f -> 00003f80): dlc_dungeon 1026 words, hallA 99, hallB 79, pillory 174, level1_start 187, caverns 13 ...
+-> navigation mesh corrupted, enemies (thrall and spiders) spawned but immobile (VM test B121, 19/10/2026).
+Fix: section = Xbox bytes, word [Level+0x68] swapped to s32.
 Usage (python -I): tools/venv/bin/python -I tools/navmesh_fix.py selftest | scan DIR | fix OUTDIR DIR
-Hook: fix_secs(xsecs, out) -> [(indice sezione, parole cambiate)]   (xsecs: sezioni Xbox con reloc; out: sezioni PC con .data)"""
+Hook: fix_secs(xsecs, out) -> [(section index, words changed)]   (xsecs: Xbox sections with reloc; out: PC sections with .data)"""
 import sys, os, glob, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R, drm_write as DW
 
 def target(secs, e):
-    """(indice sezione navmesh, offset blocco 2 o None) dall'header Level (sezione 0), o None"""
+    """(navmesh section index, block-2 offset or None) from the Level header (section 0), or None"""
     if not secs or secs[0]['type'] != 0 or secs[0]['data'] is None: return None
     ext = {so: (si, do) for si, so, do in R.parse(secs[0]['reloc'], e).external}
     if 0x60 not in ext: return None
@@ -28,7 +28,7 @@ def want(xd, b2):
     return bytes(w)
 
 def fix_secs(xsecs, out, pi=None):
-    """pi = indice della navmesh nelle sezioni PC se diverso da quello Xbox (DRM con sezioni aggiunte)"""
+    """pi = index of the navmesh in the PC sections if different from the Xbox one (DRM with added sections)"""
     t = target(xsecs, 'be')
     if t is None: return []
     si, b2 = t; xd = xsecs[si]['data']; pi = si if pi is None else pi
@@ -46,7 +46,7 @@ def selftest():
         if not t or not tp: continue
         x = bx[t[0]]['data']; p = bp[tp[0]]['data']; n += 1
         if len(x) == len(p) and want(x, t[1]) == p: ok += 1
-    print('livelli base', n, 'riprodotti byte per byte', ok, '(gli altri sono ri-esportati dal PC: dimensioni/valori diversi)')
+    print('base levels', n, 'reproduced byte for byte', ok, '(the others are re-exported from the PC: different sizes/values)')
 
 def scan(d, outdir=None):
     import convert_dlc as C, drm
@@ -62,9 +62,9 @@ def scan(d, outdir=None):
         data = open(p, 'rb').read(); D = DW.read(data, 'le')
         ps = [dict(type=q.type, data=q.data, reloc=q.reloc) for q in D.sections]
         tp = target(ps, 'le')
-        if not tp: print('  navmesh PC non trovata', rel); continue
+        if not tp: print('  PC navmesh not found', rel); continue
         lg = fix_secs(xs, D.sections, tp[0])
-        for si, nw in lg: print(rel, 'sec', si, 'parole', nw); tot += nw
+        for si, nw in lg: print(rel, 'sec', si, 'words', nw); tot += nw
         if lg and outdir:
             o = os.path.join(outdir, rel); os.makedirs(os.path.dirname(o), exist_ok=True)
             enc = DW.cdrm_encode(D.write('le'), 'le') if data[:4] == b'CDRM' else D.write('le')

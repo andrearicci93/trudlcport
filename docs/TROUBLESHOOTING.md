@@ -60,13 +60,3 @@ If the test reports 0 rejected port shaders and the box still appears, run `RUN_
 
 - It also draws with every shader and can reset the screen once.
 - If the driver resets, `native_progress.txt` names the shader that was being drawn.
-
----
-
-## In italiano (breve)
-
-- **Blocca il gioco a 60 fps** (V-Sync a 60 Hz, limitatore del driver NVIDIA/AMD o RTSS, dxwrapper `LimitPerFrameFPS = 60`):
-  sopra i 60 fps fisica e camera si rompono.
-- **"A problem has occurred with your display driver"**: in B269 sono corrette le forme di shader che il D3D9 di Windows rifiuta su AMD
-  (verificato solo offline). Rimedio immediato: DXVK (`x32\d3d9.dll` accanto a `tru.exe`) o dgVoodoo2. Per aiutarci: a gioco chiuso
-  lancia `RUN_TEST.bat` da `trudlcport-native-test-v3.zip` e mandaci `trudlcport_native_result.zip`.

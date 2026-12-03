@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-"""fmod_init_guard.py - azzera le tre uscite locali di FUN_00582200 (init audio) per evitare l'AV 0x7b92fb quando FMOD System::init fallisce.
+"""fmod_init_guard.py - zeroes the three local outputs of FUN_00582200 (audio init) to avoid the AV 0x7b92fb when FMOD System::init fails.
 
-Causa (work/ws/codefirst/REPORT_crash_7b92fb.md): FUN_00582200 passa &local_c/&local_8/&local_4 a funzioni FMOD che NON scrivono l'uscita se
-l'handle e' nullo / l'init e' fallita; local_4 resta con il residuo dello stack (0x586fe6 = ritorno di `call 0x574940`), il validatore 7c4cd3
-controlla solo != 0 e `call [[local_4]+0x1c]` va in AV. Con le tre locali a 0 i validatori (7c4cd3/7bac01/7c4757) ritornano "handle non valido"
-e le chiamate vengono saltate.
+Cause (work/ws/codefirst/REPORT_crash_7b92fb.md): FUN_00582200 passes &local_c/&local_8/&local_4 to FMOD functions that do NOT write the output if
+the handle is null / the init failed; local_4 keeps the stack residue (0x586fe6 = return of `call 0x574940`), the validator 7c4cd3
+only checks != 0 and `call [[local_4]+0x1c]` goes to AV. With the three locals at 0 the validators (7c4cd3/7bac01/7c4757) return "invalid handle"
+and the calls are skipped.
 
-Patch (6 byte nell'originale + caverna nella coda zero di .text, VA 0x83de00):
+Patch (6 bytes in the original + cave in the zero tail of .text, VA 0x83de00):
   0x582200: 83 EC 0C 56 8B F1          sub esp,0xc ; push esi ; mov esi,ecx
         ->  E9 <rel32> 90              jmp cave ; nop
-  cave   : 6A 00 6A 00 6A 00           push 0 x3        (stesso spazio di sub esp,0xc, ma azzerato)
+  cave   : 6A 00 6A 00 6A 00           push 0 x3        (same space as sub esp,0xc, but zeroed)
            56                          push esi
            8B F1                       mov esi,ecx
            E9 <rel32>                  jmp 0x582206     (mov ecx,[esi] ...)
-Layout dello stack e registri identici all'originale (eax/ecx/edx/esi invariati; solo i flag, mai letti prima della prossima scrittura).
+Stack layout and registers identical to the original (eax/ecx/edx/esi unchanged; only the flags, never read before the next write).
 
-Uso:  tools/venv/bin/python -I tools/fmod_init_guard.py IN.exe OUT.exe      (applica e verifica)
-      tools/venv/bin/python -I tools/fmod_init_guard.py --check IN.exe      (dice se e' originale / gia' patchato)
-Va applicato DOPO tap_build.py (che richiede l'exe unpacked intatto) oppure all'exe unpacked/LAA; la regione toccata e' identica in tutti.
-Non scrive mai su IN.exe. Rifiuta se i byte attesi non coincidono."""
+Usage:  tools/venv/bin/python -I tools/fmod_init_guard.py IN.exe OUT.exe      (applies and verifies)
+      tools/venv/bin/python -I tools/fmod_init_guard.py --check IN.exe      (says whether it is original / already patched)
+It must be applied AFTER tap_build.py (which requires the intact unpacked exe) or to the unpacked/LAA exe; the touched region is identical in all of them.
+Never writes to IN.exe. Refuses if the expected bytes do not match."""
 import sys, struct, hashlib
 
 IB = 0x400000
@@ -44,7 +44,7 @@ def sec_map(d):
 def va2off(d, va):
     for v, vs, ro, rs, nm in sec_map(d):
         if v <= va < v + min(vs, rs) and nm == '.text': return ro + va - v
-    raise ValueError('VA %#x non in .text' % va)
+    raise ValueError('VA %#x not in .text' % va)
 
 
 def patched_bytes():
@@ -59,11 +59,11 @@ def state(d):
     cur_e, cur_c = d[oe:oe + 6], d[oc:oc + len(c)]
     if cur_e == ORIG and cur_c == bytes(len(c)): return 'originale'
     if cur_e == e and cur_c == c: return 'patchato'
-    return 'DIVERSO (entry %s, caverna %s)' % (cur_e.hex(), cur_c.hex())
+    return 'DIVERSO (entry %s, cave %s)' % (cur_e.hex(), cur_c.hex())
 
 
 def apply(d):
-    if state(d) != 'originale': raise SystemExit('rifiuto: ' + state(d))
+    if state(d) != 'originale': raise SystemExit('refused: ' + state(d))
     b = bytearray(d); e, c = patched_bytes()
     oe, oc = va2off(d, ENTRY), va2off(d, CAVE)
     b[oe:oe + 6] = e; b[oc:oc + len(c)] = c
@@ -77,17 +77,17 @@ def verify(orig, new):
     e, c = patched_bytes()
     oe, oc = va2off(orig, ENTRY), va2off(orig, CAVE)
     allowed = set(range(oe, oe + 6)) | set(range(oc, oc + len(c)))
-    assert len(orig) == len(new) and set(diff) <= allowed, 'byte modificati fuori dalle due regioni'
-    # 1) entry: jmp cave; nop; il byte successivo (mov ecx,[esi]) e' intatto
+    assert len(orig) == len(new) and set(diff) <= allowed, 'bytes changed outside the two regions'
+    # 1) entry: jmp cave; nop; the next byte (mov ecx,[esi]) is intact
     ins = list(md.disasm(new[oe:oe + 8], ENTRY))
     assert ins[0].mnemonic == 'jmp' and int(ins[0].op_str, 16) == CAVE and ins[1].mnemonic == 'nop', ins
-    assert new[oe + 6:oe + 8] == bytes.fromhex('8b0e'), 'istruzione a 0x582206 alterata'
-    # 2) caverna: effetto sullo stack/registri uguale all'originale
+    assert new[oe + 6:oe + 8] == bytes.fromhex('8b0e'), 'instruction at 0x582206 altered'
+    # 2) cave: effect on stack/registers equal to the original
     cav = list(md.disasm(new[oc:oc + len(c)], CAVE))
     txt = [(i.mnemonic, i.op_str) for i in cav]
     assert txt[:3] == [('push', '0')] * 3 and txt[3] == ('push', 'esi') and txt[4] == ('mov', 'esi, ecx') and txt[5][0] == 'jmp' and int(txt[5][1], 16) == RESUME, txt
     o_ins = list(md.disasm(ORIG, ENTRY)); assert [(i.mnemonic, i.op_str) for i in o_ins] == [('sub', 'esp, 0xc'), ('push', 'esi'), ('mov', 'esi, ecx')]
-    # stack delta: originale -0xc -4 ; nuovo 3*(-4) -4  => uguale; registri scritti: solo esi (in entrambi)
+    # stack delta: original -0xc -4 ; new 3*(-4) -4  => equal; registers written: only esi (in both)
     assert 0xc + 4 == 3 * 4 + 4
     return len(diff), txt
 
@@ -100,7 +100,7 @@ def main():
     d = open(a[0], 'rb').read(); n = apply(d)
     nd, txt = verify(d, n)
     open(a[1], 'wb').write(n)
-    print('scritto %s: %d byte modificati; caverna %s; in md5 %s out md5 %s' % (a[1], nd, txt, hashlib.md5(d).hexdigest()[:8], hashlib.md5(n).hexdigest()[:8]))
+    print('written %s: %d bytes changed; cave %s; in md5 %s out md5 %s' % (a[1], nd, txt, hashlib.md5(d).hexdigest()[:8], hashlib.md5(n).hexdigest()[:8]))
 
 
 if __name__ == '__main__':

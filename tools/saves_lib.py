@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Libreria dei save del TRU (M0.4). Legge work/saves_lib/INDEX.tsv scritto da tools/vm_save_watcher.ps1.
+"""Library for the TRU saves (M0.4). Reads work/saves_lib/INDEX.tsv written by tools/vm_save_watcher.ps1.
 
   tools/venv/bin/python -I tools/saves_lib.py list [--level X] [--baseline B]
-  tools/venv/bin/python -I tools/saves_lib.py pick <livello> [--baseline B] [--exe8 X] [--to NOME_SCENARIO]
+  tools/venv/bin/python -I tools/saves_lib.py pick <level> [--baseline B] [--exe8 X] [--to NAME_SCENARIO]
 
-INDEX.tsv (una riga per file copiato): time  livello  baseline  exe_md5  file  md5
-time = yyyyMMdd_HHmmss; il set e' la cartella <time>_<livello>_<exe8>_<baseline>.
-pick stampa il percorso Windows del set piu' recente per quel livello (da passare al runner).
---to NOME copia i file del set in work/baseline/saves/NOME/ (rifiuta se la cartella esiste gia').
+INDEX.tsv (one line per copied file): time  livello  baseline  exe_md5  file  md5
+time = yyyyMMdd_HHmmss; the set is the folder <time>_<livello>_<exe8>_<baseline>.
+pick prints the Windows path of the most recent set for that level (to pass to the runner).
+--to NAME copies the files of the set to work/baseline/saves/NAME/ (refuses if the folder already exists).
 """
 import argparse
 import os
@@ -39,7 +39,7 @@ def set_name(r):
 
 
 def sets(rows):
-    """Raggruppa le righe per set (cartella), in ordine di tempo."""
+    """Groups the rows by set (folder), in time order."""
     out = {}
     for r in rows:
         out.setdefault(set_name(r), {'row': r, 'files': []})['files'].append(r['file'])
@@ -51,14 +51,14 @@ def cmd_list(a):
     rows = [r for r in rows if (not a.level or r['livello'] == a.level)
             and (not a.baseline or r['baseline'] == a.baseline)]
     if not rows:
-        print('nessun save in %s' % INDEX)
+        print('no saves in %s' % INDEX)
         return 0
-    print('%-15s  %-22s  %-16s  %-8s  %s' % ('time', 'livello', 'baseline', 'exe8', 'file (n)'))
+    print('%-15s  %-22s  %-16s  %-8s  %s' % ('time', 'level', 'baseline', 'exe8', 'file (n)'))
     for name, s in sets(rows):
         r = s['row']
         print('%-15s  %-22s  %-16s  %-8s  %s (%d)' % (r['time'], r['livello'], r['baseline'],
                                                    r['exe_md5'][:8], ', '.join(s['files'][:4]), len(s['files'])))
-    print('set: %d  righe: %d' % (len(sets(rows)), len(rows)))
+    print('sets: %d  rows: %d' % (len(sets(rows)), len(rows)))
     return 0
 
 
@@ -69,19 +69,19 @@ def cmd_pick(a):
     if a.exe8:
         rows = [r for r in rows if r['exe_md5'][:8] == a.exe8]
     if not rows:
-        print('nessun set per livello %s' % a.level, file=sys.stderr)
+        print('no set for level %s' % a.level, file=sys.stderr)
         return 1
     name, s = sets(rows)[-1]
     local = os.path.join(LIB, name)
     if not os.path.isdir(local):
-        print('attenzione: cartella assente sul Mac: %s' % local, file=sys.stderr)
+        print('warning: folder missing on the Mac: %s' % local, file=sys.stderr)
     if a.to:
         dst = os.path.join(ROOT, 'work', 'baseline', 'saves', a.to)
         if os.path.exists(dst):
-            print('rifiuto: esiste gia\' %s' % dst, file=sys.stderr)
+            print('refused: already exists %s' % dst, file=sys.stderr)
             return 2
         shutil.copytree(local, dst)
-        print('copiato in %s (%d file)' % (dst, len(s['files'])), file=sys.stderr)
+        print('copied to %s (%d files)' % (dst, len(s['files'])), file=sys.stderr)
     print(WIN_LIB + '\\' + name)
     return 0
 
@@ -97,7 +97,7 @@ def main():
     pp.add_argument('level')
     pp.add_argument('--baseline', default='')
     pp.add_argument('--exe8', default='')
-    pp.add_argument('--to', default='', help='copia il set in work/baseline/saves/NOME')
+    pp.add_argument('--to', default='', help='copies the set to work/baseline/saves/NAME')
     pp.set_defaults(fn=cmd_pick)
     a = ap.parse_args()
     return a.fn(a)

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Estrattore XEX2 (Xbox 360) -> immagine PE decifrata/decompressa.
+"""XEX2 extractor (Xbox 360) -> decrypted/decompressed PE image.
 
-Scope: default.xex / OPEN-THIS.xex con encryption=normal (AES-128-CBC) e
-compression=basic (blocchi raw + zero). LZX (compression normal/delta) e i
-file .xexp (patch delta) NON sono implementati: vengono segnalati.
+Scope: default.xex / OPEN-THIS.xex with encryption=normal (AES-128-CBC) and
+compression=basic (raw + zero blocks). LZX (compression normal/delta) and the
+.xexp files (delta patch) are NOT implemented: they are reported.
 
-Chiave AES retail (16 byte) letta dal binario locale Xenia
-(~/Downloads/Xenia-SteveRepack/xenia_canary.exe, offset 6964936) se non
-passata con --key. Decifratura via CLI `openssl enc` (nessun pacchetto Python).
+Retail AES key (16 bytes) read from the local Xenia binary
+(~/Downloads/Xenia-SteveRepack/xenia_canary.exe, offset 6964936) if not
+passed with --key. Decryption via the `openssl enc` CLI (no Python package).
 
-Uso (sola lettura sull'input):
+Usage (read-only on the input):
   python3 -I tools/xex_extract.py IN.xex OUTDIR [--key HEX32]
-Produce OUTDIR/<nome>.pe e stampa header, sezioni, entry, base, import.
+Produces OUTDIR/<name>.pe and prints header, sections, entry, base, imports.
 """
 import os
 import re
@@ -31,9 +31,9 @@ OPT_RESOURCE = 0x000002FF
 
 
 def aes_cbc_decrypt(key_hex, data):
-    """AES-128-CBC decrypt, IV=0, nessun padding. Usa openssl CLI."""
+    """AES-128-CBC decrypt, IV=0, no padding. Uses the openssl CLI."""
     if len(data) % 16:
-        raise ValueError("lunghezza dati non multipla di 16")
+        raise ValueError("data length is not a multiple of 16")
     cmd = ["/opt/homebrew/bin/openssl", "enc", "-d", "-aes-128-cbc", "-nopad",
            "-K", key_hex, "-iv", "00" * 16]
     r = subprocess.run(cmd, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
@@ -50,7 +50,7 @@ def read_xenia_key():
 def parse_header(d):
     magic, flags, pe_off, _res, sec_off, nopt = struct.unpack_from(">4sIIIII", d, 0)
     if magic != b"XEX2":
-        raise ValueError("magic non XEX2: %r" % magic)
+        raise ValueError("magic is not XEX2: %r" % magic)
     opts = {}
     for i in range(nopt):
         k, v = struct.unpack_from(">II", d, 0x18 + 8 * i)
@@ -59,7 +59,7 @@ def parse_header(d):
 
 
 def opt_data(d, h, key):
-    """Ritorna (valore, bytes) per opt header: data inline se (key&0xff)==0, altrimenti offset."""
+    """Returns (value, bytes) for opt header: inline data if (key&0xff)==0, otherwise offset."""
     if key not in h["opts"]:
         return None
     v = h["opts"][key]
@@ -106,10 +106,10 @@ def decompress_basic(data_stream, blocks):
 
 def parse_pe(img):
     if img[:2] != b"MZ":
-        raise ValueError("PE: manca MZ")
+        raise ValueError("PE: missing MZ")
     e_lfanew = struct.unpack_from("<I", img, 0x3C)[0]
     if img[e_lfanew:e_lfanew + 4] != b"PE\0\0":
-        raise ValueError("PE: manca signature")
+        raise ValueError("PE: missing signature")
     machine, nsec, _ts, _ps, _pn, opt_size, chars = struct.unpack_from("<HHIIIHH", img, e_lfanew + 4)
     opt = e_lfanew + 24
     magic = struct.unpack_from("<H", img, opt)[0]
@@ -133,7 +133,7 @@ def parse_pe(img):
 
 
 def file_off_to_va(pe, off):
-    """Immagine in layout di memoria: offset file = VA - base (verificato su .text/.data)."""
+    """Image in memory layout: file offset = VA - base (verified on .text/.data)."""
     va = pe["image_base"] + off
     for s in pe["sections"]:
         if s["va"] <= off < s["va"] + max(s["vsize"], s["rsize"]):
@@ -177,7 +177,7 @@ def parse_import_libs(d, h):
         return []
     size, str_size, count = struct.unpack_from(">III", d, v)
     strings = d[v + 12: v + 12 + str_size]
-    names = [x for x in strings.split(b"\0") if x]  # name_index = indice nella lista di stringhe non vuote
+    names = [x for x in strings.split(b"\0") if x]  # name_index = index in the list of non-empty strings
     libs = []
     p = v + 12 + str_size
     end = v + size
@@ -236,23 +236,23 @@ def main(argv):
     for r in parse_resources(d, h):
         print("resource: name=%s addr=0x%08x size=0x%x" % (r["name"], r["addr"], r["size"]))
     if ff is None:
-        print("file format info mancante")
+        print("file format info missing")
         return 1
     print("file_format: enc=%d (1=normal AES) comp=%d (1=basic) blocks=%d"
           % (ff["enc"], ff["comp"], len(ff["blocks"])))
     if ff["comp"] != 1:
-        print("NON SUPPORTATO: compression=%d (serve LZX)" % ff["comp"])
+        print("NOT SUPPORTED: compression=%d (LZX needed)" % ff["comp"])
         return 3
     if ff["enc"] not in (0, 1):
-        print("NON SUPPORTATO: encryption=%d" % ff["enc"])
+        print("NOT SUPPORTED: encryption=%d" % ff["enc"])
         return 3
 
     if ff["enc"] == 1:
         if key is None:
             key = read_xenia_key()
-            print("retail key: letta da xenia_canary.exe offset %d (%s)" % (RETAIL_KEY_OFFSET, key))
+            print("retail key: read from xenia_canary.exe offset %d (%s)" % (RETAIL_KEY_OFFSET, key))
         session = aes_cbc_decrypt(key, sec["file_key"]).hex()
-        print("session key (decifrata da file_key): %s" % session)
+        print("session key (decrypted from file_key): %s" % session)
         data_in = d[h["pe_off"]:]
         data = aes_cbc_decrypt(session, data_in[: sum(b[0] for b in ff["blocks"])])
     else:
@@ -265,10 +265,10 @@ def main(argv):
     out_pe = os.path.join(outdir, os.path.splitext(os.path.basename(src))[0] + ".pe")
     with open(out_pe, "wb") as f:
         f.write(img)
-    print("scritto: %s" % out_pe)
+    print("written: %s" % out_pe)
 
     pe = parse_pe(img)
-    print("== PE (layout memoria: offset file = VA - base) ==")
+    print("== PE (memory layout: file offset = VA - base) ==")
     entry_va = pe["image_base"] + pe["entry_rva"]
     print("image_base=0x%08x entry_rva=0x%08x entry_va=0x%08x (opt 0x10100=0x%08x)" % (
         pe["image_base"], pe["entry_rva"], entry_va, h["opts"].get(OPT_ENTRY, 0)))
@@ -277,17 +277,17 @@ def main(argv):
         print("%-9s 0x%08x 0x%08x 0x%08x 0x%06x" % (
             s["name"], pe["image_base"] + s["va"], pe["image_base"] + s["va"] + s["vsize"],
             s["vsize"], s["va"]))
-    print("(PE raw pointers della tabella sezioni NON valgono per l'immagine: ignorati)")
-    print("PE data dir[1] import: rva=0x%x size=0x%x (rva punta dentro la risorsa XDBF, probabilmente stale)"
+    print("(PE raw pointers of the section table are NOT valid for the image: ignored)")
+    print("PE data dir[1] import: rva=0x%x size=0x%x (rva points inside the XDBF resource, probably stale)"
           % (pe["import_rva"], pe["import_size"]))
     libs = parse_import_libs(d, h)
     print("== XEX import libraries (%d) ==" % len(libs))
     for L in libs:
         print("  %s  (%d funcs)" % (L["name"], L["imports"]))
 
-    print("== stringhe StreamGroups / .drm ==")
+    print("== StreamGroups / .drm strings ==")
     for n, enc_name, off, va, secn in find_strings(img, pe, ["StreamGroups", ".drm", "%sStreamGroups\\%s.drm"]):
-        vs = "0x%08x" % va if va is not None else "fuori sezioni"
+        vs = "0x%08x" % va if va is not None else "outside sections"
         print("  %-24s %-8s file=0x%06x VA=%s sez=%s" % (n, enc_name, off, vs, secn))
     return 0
 

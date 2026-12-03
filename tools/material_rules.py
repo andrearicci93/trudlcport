@@ -22,10 +22,10 @@ for k, l in ex.items():
     if any(vx != vp for _, vx, vp in l):
         r = MC.learn_rule([(vx, vp) for _, vx, vp in l])
         if r: rules[k] = r
-if '--write' in sys.argv:      # senza --write solo verifica: nessuna sovrascrittura del pkl (incidente 17/10, ws/audit178)
+if '--write' in sys.argv:      # without --write only verify: no overwrite of the pkl (incident 17/10, ws/audit178)
     pickle.dump(rules, open(W + '/render/param_rules.pkl', 'wb'))
 else:
-    print('solo verifica (param_rules.pkl non scritto; --write per rigenerare); regole in memoria = file:',
+    print('verify only (param_rules.pkl not written; --write to regenerate); in-memory rules = file:',
           rules == pickle.load(open(W + '/render/param_rules.pkl', 'rb')))
 st = collections.Counter()
 for mid, (a, b) in mats.items():

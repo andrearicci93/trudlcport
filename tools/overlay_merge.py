@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-"""overlay_merge.py - fonde in un unico overlay candidato i layer di correzione DRM costruiti
-sopra l'overlay installato (base = work/ws/rebuild/installed_effective.tsv, colonna relpath -> abs_path).
+"""overlay_merge.py - merges into a single candidate overlay the DRM correction layers built
+on top of the installed overlay (base = work/ws/rebuild/installed_effective.tsv, column relpath -> abs_path).
 
-Per ogni file DRM presente in almeno un layer:
-  - parsa base e layer (tools/drm_write.py, cross-check con tools/drm.py);
-  - confronta sezione per sezione (indice) e parola per parola (4 byte) ogni layer con la base;
-  - meta di sezione (type/id/ver/flags/spec/pad), reloc, dati, nomi dipendenze e header sono chiavi;
-  - sezioni in coda (indice >= base) = aggiunte; sezioni con dimensione diversa = sostituzione intera;
-  - stesso valore da piu' layer -> applicato una volta; valori diversi -> CONFLITTO: la chiave resta
-    al valore base e finisce in CONFLITTI.md con il layer che "vincerebbe" (ultimo nell'ordine dei layer,
-    stessa semantica dell'overlay: ordine basso -> alto, il piu' alto vince);
-  - scrittura DRM ricostruita (stesso container della base: CDRM o raw), verifica: riparsing, sezioni non
-    toccate byte-identiche alla base, cross-check indipendente con tools/drm.py.
+For each DRM file present in at least one layer:
+  - parses base and layers (tools/drm_write.py, cross-checked with tools/drm.py);
+  - compares each layer with the base section by section (index) and word by word (4 bytes);
+  - section meta (type/id/ver/flags/spec/pad), reloc, data, dependency names and header are keys;
+  - sections at the end (index >= base) = additions; sections with a different size = whole replacement;
+  - same value from several layers -> applied once; different values -> CONFLICT: the key stays
+    at the base value and ends up in CONFLITTI.md with the layer that "vincerebbe" (would win) (last in the layer order,
+    same semantics as the overlay: low -> high order, the highest wins);
+  - rebuilt DRM write (same container as the base: CDRM or raw), check: re-parse, sections not
+    touched, byte-identical to the base, independent cross-check with tools/drm.py.
 
-Output (solo file cambiati): <out>/<relpath>, <out>/md5.txt, MERGE_REPORT.md, CONFLITTI.md, merge_detail.json
+Output (changed files only): <out>/<relpath>, <out>/md5.txt, MERGE_REPORT.md, CONFLITTI.md, merge_detail.json
 (in work/ws/merge/).
 
-Uso:
-  python3 -I tools/overlay_merge.py                       # layer default: savehang, refs, fpfloat
-  python3 -I tools/overlay_merge.py --layer dtpkeys=work/ws/dtpkeys/out   # aggiungere un layer (in coda)
-  python3 -I tools/overlay_merge.py --selftest             # solo test (base->0 parole, conflitto sintetico, roundtrip)
-Opzioni: --out DIR, --merge-dir DIR, --manifest TSV. Layer da escludere per regola: mat/out/test_from_fix14.
+Usage:
+  python3 -I tools/overlay_merge.py                       # default layers: savehang, refs, fpfloat
+  python3 -I tools/overlay_merge.py --layer dtpkeys=work/ws/dtpkeys/out   # add a layer (at the end)
+  python3 -I tools/overlay_merge.py --selftest             # tests only (base->0 words, synthetic conflict, roundtrip)
+Options: --out DIR, --merge-dir DIR, --manifest TSV. Layers to exclude by rule: mat/out/test_from_fix14.
 """
 import sys, os, json, csv, hashlib, copy, argparse, shutil
 
@@ -311,10 +311,10 @@ def verify(base_p, raw2, D2, touched, cdrm_out_bytes):
     res = dict(ok=True, msgs=[])
     D3 = W.read(raw2, HDR_ENDIAN)
     if len(D3.sections) != len(D2.sections):
-        res['ok'] = False; res['msgs'].append('numero sezioni diverso dopo riparsing')
+        res['ok'] = False; res['msgs'].append('section count differs after re-parse')
     for i, (a, b) in enumerate(zip(D2.sections, D3.sections)):
         if (a.data, a.reloc) != (b.data, b.reloc) or any(getattr(a, f) != getattr(b, f) for f in META):
-            res['ok'] = False; res['msgs'].append('sezione %d diversa dopo riparsing' % i); break
+            res['ok'] = False; res['msgs'].append('section %d differs after re-parse' % i); break
     bs = base_p['D'].sections
     untouched_ok = 0
     for i in range(min(len(bs), len(D3.sections))):
@@ -324,23 +324,23 @@ def verify(base_p, raw2, D2, touched, cdrm_out_bytes):
         if s.data == t.data and s.reloc == t.reloc and all(getattr(s, f) == getattr(t, f) for f in META):
             untouched_ok += 1
         else:
-            res['ok'] = False; res['msgs'].append('sezione non toccata %d non identica alla base' % i)
+            res['ok'] = False; res['msgs'].append('untouched section %d not identical to the base' % i)
             break
     res['untouched_identical'] = untouched_ok
     # independent parse with tools/drm.py
     try:
         h, secs = D1.sections_with_data(raw2, HDR_ENDIAN)
         if len(secs) != len(D3.sections):
-            res['ok'] = False; res['msgs'].append('drm.py: numero sezioni diverso')
+            res['ok'] = False; res['msgs'].append('drm.py: section count differs')
         else:
             for s, t in zip(secs, D3.sections):
                 if s['data'] != t.data or s['reloc'] != t.reloc or s['type'] != t.type or s['id'] != t.id:
-                    res['ok'] = False; res['msgs'].append('drm.py: sezione %d diversa' % s['i']); break
+                    res['ok'] = False; res['msgs'].append('drm.py: section %d differs' % s['i']); break
     except Exception as e:
-        res['ok'] = False; res['msgs'].append('drm.py: errore %r' % (e,))
+        res['ok'] = False; res['msgs'].append('drm.py: error %r' % (e,))
     if cdrm_out_bytes is not None:
         if D1.cdrm_decode(cdrm_out_bytes, HDR_ENDIAN) != raw2:
-            res['ok'] = False; res['msgs'].append('CDRM roundtrip diverso')
+            res['ok'] = False; res['msgs'].append('CDRM roundtrip differs')
     return res
 
 
@@ -361,8 +361,8 @@ def selftest(base_map, files):
             ncd += 1
             if W.cdrm_encode(w, HDR_ENDIAN) == p['file']:
                 ncd_ok += 1
-    lines.append('writer roundtrip raw: %d file, %d diversi' % (n, nb))
-    lines.append('CDRM re-encode byte-identico: %d/%d' % (ncd_ok, ncd))
+    lines.append('writer roundtrip raw: %d files, %d different' % (n, nb))
+    lines.append('CDRM re-encode byte-identical: %d/%d' % (ncd_ok, ncd))
     if nb:
         ok_all = False
     # 2) base as layer -> 0 changed words
@@ -374,7 +374,7 @@ def selftest(base_map, files):
         ch, st = layer_changes(p['D'], p['D'])
         if ch:
             zero_fail.append(rel)
-    lines.append('base-come-layer: %d file con differenze (atteso 0)' % len(zero_fail))
+    lines.append('base-as-layer: %d files with differences (expected 0)' % len(zero_fail))
     if zero_fail:
         ok_all = False
     # 3) synthetic conflicts on one dungeon file
@@ -393,7 +393,7 @@ def selftest(base_map, files):
         r = merge_drm(rel, dict(D=B), layers, ['a', 'b', 'c'])
         nconf = sum(1 for c in r['conflicts'] if c['key'][0] == 'data' and c['key'][1] == idx)
         nadd = len([k for k in r['applied'] if k[0] == 'add'])
-        lines.append('sintetico %s: conflitti attesi 1 -> %d; append applicato (atteso 1) -> %d' % (rel, nconf, nadd))
+        lines.append('synthetic %s: expected conflicts 1 -> %d; append applied (expected 1) -> %d' % (rel, nconf, nadd))
         if nconf != 1 or nadd != 1:
             ok_all = False
     lines.append('selftest: %s' % ('OK' if ok_all else 'FAIL'))
@@ -402,12 +402,12 @@ def selftest(base_map, files):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--layer', action='append', default=[], help='NOME=DIR (ordine = precedenza crescente)')
+    ap.add_argument('--layer', action='append', default=[], help='NAME=DIR (order = increasing precedence)')
     ap.add_argument('--out', default=os.path.join(MERGE_DIR, 'out'))
     ap.add_argument('--merge-dir', default=MERGE_DIR)
     ap.add_argument('--manifest', default=MANIFEST)
     ap.add_argument('--selftest', action='store_true')
-    ap.add_argument('--tag', default='', help='suffisso per i report (es. _full)')
+    ap.add_argument('--tag', default='', help='suffix for the reports (e.g. _full)')
     a = ap.parse_args()
 
     base_map = load_manifest(a.manifest)
@@ -418,13 +418,13 @@ def main():
             layer_specs.append((name, d if os.path.isabs(d) else os.path.join(ROOT, d)))
     else:
         layer_specs = [(n, os.path.join(WS, d)) for n, d in DEFAULT_LAYERS]
-    # ordine = precedenza crescente (l'ultimo vince nel campo 'vincerebbe'). Priorita' richiesta:
-    # savehang > refs > fpfloat > dtpkeys  => in CLI passare dtpkeys per primo, savehang per ultimo.
+    # order = increasing precedence (the last one wins in the 'vincerebbe' field). Requested priority:
+    # savehang > refs > fpfloat > dtpkeys  => on the CLI pass dtpkeys first, savehang last.
     for name, d in layer_specs:
         if 'test_from_fix14' in d or os.path.join('mat', 'out') in d:
-            sys.exit('layer vietato: %s' % d)
+            sys.exit('layer not allowed: %s' % d)
         if not os.path.isdir(d):
-            sys.exit('layer mancante: %s' % d)
+            sys.exit('layer missing: %s' % d)
     layer_order = [n for n, _ in layer_specs]
     dtp_logs, dtp_verdicts = {}, {}
     for name, d in layer_specs:
@@ -513,12 +513,12 @@ def main():
         if changed:
             cdrm_bytes = W.cdrm_encode(raw2, HDR_ENDIAN) if bp['cdrm'] else None
             if cdrm_bytes is not None and D1.cdrm_decode(cdrm_bytes, HDR_ENDIAN) != raw2:
-                raise SystemExit('CDRM encode roundtrip fallito: %s' % rel)
+                raise SystemExit('CDRM encode roundtrip failed: %s' % rel)
             outb = cdrm_bytes if cdrm_bytes is not None else raw2
             v = verify(bp, raw2, r['D2'], set(r['touched']), cdrm_bytes)
             rec['verify'] = v
             if not v['ok']:
-                raise SystemExit('verifica fallita %s: %s' % (rel, v['msgs']))
+                raise SystemExit('verification failed %s: %s' % (rel, v['msgs']))
             op = os.path.join(out_dir, rel)
             os.makedirs(os.path.dirname(op), exist_ok=True)
             with open(op, 'wb') as f:
@@ -568,7 +568,7 @@ def write_reports(a, per_file, all_conf, skipped, layer_specs, st_lines):
     L.append('## Totali')
     changed = [r for r in per_file if r['changed']]
     tw = sum(r['words'] for r in per_file)
-    tb = sum(r['bytes'] for r in changed)  # byte dentro le sezioni (l'aggiunta di sezioni sposta il layout: non si conta a file)
+    tb = sum(r['bytes'] for r in changed)  # bytes inside the sections (adding sections shifts the layout: not counted per file)
     L.append('- file DRM con layer: %d; file cambiati (scritti in out/): %d' % (len(per_file), len(changed)))
     L.append('- parole (4 byte) cambiate applicate: %d; byte di parole cambiate (dentro le sezioni): %d' % (tw, tb))
     L.append('- conflitti (non applicati): %d' % len(all_conf))

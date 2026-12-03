@@ -13,6 +13,12 @@ Each build applies the merged check / fix tools to the previous one, in sequence
 | B285_lukasfix3 | B284 + #35 (event lists), #36 (thrall extension data), #38 (chunkdoll owner id), clone rebuilt. 6 DRMs | Offline |
 | B286_unitid | B285 + `tools/unit_intro_id_fix.py`: 3 water volume links and the unit id of 10 DLC units were run through the Symbol id map (now the Xbox intro id); the `dlc2_goo_room` water volume flag byte `+0x70`. 12 DRMs | Offline |
 
+## Installer — Dec 2026 (not in a published kit yet)
+
+| Area | Change | Status |
+|---|---|---|
+| GOG | `scripts/install_dlc.py` accepts the GOG `tru.exe` (`76b4da2f…`) without Steamless: it zeroes the two ranges in which it differs from the Steamless output (DOS-stub area `0x40..0xFF`, 16 padding bytes at the end of `.text`), checks the result is `56d1ce2d…`, then applies the same exe patch. Steam path unchanged | Offline: whole-file MD5 proof; installer run on a synthetic kit with a reconstructed GOG exe (installed exe = reference, `--restore` gives the GOG exe back), Steam exe and a wrong exe (refused). GOG run by a contributor (offline installer 1.1, real GOG exe): install, `--verify`, `--restore` OK, DLC 1 played |
+
 ## B282 — Nov 2026 (Windows, native D3D9; kit not published)
 
 | Build | Area | Change | Status |

@@ -22,7 +22,7 @@ Project: PC port of the Xbox 360 DLC of *Tomb Raider: Underworld* (DLC1 "Beneath
 Say exactly what was verified **in game**, what only **offline**, and what is a **hypothesis**. If a test fails, report the output as is. Sanity-check every harness: change an input that should matter and confirm the output moves; several earlier conclusions had to be retracted because a harness was wrong. Do not write "should work" without proof.
 
 ## Supported setup and game versions
-- Supported: Steam PC build of Tomb Raider: Underworld, patched `tru.exe` (see `docs/INSTALL.md`, `docs/SETUP.md`). The installer refuses other builds (GOG, retail DVD) on purpose rather than produce a broken result.
+- Supported: Steam PC build of Tomb Raider: Underworld, patched `tru.exe` (see `docs/INSTALL.md`, `docs/SETUP.md`). The installer also accepts the GOG exe, normalised to the Steamless output (offline proof, not yet played with the kit), and refuses other builds (retail DVD, other exes) on purpose rather than produce a broken result.
 - The development environment is Windows 11 (VM) with dgVoodoo2 plus a native D3D9 test path (`tools/win_diag`, branch `native-d3d-test`). macOS/Linux is enough for the offline tools.
 - Work on a GOG install is welcome as research, but state clearly which build a result was tested on, and do not break the Steam path.
 - Python tools: use a venv, `python3 -m venv tools/venv && tools/venv/bin/pip install -r requirements.txt`, then run `tools/venv/bin/python -I tools/<x>.py`.

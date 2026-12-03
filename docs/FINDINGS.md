@@ -134,3 +134,12 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
   1 619); the only DLC breach is the `dlc2_goo_room` water volume. Tool: `tools/unit_intro_id_fix.py` (proof / scan / fix,
   rules `waterlink`, `unitid`, `intro70`). What reads the unit-id record in `tru.exe` is not known yet (in-game effect:
   hypothesis).
+
+## GOG `tru.exe` (offline, Dec 2026)
+* The GOG exe (`76b4da2f`) is the Steamless output of the Steam exe (`56d1ce2d`) with two differences, both outside the
+  executed code: `0x40..0xFF` (DOS-stub area) holds the SteamStub `VLV` block that Steamless zeroes, and the last 16
+  bytes of `.text` (file `0x43DFF0`, VA `0x83DFF0`) are `0x10` padding instead of zeros. Proof: the Steamless output with
+  these two ranges taken from the Steam exe / set to `0x10` has the GOG whole-file MD5; of 1 575 blocks of 4 KiB only
+  these two differ (`work/ws/gog/data/blocks_gog_tru_76b4da2f.txt`). Zeroing both turns the GOG exe into the Steamless
+  output, so every exe stage and the kit's exe patch apply unchanged (`scripts/install_dlc.py gog_to_steamless`,
+  `work/ws/gog/tools/gog_exe_normalize.py`). The GOG data files were already byte-identical to Steam.

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Install the Tomb Raider: Underworld Xbox 360 DLC port (Beneath the Ashes + Lara's Shadow) on the PC (Steam) game.
+"""Install the Tomb Raider: Underworld Xbox 360 DLC port (Beneath the Ashes + Lara's Shadow) on the PC game (Steam or GOG).
 
 Kit format 2 (B269 and later). Every output file is rebuilt on YOUR machine from YOUR OWN files:
-  * the PC game (Steam, v1.1): bigfile.000-003, patch.000 and tru.exe unpacked with Steamless (see README),
+  * the PC game (Steam, v1.1): bigfile.000-003, patch.000 and tru.exe unpacked with Steamless (see README);
+    GOG: its tru.exe is used as it is (no Steamless): see gog_to_steamless() below,
   * the Xbox 360 DLC packages: pack10.000 (Beneath the Ashes) and pack11.000 (Lara's Shadow),
   * optionally credits_DLC1.wmv / credits_DLC2.wmv (end credits; converted locally with RAD Video Tools, --credits).
 How: each DRM is decompressed, its Xbox textures are converted on your PC (tex_convert.py), then a binary patch (bsdiff4)
@@ -26,7 +27,19 @@ ALIGN = 0x7FF00000
 CDRM_BLOCK = 0x40000
 RECORD = 'trudlcport_install.json'
 STEAM_EXE_MD5 = 'b36da327a320eab8b5c8464b27685840'        # Steam tru.exe v1.1 (SteamStub-wrapped)
+GOG_EXE_MD5 = '76b4da2fd9178299065bb83412f324ef'          # GOG tru.exe (no DRM)
+RAD_BINK_MD5 = '2f912c88c18c4aa65b2153339482f320'         # the game's own binkw32.dll (RAD Bink, no ASI loader)
 FORMAT = 2
+
+
+def gog_to_steamless(b):
+    """The GOG tru.exe is the Steamless output of the Steam exe with two differences, both outside executed code:
+    0x40..0xFF (DOS stub area) holds the SteamStub 'VLV' block that Steamless zeroes, and the last 16 bytes of .text
+    (file 0x43DFF0, VA 0x83DFF0) are 0x10 padding instead of zeros. Zeroing both gives the Steamless output byte for
+    byte (whole-file MD5), so the exe patch of the kit applies unchanged. Returns None for any other exe."""
+    if md5(b) != GOG_EXE_MD5: return None
+    d = bytearray(b); d[0x40:0x100] = bytes(0xc0); d[0x43dff0:0x43e000] = bytes(16)
+    return bytes(d)
 
 
 # ------------------------------------------------------------------ archive / container helpers (shared with the kit builder)
@@ -352,15 +365,23 @@ def main():
             cands = [a.exe_source] if a.exe_source else [os.path.join(g, n) for n in (
                 'tru.exe.unpacked.exe', 'tru.exe', 'tru.exe.steam_original.unpacked.exe', 'tru.exe.steamless_original')]
             sp = next((c for c in cands if c and os.path.isfile(c) and md5_file(c) == x['source']['md5']), None)
+            sb = open(sp, 'rb').read() if sp else None
+            if not sp:                                     # GOG: the exe itself, normalised to the Steamless output
+                for c in cands:
+                    if c and os.path.isfile(c) and md5_file(c) == GOG_EXE_MD5:
+                        nb = gog_to_steamless(open(c, 'rb').read())
+                        if nb is not None and md5(nb) == x['source']['md5']:
+                            sp, sb = c, nb; print('tru.exe: GOG exe found (%s), used without Steamless' % c); break
             if not sp and os.path.isfile(os.path.join(g, 'tru.exe.steam_original')) and cur != STEAM_EXE_MD5:
                 bad.append('tru.exe: your tru.exe was patched by an older build of this port (MD5 %s). Run Steamless (default options) on '
                            'tru.exe.steam_original: it writes tru.exe.steam_original.unpacked.exe (MD5 %s), then start again.' % (cur, x['source']['md5']))
             elif not sp:
-                bad.append('tru.exe: need the Steamless-unpacked v1.1 exe (MD5 %s). Your tru.exe is %s%s. Run Steamless on tru.exe '
-                           'with default options (it writes tru.exe.unpacked.exe next to it) and start again, or use --no-exe.' % (
-                               x['source']['md5'], cur, ' (the Steam original, as expected)' if cur == STEAM_EXE_MD5 else ''))
+                bad.append('tru.exe: need the Steamless-unpacked v1.1 exe (MD5 %s) or the GOG exe (MD5 %s). Your tru.exe is %s%s. '
+                           'Steam: run Steamless on tru.exe with default options (it writes tru.exe.unpacked.exe next to it) and '
+                           'start again, or use --no-exe.' % (
+                               x['source']['md5'], GOG_EXE_MD5, cur, ' (the Steam original, as expected)' if cur == STEAM_EXE_MD5 else ''))
             elif not a.check:
-                tb = bsdiff4.patch(open(sp, 'rb').read(), open(os.path.join(a.kit, x['patch']), 'rb').read())
+                tb = bsdiff4.patch(sb, open(os.path.join(a.kit, x['patch']), 'rb').read())
                 if md5(tb) != x['md5']: bad.append('tru.exe: result MD5 mismatch')
                 else: exe_out = tb
             else: ok += 1
@@ -399,6 +420,10 @@ def main():
                   'after the final cutscene). Build it with --credits (Windows, RAD Video Tools) - see README.' % n)
     for need in ('ModLoader.asi', 'binkw32.dll'):
         if not os.path.isfile(os.path.join(g, need)): print('WARNING: %s not found in the game folder: install ModLoader (see README).' % need)
+    bk = os.path.join(g, 'binkw32.dll')
+    if os.path.isfile(bk) and md5_file(bk) == RAD_BINK_MD5:
+        print('WARNING: binkw32.dll is the original RAD Bink DLL, not an ASI loader: ModLoader will not load and the DLC will not '
+              'appear. Install ModLoader\'s binkw32.dll proxy (see INSTALL).')
     print('Undo at any time with:  python install_dlc.py --game "%s" --restore' % g)
 
 

@@ -61,7 +61,7 @@ Full guide: [docs/INSTALL.md](docs/INSTALL.md).
   - the NVIDIA *Max Frame Rate* or AMD *Frame Rate Target Control* limiter;
   - RTSS;
   - [dxwrapper](https://github.com/elishacloud/dxwrapper) with `LimitPerFrameFPS = 60`.
-- **Windows' own Direct3D 9** should accept every shader of B270. Builds B147-B268 contained up to 240 pixel shaders (counted on B269_tubi) with forms that a real AMD driver rejected, which showed up as *"A problem has occurred with your display driver"*. Since B269 the expected count is 0. B271 rewrote the remaining forms that native D3D9 rejected (56 DRM) and was played on a real Windows PC with native D3D9. Other GPUs and drivers are still to be confirmed by the native test.
+- **Windows' own Direct3D 9** rejects 500 pixel shaders of the published **B270** kit (two different constant registers read by one instruction, `X5584`), which shows up as *"A problem has occurred with your display driver"* when DLC 1 starts (seen again on a GOG install, Dec 2026). B271 rewrote them (56 DRM) and was played on a real Windows PC with native D3D9, but no kit after B270 is published yet: until then use the workaround in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) (DXVK / dgVoodoo2, or `tools/win_diag/fix_ps.py` on the installed tree). Builds B147-B268 also had 240 shaders with `cmp` / `sincos` forms an AMD driver rejected; those were fixed in B269. Other GPUs and drivers are still to be confirmed by the native test.
 - **[DXVK](https://github.com/doitsujin/dxvk/releases)** is the fallback if a GPU still refuses something: copy `x32\d3d9.dll` next to `tru.exe`. dgVoodoo2 also works.
 
 ## Troubleshooting
@@ -104,7 +104,7 @@ Per-area detail: [docs/STATUS.md](docs/STATUS.md). Changes since B138: [CHANGELO
 
 ## Experimental extras (not part of the installer)
 
-- **GOG version.** Not supported by the installer, which refuses it on purpose. Research, tools and test results (DLC1 to the credits, DLC2 played, B272–B274 confirmed) are in [work/ws/gog/README.md](work/ws/gog/README.md).
+- **GOG version.** The installer accepts the GOG `tru.exe` (MD5 `76b4da2f…`) without Steamless: it differs from the Steamless output only in two ranges outside the executed code, which the installer zeroes (offline proof: whole-file MD5). The GOG data files were already byte-identical to Steam. A full install of this kit on GOG has **not been played yet**. Research, tools and earlier GOG test results (DLC1 to the credits, DLC2 played, B272–B274 confirmed) are in [work/ws/gog/README.md](work/ws/gog/README.md).
 - **Flashlight shadows.** `TruFlashShadow`, an ASI plugin that gives the PC flashlight the Xbox 360's real-time shadows. It patches memory only, so removing the `.asi` restores the stock game. Tested on GOG, **not on Steam**: every patch site is byte-checked and stays off on a mismatch. Source and open issues: [work/ws/flashlight_shadow/REPORT.md](work/ws/flashlight_shadow/REPORT.md). No built `.asi` is published yet.
 - **Contributing.** Coding agents and contributors start from [AGENTS.md](AGENTS.md), which also says which project a change belongs to (port, parity, tools, qol, enhancement).
 

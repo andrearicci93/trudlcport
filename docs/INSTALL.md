@@ -31,7 +31,9 @@ Time: about 15 minutes, plus 5-20 minutes per credits movie. Disk: about 4 GB fr
 
 Other versions of the game (retail DVD, other exe) are **not supported**. The installer refuses them instead of producing a broken build.
 
-**GOG:** the installer takes the GOG `tru.exe` as it is. It differs from the Steamless output only in the DOS-stub area (`0x40..0xFF`) and in 16 padding bytes at the end of `.text`; the installer zeroes both, checks that the result is the Steamless exe (MD5 above), then applies the same exe patch. GOG ships the Ultimate ASI Loader as `binkw32.dll`: do not replace it, add only `ModLoader.asi`. Checked offline; a full install on GOG has not been played yet.
+**GOG:** the installer takes the GOG `tru.exe` as it is. It differs from the Steamless output only in the DOS-stub area (`0x40..0xFF`) and in 16 padding bytes at the end of `.text`; the installer zeroes both, checks that the result is the Steamless exe (MD5 above), then applies the same exe patch. GOG builds differ here: a newer GOG build ships the Ultimate ASI Loader as `binkw32.dll` (`5afebc08…`, then add only `ModLoader.asi`), an older one (offline installer 1.1, 2021) has the original RAD Bink `binkw32.dll` (~350 KB, `2f912c88…`): then install ModLoader's `binkw32.dll` proxy as on Steam (the installer warns about it). Tested on GOG by a contributor (offline installer 1.1): install, `--verify` and `--restore` OK, DLC 1 played.
+
+**Saves:** the DLC writes its progress into the game's single `Autosave.TRUSave`. Back up the save folder before you play the DLC.
 
 ## 2. Install ModLoader and unpack the exe
 

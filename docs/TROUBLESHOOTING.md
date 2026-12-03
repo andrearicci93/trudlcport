@@ -10,6 +10,14 @@ boxes, ragdolls and physics puzzles can break, in the base game and even more in
 - [dxwrapper](https://github.com/elishacloud/dxwrapper) with `LimitPerFrameFPS = 60`;
 - dgVoodoo2 (see below), which also has an `FPSLimit` option.
 
+## The game does not start
+
+- Start it from the game folder (shortcut, Steam / GOG Galaxy or Explorer). Started with another working directory it
+  looks for `BIGFILE.000` there and loops without a window.
+- On CPUs with more than 31 threads the original game crashes in its CPU detection at start (a write past the end of
+  the stack at `0x4a235d`). Start it with fewer threads: `start "" /affinity FFFF tru.exe` from the game folder.
+  (Seen on a 36-thread CPU, Dec 2026.)
+
 ## "A problem has occurred with your display driver"
 
 **What happened (20-21 Oct 2026).** A player with an AMD RX 9070 XT (Windows 11, Windows' own Direct3D 9) got this box. The native test showed why: the driver refused pixel shaders that use two forms the original PC game never uses.

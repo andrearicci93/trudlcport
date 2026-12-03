@@ -61,7 +61,7 @@ Full guide: [docs/INSTALL.md](docs/INSTALL.md).
   - the NVIDIA *Max Frame Rate* or AMD *Frame Rate Target Control* limiter;
   - RTSS;
   - [dxwrapper](https://github.com/elishacloud/dxwrapper) with `LimitPerFrameFPS = 60`.
-- **Windows' own Direct3D 9** should accept every shader of B270. Builds B147-B268 contained up to 240 pixel shaders (counted on B269_tubi) with forms that a real AMD driver rejected, which showed up as *"A problem has occurred with your display driver"*. Since B269 the expected count is 0. B271 rewrote the remaining forms that native D3D9 rejected (56 DRM) and was played on a real Windows PC with native D3D9. Other GPUs and drivers are still to be confirmed by the native test.
+- **Windows' own Direct3D 9** rejects 500 pixel shaders of the published **B270** kit (two different constant registers read by one instruction, `X5584`), which shows up as *"A problem has occurred with your display driver"* when DLC 1 starts (seen again on a GOG install, Dec 2026). B271 rewrote them (56 DRM) and was played on a real Windows PC with native D3D9, but no kit after B270 is published yet: until then use the workaround in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) (DXVK / dgVoodoo2, or `tools/win_diag/fix_ps.py` on the installed tree). Builds B147-B268 also had 240 shaders with `cmp` / `sincos` forms an AMD driver rejected; those were fixed in B269. Other GPUs and drivers are still to be confirmed by the native test.
 - **[DXVK](https://github.com/doitsujin/dxvk/releases)** is the fallback if a GPU still refuses something: copy `x32\d3d9.dll` next to `tru.exe`. dgVoodoo2 also works.
 
 ## Troubleshooting

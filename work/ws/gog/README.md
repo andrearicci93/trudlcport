@@ -14,7 +14,7 @@ D3D9, RTX 3050, kit data B270. Labels: **in game** = played on GOG; **offline** 
 | bigfile.000 .. .003 | `839e192d…`, `f4ceeb06…`, `1d5b5c46…`, `b700d315…` | **identical** |
 | patch.000 | `942d7f56…` | identical |
 | fmodex.dll | `14e2160f…` | identical |
-| binkw32.dll | `5afebc08…` | the Ultimate ASI Loader proxy (GOG ships it already) |
+| binkw32.dll | `5afebc08…` | the Ultimate ASI Loader proxy (this GOG build ships it). An older GOG build (offline installer 1.1, 2021, buildId `54367908396077400`, same `tru.exe`) has the original RAD Bink DLL `2f912c88…` instead: there ModLoader's `binkw32.dll` proxy must be installed |
 | tru.exe | `76b4da2fd9178299065bb83412f324ef` | differs from Steam `b36da327…` (no SteamStub); **same size as the Steamless output** (6 422 528) |
 
 So the kit's data inputs are byte-identical on GOG. GOG also ships `D3D9.dll` + `dxwrapper.dll/.ini` (its D3D9

@@ -3,3 +3,4 @@ Pillow
 capstone
 minidump
 pefile
+bsdiff4

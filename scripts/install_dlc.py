@@ -28,6 +28,7 @@ CDRM_BLOCK = 0x40000
 RECORD = 'trudlcport_install.json'
 STEAM_EXE_MD5 = 'b36da327a320eab8b5c8464b27685840'        # Steam tru.exe v1.1 (SteamStub-wrapped)
 GOG_EXE_MD5 = '76b4da2fd9178299065bb83412f324ef'          # GOG tru.exe (no DRM)
+RAD_BINK_MD5 = '2f912c88c18c4aa65b2153339482f320'         # the game's own binkw32.dll (RAD Bink, no ASI loader)
 FORMAT = 2
 
 
@@ -419,6 +420,10 @@ def main():
                   'after the final cutscene). Build it with --credits (Windows, RAD Video Tools) - see README.' % n)
     for need in ('ModLoader.asi', 'binkw32.dll'):
         if not os.path.isfile(os.path.join(g, need)): print('WARNING: %s not found in the game folder: install ModLoader (see README).' % need)
+    bk = os.path.join(g, 'binkw32.dll')
+    if os.path.isfile(bk) and md5_file(bk) == RAD_BINK_MD5:
+        print('WARNING: binkw32.dll is the original RAD Bink DLL, not an ASI loader: ModLoader will not load and the DLC will not '
+              'appear. Install ModLoader\'s binkw32.dll proxy (see INSTALL).')
     print('Undo at any time with:  python install_dlc.py --game "%s" --restore' % g)
 
 

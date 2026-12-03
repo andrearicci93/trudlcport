@@ -6,13 +6,30 @@ import assemble_dlc as A, dlc_generic as DG, generic_store, drm_write as DW
 from archive import Archive
 from names import crc
 R = '/path/to/Xenia-SteveRepack/Content/534307EC/00000002/'
-PACKS = ['9CA70CF0EDA43654D158C2E37470D301DFA850E753/pack10.000', '600A12643FCDAC84003E6E0DBD0A1A8F7DAE9DD153/pack11.000',
-         'E5AFB2B959A72C52120D73678AED11BD8752686753/pack1.000', '9FDDD06617D1016DE468ACF53AC663E8BA2AD41853/pack2.000']
+# Search order = the Xbox's own archive priority with both DLCs installed: packs are mounted in ascending number and each
+# one is inserted at the front of the archive list, so a name present in two packs resolves to the higher pack
+# (pack11 > pack10 > pack2 > pack1; docs/FINDINGS.md "Xbox archive priority"). TRUDLC_PACK_FIRST=packN (e.g. pack10 for a
+# DLC 1-only install) moves that pack to the front; TRUDLC_EXTRA_XBOX = extra Xbox archives (os.pathsep-separated full
+# paths) searched after the packs.
+PACKS = ['600A12643FCDAC84003E6E0DBD0A1A8F7DAE9DD153/pack11.000', '9CA70CF0EDA43654D158C2E37470D301DFA850E753/pack10.000',
+         '9FDDD06617D1016DE468ACF53AC663E8BA2AD41853/pack2.000', 'E5AFB2B959A72C52120D73678AED11BD8752686753/pack1.000']
+
+
+def search_order():
+    first = os.environ.get('TRUDLC_PACK_FIRST', '').strip().lower()
+    if first.endswith('.000'): first = first[:-4]
+    order = sorted((R + p for p in PACKS), key=lambda q: 0 if first and q.lower().endswith('/' + first + '.000') else 1)
+    return order + [x for x in os.environ.get('TRUDLC_EXTRA_XBOX', '').split(os.pathsep) if x.strip()]
+
+
 def raw_dlc(name):
-    for p in PACKS:
-        a = Archive(R + p, 'be'); r = [x for x in a.find(crc('xenon-w\\' + name)) if x['spec'] == 0xffffffff]
-        if r: return a.read(r[0]), p
+    for q in search_order():
+        if not os.path.isfile(q): continue
+        a = Archive(q, 'be'); r = [x for x in a.find(crc('xenon-w\\' + name)) if x['spec'] == 0xffffffff]
+        if r: return a.read(r[0]), q[len(R):] if q.startswith(R) else q
     return None, None
+
+
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     store = generic_store.load(); ids = DG.DlcIds(store, None)

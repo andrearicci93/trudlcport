@@ -2,7 +2,7 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
-## B283–B286 — Dec 2026 (Windows; offline only, kit not published, not played yet)
+## B283–B288 — Dec 2026 (Windows; offline only, kit not published, not played yet)
 
 Each build applies the merged check / fix tools to the previous one, in sequence; on the final tree every scan / check of those tools exits 0, the base-game proofs pass (Xbox base layers available) and `libgate` passes at derive time.
 
@@ -12,6 +12,7 @@ Each build applies the merged check / fix tools to the previous one, in sequence
 | B284_lukasfix2 | B283 + #24 (machine column), #25 (machine room cast members), #26 (half-swapped f32), #29 (typed record families, 296 words), #30 (player chart), #31 (generalbank TU input bindings + player list), #32 (particle / light bytes), clone rebuilt. 25 DRMs | Offline |
 | B285_lukasfix3 | B284 + #35 (event lists), #36 (thrall extension data), #38 (chunkdoll owner id), clone rebuilt. 6 DRMs | Offline |
 | B286_unitid | B285 + `tools/unit_intro_id_fix.py`: 3 water volume links and the unit id of 10 DLC units were run through the Symbol id map (now the Xbox intro id); the `dlc2_goo_room` water volume flag byte `+0x70`. 12 DRMs | Offline |
+| B288_pack11 | B287 (#42) + the pack11 copy of the 9 names present in two packs (Xbox archive priority), rebuilt keeping the shipped sections pack11 did not change. 9 DRMs | Offline |
 
 ## Installer — Dec 2026 (not in a published kit yet)
 

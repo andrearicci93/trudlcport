@@ -1,15 +1,15 @@
-// TruLive: diagnostica "a gioco aperto" del port TRU DLC. SOLA LETTURA sul processo del gioco (ReadProcessMemory + MiniDumpWriteDump su tasto).
-// Non scrive nulla nel gioco, non inietta niente. Compilato da trudlcport_diag.ps1 con Add-Type (C# 5, .NET 4).
-// Scrive in outDir:  live_<tag>.tsv (serie temporale), live_<tag>_eventi.txt, LIVE_SUMMARY_<tag>.txt, modules_<tag>.txt,
-//                    shot_<tag>_<n>.png (tasto), dump_<tag>_<n>.dmp (tasto), engine_<tag>_pid<N>.log
-// Righe TSV (campo 1 = tipo, campo 2 = ms dall'avvio dello strumento):
-//   A  t  testo                          aggancio/distacco/avvisi
-//   S  t  frame fps lflags f1244 vz posZ ogni 500 ms: contatore frame del gioco, fps reali (finestra 1 s), Lara+0x1fc, byte game+0x1244, vz, Z
-//   X  t  12 float                       ogni 200 ms: posizione/vettori del player ([[0xE7F094]+0x0c])
-//   Mk t mp dist c94 flags w2c kind ckind 24dw   markup trovato dalla ricerca (game+0xa64, tipo kind) e markup agganciato (game+0xc94, tipo ckind); la vena e' tipo 22; a ogni cambio
-//   PC t 12dw + 4dw                      contatori delle patch dell'exe (.tufx @0x1241000, .tufin @0x1242bf0), a ogni cambio
-//   W  t hwnd l t r b fg                 finestra del gioco, ogni 5 s
-//   K  t n etichetta                     tasto-marcatore premuto dall'utente
+// TruLive: "game running" diagnostics for the TRU DLC port. READ-ONLY on the game process (ReadProcessMemory + MiniDumpWriteDump on a key).
+// Writes nothing into the game, injects nothing. Compiled by trudlcport_diag.ps1 with Add-Type (C# 5, .NET 4).
+// Writes to outDir:  live_<tag>.tsv (time series), live_<tag>_eventi.txt, LIVE_SUMMARY_<tag>.txt, modules_<tag>.txt,
+//                    shot_<tag>_<n>.png (key), dump_<tag>_<n>.dmp (key), engine_<tag>_pid<N>.log
+// TSV lines (field 1 = type, field 2 = ms since the tool started):
+//   A  t  text                           attach/detach/warnings
+//   S  t  frame fps lflags f1244 vz posZ every 500 ms: game frame counter, real fps (1 s window), Lara+0x1fc, byte game+0x1244, vz, Z
+//   X  t  12 float                       every 200 ms: player position/vectors ([[0xE7F094]+0x0c])
+//   Mk t mp dist c94 flags w2c kind ckind 24dw   markup found by the search (game+0xa64, type kind) and attached markup (game+0xc94, type ckind); the vein is type 22; on every change
+//   PC t 12dw + 4dw                      counters of the exe patches (.tufx @0x1241000, .tufin @0x1242bf0), on every change
+//   W  t hwnd l t r b fg                 game window, every 5 s
+//   K  t n label                         marker key pressed by the user
 using System;
 using System.IO;
 using System.Text;
@@ -37,7 +37,7 @@ public static class TruLive
     [DllImport("xinput1_4.dll")] static extern int XInputGetState(int idx, out XSTATE st);
     [StructLayout(LayoutKind.Sequential)] struct XSTATE { public uint Pkt; public ushort Btn; public byte LT, RT; public short LX, LY, RX, RY; }
 
-    // registro grezzo (raw_<tag>.bin): record di 7964 byte = 7 uint32 (magic 'RAW1', t_ms, frame, game, lara, player, flag ok bit0/1/2) + 0x1300 byte da game + 0x800 da Lara (game+0x504) + 0x400 dal player ([0xE7F094])
+    // raw log (raw_<tag>.bin): 7964-byte records = 7 uint32 (magic 'RAW1', t_ms, frame, game, lara, player, ok flags bit0/1/2) + 0x1300 bytes from game + 0x800 from Lara (game+0x504) + 0x400 from the player ([0xE7F094])
     const int RAW_G = 0x1300, RAW_L = 0x800, RAW_P = 0x400;
     static FileStream rawFs; static long lastRaw = -1000, lastI = -1000, lastTrig = -1000, lastH = 0, lastTrigDump = -1000000;
     static long burstUntil = 0, dumpAt = 0, rawBytes = 0;
@@ -50,13 +50,13 @@ public static class TruLive
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
     [StructLayout(LayoutKind.Sequential)] struct MBI { public IntPtr Base, AllocBase; public uint AllocProt; public IntPtr Size; public uint State, Protect, Type; }
 
-    // indirizzi (exe v1.1 unpacked, base 0x400000): validi anche nell'exe originale, non dipendono dalle patch
-    // (sovrascrivibili con le variabili d'ambiente TRULIVE_A_FRAME/_GAME/_PLAYER, in esadecimale: solo per collaudare lo strumento su un finto processo)
+    // addresses (exe v1.1 unpacked, base 0x400000): also valid in the original exe, they do not depend on the patches
+    // (can be overridden with the environment variables TRULIVE_A_FRAME/_GAME/_PLAYER, in hex: only to test the tool on a fake process)
     static uint Ov(string n, uint d) { string s = Environment.GetEnvironmentVariable(n); uint v; if (!string.IsNullOrEmpty(s) && uint.TryParse(s, System.Globalization.NumberStyles.HexNumber, null, out v)) return v; return d; }
-    static readonly uint A_FRAME = Ov("TRULIVE_A_FRAME", 0x8c7000);     // contatore frame/tick del loop principale
-    static readonly uint A_GAME = Ov("TRULIVE_A_GAME", 0xFADB58);      // puntatore al "game"
-    static readonly uint A_PLAYER = Ov("TRULIVE_A_PLAYER", 0xE7F094);    // puntatore all'oggetto player (posizione a +0x0c..)
-    const uint A_TUFX = 0x1241000, A_TUFIN = 0x1242bf0;   // contatori patch (solo exe del port)
+    static readonly uint A_FRAME = Ov("TRULIVE_A_FRAME", 0x8c7000);     // frame/tick counter of the main loop
+    static readonly uint A_GAME = Ov("TRULIVE_A_GAME", 0xFADB58);      // pointer to the "game"
+    static readonly uint A_PLAYER = Ov("TRULIVE_A_PLAYER", 0xE7F094);    // pointer to the player object (position at +0x0c..)
+    const uint A_TUFX = 0x1241000, A_TUFIN = 0x1242bf0;   // patch counters (port exe only)
 
     static IntPtr h = IntPtr.Zero;
     static Process proc;
@@ -67,9 +67,9 @@ public static class TruLive
     static volatile bool stopReq;
     static Dictionary<string, string> info = new Dictionary<string, string>();
 
-    // statistiche
-    static long[] fpsBucketMs = new long[7];   // 0 fermo, <30, 30-58, 58-62, 62-75, 75-100, >100
-    static string[] bucketName = new string[] { "fermo/caricamento (<1 fps)", "1-30 fps", "30-58 fps", "58-62 fps (ok)", "62-75 fps", "75-100 fps", ">100 fps" };
+    // statistics
+    static long[] fpsBucketMs = new long[7];   // 0 stopped, <30, 30-58, 58-62, 62-75, 75-100, >100
+    static string[] bucketName = new string[] { "stopped/loading (<1 fps)", "1-30 fps", "30-58 fps", "58-62 fps (ok)", "62-75 fps", "75-100 fps", ">100 fps" };
     static double fpsMax = 0;
     static List<double> fpsSamples = new List<double>();
     static int nMkFound = 0, nAttached = 0, nVeinFound = 0, nVeinAtt = 0, nMk = 0, nMarks = 0, nDumps = 0, nShots = 0;
@@ -78,14 +78,14 @@ public static class TruLive
     static uint lastFrame = 0; static long lastFrameMs = 0; static long stalledMs = 0;
     static Queue<long> qT = new Queue<long>(); static Queue<uint> qF = new Queue<uint>();
     static double fpsNow = 0;
-    static string patchState = "n/d";
+    static string patchState = "n/a";
     static string exePath = "";
     static string lastModKey = "";
     static int dumpSeq = 0;
     static HashSet<int> crashDumped = new HashSet<int>();
     static string exitInfo = "";
 
-    // indirizzi a 32 bit senza overflow di IntPtr (il gioco e' LAA: puntatori anche sopra 0x80000000), sia da PowerShell a 32 che a 64 bit
+    // 32-bit addresses without IntPtr overflow (the game is LAA: pointers also above 0x80000000), from both 32-bit and 64-bit PowerShell
     static IntPtr PL(long a) { return IntPtr.Size == 4 ? new IntPtr(unchecked((int)(uint)a)) : new IntPtr(a); }
     static long SzOf(IntPtr p) { return IntPtr.Size == 4 ? (long)unchecked((uint)p.ToInt32()) : p.ToInt64(); }
     static uint KindOf(uint p) { uint q; byte[] kb = new byte[1]; if (p != 0 && U32(p + 0x24, out q) && q != 0 && Rd(q + 0x4d, kb)) return kb[0]; return 0xff; }
@@ -111,8 +111,8 @@ public static class TruLive
         long lastS = -1000, lastX = -1000, lastPC = -1000, lastW = -1000, lastStat = 0, lastLog = 0, lastWer = 0, lastFlush = 0, lastSeen = 0, tAttach = 0, lastWait = 0;
         bool markDown = false, dumpDown = false, everAttached = false; int modStage = 0;
         burstUntil = 0; dumpAt = 0; errCount = 0;
-        try { rawFs = new FileStream(Path.Combine(outDir, "raw_" + tag + ".bin"), FileMode.Create, FileAccess.Write, FileShare.ReadWrite); } catch (Exception e) { Ev("raw non apribile: " + e.Message); rawFs = null; }
-        Ev("REGISTRAZIONE AUTOMATICA: non serve premere nulla. Dump automatici quando Lara entra nello stato di scivolata (lflags 0x25d8000) o supera 2500 u/s in orizzontale. Facoltativi: '+' = marcatore, 'e grave' = dump tra 1,5 s. Ctrl+C = fine.");
+        try { rawFs = new FileStream(Path.Combine(outDir, "raw_" + tag + ".bin"), FileMode.Create, FileAccess.Write, FileShare.ReadWrite); } catch (Exception e) { Ev("raw cannot be opened: " + e.Message); rawFs = null; }
+        Ev("AUTOMATIC RECORDING: no need to press anything. Automatic dumps when Lara enters the slide state (lflags 0x25d8000) or exceeds 2500 u/s horizontally. Optional: '+' = marker, 'e grave' = dump in 1.5 s. Ctrl+C = stop.");
         try
         {
             while (!stopReq && !File.Exists(stopFile))
@@ -121,25 +121,25 @@ public static class TruLive
                 try {
                 if (h == IntPtr.Zero)
                 {
-                    if (!Attach()) { if (now - lastWait > 15000) { lastWait = now; Console.WriteLine("  ... in attesa che tru.exe sia in esecuzione"); } if (everAttached && now - lastSeen > idleExitSec * 1000L) { Ev("Gioco chiuso da oltre " + idleExitSec + " s: fine registrazione."); break; } Thread.Sleep(300); continue; }
+                    if (!Attach()) { if (now - lastWait > 15000) { lastWait = now; Console.WriteLine("  ... waiting for tru.exe to be running"); } if (everAttached && now - lastSeen > idleExitSec * 1000L) { Ev("Game closed for more than " + idleExitSec + " s: recording stopped."); break; } Thread.Sleep(300); continue; }
                     everAttached = true; modStage = 0; tAttach = now; lastSeen = now;
                 }
                 if (Exited())
                 {
                     int code = 0; try { code = proc.ExitCode; } catch { }
-                    exitInfo = "uscita processo pid " + pid + " exit code 0x" + code.ToString("x8");
-                    Ev("Il gioco si e' chiuso: " + exitInfo + (code != 0 ? "   <-- USCITA ANOMALA (0xC0000005 = access violation)" : ""));
+                    exitInfo = "process exit pid " + pid + " exit code 0x" + code.ToString("x8");
+                    Ev("The game has closed: " + exitInfo + (code != 0 ? "   <-- ABNORMAL EXIT (0xC0000005 = access violation)" : ""));
                     Log("A\t" + T() + "\t" + exitInfo);
                     CloseHandle(h); h = IntPtr.Zero; lastSeen = now; qT.Clear(); qF.Clear(); fpsNow = 0; continue;
                 }
                 lastSeen = now;
-                // tasti-marcatore (fronte di salita)
+                // marker keys (rising edge)
                 bool md = (GetAsyncKeyState(markVk) & 0x8000) != 0, dd = (GetAsyncKeyState(dumpVk) & 0x8000) != 0;
-                if (md && !markDown) { Mark(false, dumpMode); burstUntil = now + 20000; Ev("   campionamento fitto per 20 s: prova adesso"); }
-                if (dd && !dumpDown && dumpAt == 0) { dumpAt = now + 1500; burstUntil = now + 20000; Ev("DUMP ARMATO: parte tra 1,5 s (2 beep, poi uno lungo)."); try { Console.Beep(500, 150); Console.Beep(500, 150); } catch { } }
+                if (md && !markDown) { Mark(false, dumpMode); burstUntil = now + 20000; Ev("   dense sampling for 20 s: try now"); }
+                if (dd && !dumpDown && dumpAt == 0) { dumpAt = now + 1500; burstUntil = now + 20000; Ev("DUMP ARMED: starts in 1.5 s (2 beeps, then a long one)."); try { Console.Beep(500, 150); Console.Beep(500, 150); } catch { } }
                 if (dumpAt != 0 && now >= dumpAt) { dumpAt = 0; try { Console.Beep(400, 300); } catch { } Mark(true, dumpMode); }
                 markDown = md; dumpDown = dd;
-                // moduli caricati (d3d9 vero usato dal gioco): a 3 s, 20 s, 60 s dall'aggancio
+                // loaded modules (the real d3d9 used by the game): at 3 s, 20 s, 60 s after attaching
                 if ((modStage == 0 && now - tAttach > 3000) || (modStage == 1 && now - tAttach > 20000) || (modStage == 2 && now - tAttach > 60000)) { DumpModules(); modStage++; }
                 bool burst = now < burstUntil;
                 if (now - lastS >= (burst ? 50 : 100)) { lastS = now; SampleS(now); }
@@ -151,20 +151,20 @@ public static class TruLive
                 SampleMk(false);
                 if (now - lastPC >= 1000) { lastPC = now; SamplePC(false); }
                 if (now - lastW >= 5000) { lastW = now; SampleW(); }
-                // crash: WerFault compare mentre il gioco e' ancora vivo (congelato) -> dump completo + log del motore
+                // crash: WerFault appears while the game is still alive (frozen) -> full dump + engine log
                 if (now - lastWer >= 1000)
                 {
                     lastWer = now;
-                    try { if (Process.GetProcessesByName("WerFault").Length > 0 && !crashDumped.Contains(pid) && !Exited()) { crashDumped.Add(pid); Ev("CRASH rilevato (WerFault attivo): dump completo e log motore..."); Log("A\t" + T() + "\tcrash WerFault"); TakeDump("crash", "Full"); ScanLog("crash"); } } catch { }
+                    try { if (Process.GetProcessesByName("WerFault").Length > 0 && !crashDumped.Contains(pid) && !Exited()) { crashDumped.Add(pid); Ev("CRASH detected (WerFault running): full dump and engine log..."); Log("A\t" + T() + "\tcrash WerFault"); TakeDump("crash", "Full"); ScanLog("crash"); } } catch { }
                 }
                 if (now - lastLog >= 120000) { lastLog = now; ScanLog("auto"); }
-                if (now - lastStat >= 1000) { lastStat = now; PrintStatus(); }   // 1 s (14/11): prova vena da appesa
+                if (now - lastStat >= 1000) { lastStat = now; PrintStatus(); }   // 1 s (14/11): vein test while hanging
                 if (now - lastFlush > 400) { try { tsv.Flush(); } catch { } lastFlush = now; }
                 Thread.Sleep(15);
-                } catch (Exception ex) { errCount++; if (errCount <= 20) Ev("Errore nel ciclo (continuo): " + ex.Message); Thread.Sleep(50); }
+                } catch (Exception ex) { errCount++; if (errCount <= 20) Ev("Error in the loop (continuing): " + ex.Message); Thread.Sleep(50); }
             }
         }
-        catch (Exception e) { Ev("Errore interno: " + e.Message); }
+        catch (Exception e) { Ev("Internal error: " + e.Message); }
         finally { Console.CancelKeyPress -= cancel; }
         string sum = Summary();
         try { tsv.Flush(); tsv.Close(); ev.Flush(); ev.Close(); } catch { }
@@ -177,19 +177,19 @@ public static class TruLive
     {
         Process[] ps = Process.GetProcessesByName("tru"); if (ps.Length == 0) return false;
         Process p = ps[0];
-        IntPtr hh = OpenProcess(0x0410, false, p.Id); if (hh == IntPtr.Zero) { Ev("tru.exe trovato ma non apribile (errore " + Marshal.GetLastWin32Error() + "): avvia lo strumento con lo stesso utente del gioco, non da amministratore se il gioco non lo e'."); Thread.Sleep(2000); return false; }
+        IntPtr hh = OpenProcess(0x0410, false, p.Id); if (hh == IntPtr.Zero) { Ev("tru.exe found but cannot be opened (error " + Marshal.GetLastWin32Error() + "): start the tool as the same user as the game, not as administrator if the game is not."); Thread.Sleep(2000); return false; }
         h = hh; proc = p; pid = p.Id; lastMkKey = ""; lastFrame = 0; qT.Clear(); qF.Clear();
         StringBuilder sb = new StringBuilder(520); try { GetModuleFileNameEx(h, IntPtr.Zero, sb, 520); } catch { }
         exePath = sb.ToString();
-        // l'exe in memoria e' quello patchato dal port?
+        // is the exe in memory the one patched by the port?
         byte[] hook = new byte[5], att = new byte[15], sec = new byte[4];
         bool okHook = Rd(0x441fb0, hook) && hook[0] == 0xE9;
         bool okAtt = Rd(0x1240f80, att) && att[0] == 0x8d && att[1] == 0x83 && att[2] == 0xa7 && att[3] == 0xfd;
         uint tx; bool okExt = U32(0x1237000, out tx) && tx == 0x0a;
         byte[] fx = new byte[4]; bool okFx = Rd(A_TUFX, fx);
-        patchState = "hook441fb0=" + (okHook ? "ok" : "ASSENTE") + " cave_attach=" + (okAtt ? "ok" : "ASSENTE") + " tuext=" + (okExt ? "ok" : "ASSENTE") + " tufx=" + (okFx ? "ok" : "ASSENTE");
-        Ev("Agganciato a tru.exe pid " + pid + "  " + exePath);
-        Ev("Exe IN MEMORIA: " + patchState + (okAtt && okExt ? "" : "   <-- l'exe in esecuzione NON e' quello patchato del port (wall-run impossibile)"));
+        patchState = "hook441fb0=" + (okHook ? "ok" : "MISSING") + " cave_attach=" + (okAtt ? "ok" : "MISSING") + " tuext=" + (okExt ? "ok" : "MISSING") + " tufx=" + (okFx ? "ok" : "MISSING");
+        Ev("Attached to tru.exe pid " + pid + "  " + exePath);
+        Ev("Exe IN MEMORY: " + patchState + (okAtt && okExt ? "" : "   <-- the running exe is NOT the port's patched exe (wall-run impossible)"));
         Log("A\t" + T() + "\tattach pid=" + pid + " exe=" + exePath + " " + patchState);
         return true;
     }
@@ -199,7 +199,7 @@ public static class TruLive
         try
         {
             IntPtr[] mods = new IntPtr[1024]; int needed;
-            if (!EnumProcessModulesEx(h, mods, mods.Length * IntPtr.Size, out needed, 3)) { Ev("Elenco moduli non disponibile"); return; }
+            if (!EnumProcessModulesEx(h, mods, mods.Length * IntPtr.Size, out needed, 3)) { Ev("Module list not available"); return; }
             int n = Math.Min(mods.Length, needed / IntPtr.Size);
             List<string> names = new List<string>();
             for (int i = 0; i < n; i++) { StringBuilder sb = new StringBuilder(520); if (GetModuleFileNameEx(h, mods[i], sb, 520) > 0) names.Add(sb.ToString()); }
@@ -214,11 +214,11 @@ public static class TruLive
                 if (f == "d3d9.dll" || f == "d3d9on12.dll" || f == "d3d12.dll" || f == "d3d11.dll" || f == "dxgi.dll" || f.StartsWith("dxvk") || f.Contains("dgvoodoo") || f.Contains("reshade") || f.Contains("specialk") || f.Contains("nvd3dum") || f.Contains("nvwgf2um") || f.Contains("atiumd") || f.Contains("amdxc") || f.Contains("aticfx") || f.Contains("ig9icd") || f.Contains("igd10") || f.Contains("igdumd") || f.Contains("igdrcl") || f.Contains("ddraw") || f.Contains("rtss") || f.Contains("overlay") || f.EndsWith(".asi") || f == "modloader.dll")
                     hits.Add(m);
             }
-            Ev("MODULI RILEVANTI (" + names.Count + " totali, elenco completo in modules_" + tag + ".txt):");
+            Ev("RELEVANT MODULES (" + names.Count + " total, full list in modules_" + tag + ".txt):");
             foreach (string m in hits) Ev("    " + m);
             Log("A\t" + T() + "\tmoduli " + names.Count + " d3d9=" + (hits.Exists(delegate(string x) { return Path.GetFileName(x).ToLowerInvariant() == "d3d9.dll"; }) ? hits.Find(delegate(string x) { return Path.GetFileName(x).ToLowerInvariant() == "d3d9.dll"; }) : "?"));
         }
-        catch (Exception e) { Ev("Errore elenco moduli: " + e.Message); }
+        catch (Exception e) { Ev("Module list error: " + e.Message); }
     }
 
     static void SampleS(long now)
@@ -251,7 +251,7 @@ public static class TruLive
         Log(sx.ToString());
     }
 
-    // markup (vena) trovato dalla ricerca del gioco e markup agganciato: sono i due passaggi del wall-run
+    // markup (vein) found by the game's search and attached markup: these are the two steps of the wall-run
     static void SampleMk(bool force)
     {
         uint g = 0; U32(A_GAME, out g); if (g == 0) return;
@@ -315,7 +315,7 @@ public static class TruLive
         catch { }
     }
 
-    // tastiera + mouse (GetAsyncKeyState, globale) e gamepad XInput; riga I a ogni cambio e comunque ogni 500 ms
+    // keyboard + mouse (GetAsyncKeyState, global) and XInput gamepad; I line on every change and at least every 500 ms
     static void SampleInput(long now)
     {
         uint mask = 0;
@@ -328,9 +328,9 @@ public static class TruLive
         Log("I\t" + T() + "\t" + mask.ToString("x") + "\t" + (xr == 0 ? st.Btn.ToString("x") + "\t" + st.LT + "\t" + st.RT + "\t" + st.LX + "\t" + st.LY + "\t" + st.RX + "\t" + st.RY : "-\t-\t-\t-\t-\t-\t-") + "\t" + (gameFg ? "fg" : "bg"));
     }
 
-    // stato corrente del grafo di Lara (18/11, Traccia V): controllore = [game+0xf10], record stato = [ctrl+0x510];
-    // indice = posizione del record nella tabella stati del DTP 20212 (base DTP = [[player+0x50]+0x584] - 0x32f70, tabella a +0x34a90, 1518 voci).
-    // Riga "G <ms> <indice hex> <ptr record>" a ogni cambio; indice "?" se il record non e' nella tabella (DTP diverso, es. Lara base).
+    // current state of Lara's graph (18/11, Traccia V): controller = [game+0xf10], state record = [ctrl+0x510];
+    // index = position of the record in the state table of DTP 20212 (DTP base = [[player+0x50]+0x584] - 0x32f70, table at +0x34a90, 1518 entries).
+    // Line "G <ms> <hex index> <record ptr>" on every change; index "?" if the record is not in the table (different DTP, e.g. base Lara).
     static uint lastStatePtr = 0, stTabBase = 0; static uint[] stTab = null;
     static void LogState(uint g, uint le)
     {
@@ -351,7 +351,7 @@ public static class TruLive
         Log("G\t" + T() + "\t" + idx + "\t" + sp.ToString("x"));
     }
 
-    // trigger automatici: stato di scivolata (Lara+0x1fc == 0x25d8000) o velocita' orizzontale > 2500 u/s per 3 campioni; max 4 dump, 45 s di pausa
+    // automatic triggers: slide state (Lara+0x1fc == 0x25d8000) or horizontal speed > 2500 u/s for 3 samples; max 4 dumps, 45 s pause
     static void CheckTrig(long now, string dumpMode)
     {
         uint g = 0, L = 0, lf = 0, le = 0; U32(A_GAME, out g); if (g != 0) U32(g + 0x504, out L); if (L != 0) U32(L + 0x1fc, out lf);
@@ -366,7 +366,7 @@ public static class TruLive
         if (okp) { pX = x; pY = y; pT = now; } else pT = -1;
         if (v > 2500 && v < 40000) dashRun++; else dashRun = 0;
         string why = null;
-        if (lf == 0x25d8000) why = "stato 0x25d8000 (scivolata)"; else if (dashRun >= 3) why = "velocita' orizzontale " + v.ToString("F0") + " u/s";
+        if (lf == 0x25d8000) why = "state 0x25d8000 (slide)"; else if (dashRun >= 3) why = "horizontal speed " + v.ToString("F0") + " u/s";
         if (why == null) return;
         if (now - lastTrigDump < 45000) return;
         nTrig++; burstUntil = now + 20000; lastTrigDump = now; dashRun = 0;
@@ -387,21 +387,21 @@ public static class TruLive
         if (g != 0) { U32(g + 0x504, out L); U32(g + 0xa64, out mp); U32(g + 0xc94, out mt); }
         uint mk = KindOf(mp), ck = KindOf(mt);
         if (L != 0) U32(L + 0x1fc, out lf);
-        string fl = fpsNow < 1 ? "fermo/caricamento" : (fpsNow > 62.5 ? "SOPRA 60 <-- limita a 60" : "ok");
-        Console.WriteLine("  [" + (sw.ElapsedMilliseconds / 1000) + "s] fps=" + fpsNow.ToString("F0") + " (" + fl + ")  vena(tipo 22) trovata=" + (mk == 22 ? "SI" : (mp != 0 ? "no (altro markup tipo " + mk + ")" : "no")) + "  agganciata=" + (ck == 22 ? "SI" : (mt != 0 ? "altro markup" : "no")) + "  marcatori=" + nMarks);
+        string fl = fpsNow < 1 ? "stopped/loading" : (fpsNow > 62.5 ? "ABOVE 60 <-- cap at 60" : "ok");
+        Console.WriteLine("  [" + (sw.ElapsedMilliseconds / 1000) + "s] fps=" + fpsNow.ToString("F0") + " (" + fl + ")  vein(type 22) found=" + (mk == 22 ? "YES" : (mp != 0 ? "no (other markup type " + mk + ")" : "no")) + "  attached=" + (ck == 22 ? "YES" : (mt != 0 ? "other markup" : "no")) + "  markers=" + nMarks);
     }
 
     static void Mark(bool heavy, string dumpMode)
     {
         nMarks++; int n = nMarks;
-        Ev("MARCATORE " + n + (heavy ? " (con screenshot e dump: il gioco si blocchera' per qualche secondo)" : "") + "  fps=" + fpsNow.ToString("F0"));
+        Ev("MARKER " + n + (heavy ? " (with screenshot and dump: the game will freeze for a few seconds)" : "") + "  fps=" + fpsNow.ToString("F0"));
         try { Console.Beep(heavy ? 600 : 900, 120); } catch { }
         Log("K\t" + T() + "\t" + n + "\t" + (heavy ? "dump" : "marcatore"));
         SampleS(sw.ElapsedMilliseconds); SampleX(); SampleMk(true); SamplePC(true); SampleW();
         if (heavy) Screenshot(n);
         if (heavy)
         {
-            ScanLog("marcatore" + n);
+            ScanLog("marker" + n);
             if (dumpMode != "None") TakeDump("m" + n, dumpMode);
         }
         try { tsv.Flush(); } catch { }
@@ -418,10 +418,10 @@ public static class TruLive
             {
                 using (Graphics gr = Graphics.FromImage(bmp)) gr.CopyFromScreen(r.L, r.T, 0, 0, bmp.Size);
                 string p = Path.Combine(outDir, "shot_" + tag + "_" + n + ".png"); bmp.Save(p, ImageFormat.Png); nShots++;
-                Ev("  screenshot: " + Path.GetFileName(p) + (ok ? "" : " (schermo intero: finestra non trovata)"));
+                Ev("  screenshot: " + Path.GetFileName(p) + (ok ? "" : " (full screen: window not found)"));
             }
         }
-        catch (Exception e) { Ev("  screenshot non riuscito: " + e.Message); }
+        catch (Exception e) { Ev("  screenshot failed: " + e.Message); }
     }
 
     static void TakeDump(string label, string mode)
@@ -432,21 +432,21 @@ public static class TruLive
             string p = Path.Combine(outDir, "dump_" + tag + "_" + dumpSeq + "_" + label + ".dmp");
             long free = 0; try { free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(p))).AvailableFreeSpace; } catch { }
             string m = mode;
-            if (m == "Full" && free > 0 && free < 7L * 1024 * 1024 * 1024) { m = "Mini"; Ev("  spazio libero scarso (" + (free >> 20) + " MB): dump ridotto"); }
+            if (m == "Full" && free > 0 && free < 7L * 1024 * 1024 * 1024) { m = "Mini"; Ev("  low free space (" + (free >> 20) + " MB): reduced dump"); }
             int type = m == "Full" ? 0x1006 : 0x1065;
-            Ev("  dump " + m + " in corso (puo' richiedere 10-60 s)...");
+            Ev("  dump " + m + " in progress (may take 10-60 s)...");
             Stopwatch s2 = Stopwatch.StartNew();
             FileStream fs = File.Create(p); bool ok;
             IntPtr dh = h; try { dh = proc.Handle; } catch { }
             try { ok = MiniDumpWriteDump(dh, (uint)pid, fs.SafeFileHandle.DangerousGetHandle(), type, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); } finally { fs.Close(); }
             long sz = new FileInfo(p).Length; if (ok) nDumps++;
-            Ev("  dump " + (ok ? "OK" : "FALLITO (err " + Marshal.GetLastWin32Error() + ")") + ": " + Path.GetFileName(p) + "  " + (sz >> 20) + " MB in " + (s2.ElapsedMilliseconds / 1000) + " s");
+            Ev("  dump " + (ok ? "OK" : "FAILED (err " + Marshal.GetLastWin32Error() + ")") + ": " + Path.GetFileName(p) + "  " + (sz >> 20) + " MB in " + (s2.ElapsedMilliseconds / 1000) + " s");
             Log("A\t" + T() + "\tdump " + Path.GetFileName(p) + " ok=" + ok + " " + sz);
         }
-        catch (Exception e) { Ev("  dump non riuscito: " + e.Message); }
+        catch (Exception e) { Ev("  dump failed: " + e.Message); }
     }
 
-    // log del motore (buffer ImGui dell'hook ModLoader): cerca in memoria la stringa iniziale e copia il testo piu' lungo
+    // engine log (ImGui buffer of the ModLoader hook): searches memory for the initial string and copies the longest text
     static void ScanLog(string why)
     {
         try
@@ -481,43 +481,43 @@ public static class TruLive
                 }
                 addr += size;
             }
-            if (best != null) { File.WriteAllText(Path.Combine(outDir, "engine_" + tag + "_pid" + pid + ".log"), best, Encoding.UTF8); if (why != "auto") Ev("  log del motore salvato (" + best.Length + " car.)"); }
-            else if (why != "auto") Ev("  log del motore non trovato (ModLoader/hook assente?)");
+            if (best != null) { File.WriteAllText(Path.Combine(outDir, "engine_" + tag + "_pid" + pid + ".log"), best, Encoding.UTF8); if (why != "auto") Ev("  engine log saved (" + best.Length + " chars)"); }
+            else if (why != "auto") Ev("  engine log not found (ModLoader/hook missing?)");
         }
-        catch (Exception e) { if (why != "auto") Ev("  lettura log motore non riuscita: " + e.Message); }
+        catch (Exception e) { if (why != "auto") Ev("  reading the engine log failed: " + e.Message); }
     }
 
     static string Summary()
     {
         StringBuilder s = new StringBuilder();
         long tot = 0; for (int i = 0; i < 7; i++) tot += fpsBucketMs[i];
-        s.AppendLine("RIEPILOGO LIVE (" + tag + ")  durata " + (sw.ElapsedMilliseconds / 1000) + " s   exe in memoria: " + patchState);
+        s.AppendLine("LIVE SUMMARY (" + tag + ")  duration " + (sw.ElapsedMilliseconds / 1000) + " s   exe in memory: " + patchState);
         if (exePath != "") s.AppendLine("Exe: " + exePath);
-        if (exitInfo != "") s.AppendLine("Fine: " + exitInfo);
+        if (exitInfo != "") s.AppendLine("End: " + exitInfo);
         s.AppendLine("");
-        s.AppendLine("FPS reali (variazione del contatore frame del gioco; il gioco va bloccato a 60):");
-        for (int i = 0; i < 7; i++) s.AppendLine("  " + bucketName[i].PadRight(28) + (tot > 0 ? (100.0 * fpsBucketMs[i] / tot).ToString("F0").PadLeft(4) + " %" : "  n/d"));
+        s.AppendLine("Real FPS (change of the game's frame counter; the game must be capped at 60):");
+        for (int i = 0; i < 7; i++) s.AppendLine("  " + bucketName[i].PadRight(28) + (tot > 0 ? (100.0 * fpsBucketMs[i] / tot).ToString("F0").PadLeft(4) + " %" : "  n/a"));
         if (fpsSamples.Count > 0)
         {
-            fpsSamples.Sort(); s.AppendLine("  mediana " + fpsSamples[fpsSamples.Count / 2].ToString("F0") + "  p95 " + fpsSamples[(int)(fpsSamples.Count * 0.95)].ToString("F0") + "  max " + fpsMax.ToString("F0"));
+            fpsSamples.Sort(); s.AppendLine("  median " + fpsSamples[fpsSamples.Count / 2].ToString("F0") + "  p95 " + fpsSamples[(int)(fpsSamples.Count * 0.95)].ToString("F0") + "  max " + fpsMax.ToString("F0"));
             double above = 0; foreach (double d in fpsSamples) if (d > 62.5) above++;
-            if (above / fpsSamples.Count > 0.2) s.AppendLine("  >>> SOPRA 60 fps per il " + (100 * above / fpsSamples.Count).ToString("F0") + " % del tempo: fisica, camera e wall-run NON sono affidabili cosi'. Blocca a 60 e riprova.");
-            else s.AppendLine("  fps compatibili con il blocco a 60.");
+            if (above / fpsSamples.Count > 0.2) s.AppendLine("  >>> ABOVE 60 fps for " + (100 * above / fpsSamples.Count).ToString("F0") + " % of the time: physics, camera and wall-run are NOT reliable like this. Cap at 60 and retry.");
+            else s.AppendLine("  fps compatible with the 60 cap.");
         }
-        else s.AppendLine("  nessun campione fps (il gioco e' rimasto fermo/in caricamento o il contatore non avanza).");
+        else s.AppendLine("  no fps samples (the game stayed stopped/loading or the counter does not advance).");
         s.AppendLine("");
-        s.AppendLine("WALL-RUN (ricerca markup del gioco, game+0xa64 / agganciato game+0xc94):");
-        s.AppendLine("  variazioni registrate: " + nMk + "   markup di qualsiasi tipo trovato: " + nMkFound + " volte, agganciato: " + nAttached + " volte");
-        s.AppendLine("  VENA (tipo 22): trovata " + nVeinFound + " volte, agganciata " + nVeinAtt + " volte");
+        s.AppendLine("WALL-RUN (game's markup search, game+0xa64 / attached game+0xc94):");
+        s.AppendLine("  changes recorded: " + nMk + "   markup of any type found: " + nMkFound + " times, attached: " + nAttached + " times");
+        s.AppendLine("  VEIN (type 22): found " + nVeinFound + " times, attached " + nVeinAtt + " times");
         string kinds = ""; foreach (uint k in mkKinds) kinds += (kinds == "" ? "" : ",") + (k == 0xff ? "?" : k.ToString());
-        s.AppendLine("  tipi di markup visti: " + (kinds == "" ? "nessuno" : kinds) + "   (la vena e' di tipo 22)");
-        if (nVeinFound == 0) s.AppendLine("  >>> nessuna vena (markup tipo 22) e' mai stata TROVATA dalla ricerca del gioco" + (nMarks == 0 ? " (e non hai premuto il marcatore: se non hai provato la vena e' normale)" : "") + ": problema a monte (dati markup/posizione/stato/fps).");
-        else if (nVeinAtt == 0) s.AppendLine("  >>> la vena e' stata trovata ma mai AGGANCIATA: manca il passaggio di attach (patch del caso 608) o la condizione non scatta.");
-        else s.AppendLine("  la vena e' stata trovata e agganciata almeno una volta.");
+        s.AppendLine("  markup types seen: " + (kinds == "" ? "none" : kinds) + "   (the vein is type 22)");
+        if (nVeinFound == 0) s.AppendLine("  >>> no vein (markup type 22) was ever FOUND by the game's search" + (nMarks == 0 ? " (and you did not press the marker: normal if you did not try the vein)" : "") + ": upstream problem (markup data/position/state/fps).");
+        else if (nVeinAtt == 0) s.AppendLine("  >>> the vein was found but never ATTACHED: the attach step is missing (case 608 patch) or the condition does not fire.");
+        else s.AppendLine("  the vein was found and attached at least once.");
         s.AppendLine("");
-        s.AppendLine("Marcatori: " + nMarks + "   screenshot: " + nShots + "   dump: " + nDumps + "   trigger automatici: " + nTrig);
-        s.AppendLine("Registro grezzo: " + rawOk + " campioni validi, " + rawFail + " falliti, " + (rawBytes >> 20) + " MB;  righe input: " + nInput + ";  errori nel ciclo: " + errCount);
-        if (rawOk == 0) s.AppendLine("  >>> il registro grezzo e' VUOTO: gli indirizzi del gioco non rispondono (gioco in menu/caricamento per tutto il tempo, o exe diverso).");
+        s.AppendLine("Markers: " + nMarks + "   screenshots: " + nShots + "   dumps: " + nDumps + "   automatic triggers: " + nTrig);
+        s.AppendLine("Raw log: " + rawOk + " valid samples, " + rawFail + " failed, " + (rawBytes >> 20) + " MB;  input lines: " + nInput + ";  loop errors: " + errCount);
+        if (rawOk == 0) s.AppendLine("  >>> the raw log is EMPTY: the game addresses do not respond (game in menu/loading the whole time, or a different exe).");
         string res = s.ToString();
         try { File.WriteAllText(Path.Combine(outDir, "LIVE_SUMMARY_" + tag + ".txt"), res, new UTF8Encoding(false)); } catch { }
         return res;

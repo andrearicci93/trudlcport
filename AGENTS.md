@@ -26,7 +26,9 @@ Say exactly what was verified **in game**, what only **offline**, and what is a 
 - The development environment is Windows 11 (VM) with dgVoodoo2 plus a native D3D9 test path (`tools/win_diag`, branch `native-d3d-test`). macOS/Linux is enough for the offline tools.
 - Work on a GOG install is welcome as research, but state clearly which build a result was tested on, and do not break the Steam path.
 - Python tools: use a venv, `python3 -m venv tools/venv && tools/venv/bin/pip install -r requirements.txt`, then run `tools/venv/bin/python -I tools/<x>.py`.
-- Source comments and log strings in the scripts are largely Italian (original working language). Docs, commit messages and PRs are in English.
+- **English is the project's official language**: docs, code comments, docstrings, messages, commit messages and PRs. Some older scripts and
+  notes are still in Italian, a leftover from when the project was one person's private workspace; they are being translated in small
+  batches. Write new text in English, and do not translate strings that other scripts parse or compare.
 
 ## Workflow for contributors
 1. Fork (or, if you have write access, branch) from `main`; **one branch per topic**, for example `flashlight-shadow`. Never push directly to `main`, `release-b138` or `native-d3d-test`.

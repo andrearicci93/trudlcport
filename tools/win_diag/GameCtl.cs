@@ -1,5 +1,5 @@
-// GameCtl: screenshot della finestra del gioco e invio di tasti/mouse via SendInput (scancode, funziona con DirectInput).
-// Uso da PowerShell: Add-Type -Path GameCtl.cs -ReferencedAssemblies System.Drawing ; [GameCtl]::Shot("tru","C:\...\a.png")
+// GameCtl: screenshot of the game window and key/mouse input via SendInput (scancodes, works with DirectInput).
+// Usage from PowerShell: Add-Type -Path GameCtl.cs -ReferencedAssemblies System.Drawing ; [GameCtl]::Shot("tru","C:\...\a.png")
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -27,7 +27,7 @@ public static class GameCtl
     }
     public static string Info(string proc)
     {
-        IntPtr h = Win(proc); if (h == IntPtr.Zero) return "nessuna finestra";
+        IntPtr h = Win(proc); if (h == IntPtr.Zero) return "no window";
         RECT r; GetWindowRect(h, out r);
         return string.Format("hwnd {0} rect {1},{2},{3},{4} fg {5}", h, r.L, r.T, r.R, r.B, GetForegroundWindow() == h);
     }
@@ -50,7 +50,7 @@ public static class GameCtl
         i[0].u.ki.flags = 0x0008u | (up ? 0x0002u : 0u) | (ext ? 0x0001u : 0u);
         SendInput(1, i, Marshal.SizeOf(typeof(INPUT)));
     }
-    // tocco di un tasto per scancode (Enter 0x1C, Esc 0x01, W 0x11, S 0x1F, A 0x1E, D 0x20, frecce estese 0x48/0x50/0x4B/0x4D)
+    // tap a key by scancode (Enter 0x1C, Esc 0x01, W 0x11, S 0x1F, A 0x1E, D 0x20, extended arrows 0x48/0x50/0x4B/0x4D)
     public static void Tap(ushort scan, int holdMs, bool ext) { Key(scan, false, ext); Thread.Sleep(holdMs); Key(scan, true, ext); }
     public static void Mouse(int dx, int dy, int steps, int stepMs)
     {

@@ -19,14 +19,14 @@ SHAPE = {'nop': (0, 0), 'mov': (1, 1), 'add': (1, 2), 'sub': (1, 2), 'mad': (1, 
          'if': (0, 1), 'ifc': (0, 2), 'else': (0, 0), 'endif': (0, 0), 'break': (0, 0), 'breakc': (0, 2), 'mova': (1, 1),
          'texkill': (1, 0), 'texld': (1, 2), 'expp': (1, 1), 'logp': (1, 1), 'cnd': (1, 3), 'cmp': (1, 3), 'bem': (1, 2),
          'dp2add': (1, 3), 'dsx': (1, 1), 'dsy': (1, 1), 'texldd': (1, 4), 'setp': (1, 2), 'texldl': (1, 2), 'breakp': (0, 1)}
-# instructions allowed per SM3 docs (IPOTESI: from MS docs memory; envelope vs PC is the measured check)
+# instructions allowed per SM3 docs (HYPOTHESIS: from MS docs memory; envelope vs PC is the measured check)
 PS30 = set('abs add break breakc breakp call callnz cmp crs dcl def defb defi dp2add dp3 dp4 dsx dsy else endif endloop endrep exp '
            'frc if ifc label log loop lrp m3x2 m3x3 m3x4 m4x3 m4x4 mad max min mov mul nop nrm pow rcp rep ret rsq setp sincos sub '
            'texkill texld texldd texldl'.split())
 VS30 = set('abs add break breakc breakp call callnz crs dcl def defb defi dp3 dp4 dst else endif endloop endrep exp expp frc if '
            'ifc label lit log logp loop lrp m3x2 m3x3 m3x4 m4x3 m4x4 mad max min mov mova mul nop nrm pow rcp rep ret rsq setp sge '
            'sgn sincos slt sub texldl'.split())
-# instruction slots (IPOTESI: MS docs tables for ps_3_0/vs_3_0)
+# instruction slots (HYPOTHESIS: MS docs tables for ps_3_0/vs_3_0)
 SLOTS = {'dcl': 0, 'def': 0, 'defi': 0, 'defb': 0, 'label': 0, 'breakc': 3, 'breakp': 3, 'call': 2, 'callnz': 3, 'crs': 2, 'dp2add': 2,
          'dsx': 2, 'dsy': 2, 'endloop': 2, 'endrep': 2, 'if': 3, 'ifc': 3, 'loop': 3, 'lrp': 2, 'm3x2': 2, 'm3x3': 3, 'm3x4': 4,
          'm4x3': 3, 'm4x4': 4, 'nrm': 3, 'pow': 3, 'rep': 3, 'sincos': 8, 'texkill': 2, 'texldd': 3, 'texldl': 2, 'lit': 3, 'dst': 1,
@@ -67,7 +67,7 @@ class Ins:
 def decode(b):
     """returns (kind, ver, items, errors, info). items: list of Ins (comments skipped)."""
     errs = []; info = {}
-    if len(b) % 4: errs.append('lunghezza blob non multipla di 4 (%d)' % len(b))
+    if len(b) % 4: errs.append('blob length not a multiple of 4 (%d)' % len(b))
     n = len(b) // 4
     t = struct.unpack('<%dI' % n, b[:n * 4])
     vt = t[0]
@@ -78,34 +78,34 @@ def decode(b):
     while i < n:
         tok = t[i]; op = tok & 0xFFFF
         if op == 0xFFFF:
-            if tok != 0x0000FFFF: errs.append('END token non canonico %08x' % tok)
+            if tok != 0x0000FFFF: errs.append('non-canonical END token %08x' % tok)
             end = i; break
         if op == 0xFFFE:
             ln = tok >> 16 & 0x7FFF; ncom += 1
             if tok >> 31: errs.append('comment bit31')
-            if i + 1 + ln > n: errs.append('commento oltre fine blob'); break
+            if i + 1 + ln > n: errs.append('comment past the end of the blob'); break
             i += 1 + ln; continue
         if op == 0xFFFD: errs.append('phase in SM3'); i += 1; continue
         ln = tok >> 24 & 15
-        if tok >> 31: errs.append('instr %d: bit31 settato' % len(items))
-        if tok >> 29 & 1: errs.append('instr %d: bit29 (riservato) settato' % len(items))
+        if tok >> 31: errs.append('instr %d: bit31 set' % len(items))
+        if tok >> 29 & 1: errs.append('instr %d: bit29 (reserved) set' % len(items))
         if tok >> 30 & 1: errs.append('instr %d: coissue in SM3' % len(items))
-        if i + 1 + ln > n: errs.append('istruzione oltre fine blob'); break
+        if i + 1 + ln > n: errs.append('instruction past the end of the blob'); break
         body = t[i + 1:i + 1 + ln]
         x = Ins(); x.opn = op; x.op = OPS.get(op, 'op%d' % op); x.ctrl = tok >> 16 & 0xFF; x.pred = bool(tok >> 28 & 1); x.predop = None
         x.dst = None; x.src = []; x.tok = tok; x.idx = len(items); x.usage = x.uidx = x.stype = None; x.imm = (); x.len = ln
         for k, v in enumerate(body):
             if not v >> 31 and x.op not in ('def', 'defi', 'defb', 'dcl'):
-                errs.append('instr %d %s: token parametro %d senza bit31 (%08x)' % (x.idx, x.op, k, v))
+                errs.append('instr %d %s: parameter token %d without bit31 (%08x)' % (x.idx, x.op, k, v))
         if x.op == 'dcl':
-            if ln != 2: errs.append('dcl lunghezza %d' % ln)
+            if ln != 2: errs.append('dcl length %d' % ln)
             d = body[0]; x.usage = d & 31; x.uidx = d >> 16 & 15; x.stype = d >> 27 & 15
-            if not d >> 31: errs.append('dcl token senza bit31')
+            if not d >> 31: errs.append('dcl token without bit31')
             x.dst = Op(body[1], True)
         elif x.op in ('def', 'defi', 'defb'):
             x.dst = Op(body[0], True); x.imm = body[1:]
             want = 2 if x.op == 'defb' else 5
-            if ln != want: errs.append('%s lunghezza %d' % (x.op, ln))
+            if ln != want: errs.append('%s length %d' % (x.op, ln))
         elif x.op in SHAPE:
             hd, ns = SHAPE[x.op]
             if x.op == 'sincos' and ln >= 1: pass
@@ -113,26 +113,26 @@ def decode(b):
             while j < len(body):
                 v = body[j]; o = Op(v, False); j += 1
                 if o.rel:
-                    if j >= len(body): errs.append('instr %d: token relativo mancante' % x.idx); break
+                    if j >= len(body): errs.append('instr %d: relative token missing' % x.idx); break
                     o.relop = Op(body[j], False); j += 1
                 ops.append(o)
             if hd:
-                if not ops: errs.append('instr %d %s senza operandi' % (x.idx, x.op))
+                if not ops: errs.append('instr %d %s without operands' % (x.idx, x.op))
                 else:
                     d = ops.pop(0); x.dst = Op(d.raw, True); x.dst.relop = d.relop
             if x.pred:
                 if ops: x.predop = ops.pop(0)
-                else: errs.append('instr %d predicata senza token predicato' % x.idx)
+                else: errs.append('instr %d predicated without predicate token' % x.idx)
             x.src = ops
             if x.op == 'texkill':
                 pass
             elif len(x.src) != ns and not (x.op in ('sincos', 'sgn')):
-                errs.append('instr %d %s: %d sorgenti (attese %d)' % (x.idx, x.op, len(x.src), ns))
+                errs.append('instr %d %s: %d sources (expected %d)' % (x.idx, x.op, len(x.src), ns))
         else:
-            errs.append('opcode sconosciuto %d' % op)
+            errs.append('unknown opcode %d' % op)
         items.append(x)
         i += 1 + ln
-    if end is None: errs.append('token END assente')
+    if end is None: errs.append('END token missing')
     else:
         info['trail_bytes'] = len(b) - (end + 1) * 4
     info['ncomments'] = ncom
@@ -166,14 +166,14 @@ def analyze(b, platform_kind=None):
     ps = kind == 'ps'
     allowed = PS30 if ps else VS30
     MAX = PS_MAX if ps else VS_MAX; TYPES = PS_TYPES if ps else VS_TYPES
-    if ver != (3, 0): E.append('versione %d.%d' % ver)
+    if ver != (3, 0): E.append('version %d.%d' % ver)
     nins = 0; slots = 0; seen_ins = False; dcls = collections.Counter(); defs = collections.Counter()
     declared = {}; defined = set(); init = set(); uninit = []; depth_if = depth_loop = 0; max_if = max_loop = 0
     maxreg = collections.defaultdict(int); max_consts = 0; outwrites = collections.defaultdict(int); oc_masks = collections.defaultdict(set)
     tex_samplers = set(); def_after = 0; dcl_after = 0; in_flow = 0
     for x in items:
         F.add('op:' + x.op)
-        if x.op not in allowed: E.append('istr %d: opcode %s non ammesso in %s_3_0' % (x.idx, x.op, kind))
+        if x.op not in allowed: E.append('instr %d: opcode %s not allowed in %s_3_0' % (x.idx, x.op, kind))
         if x.op in ('def', 'defi', 'defb'):
             if seen_ins: def_after += 1
             defs[(x.dst.rt, x.dst.num)] += 1; defined.add((x.dst.rt, x.dst.num))
@@ -194,7 +194,7 @@ def analyze(b, platform_kind=None):
                 F.add('dclmask:%s:%x' % (RTN.get(r.rt), r.wm))
                 if r.mod: F.add('dclmod:%s:%x' % (RTN.get(r.rt), r.mod))
                 declared[key] = (u, x.uidx, r.wm)
-            if r.num >= MAX.get(r.rt, 0): E.append('dcl %s fuori range' % r.name())
+            if r.num >= MAX.get(r.rt, 0): E.append('dcl %s out of range' % r.name())
             maxreg[r.rt] = max(maxreg[r.rt], r.num)
             continue
         seen_ins = True
@@ -210,31 +210,31 @@ def analyze(b, platform_kind=None):
         flow = depth_if + depth_loop
         cregs = set()
         for k, o in enumerate(x.src):
-            if o.rt not in TYPES: E.append('istr %d %s: tipo registro sorgente %s non ammesso' % (x.idx, x.op, RTN.get(o.rt, o.rt)))
-            if o.num >= MAX.get(o.rt, 99999): E.append('istr %d %s: sorgente %s fuori range' % (x.idx, x.op, o.name()))
+            if o.rt not in TYPES: E.append('instr %d %s: source register type %s not allowed' % (x.idx, x.op, RTN.get(o.rt, o.rt)))
+            if o.num >= MAX.get(o.rt, 99999): E.append('instr %d %s: source %s out of range' % (x.idx, x.op, o.name()))
             maxreg[o.rt] = max(maxreg[o.rt], o.num)
             F.add('src:%s' % RTN.get(o.rt, o.rt)); F.add('srcop:%s:%s' % (x.op, RTN.get(o.rt, o.rt)))
             if o.smod: F.add('smod:%s' % SMOD.get(o.smod, o.smod)); F.add('smodop:%s:%s' % (x.op, SMOD.get(o.smod, o.smod)))
             if o.smod not in (0, 1, 11, 12) and not (o.smod == 13 and o.rt in (14, 19)):
-                E.append('istr %d %s: modificatore sorgente %s non ammesso in SM3' % (x.idx, x.op, SMOD.get(o.smod, o.smod)))
+                E.append('instr %d %s: source modifier %s not allowed in SM3' % (x.idx, x.op, SMOD.get(o.smod, o.smod)))
             if o.rel:
                 F.add('rel:%s[%s]' % (RTN.get(o.rt), RTN.get(o.relop.rt)))
                 if ps and not (o.rt in (2, 1) and o.relop.rt == 15):
-                    E.append('istr %d: indirizzamento relativo %s[%s] non ammesso in ps_3_0' % (x.idx, RTN.get(o.rt), RTN.get(o.relop.rt)))
+                    E.append('instr %d: relative addressing %s[%s] not allowed in ps_3_0' % (x.idx, RTN.get(o.rt), RTN.get(o.relop.rt)))
             if o.rt in (2, 11, 12, 13): cregs.add(o.num)
             swz = o.swz
             rep = swz in (0x00, 0x55, 0xAA, 0xFF)
             if x.op in ('rcp', 'rsq', 'exp', 'log', 'pow', 'sincos', 'expp', 'logp') or (x.op == 'dp2add' and k == 2) or x.op in ('ifc', 'breakc'):
                 F.add('scalarsrc:%s:%s' % (x.op, 'rep' if rep else 'norep'))
-                if not rep and ps: E.append('istr %d %s: sorgente %d senza replicate swizzle (%02x)' % (x.idx, x.op, k, swz))
+                if not rep and ps: E.append('instr %d %s: source %d without replicate swizzle (%02x)' % (x.idx, x.op, k, swz))
             if o.rt == 10:
                 tex_samplers.add(o.num)
-                if swz != 0xE4: E.append('istr %d %s: sampler con swizzle %02x' % (x.idx, x.op, swz))
-                if o.smod: E.append('istr %d: sampler con modificatore' % x.idx)
+                if swz != 0xE4: E.append('instr %d %s: sampler with swizzle %02x' % (x.idx, x.op, swz))
+                if o.smod: E.append('instr %d: sampler with modifier' % x.idx)
             if swz != 0xE4: F.add('swz_nonident:%s' % RTN.get(o.rt))
             # declared?
             if (ps and o.rt in (1, 10, 17)) or (not ps and o.rt in (1, 10)):
-                if (o.rt, o.num) not in declared: E.append('istr %d %s: %s usato senza dcl' % (x.idx, x.op, o.name()))
+                if (o.rt, o.num) not in declared: E.append('instr %d %s: %s used without dcl' % (x.idx, x.op, o.name()))
             if o.rt in (2, 7, 14) and not o.rel:
                 pass
             if o.rt == 0:
@@ -250,55 +250,55 @@ def analyze(b, platform_kind=None):
                 for c in ln_:
                     if (o.num, c) not in init: uninit.append((x.idx, x.op, o.num, 'xyzw'[c]))
             if x.op in ('texld', 'texldl', 'texldd') and k == 1 and o.rt != 10:
-                E.append('istr %d %s: src1 non e\' un sampler' % (x.idx, x.op))
+                E.append('instr %d %s: src1 is not a sampler' % (x.idx, x.op))
         if len(cregs) > max_consts: max_consts = len(cregs)
         if x.predop is not None:
             F.add('predop_swz:%02x' % x.predop.swz)
         d = x.dst
         if d is not None:
-            if d.rt not in TYPES: E.append('istr %d %s: tipo registro dest %s non ammesso' % (x.idx, x.op, RTN.get(d.rt, d.rt)))
-            if d.num >= MAX.get(d.rt, 99999): E.append('istr %d %s: dest %s fuori range' % (x.idx, x.op, d.name()))
+            if d.rt not in TYPES: E.append('instr %d %s: dest register type %s not allowed' % (x.idx, x.op, RTN.get(d.rt, d.rt)))
+            if d.num >= MAX.get(d.rt, 99999): E.append('instr %d %s: dest %s out of range' % (x.idx, x.op, d.name()))
             maxreg[d.rt] = max(maxreg[d.rt], d.num)
             F.add('dst:%s' % RTN.get(d.rt, d.rt)); F.add('dstop:%s:%s' % (x.op, RTN.get(d.rt, d.rt)))
             if d.mod: F.add('rmod:%x' % d.mod); F.add('rmodop:%s:%x' % (x.op, d.mod))
-            if d.mod & 4 and x.op != 'dcl': E.append('istr %d: _centroid su istruzione' % x.idx)
-            if d.shift: E.append('istr %d %s: shift %d non ammesso in SM3' % (x.idx, x.op, d.shift)); F.add('shift')
-            if d.wm == 0: E.append('istr %d %s: write mask vuota' % (x.idx, x.op))
+            if d.mod & 4 and x.op != 'dcl': E.append('instr %d: _centroid on an instruction' % x.idx)
+            if d.shift: E.append('instr %d %s: shift %d not allowed in SM3' % (x.idx, x.op, d.shift)); F.add('shift')
+            if d.wm == 0: E.append('instr %d %s: empty write mask' % (x.idx, x.op))
             if d.rel: F.add('dstrel:%s' % RTN.get(d.rt))
             if d.rt in (8, 9, 6):
                 outwrites[(d.rt, d.num)] += 1; oc_masks[(d.rt, d.num)].add(d.wm)
                 F.add('outmask:%s%d:%x' % (RTN.get(d.rt), d.num, d.wm)); F.add('outop:%s:%s' % (x.op, RTN.get(d.rt)))
                 if flow: F.add('outwrite_in_flow:%s' % RTN.get(d.rt))
                 if x.pred: F.add('outwrite_pred')
-                if not ps and (d.rt, d.num) not in declared: E.append('istr %d: o%d scritto senza dcl' % (x.idx, d.num))
-            if x.op in ('sincos',) and ps and d.wm not in (1, 2, 3): E.append('istr %d sincos: mask %x' % (x.idx, d.wm))
+                if not ps and (d.rt, d.num) not in declared: E.append('instr %d: o%d written without dcl' % (x.idx, d.num))
+            if x.op in ('sincos',) and ps and d.wm not in (1, 2, 3): E.append('instr %d sincos: mask %x' % (x.idx, d.wm))
             if x.op == 'nrm': F.add('nrm_mask:%x' % d.wm)
-            if x.op in ('texld', 'texldl', 'texldd') and d.rt != 0: E.append('istr %d %s: dest non temp' % (x.idx, x.op))
+            if x.op in ('texld', 'texldl', 'texldd') and d.rt != 0: E.append('instr %d %s: dest not temp' % (x.idx, x.op))
             if x.op in ('texld', 'texldl', 'texldd'): F.add('texmask:%x' % d.wm)
-            if x.op == 'setp' and d.rt != 19: E.append('istr %d setp: dest non p0' % x.idx)
-            if d.rt == 19 and x.op != 'setp': E.append('istr %d %s scrive p0' % (x.idx, x.op))
+            if x.op == 'setp' and d.rt != 19: E.append('instr %d setp: dest not p0' % x.idx)
+            if d.rt == 19 and x.op != 'setp': E.append('instr %d %s writes p0' % (x.idx, x.op))
             if x.op in ('m3x3', 'm4x3', 'm3x2', 'm3x4', 'm4x4') and x.src and x.src[0].rt == d.rt and x.src[0].num == d.num:
-                E.append('istr %d %s: dest == src0' % (x.idx, x.op))
+                E.append('instr %d %s: dest == src0' % (x.idx, x.op))
             if d.rt == 0:
                 for c in range(4):
                     if d.wm >> c & 1: init.add((d.num, c))
         if x.op == 'texkill':
             F.add('texkill')
-    if depth_if or depth_loop: E.append('if/loop non bilanciati (%d,%d)' % (depth_if, depth_loop))
+    if depth_if or depth_loop: E.append('unbalanced if/loop (%d,%d)' % (depth_if, depth_loop))
     for k, v in dcls.items():
-        if v > 1: E.append('dcl duplicato %s%d' % (RTN.get(k[0]), k[1]))
+        if v > 1: E.append('duplicate dcl %s%d' % (RTN.get(k[0]), k[1]))
     for k, v in defs.items():
-        if v > 1: E.append('def duplicato %s%d' % (RTN.get(k[0]), k[1]))
+        if v > 1: E.append('duplicate def %s%d' % (RTN.get(k[0]), k[1]))
     # duplicate usage on inputs
     us = collections.Counter((v[0], v[1]) for kk, v in declared.items() if kk[0] in (1, 6) and len(v) == 3)
     for k, v in us.items():
         if v > 1: F.add('dcl_usage_shared');
-    if def_after: E.append('%d def dopo istruzioni' % def_after); F.add('def_after_instr')
-    if dcl_after: E.append('%d dcl dopo istruzioni' % dcl_after); F.add('dcl_after_instr')
+    if def_after: E.append('%d def after instructions' % def_after); F.add('def_after_instr')
+    if dcl_after: E.append('%d dcl after instructions' % dcl_after); F.add('dcl_after_instr')
     if uninit: F.add('uninit_read')
     for s in tex_samplers:
         st = declared.get((10, s))
-        if st is None: E.append('sampler s%d usato senza dcl' % s)
+        if st is None: E.append('sampler s%d used without dcl' % s)
     if ps and not any(k[0] == 8 for k in outwrites): F.add('no_oC_write')
     if ps and (8, 0) in oc_masks and 15 not in oc_masks[(8, 0)]: F.add('oC0_never_full')
     if not ps and not any(v[0] == 'position' for kk, v in declared.items() if kk[0] == 6): F.add('vs_no_position_out')

@@ -1,7 +1,7 @@
-"""Il driver D3D9 nativo AMD rifiuta (D3DERR_INVALIDCALL) le istruzioni PS con 2+ registri costanti DIVERSI come sorgenti
-(il port ne ha 3 'cmp' per shader in 500 shader). Fix: copiare le costanti oltre la prima in temporanei liberi
+"""The native AMD D3D9 driver rejects (D3DERR_INVALIDCALL) PS instructions with 2+ DIFFERENT constant registers as sources
+(the port has 3 such 'cmp' per shader in 500 shaders). Fix: copy the constants after the first one into free temporaries
    cmp r4, c167, r8, c222.y   ->   mov rT, c222 ; cmp r4, c167, r8, rT.y
-Ritorna (nuovi_byte, n_istruzioni_sistemate), oppure (None, -1) se non c'e' temporaneo libero / forma non gestita."""
+Returns (new_bytes, n_instructions_fixed), or (None, -1) if there is no free temporary / the form is not handled."""
 import struct
 import bisect_gen as bg
 
@@ -25,14 +25,14 @@ def fix(code):
             key = (tok[k] & 0x7ff, (tok[k] >> 13) & 1)
             if key not in regs: regs.append(key)
         if len(regs) < 2: out.append([op, tok, hdr, raw]); continue
-        if any(r[1] for r in regs): return None, -1            # indirizzamento relativo: non gestito
+        if any(r[1] for r in regs): return None, -1            # relative addressing: not handled
         tk = list(tok); pre = []; nxt = base
         for key in regs[1:]:
             if nxt > 31: return None, -1
             pre.append([1, [0x800f0000 | nxt, 0xa0e40000 | key[0]], 1, False])
             for k in cidx:
                 if (tk[k] & 0x7ff) == key[0]:
-                    tk[k] = (tk[k] & 0x0fff0000) | 0x80000000 | nxt         # tipo temp, stesso swizzle/modificatore
+                    tk[k] = (tk[k] & 0x0fff0000) | 0x80000000 | nxt         # temp type, same swizzle/modifier
             nxt += 1
         out += pre; out.append([op, tk, hdr, raw]); n += 1
     return bg.build(ver, out), n

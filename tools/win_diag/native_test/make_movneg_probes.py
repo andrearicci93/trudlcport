@@ -1,4 +1,4 @@
-"""Genera i probe ps_3_0 per la forma 'mov rX.y, -cN.wwww' (rifiutata dal driver AMD nativo) e le sue varianti/aggiramenti."""
+"""Generates the ps_3_0 probes for the form 'mov rX.y, -cN.wwww' (rejected by the native AMD driver) and its variants/workarounds."""
 import struct, os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'probes')
 F1, F0, FM = 0x3f800000, 0, 0xbf800000
@@ -20,7 +20,7 @@ MOV, ADD, SUB, MUL, MAD = 1, 2, 3, 5, 4
 def mov(d, s): return ins(MOV, d, s)
 def finish(r): return mov(OC0, src('r', r))
 P = {}
-# --- forma sospetta e controlli
+# --- suspect form and controls
 P['mov_y_negc_wwww_r19_c73'] = prog([mov(dst(19, 0xf), src('c', 0)), mov(dst(19, 2), src('c', 73, 'wwww', 1)), finish(19)], ((0, (F1,) * 4), (73, (F1,) * 4)))
 P['mov_y_negc_wwww'] = prog([mov(dst(0, 0xf), src('c', 0)), mov(dst(0, 2), src('c', 0, 'wwww', 1)), finish(0)])
 P['mov_full_negc_wwww'] = prog([mov(dst(0, 0xf), src('c', 0, 'wwww', 1)), finish(0)])
@@ -29,7 +29,7 @@ P['mov_x_negc_wwww'] = prog([mov(dst(0, 0xf), src('c', 0)), mov(dst(0, 1), src('
 P['mov_xyz_negc_xyzw'] = prog([mov(dst(0, 0xf), src('c', 0)), mov(dst(0, 7), src('c', 0, 'xyzw', 1)), finish(0)])
 P['mov_y_posc_wwww'] = prog([mov(dst(0, 0xf), src('c', 0)), mov(dst(0, 2), src('c', 0, 'wwww')), finish(0)])
 P['mov_y_negr_wwww'] = prog([mov(dst(0, 0xf), src('c', 0)), mov(dst(1, 0xf), src('c', 0)), mov(dst(0, 2), src('r', 1, 'wwww', 1)), finish(0)])
-# --- 2 costanti DIVERSE nella stessa istruzione (vera causa del rifiuto AMD: 3 'cmp' per shader del port)
+# --- 2 DIFFERENT constants in the same instruction (real cause of the AMD rejection: 3 'cmp' per port shader)
 CMP = 0x58
 P['two_const_cmp'] = prog([mov(dst(0, 0xf), src('c', 0)), ins(CMP, dst(0, 0xf), src('c', 0), src('r', 0), src('c', 1, 'yyyy')), finish(0)])
 P['two_const_add'] = prog([mov(dst(0, 0xf), src('c', 0)), ins(ADD, dst(0, 0xf), src('c', 0), src('c', 1)), finish(0)])
@@ -38,4 +38,4 @@ P['two_const_cmp_FIXED'] = prog([mov(dst(0, 0xf), src('c', 0)), mov(dst(1, 0xf),
 P['two_const_add_FIXED'] = prog([mov(dst(0, 0xf), src('c', 0)), mov(dst(1, 0xf), src('c', 1)), ins(ADD, dst(0, 0xf), src('c', 0), src('r', 1)), finish(0)])
 for n, b in P.items():
     open(os.path.join(OUT, 'probe_ps_%s.bin' % n), 'wb').write(b)
-print(len(P), 'probe scritti in', OUT)
+print(len(P), 'probes written to', OUT)

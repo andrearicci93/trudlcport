@@ -1,5 +1,5 @@
-# dump_once.ps1 - un solo dump completo (sola lettura) del processo tru.exe, come TruLive (tipo 0x1006). Uso (PowerShell 32 bit):
-#   %SystemRoot%\SysWOW64\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File dump_once.ps1 -Out <cartella> -Tag <nome>
+# dump_once.ps1 - a single full dump (read-only) of the tru.exe process, like TruLive (type 0x1006). Usage (32-bit PowerShell):
+#   %SystemRoot%\SysWOW64\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File dump_once.ps1 -Out <folder> -Tag <name>
 param([string]$Out, [string]$Tag = "m")
 Add-Type @"
 using System; using System.IO; using System.Runtime.InteropServices;
@@ -8,7 +8,7 @@ public static class D1 {
   public static string Go(System.Diagnostics.Process p, string path) {
     using (FileStream fs = File.Create(path)) {
       bool ok = MiniDumpWriteDump(p.Handle, (uint)p.Id, fs.SafeFileHandle.DangerousGetHandle(), 0x1006, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
-      return ok ? "OK" : ("FALLITO " + Marshal.GetLastWin32Error());
+      return ok ? "OK" : ("FAILED " + Marshal.GetLastWin32Error());
     }
   }
 }

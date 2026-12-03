@@ -1,5 +1,5 @@
-"""Genera varianti 'bisect' di shader PS del port (rifiutati dal driver nativo) per capire QUALE costrutto fa fallire CreatePixelShader.
-Le varianti NON sono semanticamente corrette: servono solo a vedere se il driver le accetta."""
+"""Generates 'bisect' variants of the port's PS shaders (rejected by the native driver) to find out WHICH construct makes CreatePixelShader fail.
+The variants are NOT semantically correct: they only show whether the driver accepts them."""
 import struct
 
 NODST = {0x00, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2f, 0x30, 0x41, 0x50, 0x51, 0x52, 0x60}
@@ -24,7 +24,7 @@ def build(ver, ins):
     return struct.pack('<%dI' % len(w), *w)
 
 def operands(op, tok):
-    """(indice, 'd'|'s') per ogni token operando, saltando i token di indirizzamento relativo."""
+    """(index, 'd'|'s') for each operand token, skipping the relative-addressing tokens."""
     out = []; k = 0; first = op not in NODST
     while k < len(tok):
         t = tok[k]; role = 'd' if (first and k == 0) else 's'
@@ -53,7 +53,7 @@ def transform(ins, abs_=False, neg=False, sat=False, movneg=False):
     return res
 
 def truncate(ins, frac):
-    """taglia dopo frac delle istruzioni a profondita' 0 e riempie tutti gli oC visti nell'originale con mov oCn, c0."""
+    """cuts after frac of the instructions at depth 0 and fills every oC seen in the original with mov oCn, c0."""
     body = [x for x in ins if not x[3]]
     ocs = set()
     for op, tok, hdr, raw in ins:
@@ -72,7 +72,7 @@ def truncate(ins, frac):
     if cut is None: return None
     keep = [x for x in ins[:cut]]
     for o in sorted(ocs): keep.append([1, [0x80000000 | (0xf << 16) | (1 << 11) | o if False else (0x800f0800 | (o & 0xf)), 0xa0e40000], 1, False])
-    # ci serve una def di c0? se mancante non e' definita ma il registro costante e' sempre valido in ps_3_0
+    # do we need a def of c0? if missing it is not defined, but the constant register is always valid in ps_3_0
     return keep
 
 def variants(code):
@@ -92,7 +92,7 @@ def ninstr(code):
     return sum(1 for x in parse(code)[1] if not x[3] and x[0] not in (0x1f, 0x51, 0x50, 0x52))
 
 def generate(blobs_rej, blobs_acc, outdir):
-    """blobs_*: lista (nome, bytes). Sceglie min/mediana/max dei rifiutati e il piu' grande degli accettati."""
+    """blobs_*: list of (name, bytes). Picks min/median/max of the rejected ones and the largest of the accepted ones."""
     import os
     os.makedirs(outdir, exist_ok=True)
     rs = sorted(blobs_rej, key=lambda b: ninstr(b[1]))

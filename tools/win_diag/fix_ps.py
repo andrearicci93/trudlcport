@@ -1,7 +1,7 @@
-"""Corregge sul PC i pixel shader del port rifiutati dal Direct3D 9 NATIVO (AMD ecc.): istruzioni con 2 registri costanti diversi.
-   cmp r4, c167, r8, c222.y   ->   mov rT, c222 ; cmp r4, c167, r8, rT.y      (equivalenza bit per bit provata offline con sm3vm)
-Modifica SOLO le sezioni 9 (shader) dei .drm in <gioco>\\mods; hash e id delle voci restano invariati.
-Backup degli originali in <gioco>\\mods_backup_psfix (uno per file, mai sovrascritto). Annulla: --restore.
+"""Fixes on the PC the port's pixel shaders rejected by the NATIVE Direct3D 9 (AMD etc.): instructions with 2 different constant registers.
+   cmp r4, c167, r8, c222.y   ->   mov rT, c222 ; cmp r4, c167, r8, rT.y      (bit-exact equivalence proven offline with sm3vm)
+Changes ONLY the type 9 (shader) sections of the .drm files in <game>\\mods; entry hashes and ids stay unchanged.
+Backup of the originals in <game>\\mods_backup_psfix (one per file, never overwritten). Undo: --restore.
   python fix_ps.py [--game "C:\\...\\Tomb Raider Underworld"] [--dry-run] [--restore]
 """
 import sys, os, struct, argparse, hashlib, shutil, time
@@ -37,13 +37,13 @@ def main():
     ap.add_argument('--game', default=DEF); ap.add_argument('--dry-run', action='store_true'); ap.add_argument('--restore', action='store_true')
     a = ap.parse_args()
     mods = os.path.join(a.game, 'mods'); bk = os.path.join(a.game, 'mods_backup_psfix')
-    if not os.path.isdir(mods): print('ERRORE: manca la cartella', mods); return 2
+    if not os.path.isdir(mods): print('ERROR: missing folder', mods); return 2
     if a.restore:
         n = 0
         for dp, dn, fn in os.walk(bk):
             for f in fn:
                 p = os.path.join(dp, f); rel = os.path.relpath(p, bk); shutil.copy2(p, os.path.join(mods, rel)); n += 1
-        print('ripristinati %d file da %s' % (n, bk)); return 0
+        print('restored %d files from %s' % (n, bk)); return 0
     files = []
     for dp, dn, fn in os.walk(mods):
         for f in sorted(fn):
@@ -51,7 +51,7 @@ def main():
             if f.lower().endswith('.drm'):
                 with open(p, 'rb') as fh:
                     if fh.read(4) == b'CDRM': files.append(p)
-    print('DRM trovati: %d' % len(files))
+    print('DRMs found: %d' % len(files))
     fixed = {}; changed = []; skipped = []; nblob = 0
     for p in sorted(files):
         raw = open(p, 'rb').read(); d = drm_write.read(raw, 'le'); touched = False
@@ -63,34 +63,34 @@ def main():
                 if len(bc) < 8 or struct.unpack_from('<I', bc)[0] != 0xFFFF0300 or not constsplit.count_bad(bc): continue
                 if bc not in fixed:
                     nb, n = constsplit.fix(bc)
-                    if nb is None or constsplit.count_bad(nb): print('  NON correggibile (blob in %s)' % os.path.relpath(p, mods)); continue
+                    if nb is None or constsplit.count_bad(nb): print('  NOT fixable (blob in %s)' % os.path.relpath(p, mods)); continue
                     fixed[bc] = nb
                 repl[bc] = fixed[bc]
             if repl:
-                if lib_build(kind, slots, ent, {}) != s.data: skipped.append((p, 'formato lib non standard')); continue
+                if lib_build(kind, slots, ent, {}) != s.data: skipped.append((p, 'non-standard lib format')); continue
                 s.data = lib_build(kind, slots, ent, repl); touched = True
         if not touched: continue
         new = drm_write.cdrm_encode(d.write('le'), 'le')
         if drm_write.cdrm_encode(drm_write.read(raw, 'le').write('le'), 'le') != raw:
-            skipped.append((p, 'niente round-trip esatto: non toccato')); continue
-        # verifica: riletto, nessun blob difettoso e stessa struttura
+            skipped.append((p, 'no exact round-trip: not touched')); continue
+        # check: re-read, no faulty blob and same structure
         chk = drm_write.read(new, 'le'); left = 0
         for s in chk.sections:
             if s.type != 9: continue
             _, _, ent = lib_entries(s.data)
             left += sum(1 for (j, h, bc) in ent.values() if len(bc) >= 8 and bc[:4] == b'\x00\x03\xff\xff' and constsplit.count_bad(bc))
-        if left: skipped.append((p, 'blob difettosi residui dopo il fix')); continue
+        if left: skipped.append((p, 'faulty blobs left after the fix')); continue
         changed.append((p, new))
-    print('DRM da correggere: %d   blob unici corretti: %d   saltati: %d' % (len(changed), len(fixed), len(skipped)))
-    for p, why in skipped: print('  SALTATO', os.path.relpath(p, mods), '-', why)
-    if a.dry_run or not changed: print('(nessuna scrittura)'); return 0 if not skipped else 1
+    print('DRMs to fix: %d   unique blobs fixed: %d   skipped: %d' % (len(changed), len(fixed), len(skipped)))
+    for p, why in skipped: print('  SKIPPED', os.path.relpath(p, mods), '-', why)
+    if a.dry_run or not changed: print('(nothing written)'); return 0 if not skipped else 1
     for p, new in changed:
         rel = os.path.relpath(p, mods); b = os.path.join(bk, rel)
         if not os.path.exists(b): os.makedirs(os.path.dirname(b), exist_ok=True); shutil.copy2(p, b)
         try: os.chmod(p, 0o666)
         except OSError: pass
         tmp = p + '.psfix_tmp'; open(tmp, 'wb').write(new); os.replace(tmp, p)
-    print('FATTO: %d DRM corretti. Backup in %s. Avvia un processo di gioco NUOVO.' % (len(changed), bk))
+    print('DONE: %d DRMs fixed. Backup in %s. Start a NEW game process.' % (len(changed), bk))
     return 0 if not skipped else 1
 
 

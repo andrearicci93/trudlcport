@@ -104,7 +104,7 @@ Per-area detail: [docs/STATUS.md](docs/STATUS.md). Changes since B138: [CHANGELO
 
 ## Experimental extras (not part of the installer)
 
-- **GOG version.** Not supported by the installer, which refuses it on purpose. Research, tools and test results (DLC1 to the credits, DLC2 played, B272–B274 confirmed) are in [work/ws/gog/README.md](work/ws/gog/README.md).
+- **GOG version.** The installer accepts the GOG `tru.exe` (MD5 `76b4da2f…`) without Steamless: it differs from the Steamless output only in two ranges outside the executed code, which the installer zeroes (offline proof: whole-file MD5). The GOG data files were already byte-identical to Steam. A full install of this kit on GOG has **not been played yet**. Research, tools and earlier GOG test results (DLC1 to the credits, DLC2 played, B272–B274 confirmed) are in [work/ws/gog/README.md](work/ws/gog/README.md).
 - **Flashlight shadows.** `TruFlashShadow`, an ASI plugin that gives the PC flashlight the Xbox 360's real-time shadows. It patches memory only, so removing the `.asi` restores the stock game. Tested on GOG, **not on Steam**: every patch site is byte-checked and stays off on a mismatch. Source and open issues: [work/ws/flashlight_shadow/REPORT.md](work/ws/flashlight_shadow/REPORT.md). No built `.asi` is published yet.
 - **Contributing.** Coding agents and contributors start from [AGENTS.md](AGENTS.md), which also says which project a change belongs to (port, parity, tools, qol, enhancement).
 

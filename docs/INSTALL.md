@@ -20,8 +20,8 @@ Time: about 15 minutes, plus 5-20 minutes per credits movie. Disk: about 4 GB fr
 
 | # | What | Where it comes from | Check |
 |---|---|---|---|
-| 1 | **Tomb Raider: Underworld, Steam, PC** (exe v1.1) | Steam | `tru.exe` MD5 `b36da327a320eab8b5c8464b27685840` |
-| 2 | [**Steamless**](https://github.com/atom0s/Steamless/releases) (tested: the March 2024 release, v3.1.0.x, default options) | GitHub | run it once on your `tru.exe`. It writes `tru.exe.unpacked.exe` (MD5 `56d1ce2dffa62f16354063da2df44d5a`) |
+| 1 | **Tomb Raider: Underworld, Steam, PC** (exe v1.1), or the **GOG** version | Steam / GOG | `tru.exe` MD5 `b36da327a320eab8b5c8464b27685840` (Steam) or `76b4da2fd9178299065bb83412f324ef` (GOG) |
+| 2 | [**Steamless**](https://github.com/atom0s/Steamless/releases) (tested: the March 2024 release, v3.1.0.x, default options) | GitHub | Steam only: run it once on your `tru.exe`. It writes `tru.exe.unpacked.exe` (MD5 `56d1ce2dffa62f16354063da2df44d5a`). GOG: not needed |
 | 3 | **Beneath the Ashes**: `pack10.000` (+ `credits_DLC1.wmv`) | your Xbox 360 content folder `Content/<profile>/534307EC/00000002/9CA70CF0EDA43654D158C2E37470D301DFA850E753/` | checked by the installer |
 | 4 | **Lara's Shadow**: `pack11.000` (+ `credits_DLC2.wmv`) | same, folder `600A12643FCDAC84003E6E0DBD0A1A8F7DAE9DD153/` | required. Use `--dlc1-only` (untested) if you do not have it |
 | 5 | **ModLoader** (`ModLoader.asi` + its `binkw32.dll` proxy) | <https://github.com/TombRaiderModding/ModLoader/releases> | makes the game read the `mods` folder |
@@ -29,7 +29,9 @@ Time: about 15 minutes, plus 5-20 minutes per credits movie. Disk: about 4 GB fr
 | 7 | *(credits, Windows only)* **ffmpeg** and **RAD Video Tools** | <https://www.gyan.dev/ffmpeg/builds/>, <https://www.radgametools.com/bnkdown.htm> | needed to finish each DLC (see step 4) |
 | 8 | The **kit**: `trudlcport-kit-B270.zip`, `install_dlc.py`, `tex_convert.py`, `credits_convert.py` | this repository's **Releases** page | the kit's MD5 is in the release notes |
 
-Other versions of the game (GOG, retail DVD, other exe) are **not supported**. The installer refuses them instead of producing a broken build.
+Other versions of the game (retail DVD, other exe) are **not supported**. The installer refuses them instead of producing a broken build.
+
+**GOG:** the installer takes the GOG `tru.exe` as it is. It differs from the Steamless output only in the DOS-stub area (`0x40..0xFF`) and in 16 padding bytes at the end of `.text`; the installer zeroes both, checks that the result is the Steamless exe (MD5 above), then applies the same exe patch. GOG ships the Ultimate ASI Loader as `binkw32.dll`: do not replace it, add only `ModLoader.asi`. Checked offline; a full install on GOG has not been played yet.
 
 ## 2. Install ModLoader and unpack the exe
 

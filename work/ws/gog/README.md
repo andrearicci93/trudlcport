@@ -1,7 +1,8 @@
 # GOG build: research notes and tools
 
-The installer refuses GOG builds on purpose. This folder records what is different on GOG, how the DLC was played on a
-GOG install, and what was tested there. **Nothing here changes the installer, `scripts/`, `tools/` or the Steam path.**
+The installer accepts the GOG `tru.exe` since Dec 2026 (section 2: it is the Steamless output except two ranges, which
+the installer zeroes). This folder records what is different on GOG, how the DLC was played on a GOG install, and
+what was tested there. The tools here do not change the installer, `scripts/`, `tools/` or the Steam path.
 
 Tested on: **GOG** Tomb Raider: Underworld (gameId `1900745791`, buildId `58082205556264096`), Windows 11, native
 D3D9, RTX 3050, kit data B270. Labels: **in game** = played on GOG; **offline** = checked on files only.
@@ -27,13 +28,14 @@ needs only `ModLoader.asi`; GOG's `binkw32.dll` must not be replaced.
 - **Every guard site of the chain has the original bytes**, and the build chain on `main` runs on the GOG exe
   **unchanged**: `scripts/build_exe.sh GOG_tru.exe out.exe` passes all stages (LAA, fmod `0x582200`, lighttex
   `0x50a645 / 0x50a683`, soundplex `0x5920d5`) -> md5 `5d7bb9cc…` (Steam reference result: `f47814ff…`).
-- **Not byte-identical to the Steamless exe.** Known: the last 16 bytes of `.text` (`0x83dff0..0x83dfff`) are `0x10`
-  padding on GOG, zeros on Steam. With those zeroed the GOG md5 is `2f5398c8…`, not `56d1ce2d…`, so **other bytes
-  differ too** (where is unknown: no Steamless file here). That is why the md5-gated stages of `work/ws/exe_chain`
-  refuse GOG.
-- To find them without sharing exes: `tools/exe_block_hashes.py` prints one MD5 per 4 KiB block. The GOG list is in
-  `data/blocks_gog_tru_76b4da2f.txt`; running the tool on `56d1ce2d…` and `--diff` against it lists the differing
-  blocks. Sanity check: same file -> 0 blocks; GOG vs GOG with the padding zeroed -> exactly 1 block (`.text 0x83d000`).
+- **Not byte-identical to the Steamless exe, but only in two ranges (offline, Dec 2026).** `exe_block_hashes.py` on
+  the Steamless output `56d1ce2d…` against the GOG list: 2 of 1 575 blocks differ, the header (`0x0000`) and `.text`
+  `0x83d000`. Both are explained byte for byte: `0x40..0xFF` (DOS-stub area) holds the SteamStub `VLV` block of the
+  Steam exe, which Steamless zeroes, and `0x83dff0..0x83dfff` are `0x10` padding instead of zeros. The Steamless output
+  with those two ranges set this way has the GOG whole-file MD5 `76b4da2f…` (and `2f5398c8…` with the padding zeroed,
+  as measured on GOG). So the GOG exe with both ranges zeroed **is** the Steamless output, and the md5-gated chain and
+  the kit's exe patch apply to it unchanged. `tools/gog_exe_normalize.py` writes that file (input and output md5
+  checked); `scripts/install_dlc.py` does the same in memory, so a GOG player needs no Steamless.
 - Plugin byte checks (the `windows` branch ASI plugins, `sig_audit.py`) against the GOG exe: 1 700 match, 13 explained,
   0 mismatches, 85 unresolved (run-time addresses).
 
@@ -82,6 +84,7 @@ See `docs/INVESTIGATION.md` (this PR adds the item): instant death on the goo-ro
 | File | What |
 |---|---|
 | `tools/exe_block_hashes.py`, `data/blocks_gog_tru_76b4da2f.txt` | locate GOG vs Steamless byte differences by sharing hashes only |
+| `tools/gog_exe_normalize.py` | GOG `tru.exe` -> the Steamless output (two ranges zeroed, md5 in and out checked) |
 | `tools/patch_tu616_gog.py` | B274 without the md5 gate |
 | `tools/typelist_fix_gog.py` | B272/B273 table without hard-coded paths |
 | `tools/exe_build_gog.py` | `windows` branch B138 exe stages on the GOG exe |

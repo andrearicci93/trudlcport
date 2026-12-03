@@ -109,3 +109,12 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
 * Box class `0x5e7db0` (TU `0x822ac0c8`): TU type 22 -> `0x3d`; the caller `0x5e8295` stores it as the camera mode. In game 2026-12-01 hanging on the vein: camera mode 61 with the patch, 1 without.
 * Segment step `0x6fe790` (TU `0x82400598`): the TU returns -1 for a box with flag `0x400000` **or** markup type 22, PC 1.1 tests only the flag; the chain has the TU logic since B159 in stage s7 (hook `0x6fe798` -> `.tuext` `0x123f586`). `ours.tu6fe790` does the same without a new section (cave `0x83dee8` in the `.text` zero tail). It and K13b (`0x759a90`, types 22 / 23 like 15) were in the exe of the 2026-12-01 play-through (DLC 2 to the credits, no crash) but are not tested on their own.
 * Exe or data: a wrong value in exe code or an exe constant is an exe patch; a wrong value in a file the game loads is a converter fix - writing the corrected ledge word of a DLC file into memory at run time had no effect (2026-11-30, in game).
+
+## GOG `tru.exe` (offline, Dec 2026)
+* The GOG exe (`76b4da2f`) is the Steamless output of the Steam exe (`56d1ce2d`) with two differences, both outside the
+  executed code: `0x40..0xFF` (DOS-stub area) holds the SteamStub `VLV` block that Steamless zeroes, and the last 16
+  bytes of `.text` (file `0x43DFF0`, VA `0x83DFF0`) are `0x10` padding instead of zeros. Proof: the Steamless output with
+  these two ranges taken from the Steam exe / set to `0x10` has the GOG whole-file MD5; of 1 575 blocks of 4 KiB only
+  these two differ (`work/ws/gog/data/blocks_gog_tru_76b4da2f.txt`). Zeroing both turns the GOG exe into the Steamless
+  output, so every exe stage and the kit's exe patch apply unchanged (`scripts/install_dlc.py gog_to_steamless`,
+  `work/ws/gog/tools/gog_exe_normalize.py`). The GOG data files were already byte-identical to Steam.

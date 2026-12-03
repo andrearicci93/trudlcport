@@ -1,26 +1,26 @@
-"""dlc1_gate.py - gate di regressione statico unico per DLC1 (solo offline, nessuna VM).
+"""dlc1_gate.py - single static regression gate for DLC1 (offline only, no VM).
 
-1. RISOLVE l'overlay effettivo: elenco ordinato di directory (basso -> alto, l'ultima versione di ogni file vince, nome normalizzato
-   minuscolo) -> directory di stage con symlink (ricostruita da zero a ogni run), con provenienza (dir sorgente + md5) per file.
-   --installed = ordine di work/ws/CONVENTIONS.md (vm_mods_expected < fix12 < fix13 < fix14 < glitchfix < next < fix16 < current < current_webs
-   < fix18 < fix18_awf_extra < fix20 < chain_aim/mods_chainfix_min < menu_dlc/B + dlc_images image/ e local/).
-   Un argomento DIR[@PREFIX] monta DIR sotto PREFIX/ (serve per dlc_images). Solo estensioni di dati di gioco (.drm .mul .mus .sam .tfb .raw locals.bin_*).
-2. ESEGUE come subprocess (mai import) tutti i check statici, ognuno in un wrapper che redirige verso work/ws/gate/sandbox/ ogni open() in
-   scrittura sotto work/ (i validatori scrivono risultati/pkl), piu' una guardia mtime/size su work/ e tools/ prima/dopo (fallisce se cambia qualcosa).
-   Per-overlay (scope overlay): engine_walk_check --dir, dtp_audit scan, model_point_fix scan, hinfo_audit check, animinfo_check, dlc_fix_scan, model_validate.
-   Globali (scope selftests, non leggono l'overlay: regressione = numeri peggiori): material/tex/mesh/terrain/model/generic_validate, verify_ids, override_check,
+1. RESOLVES the effective overlay: ordered list of directories (low -> high, the last version of each file wins, name normalized
+   lowercase) -> stage directory with symlinks (rebuilt from scratch on every run), with provenance (source dir + md5) per file.
+   --installed = order of work/ws/CONVENTIONS.md (vm_mods_expected < fix12 < fix13 < fix14 < glitchfix < next < fix16 < current < current_webs
+   < fix18 < fix18_awf_extra < fix20 < chain_aim/mods_chainfix_min < menu_dlc/B + dlc_images image/ and local/).
+   An argument DIR[@PREFIX] mounts DIR under PREFIX/ (needed for dlc_images). Only game-data extensions (.drm .mul .mus .sam .tfb .raw locals.bin_*).
+2. RUNS as subprocess (never import) all the static checks, each in a wrapper that redirects to work/ws/gate/sandbox/ every open() in
+   write under work/ (the validators write results/pkl), plus an mtime/size guard on work/ and tools/ before/after (fails if anything changes).
+   Per-overlay (overlay scope): engine_walk_check --dir, dtp_audit scan, model_point_fix scan, hinfo_audit check, animinfo_check, dlc_fix_scan, model_validate.
+   Global (selftests scope, they do not read the overlay: regression = worse numbers): material/tex/mesh/terrain/model/generic_validate, verify_ids, override_check,
    model_point_fix selftest, dtp_audit validate+controls, engine_walk_check --controls.
-3. JSON: findings per file x check (+ matrice per_file con conteggi), tier di rischio crash 1..6, calibrazione PC per i finding di engine_walk_check.
-   --baseline B.json --compare: segnala solo NUOVI finding (chiave non in baseline E conteggio (file,tool,check,code) aumentato), regressioni dei selftest
-   e tool passati da ok a errore. Exit 1 se ci sono regressioni di tier <= --fail-tier (default 4).
-Uso:
+3. JSON: findings per file x check (+ per_file matrix with counts), crash risk tiers 1..6, PC calibration for the engine_walk_check findings.
+   --baseline B.json --compare: reports only NEW findings (key not in the baseline AND count of (file,tool,check,code) increased), selftest regressions
+   and tools that went from ok to error. Exit 1 if there are regressions of tier <= --fail-tier (default 4).
+Usage:
   tools/venv/bin/python -I tools/dlc1_gate.py --installed --jobs 8 --json work/ws/gate/baseline_installed.json --report work/ws/gate/BASELINE.md
-  tools/venv/bin/python -I tools/dlc1_gate.py work/mods_a work/mods_b ... --baseline work/ws/gate/baseline_installed.json --compare   (overlay a scelta)
-  tools/venv/bin/python -I tools/dlc1_gate.py --installed --scope overlay --baseline B.json --compare        (solo check per-overlay, ~1 min)
-  tools/venv/bin/python -I tools/dlc1_gate.py --current run.json --baseline B.json --compare                  (confronta due JSON senza rieseguire)
-Opzioni: --scope overlay|selftests|all (default all) --only-files a.drm,b.drm --keep-stage --no-guard --report MD --compare-json OUT
-Limiti: animinfo_check stampa max 8 hit per file (conteggio troncato, segnalato); i check per-file hinfo/animinfo/model_validate saltano i file senza
-sorgente Xbox (file base del gioco); tex/material non hanno un check per-overlay (solo selftest del convertitore)."""
+  tools/venv/bin/python -I tools/dlc1_gate.py work/mods_a work/mods_b ... --baseline work/ws/gate/baseline_installed.json --compare   (overlay of your choice)
+  tools/venv/bin/python -I tools/dlc1_gate.py --installed --scope overlay --baseline B.json --compare        (per-overlay checks only, ~1 min)
+  tools/venv/bin/python -I tools/dlc1_gate.py --current run.json --baseline B.json --compare                  (compares two JSON files without re-running)
+Options: --scope overlay|selftests|all (default all) --only-files a.drm,b.drm --keep-stage --no-guard --report MD --compare-json OUT
+Limits: animinfo_check prints max 8 hits per file (count truncated, flagged); the per-file hinfo/animinfo/model_validate checks skip the files without
+Xbox source (base game files); tex/material have no per-overlay check (converter selftest only)."""
 import sys, os, re, json, ast, time, hashlib, shutil, subprocess, collections, builtins, io, types, argparse, pickle
 from concurrent.futures import ThreadPoolExecutor
 
@@ -42,7 +42,7 @@ DATA_EXT = ('.drm', '.mul', '.mus', '.sam', '.tfb', '.raw')
 
 # ======================================================================================================== sandbox runner
 def sandbox_main(argv):
-    """python dlc1_gate.py --_sandbox SCRIPT ARGS..: esegue SCRIPT come __main__ con open() in scrittura sotto work/ rediretta in SANDBOX"""
+    """python dlc1_gate.py --_sandbox SCRIPT ARGS..: runs SCRIPT as __main__ with write open() calls under work/ redirected to SANDBOX"""
     script = os.path.abspath(argv[0])
     _open = builtins.open
     moved = {}
@@ -305,9 +305,9 @@ def run_selftest(item):
 # ======================================================================================================== guard
 def snapshot():
     snap = {}
-    for base in (WORK,):      # tools/ non incluso: altri agenti vi aggiungono/modificano script in parallelo; i tool invocati scrivono solo via sandbox
+    for base in (WORK,):      # tools/ not included: other agents add/modify scripts there in parallel; the invoked tools only write via the sandbox
         for r, ds, fs in os.walk(base):
-            if r.startswith(os.path.join(WORK, 'ws')) and not r.startswith(GATE) and r != os.path.join(WORK, 'ws'): ds[:] = []; continue   # altri workstream concorrenti
+            if r.startswith(os.path.join(WORK, 'ws')) and not r.startswith(GATE) and r != os.path.join(WORK, 'ws'): ds[:] = []; continue   # other concurrent workstreams
             if r.startswith(GATE) or '__pycache__' in r or os.sep + 'venv' in r.replace(base, ''): ds[:] = []; continue
             for f in fs:
                 p = os.path.join(r, f)
@@ -317,7 +317,7 @@ def snapshot():
     return snap
 
 def guard_diff(a, b):
-    return sorted(p for p in a if a[p] != b.get(p) and not p.endswith('dlc1_gate.py'))   # solo file preesistenti modificati/cancellati; i nuovi (altri agenti) si ignorano
+    return sorted(p for p in a if a[p] != b.get(p) and not p.endswith('dlc1_gate.py'))   # only pre-existing files modified/deleted; new ones (other agents) are ignored
 
 
 # ======================================================================================================== tiers / calibration
@@ -401,7 +401,7 @@ def build_result(args, specs):
                 except Exception as e: st, x = dict(status='tool_error', error=repr(e)), []
                 res['tools'][n] = st; fl += x
                 print('  %-18s %-10s %5.1fs  %d finding' % (n, st['status'], st.get('sec', 0), len(x)), flush=True)
-    if only:   # filtro anche sui finding degli strumenti che girano sull'intero overlay
+    if only:   # also filter the findings of the tools that run on the whole overlay
         fl = [f for f in fl if f['file'].lower() in only or os.path.basename(f['file']).lower() in only]
     cnt = collections.Counter()
     for f in fl:
@@ -418,12 +418,12 @@ def build_result(args, specs):
         with ThreadPoolExecutor(max(1, min(3, args.jobs // 2))) as ex:
             for name, d in ex.map(run_selftest, items):
                 res['selftests'][name] = d
-                print('  selftest %-28s %-10s %6.1fs  %d metriche' % (name, d['status'], d['sec'], len(d['metrics'])), flush=True)
+                print('  selftest %-28s %-10s %6.1fs  %d metrics' % (name, d['status'], d['sec'], len(d['metrics'])), flush=True)
     if snap0 is not None:
-        # i tool scrivono solo in sandbox: ogni differenza fuori da ws/gate e' una violazione
+        # the tools only write to the sandbox: any difference outside ws/gate is a violation
         ch = guard_diff(snap0, snapshot())
         res['guard'] = dict(changed=ch, ok=not ch)
-        print('  guard: %s' % ('OK nessun file modificato fuori da ws/gate' if not ch else 'VIOLAZIONE %d file: %s' % (len(ch), ch[:5])), flush=True)
+        print('  guard: %s' % ('OK no file modified outside ws/gate' if not ch else 'VIOLATION %d files: %s' % (len(ch), ch[:5])), flush=True)
     res['seconds'] = round(time.time() - t_start, 1)
     if not args.keep_stage: shutil.rmtree(stage, ignore_errors=True)
     shutil.rmtree(run_dir, ignore_errors=True)
@@ -474,12 +474,12 @@ def compare(base, cur, fail_tier):
             if k not in cf: out['missing_in_current'].append(k)
     out['regressions'] = sorted([f for f in out['new'] if f['tier'] <= fail_tier], key=lambda f: (f['tier'], f['file'], f['key']))
     out['n_selftest_regressions'] = sum(1 for s in out['selftest'] if s['kind'] in ('regression', 'tool_error'))
-    # un file della baseline assente dall'overlay corrente e' bloccante (audit 17/10: prima passava con fail=False)
+    # a baseline file missing from the current overlay is blocking (audit 17/10: it used to pass with fail=False)
     out['fail'] = bool(out['regressions'] or out['tool_regressions'] or out['n_selftest_regressions'] or out['missing_in_current'])
     return out
 
 def print_compare(c, fail_tier):
-    print('== COMPARE vs baseline: %d NUOVI finding (%d con tier <= %d), %d spostati (stesso conteggio), %d gruppi aumentati, %d gruppi migliorati' % (
+    print('== COMPARE vs baseline: %d NEW findings (%d with tier <= %d), %d moved (same count), %d groups increased, %d groups improved' % (
         len(c['new']), len(c['regressions']), fail_tier, len(c['moved']), len(c['increased']), len(c['fixed_groups'])))
     for f in sorted(c['new'], key=lambda f: (f['tier'], f['file'], f['key'])):
         print('  NEW R%d %-18s %-12s %-26s %s id=%s off=%s %s' % (f['tier'], f['tool'], f['check'], f['code'], f['file'], f['id'],
@@ -487,8 +487,8 @@ def print_compare(c, fail_tier):
     for s in c['selftest']: print('  SELFTEST %-10s %s %s' % (s['kind'], s['test'], {k: v for k, v in s.items() if k not in ('kind', 'test')}))
     for t in c['tool_regressions']: print('  TOOL ERROR', t)
     for f in c['changed_files']: print('  file %s: %s (%s)' % (f['change'], f['file'], f['src']))
-    if c['missing_in_current']: print('  file nella baseline e non nell\'overlay corrente:', len(c['missing_in_current']), c['missing_in_current'][:6])
-    print('  ESITO:', 'REGRESSIONE' if c['fail'] else 'OK (nessun nuovo finding di tier <= %d, selftest invariati)' % fail_tier)
+    if c['missing_in_current']: print('  file in the baseline and not in the current overlay:', len(c['missing_in_current']), c['missing_in_current'][:6])
+    print('  OUTCOME:', 'REGRESSION' if c['fail'] else 'OK (no new finding of tier <= %d, selftests unchanged)' % fail_tier)
 
 
 # ======================================================================================================== report
@@ -552,16 +552,16 @@ def write_report(res, path, title='Baseline gate DLC1'):
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == '--_sandbox': return sandbox_main(sys.argv[2:])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('dirs', nargs='*', help='overlay ordinato basso->alto: DIR[@PREFIX] (relativi a work/ o assoluti)')
-    ap.add_argument('--installed', action='store_true', help='overlay installato in VM (ordine CONVENTIONS)')
+    ap.add_argument('dirs', nargs='*', help='overlay ordered low->high: DIR[@PREFIX] (relative to work/ or absolute)')
+    ap.add_argument('--installed', action='store_true', help='installed overlay in VM (CONVENTIONS order)')
     ap.add_argument('--scope', choices=['overlay', 'selftests', 'all'], default='all')
     ap.add_argument('--jobs', type=int, default=8)
-    ap.add_argument('--only-files', help='nomi DRM separati da virgola')
-    ap.add_argument('--json', help='scrive il risultato')
-    ap.add_argument('--report', help='scrive il rapporto markdown')
+    ap.add_argument('--only-files', help='DRM names separated by commas')
+    ap.add_argument('--json', help='writes the result')
+    ap.add_argument('--report', help='writes the markdown report')
     ap.add_argument('--baseline')
     ap.add_argument('--compare', action='store_true')
-    ap.add_argument('--current', help='usa un JSON gia\' prodotto invece di rieseguire')
+    ap.add_argument('--current', help='uses an already produced JSON instead of re-running')
     ap.add_argument('--compare-json')
     ap.add_argument('--fail-tier', type=int, default=4)
     ap.add_argument('--keep-stage', action='store_true')
@@ -570,20 +570,20 @@ def main():
     specs = INSTALLED if a.installed else list(a.dirs)
     if a.current: cur = json.load(open(a.current))
     else:
-        if not specs: ap.error('serve --installed o almeno una directory')
+        if not specs: ap.error('need --installed or at least one directory')
         bad = [x for x in specs if not os.path.isdir(parse_spec(x)[0])]
-        if bad: ap.error('directory inesistenti: %s' % bad)
+        if bad: ap.error('nonexistent directories: %s' % bad)
         os.makedirs(GATE, exist_ok=True)
         print('overlay: %s' % ' < '.join(specs), flush=True)
         cur = build_result(a, specs)
         n = collections.Counter(f['tier'] for f in cur['findings'])
         print('== %d finding in %d file (tier: %s) in %.0f s' % (len(cur['findings']), len(cur['per_file']), dict(sorted(n.items())), cur['seconds']))
-    if a.json: json.dump(cur, open(a.json, 'w'), indent=1, default=str); print('scritto', a.json)
-    if a.report: write_report(cur, a.report); print('scritto', a.report)
+    if a.json: json.dump(cur, open(a.json, 'w'), indent=1, default=str); print('written', a.json)
+    if a.report: write_report(cur, a.report); print('written', a.report)
     rc = 0
     if cur.get('guard') and not cur['guard']['ok']: rc = 3
     if a.compare:
-        if not a.baseline: ap.error('--compare richiede --baseline')
+        if not a.baseline: ap.error('--compare requires --baseline')
         base = json.load(open(a.baseline))
         c = compare(base, cur, a.fail_tier)
         print_compare(c, a.fail_tier)

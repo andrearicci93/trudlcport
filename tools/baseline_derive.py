@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Deriva una nuova baseline immutabile da un'esistente sostituendo file.
-  python3 tools/baseline_derive.py --parent B1 --name B2 --note "testo" relpath=path/al/file [relpath=...]
-Il manifest registra origine 'derived:<nome>' e l'eccezione/nota; l'id e' l'md5 del nuovo manifest.
+"""Derives a new immutable baseline from an existing one by replacing files.
+  python3 tools/baseline_derive.py --parent B1 --name B2 --note "text" relpath=path/to/file [relpath=...]
+The manifest records origin 'derived:<name>' and the exception/note; the id is the md5 of the new manifest.
 """
 import argparse, hashlib, os, shutil, subprocess, sys
 W = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); B = os.path.join(W, 'work', 'baseline')
@@ -12,7 +12,7 @@ def md5(p):
 ap = argparse.ArgumentParser(); ap.add_argument('--parent', required=True); ap.add_argument('--name', required=True)
 ap.add_argument('--note', default=''); ap.add_argument('repl', nargs='+'); a = ap.parse_args()
 src = os.path.join(B, a.parent); dst = os.path.join(B, a.name)
-if os.path.exists(dst): sys.exit('esiste gia: ' + dst)
+if os.path.exists(dst): sys.exit('already exists: ' + dst)
 os.makedirs(dst); 
 subprocess.run(['cp', '-cR', os.path.join(src, 'mods'), os.path.join(dst, 'mods')], check=True)
 for d in ('saves', 'configs'): shutil.copytree(os.path.join(src, d), os.path.join(dst, d))
@@ -22,7 +22,7 @@ rows = [l.rstrip('\n').split('\t') for l in open(os.path.join(src, 'manifest.tsv
 hdr, rows = rows[0], rows[1:]; idx = {r[0].lower(): r for r in rows}
 for r in a.repl:
     rel, path = r.split('=', 1); k = rel.lower()
-    if k not in idx: sys.exit('non in baseline: ' + rel)
+    if k not in idx: sys.exit('not in baseline: ' + rel)
     t = os.path.join(dst, 'mods', idx[k][0].replace('/', os.sep)); os.remove(t)
     subprocess.run(['cp', '-c', path, t], check=True)
     idx[k][1] = str(os.path.getsize(t)); idx[k][2] = md5(t); idx[k][3] = 'derived:' + a.name

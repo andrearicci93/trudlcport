@@ -12,8 +12,6 @@ If it says "Installed" and "Final check ... OK", your files match the author's.
 
 Time: about 15 minutes, plus 5-20 minutes per credits movie. Disk: about 4 GB free: the new `mods\` (2 GB), the backup of your previous one and the unzipped kit (0.9 GB). The credits need about 1.5 GB of temporary space. The `--check` run takes several minutes, because it converts the textures too.
 
-> Italiano: istruzioni brevi in fondo alla pagina.
-
 ---
 
 ## 1. What you need
@@ -108,19 +106,3 @@ Start the game from Steam: main menu → **Downloadable Content** → **Beneath 
 Open this repository in your agent (Claude Code, Codex, …) and say:
 
 > Install the Tomb Raider: Underworld DLC port for me. Follow `docs/INSTALL.md`. My game is in `<folder>` and my Xbox DLC files are somewhere under `<folder>`. Download the latest release kit, run the installer with `--check` first, show me the result, and only then install. Do not delete anything.
-
----
-
-## Istruzioni in italiano (breve)
-
-1. **Cosa serve:**
-   - TRU **Steam PC** (exe v1.1) e **Steamless**: va lanciato una volta su `tru.exe` e crea `tru.exe.unpacked.exe`;
-   - i file Xbox 360 `pack10.000` e `pack11.000`, e per i crediti `credits_DLC1.wmv` e `credits_DLC2.wmv`;
-   - **ModLoader**;
-   - **Python 3.9+** con `pip install bsdiff4 numpy`;
-   - per i crediti, solo su Windows: ffmpeg e RAD Video Tools.
-2. Dalla pagina *Releases* scarica `install_dlc.py`, `tex_convert.py`, `credits_convert.py` e `trudlcport-kit-B270.zip`, e scompatta il kit nella cartella `kit`.
-3. A gioco chiuso fai la prova a secco: `python install_dlc.py --game "<cartella gioco>" --dlc "<cartella file Xbox>" --kit .\kit --check`.
-4. Se risponde *All inputs OK*, ripeti il comando senza `--check`. Per creare anche i crediti aggiungi `--credits --rad "<radvideo64.exe>" --ffmpeg "<ffmpeg.exe>"`: sono necessari per finire i DLC.
-5. Avvia una **nuova partita** DLC e **blocca il gioco a 60 fps**.
-6. Per controllare l'installazione usa `--verify`, per tornare indietro `--restore`.

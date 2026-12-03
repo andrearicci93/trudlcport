@@ -1,9 +1,9 @@
-"""tag403_fix.py - record DTP {tag 0x403, 0, 0, u16 0x300 (BE 00030000)} (id univoco persistente di un oggetto; il motore PC lo legge
-come u32 in 0x6b4b7a e lo testa nel bitset [[0xc59264]+0x3ed90] (4128 bit) con 0x5d60a0): la parola +0x30 e' u32 s32.
-generic_type0.convert_section0 la lascia 'raw' (0x000000dd -> 0xdd000000) per i record il cui label di regione (1128) non ha voti per
-la shape B3 -> AV 0x5d60bb (crash5d, dlc_dungeonhalla 20493@0x6660).  Base: 174/174 record con +0x30 s32.
+"""tag403_fix.py - record DTP {tag 0x403, 0, 0, u16 0x300 (BE 00030000)} (persistent unique id of an object; the PC engine reads it
+as u32 at 0x6b4b7a and tests it in the bitset [[0xc59264]+0x3ed90] (4128 bit) with 0x5d60a0): the word +0x30 is u32 s32.
+generic_type0.convert_section0 leaves it 'raw' (0x000000dd -> 0xdd000000) for the records whose region label (1128) has no votes for
+shape B3 -> AV 0x5d60bb (crash5d, dlc_dungeonhalla 20493@0x6660).  Base: 174/174 records with +0x30 s32.
 Usage (python -I): tools/venv/bin/python -I tools/tag403_fix.py selftest | scan [DIR] | fix OUTDIR [DIR]
-Hook: fix_section(xd, xreloc, pd) -> (bytes, [(off, old, new)])   (dopo convert, solo sezioni type 7)"""
+Hook: fix_section(xd, xreloc, pd) -> (bytes, [(off, old, new)])   (after convert, type 7 sections only)"""
 import sys, os, struct, glob
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R, drm_write as DW

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Catalogo statico dei siti di log silenziati di tru.exe (S1 'log tap', vedi PIANO_SONNET.md).
+"""Static catalogue of the silenced log sites of tru.exe (S1 'log tap', see PIANO_SONNET.md).
 
   tools/venv/bin/python -I tools/tap_sites.py [--exe work/laa/tru_steam.exe.unpacked.exe] [--out work/ws/tap]
 
-Canale A = chiamate a 0x6457a0 (corpo = solo 'ret': printf di debug svuotato, MA forse anche funzioni vuote fuse dal linker).
-Canale B = chiamate a 0x48e200 (logger vero: vsprintf in 0xa035f0).
-Per ogni 'call rel32' verso i due bersagli classifica:
-  fmt      ultimo push imm32 prima della call punta a una stringa stampabile (.rdata/.data) = primo argomento (fmt)
-  regargs  nessun fmt immediato ma 'add esp,N' (N>=4) subito dopo: argomenti sullo stack (fmt da registro/memoria?)
-  noargs   nessun 'add esp' dopo la call: probabilmente NON un printf (funzione vuota fusa dal linker)
-Controlla anche: riferimenti assoluti (dword) ai bersagli in .rdata/.data (vtable/puntatori), jmp rel32 verso i bersagli,
-byte originali ai bersagli. Scrive <out>/sites.tsv e stampa un riepilogo breve.
+Channel A = calls to 0x6457a0 (body = only 'ret': debug printf emptied, BUT possibly also empty functions merged by the linker).
+Channel B = calls to 0x48e200 (real logger: vsprintf at 0xa035f0).
+For each 'call rel32' to the two targets, classify:
+  fmt      last push imm32 before the call points to a printable string (.rdata/.data) = first argument (fmt)
+  regargs  no immediate fmt but 'add esp,N' (N>=4) right after: arguments on the stack (fmt from register/memory?)
+  noargs   no 'add esp' after the call: probably NOT a printf (empty function merged by the linker)
+Also checks: absolute references (dword) to the targets in .rdata/.data (vtable/pointers), jmp rel32 to the targets,
+original bytes at the targets. Writes <out>/sites.tsv and prints a short summary.
 """
 import argparse, collections, hashlib, os, re, struct, sys
 
@@ -18,9 +18,9 @@ import capstone
 
 W = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IB = 0x400000
-EXE_MD5 = '56d1ce2dffa62f16354063da2df44d5a'      # Steamless unpacked di tru.exe Steam (b36da327)
+EXE_MD5 = '56d1ce2dffa62f16354063da2df44d5a'      # Steamless unpacked tru.exe of the Steam build (b36da327)
 TEXT = (0x1000, 0x43d000)                          # RVA, size (file offset == RVA: FileAlign == SectionAlign)
-DATA_RANGES = [(0x43e000, 0x48e000), (0x48e000, 0x48e000 + 0x31000)]   # .rdata, .data (parte su disco)
+DATA_RANGES = [(0x43e000, 0x48e000), (0x48e000, 0x48e000 + 0x31000)]   # .rdata, .data (part on disk)
 TARGETS = {0x6457a0: 'A', 0x48e200: 'B'}
 EXPECT = {0x6457a0: bytes.fromhex('c3cccccc cc'.replace(' ', '')), 0x48e200: bytes.fromhex('8b4c24048d442408')}
 
@@ -33,7 +33,7 @@ def main():
     exe = open(a.exe, 'rb').read()
     h = hashlib.md5(exe).hexdigest()
     if h != EXE_MD5:
-        sys.exit('md5 exe inatteso %s (atteso %s)' % (h, EXE_MD5))
+        sys.exit('unexpected exe md5 %s (expected %s)' % (h, EXE_MD5))
 
     def rd(va, n): return exe[va - IB:va - IB + n]
 
@@ -45,23 +45,23 @@ def main():
         if len(s) < 3 or any(c < 9 or c > 126 for c in s): return None
         return s.decode('latin1')
 
-    # 1) byte originali ai bersagli
+    # 1) original bytes at the targets
     for t, e in EXPECT.items():
         got = rd(t, len(e))
-        print('bytes %#x: %s %s' % (t, got.hex(), 'OK' if got == e else 'DIVERSO (atteso %s)' % e.hex()))
+        print('bytes %#x: %s %s' % (t, got.hex(), 'OK' if got == e else 'DIVERSO (expected %s)' % e.hex()))
     tail = rd(0x6457a1, 15)
     ncc = len(tail) - len(tail.lstrip(b'\xcc'))
-    print('padding dopo 0x6457a0: %s (%d byte CC consecutivi dopo il ret)' % (tail.hex(), ncc))
+    print('padding after 0x6457a0: %s (%d consecutive CC bytes after the ret)' % (tail.hex(), ncc))
 
-    # 2) riferimenti assoluti ai bersagli (vtable / puntatori a funzione) in .rdata/.data e nel .text (push imm / mov imm)
+    # 2) absolute references to the targets (vtable / function pointers) in .rdata/.data and in .text (push imm / mov imm)
     for t in TARGETS:
         pat = struct.pack('<I', t)
         refs = [m.start() + IB for m in re.finditer(re.escape(pat), exe[0x1000:0x48e000 + 0x31000])]
         refs = [r + 0x1000 for r in refs]
         sec = collections.Counter('text' if r - IB < 0x43e000 else ('rdata' if r - IB < 0x48e000 else 'data') for r in refs)
-        print('dword %#x: %d riferimenti assoluti %s; primi: %s' % (t, len(refs), dict(sec), ' '.join('%#x' % r for r in refs[:8])))
+        print('dword %#x: %d absolute references %s; first: %s' % (t, len(refs), dict(sec), ' '.join('%#x' % r for r in refs[:8])))
 
-    # 3) call/jmp rel32 verso i bersagli
+    # 3) call/jmp rel32 to the targets
     text = exe[TEXT[0]:TEXT[0] + TEXT[1]]
     md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)
     rows, jmps = [], collections.Counter()
@@ -73,7 +73,7 @@ def main():
         if tgt not in TARGETS: continue
         if text[i] == 0xe9:
             jmps[TARGETS[tgt]] += 1; continue
-        # decodifica all'indietro una finestra che termina esattamente sulla call (x86 si risincronizza in poche istruzioni)
+        # decode backwards a window that ends exactly on the call (x86 resynchronizes within a few instructions)
         prev, ok = [], False
         for back in range(48, 5, -1):
             insns = list(md.disasm(text[i - back:i + 5], va - back))
@@ -83,7 +83,7 @@ def main():
         clean = 0
         if nxt is not None and nxt.mnemonic == 'add' and nxt.op_str.startswith('esp, '):
             clean = int(nxt.op_str.split(', ')[1], 0)
-        # argomenti = ultimi push prima della call (arg0 = ultimo push), fino a un salto/call/ret
+        # arguments = last pushes before the call (arg0 = last push), up to a jump/call/ret
         pushes = []
         for p in reversed(prev):
             if p.mnemonic in ('call', 'ret', 'jmp') or p.mnemonic.startswith('j') or p.mnemonic == 'int3': break
@@ -95,13 +95,13 @@ def main():
                 s = cstr(int(p.op_str, 16))
                 if s: fmt, fidx = s, k; break
         if fmt:
-            kind = 'fmt%d' % fidx                                 # fmt0 = printf(fmt,..); fmt1 = printf(canale, fmt, ..)
+            kind = 'fmt%d' % fidx                                 # fmt0 = printf(fmt,..); fmt1 = printf(channel, fmt, ..)
         elif clean >= 4:
-            kind = 'args'                                         # argomenti sullo stack ma fmt non immediato
+            kind = 'args'                                         # arguments on the stack but fmt not immediate
         elif pushes:
-            kind = 'pushes'                                       # push prima della call ma nessun 'add esp' subito dopo
+            kind = 'pushes'                                       # pushes before the call but no 'add esp' right after
         else:
-            kind = 'noargs'                                       # probabile funzione vuota fusa dal linker, non un log
+            kind = 'noargs'                                       # probably an empty function merged by the linker, not a log
         if not ok: kind += '?'
         rows.append((TARGETS[tgt], va, va + 5, kind, clean, fidx, fmt or ''))
     os.makedirs(a.out, exist_ok=True)
@@ -117,7 +117,7 @@ def main():
               open(os.path.join(a.out, 'sites.meta.json'), 'w'), indent=1)
     print('call rel32: ' + ', '.join('%s/%s=%d' % (k[0], k[1], v) for k, v in sorted(c.items())))
     print('jmp rel32 (tail call): %s' % dict(jmps))
-    print('scritto %s' % os.path.join(a.out, 'sites.tsv'))
+    print('written %s' % os.path.join(a.out, 'sites.tsv'))
 
 
 if __name__ == '__main__':

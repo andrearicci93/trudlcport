@@ -1,25 +1,25 @@
-"""dlc1_gate_words.py - gating a livello di PAROLA della riconversione fresca DLC1 (offline, nessuna VM, nessuna installazione).
+"""dlc1_gate_words.py - word-level gating of the fresh DLC1 reconversion (offline, no VM, no installation).
 
-Problema: riconversione fresca (work/ws/rebuild/out_fresh2) + tools/dlc1_postfix.py != pacchetto work/mods_dlc1_rc (899 parole + sezioni).
-Questo tool NON modifica dlc_generic.py ne' file esistenti.  Dati: out_fresh2 (o gia' postfissato), rc, overlay installato (tutto da file,
-mai da valori di rc: i valori di rifiuto vengono dall'overlay INSTALLATO / base, quelli dei layer dai layer stessi).
+Problem: fresh reconversion (work/ws/rebuild/out_fresh2) + tools/dlc1_postfix.py != package work/mods_dlc1_rc (899 words + sections).
+This tool does NOT modify dlc_generic.py nor existing files.  Data: out_fresh2 (or already postfixed), rc, installed overlay (everything from files,
+never from rc values: rejection values come from the INSTALLED overlay / base, layer values from the layers themselves).
 
-Passi (per file DRM, sezioni accoppiate per (type, id, occorrenza), mai per indice):
-  0. postfix in-process (importa i passi di dlc1_postfix: streamname, R12, parole dtpkeys/min) da out_fresh2 -> OUT/out_post   [--src-post per riusare]
-  1. LAYER non riprodotti, merge a 3 vie con la logica di overlay_merge.layer_changes (layer vs base vm_mods_expected, per indice di base):
-       parola: applicata solo se la parola fresca == parola base (altrimenti: fresca == layer -> gia' presente, altro -> CONFLITTO, riportato);
-       sezione intera: sostituita solo se la sezione fresca e' identica (dati+reloc+meta) a quella base.
-     layer (ordine overlay installato, l'ultimo vince): mods_current_webs (web_cutout), mods_fix18 (analog_word_fix), mods_fix18_awf_extra,
+Steps (per DRM file, sections paired by (type, id, occurrence), never by index):
+  0. postfix in-process (imports the dlc1_postfix steps: streamname, R12, dtpkeys/min words) from out_fresh2 -> OUT/out_post   [--src-post to reuse]
+  1. NON-reproduced LAYERS, 3-way merge with the logic of overlay_merge.layer_changes (layer vs base vm_mods_expected, by base index):
+       word: applied only if the fresh word == base word (otherwise: fresh == layer -> already present, other -> CONFLICT, reported);
+       whole section: replaced only if the fresh section is identical (data+reloc+meta) to the base one.
+     layers (installed overlay order, the last one wins): mods_current_webs (web_cutout), mods_fix18 (analog_word_fix), mods_fix18_awf_extra,
      glitchfix2_ab_ring.
-  2. LISTA DI RIFIUTO per parola (fresca != installata; precedenza fissa, una sola causa primaria per parola):
-       r1 raft3c      raft_bridge_spawned 20770: parole 3c000000 dell'installato/base non si sostituiscono (NOTES, regola nuova)
-       r2 grapple     dlc1_ei_grapple_ceiling/wall: la riconversione non li sostituisce (variante glitchfix2_ab_ring confermata in VM)
-       r3 inst        drift_verdicts verdict 'inst' / 'inst(layer)' (tipo 7)
+  2. REJECTION LIST per word (fresh != installed; fixed precedence, one primary cause per word):
+       r1 raft3c      raft_bridge_spawned 20770: 3c000000 words of installed/base are not replaced (NOTES, new rule)
+       r2 grapple     dlc1_ei_grapple_ceiling/wall: the reconversion does not replace them (glitchfix2_ab_ring variant confirmed in VM)
+       r3 inst        drift_verdicts verdict 'inst' / 'inst(layer)' (type 7)
        r4 undecided   drift_verdicts verdict UNDECIDED
-       r5 (solo --strict) neither / nessun verdict / fresh medium-low non applicata (nessuna evidenza a favore della parola fresca)
-     la parola torna al valore dell'overlay installato.
-  3. file NOT_INSTALLED (non presenti nel manifest installato, es. g_pda.drm) esclusi dall'output.
-Residuo = parole/sezioni di OUT/out_gated != rc, ognuna con motivo (residual_words.tsv, residual_sections.tsv).
+       r5 (--strict only) neither / no verdict / fresh medium-low not applied (no evidence in favour of the fresh word)
+     the word goes back to the installed overlay value.
+  3. NOT_INSTALLED files (not in the installed manifest, e.g. g_pda.drm) excluded from the output.
+Residual = words/sections of OUT/out_gated != rc, each with a reason (residual_words.tsv, residual_sections.tsv).
 
 usage:
   tools/venv/bin/python -I tools/dlc1_gate_words.py run [--strict] [--out work/ws/gating] [--src-post DIR]
@@ -33,19 +33,19 @@ WORK = os.path.join(ROOT, 'work')
 WS = os.path.join(WORK, 'ws')
 GATING = os.path.join(WS, 'gating')
 SRC_FRESH = os.path.join(WS, 'rebuild', 'out_fresh2')
-RC_MANIFEST = os.path.join(WS, 'rebuild', 'installed_rc.tsv')           # overlay installato + rc (colonna abs_path = file effettivo; PUO' essere vecchio)
-RC_DIR = os.path.join(WORK, 'mods_dlc1_rc')                             # rc corrente (altri workstream lo aggiornano: vince sul manifest)
-INST_MANIFEST = os.path.join(WS, 'rebuild', 'installed_effective.tsv')  # overlay installato (senza rc)
+RC_MANIFEST = os.path.join(WS, 'rebuild', 'installed_rc.tsv')           # installed overlay + rc (abs_path column = effective file; may be stale)
+RC_DIR = os.path.join(WORK, 'mods_dlc1_rc')                             # current rc (other workstreams update it: it wins over the manifest)
+INST_MANIFEST = os.path.join(WS, 'rebuild', 'installed_effective.tsv')  # installed overlay (without rc)
 BASE_DIR = os.path.join(WORK, 'vm_mods_expected')
 VERDICTS = os.path.join(WS, 'dtpkeys', 'out', 'drift_verdicts.tsv')
 LAYERS = [('mods_current_webs', os.path.join(WORK, 'mods_current_webs')), ('mods_fix18', os.path.join(WORK, 'mods_fix18')),
           ('mods_fix18_awf_extra', os.path.join(WORK, 'mods_fix18_awf_extra')), ('glitchfix2_ab_ring', os.path.join(WORK, 'glitchfix2_ab_ring')),
           ('mat2_bend_switches', os.path.join(WS, 'mat2', 'out'))]
-RC_SOURCES = [('savehang', os.path.join(WS, 'savehang', 'out')), ('refs', os.path.join(WS, 'refs', 'out')), ('fpfloat', os.path.join(WS, 'fpfloat', 'out'))]  # layer che compongono rc (insieme a dtpkeys/min)
-LAYER_ONLY = {'mat2_bend_switches': ('dlc1_uo_bend_switches.drm',)}   # layer limitati a certi file (mat2/out contiene anche dragon_slider vecchio: NON usato)
+RC_SOURCES = [('savehang', os.path.join(WS, 'savehang', 'out')), ('refs', os.path.join(WS, 'refs', 'out')), ('fpfloat', os.path.join(WS, 'fpfloat', 'out'))]  # layers that make up rc (together with dtpkeys/min)
+LAYER_ONLY = {'mat2_bend_switches': ('dlc1_uo_bend_switches.drm',)}   # layers limited to certain files (mat2/out also contains the old dragon_slider: NOT used)
 GRAPPLE = ('dlc1_ei_grapple_ceiling.drm', 'dlc1_ei_grapple_wall.drm')
 RAFT3C = ('dlc1_uo_raft_bridge_spawned.drm', 20770, bytes.fromhex('3c000000'))
-# parole model_point_fix gia' note come residue dello scan sull'installato (gate/NOTES_agent.md): (file, id)
+# model_point_fix words already known as residual from the scan on the installed set (gate/NOTES_agent.md): (file, id)
 MPF_KNOWN = {('dlc1_uo_raft_bridge.drm', 21107), ('dlc1_uo_dragon_slider.drm', 23369), ('dlc1_uo_dragon_slider.drm', 20461),
              ('dlc1_uo_dragon_slider.drm', 20462), ('dlc1_uo_dragon_slider.drm', 22545), ('dlc1_uo_dragon_slider.drm', 23452),
              ('dlc1_uo_pillory.drm', 20627), ('dlc1_uo_pillory.drm', 20628), ('dlc1_uo_pillory.drm', 20629), ('dlc1_uo_goo_pit_lever.drm', 23459)}
@@ -118,7 +118,7 @@ def load_cached(ctx, path):
     return ctx.cache[path]
 
 
-# ---------------------------------------------------------------------------------------------------------------- gating di un file
+# ---------------------------------------------------------------------------------------------------------------- gating of one file
 def gate_file(rel, raw, ctx):
     """-> (new_raw, recs).  recs: list of dict(kind=layer|reject|keep|conflict, sec=(type,id), off, fresh, target, reason, ...)"""
     recs = []
@@ -131,7 +131,7 @@ def gate_file(rel, raw, ctx):
     B = load_cached(ctx, bpath) if os.path.exists(bpath) else None
     bkm = keymap(B) if B else {}
     binv = {i: k for k, i in bkm.items()}
-    # parole che i layer sorgente di rc (savehang/refs/fpfloat) cambiano rispetto alla base: la parola fresca uguale a quella del layer non si rifiuta
+    # words that the rc source layers (savehang/refs/fpfloat) change relative to the base: a fresh word equal to the layer word is not rejected
     prot = {}
     if B is not None:
         for sname, sdir in RC_SOURCES:
@@ -140,8 +140,8 @@ def gate_file(rel, raw, ctx):
             ch0, _ = OM.layer_changes(B, load_cached(ctx, sp))
             for k0, v0 in (ch0 or {}).items():
                 if k0[0] == 'data': prot[(binv[k0[1]], k0[2])] = (bytes(v0), sname)
-    changed = set()          # (sec idx in D, off) parole cambiate / ('sec', idx)
-    # ---- passo 1: layer, 3 vie
+    changed = set()          # (sec idx in D, off) changed words / ('sec', idx)
+    # ---- step 1: layers, 3-way
     if B is not None:
         for lname, ldir in LAYERS:
             lp = os.path.join(ldir, rel)
@@ -168,7 +168,7 @@ def gate_file(rel, raw, ctx):
                         recs.append(dict(kind='conflict', reason='layer %s: sezione %s taglia diversa' % (lname, bkey[:2]), sec=bkey[:2], off=off)); continue
                     fw = bytes(fs0.data[off:off + 4]); bw = bytes(bs.data[off:off + 4])
                     if fw == v:
-                        continue                                  # gia' presente
+                        continue                                  # already present
                     if fw == bw:
                         s = D.sections[j]; s.data = s.data[:off] + v + s.data[off + 4:]; changed.add((j, off))
                         recs.append(dict(kind='layer', reason='layer:' + lname, sec=bkey[:2], off=off, fresh=fw, target=v, secidx=j))
@@ -179,7 +179,7 @@ def gate_file(rel, raw, ctx):
                     else:
                         recs.append(dict(kind='conflict', reason='layer %s: parola fresca %s != base %s != layer %s' % (lname, fw.hex(), bw.hex(), bytes(v).hex()),
                                          sec=bkey[:2], off=off, fresh=fw, target=bytes(v)))
-                else:   # sezione intera
+                else:   # whole section
                     fsg = sec_sig(fs0); bsg = sec_sig(bs); lsg = (v[0], v[1], v[2], v[3], v[4], v[5], bytes(v[6]), bytes(v[7]))
                     if fsg == lsg: continue
                     if fsg == bsg:
@@ -189,7 +189,7 @@ def gate_file(rel, raw, ctx):
                     else:
                         recs.append(dict(kind='conflict', reason='layer %s: sezione %s fresca != base (taglia %d vs %d)' % (lname, bkey[:2], len(fs0.data), len(bs.data)),
                                          sec=bkey[:2], off=None))
-    # un conflitto di layer in una sezione => tutta la sezione torna all'installata (gruppi di slot web 0x4bc/0x4cc/0x4dc non si mescolano)
+    # a layer conflict in a section => the whole section goes back to the installed one (web slot groups 0x4bc/0x4cc/0x4dc do not mix)
     confsec = {(r['sec']) for r in recs if r['kind'] == 'conflict' and r.get('off') is not None and r['sec'] in km_pairs(km)}
     for key in sorted(confsec, key=str):
         cand = [k for k in km if k[:2] == key]
@@ -202,7 +202,7 @@ def gate_file(rel, raw, ctx):
             changed.add(('sec', j))
             nd = sum(1 for q in range(0, len(isec.data), 4) if isec.data[q:q + 4] != orig.sections[j].data[q:q + 4])
             recs.append(dict(kind='layer', reason='section_revert_installed(conflitto layer web)', sec=kk[:2], off=None, secidx=j, fresh=b'', target=b'', nbytes=nd))
-    # ---- passo 2: rifiuto per parola (fresca != installata), sulle parole non toccate dai layer
+    # ---- step 2: rejection per word (fresh != installed), on the words not touched by the layers
     if I is not None:
         for key, j in km.items():
             if ('sec', j) in changed or key not in ikm: continue
@@ -214,25 +214,25 @@ def gate_file(rel, raw, ctx):
                 reason = None
                 vr = ctx.verd.get((rel, fs.id, q)) if fs.type == 7 else None
                 if fs.type == 7 and any(x[0] == fs.id and x[1] == q and bytes.fromhex(x[3]) == fw for x in ctx.log_words.get(rel, [])):
-                    continue                                       # parola dtpkeys/min applicata dal postfix: e' nel pacchetto rc per costruzione
+                    continue                                       # dtpkeys/min word applied by the postfix: it is in the rc package by construction
                 if rel == RAFT3C[0] and fs.id == RAFT3C[1] and iw == RAFT3C[2]: reason = 'r1_raft3c'
                 elif os.path.basename(rel) in GRAPPLE: reason = 'r2_grapple_abring'
                 elif vr and vr['verdict'] == 'inst': reason = 'r3_verdict_inst'
                 elif vr and vr['verdict'] == 'inst(layer)': reason = 'r3_verdict_inst_layer'
                 elif vr and vr['verdict'] == 'UNDECIDED': reason = 'r4_undecided'
-                elif ctx.strict and not (fs.type == 7 and (os.path.basename(rel), fs.id) in MPF_KNOWN):   # model_point_fix mirati: nemmeno --strict li scarta
+                elif ctx.strict and not (fs.type == 7 and (os.path.basename(rel), fs.id) in MPF_KNOWN):   # targeted model_point_fix: not even --strict discards them
                     if vr is None: reason = 'r5_no_verdict'
                     elif vr['verdict'] == 'neither': reason = 'r5_neither'
                     elif vr['verdict'] == 'fresh' and vr['applied'] != 'yes': reason = 'r5_fresh_not_applied'
                 if not reason and fs.type != 7 and not vr:
                     bsec = B.sections[bkm[key]] if B is not None and key in bkm and len(B.sections[bkm[key]].data) == len(fs.data) else None
                     if bsec is not None and bytes(bsec.data[q:q + 4]) == iw:
-                        if sorted(iw) == sorted(fw): reason = 'r6_perm_of_installed(%s)' % pattern(iw, fw)   # stessi 4 byte permutati: endianness non convertita
-                        elif fs.type == 0: reason = 'r7_t0_keep_installed_nonperm'                           # t0 non-permutazione, installata==base (es. dlc_dungeon 0x1ac/0x26c, campo vicino alla tabella nomi)
+                        if sorted(iw) == sorted(fw): reason = 'r6_perm_of_installed(%s)' % pattern(iw, fw)   # same 4 bytes permuted: endianness not converted
+                        elif fs.type == 0: reason = 'r7_t0_keep_installed_nonperm'                           # t0 non-permutation, installed==base (e.g. dlc_dungeon 0x1ac/0x26c, field next to the names table)
                 if reason and prot.get((key, q), (None,))[0] == fw:
-                    continue                                       # parola del layer sorgente di rc (fpfloat/refs/savehang): non si rifiuta
+                    continue                                       # word of the rc source layer (fpfloat/refs/savehang): not rejected
                 if reason:
-                    # la parola rifiutata torna a quella installata; se dtpkeys/min la riscrive (old == installata) ci mette 'new' (stessa semantica del postfix)
+                    # the rejected word goes back to the installed one; if dtpkeys/min rewrites it (old == installed) it puts 'new' there (same semantics as the postfix)
                     iw0 = iw
                     mw = [x for x in ctx.log_words.get(rel, []) if fs.type == 7 and x[0] == fs.id and x[1] == q and bytes.fromhex(x[2]) == iw]
                     if mw: iw = bytes.fromhex(mw[0][3]); reason += '+min_new'
@@ -243,7 +243,7 @@ def gate_file(rel, raw, ctx):
         return raw, recs
     out = D.write('le')
     if raw[:4] == b'CDRM': out = DW.cdrm_encode(out, 'le')
-    # verifica: le sole differenze rispetto all'originale sono quelle registrate
+    # check: the only differences from the original are the recorded ones
     O = parse(raw); N = parse(out)
     assert len(O.sections) == len(N.sections), rel
     exp = {(r['secidx'], r['off']) for r in recs if r['kind'] in ('layer', 'reject') and r.get('off') is not None}
@@ -259,9 +259,9 @@ def gate_file(rel, raw, ctx):
     return out, recs
 
 
-# ---------------------------------------------------------------------------------------------------------------- confronto con rc
+# ---------------------------------------------------------------------------------------------------------------- comparison with rc
 def compare_rc(rel, gated_raw, ctx, recs):
-    """parole/sezioni di gated != rc, con motivo.  -> (words, sections)"""
+    """words/sections of gated != rc, with reason.  -> (words, sections)"""
     rpath = ctx.rc.get(rel)
     if not rpath: return [], []
     G = parse(gated_raw); R = parse(open(rpath, 'rb').read())
@@ -326,7 +326,7 @@ def compare_rc(rel, gated_raw, ctx, recs):
 def run(out_root, strict=False, src_post=None, src=SRC_FRESH, layer_wins=False):
     out_root = os.path.realpath(out_root)
     if not (out_root == os.path.realpath(GATING) or out_root.startswith(os.path.realpath(GATING) + os.sep)):
-        raise SystemExit('out deve stare sotto work/ws/gating/')
+        raise SystemExit('out must be under work/ws/gating/')
     os.makedirs(out_root, exist_ok=True)
     ctx = make_ctx(strict, layer_wins)
     out_post = os.path.join(out_root, 'out_post'); out_gated = os.path.join(out_root, 'out_gated')
@@ -411,15 +411,15 @@ def run(out_root, strict=False, src_post=None, src=SRC_FRESH, layer_wins=False):
 # ---------------------------------------------------------------------------------------------------------------- selftest
 def selftest():
     ctx = make_ctx(False); bad = 0; n = 0; nw = 0
-    # 1) base/installato come input: 0 parole cambiate (layer e rifiuti non devono toccare cio' che e' gia' installato)
+    # 1) base/installed as input: 0 words changed (layers and rejections must not touch what is already installed)
     for rel, ip in sorted(ctx.inst.items()):
         if not rel.endswith('.drm'): continue
         raw = open(ip, 'rb').read(); new, recs = gate_file(rel, raw, ctx); n += 1
         ch = [r for r in recs if r['kind'] in ('reject', 'layer')]
-        ch = [r for r in ch if 'mat2_bend_switches' not in r['reason']]   # voluto: l'installato non ha ancora il materiale 21210 PC (e' nel solo rc)
-        if ch: bad += 1; nw += len(ch); print('  CAMBIA su installato:', rel, len(ch), collections.Counter(r['reason'] for r in ch).most_common(3))
-    print('selftest 1 (installato come fresco): %d file, %d con cambi, %d parole  (atteso 0)' % (n, bad, nw))
-    # 2) idempotenza su un campione dei fresh (dopo postfix gia' presente in gating/out_post se esiste)
+        ch = [r for r in ch if 'mat2_bend_switches' not in r['reason']]   # intended: the installed set does not have the PC material 21210 yet (it is only in rc)
+        if ch: bad += 1; nw += len(ch); print('  CHANGES on installed:', rel, len(ch), collections.Counter(r['reason'] for r in ch).most_common(3))
+    print('selftest 1 (installed as fresh): %d files, %d with changes, %d words  (expected 0)' % (n, bad, nw))
+    # 2) idempotence on a sample of the fresh files (after the postfix already present in gating/out_post, if it exists)
     post = os.path.join(GATING, 'out_post'); idem = 0; tested = 0
     if os.path.isdir(post):
         for rel in ('dlc_caverns.drm', 'dlc1_uo_raft_bridge_spawned.drm', 'cinstream/pdlc1_010_intro.drm', 'dlc_dungeon.drm', 'dlc_fx_waterfall_cvn_ist.drm',
@@ -428,8 +428,8 @@ def selftest():
             if not os.path.exists(p): continue
             raw = open(p, 'rb').read(); a, _ = gate_file(rel, raw, ctx); b, r2 = gate_file(rel, a, ctx); tested += 1
             if a == b: idem += 1
-            else: print('  NON idempotente', rel, len([r for r in r2 if r['kind'] in ('reject', 'layer')]))
-        print('selftest 2 (idempotenza): %d/%d' % (idem, tested))
+            else: print('  NOT idempotent', rel, len([r for r in r2 if r['kind'] in ('reject', 'layer')]))
+        print('selftest 2 (idempotence): %d/%d' % (idem, tested))
     ok = bad == 0 and idem == tested
     print('selftest:', 'OK' if ok else 'FAIL')
     return ok
@@ -440,8 +440,8 @@ def main():
     ap.add_argument('cmd', choices=['run', 'selftest'])
     ap.add_argument('--out', default=GATING)
     ap.add_argument('--strict', action='store_true')
-    ap.add_argument('--layer-wins', action='store_true', help='nei conflitti pipeline/layer (parola fresca != base != layer) vince il layer')
-    ap.add_argument('--src-post', help='usa questa directory gia\' postfissata invece di rieseguire il postfix su out_fresh2')
+    ap.add_argument('--layer-wins', action='store_true', help='in pipeline/layer conflicts (fresh word != base != layer) the layer wins')
+    ap.add_argument('--src-post', help='use this already postfixed directory instead of re-running the postfix on out_fresh2')
     a = ap.parse_args()
     if a.cmd == 'selftest': sys.exit(0 if selftest() else 1)
     run(a.out, a.strict, a.src_post, layer_wins=a.layer_wins)

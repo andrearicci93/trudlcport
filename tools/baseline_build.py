@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Costruisce una baseline identificabile da una cattura reale della VM (vm_baseline_capture.ps1).
+"""Builds an identifiable baseline from a real capture of the VM (vm_baseline_capture.ps1).
 
   python3 tools/baseline_build.py --raw work/baseline/B0_raw --name B1
 
-Produce work/baseline/<name>/:
-  mods/            albero PIATTO di file reali (cp -c clone APFS): quello che la VM contiene davvero
-  manifest.tsv     relpath, size, md5, origine, critico(0/1), eccezione   (ordinato; l'id e' l'md5 di questo file)
-  saves/<nome>/    salvataggi congelati (water1 = Autosave+Savegame 1 della prova in acqua del 12/10)
-  configs/         dgVoodoo.conf, hook, modloader, imgui.ini (dalla cattura)
+Produces work/baseline/<name>/:
+  mods/            FLAT tree of real files (cp -c APFS clone): what the VM actually contains
+  manifest.tsv     relpath, size, md5, origin, critical(0/1), exception   (sorted; the id is the md5 of this file)
+  saves/<name>/    frozen saves (water1 = Autosave+Savegame 1 from the water test of 12/10)
+  configs/         dgVoodoo.conf, hook, modloader, imgui.ini (from the capture)
   BASELINE.md, id.txt
-Ogni file e' verificato contro l'md5 letto DENTRO la VM (mods.tsv): se non coincide si ferma.
+Each file is checked against the md5 read INSIDE the VM (mods.tsv): if it does not match, it stops.
 """
 import argparse, hashlib, os, shutil, subprocess, sys
 
 W = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK = os.path.join(W, 'work')
 
-# eccezioni gia' validate (tag per percorso, minuscolo): non vanno 'riparate' da una riconversione
+# exceptions already validated (tag per path, lowercase): must not be 'repaired' by a reconversion
 EXC = {
     'dlc1_ei_grapple_ceiling.drm': 'ab_ring (variante confermata in VM: NON rigenerare)',
     'dlc1_ei_grapple_wall.drm': 'ab_ring (variante confermata in VM: NON rigenerare)',
@@ -71,7 +71,7 @@ def main():
     raw = a.raw if os.path.isabs(a.raw) else os.path.join(W, a.raw)
     out = os.path.join(WORK, 'baseline', a.name)
     if os.path.exists(out):
-        sys.exit('esiste gia\': ' + out + ' (le baseline sono immutabili: scegli un altro --name)')
+        sys.exit('already exists: ' + out + ' (baselines are immutable: choose another --name)')
     os.makedirs(os.path.join(out, 'mods'))
     vm = {}
     for l in open(os.path.join(raw, 'mods.tsv'), encoding='utf-8-sig'):
@@ -83,7 +83,7 @@ def main():
     for rel in sorted(vm, key=str.lower):
         size, h = vm[rel]
         key = rel.lower()
-        # extra della VM (non provenienti da overlay): cartella vm_extra, nomi come in VM
+        # extra files of the VM (not coming from overlays): vm_extra folder, names as in the VM
         ex = os.path.join(extra, rel.replace('/', os.sep))
         if key in src and os.path.exists(src[key][0]) and md5(src[key][0]) == h:
             path, origin = src[key]
@@ -98,14 +98,14 @@ def main():
         top = rel.lower().endswith(('.drm', '.tfb')) or rel.lower().startswith(('local/', 'image/'))
         rows.append((rel, size, h, origin, 1 if top else 0, EXC.get(key, '')))
     if bad:
-        sys.exit('NON ricostruibili con md5 identico alla VM: %s' % bad)
+        sys.exit('NOT reconstructible with an md5 identical to the VM: %s' % bad)
     man = os.path.join(out, 'manifest.tsv')
     with open(man, 'w') as f:
         f.write('relpath\tsize\tmd5\torigin\tcritical\texception\n')
         for r in rows: f.write('\t'.join(map(str, r)) + '\n')
     bid = hashlib.md5(open(man, 'rb').read()).hexdigest()[:12]
     open(os.path.join(out, 'id.txt'), 'w').write(a.name + '-' + bid + '\n')
-    # salvataggi e config
+    # saves and config
     sv = os.path.join(out, 'saves', 'water1'); os.makedirs(sv)
     for n in os.listdir(os.path.join(raw, 'saves')):
         shutil.copy2(os.path.join(raw, 'saves', n), os.path.join(sv, n))
@@ -128,7 +128,7 @@ def main():
         for k, v in sorted(EXC.items()): f.write('- `%s`: %s\n' % (k, v))
         f.write('\n## Difetti noti in questa baseline\n')
         for d in KNOWN_DEFECTS: f.write('- ' + d + '\n')
-    print('baseline %s-%s: %d file in %s' % (a.name, bid, len(rows), out))
+    print('baseline %s-%s: %d files in %s' % (a.name, bid, len(rows), out))
 
 
 if __name__ == '__main__':

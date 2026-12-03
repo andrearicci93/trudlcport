@@ -1,21 +1,21 @@
-"""dlc1_postfix.py - post-passo della pipeline DLC1 (offline, nessuna VM, nessuna installazione).
+"""dlc1_postfix.py - post-pass of the DLC1 pipeline (offline, no VM, no installation).
 
-Prende una directory di DRM freschi (riconversione, default work/ws/rebuild/out_fresh2) e applica, in ordine:
-  1. streamname_fix.fix_section      nomi streamgroup (tabella type0, parola a cavallo del NUL invertita)   [savehang]
-  2. R12 di refs_scan.string_fixes   stringhe name-like type0 corrotte (stessa logica di refs_scan.scan_strings,
-                                     per singolo file, sulla directory fresca invece che sull'overlay)       [refs]
-  3. parole di work/ws/dtpkeys/out/min/log_words.tsv, applicate per (file, DTP id, offset) SOLO se il valore
-     corrente e' quello 'old' del log.  Se il valore corrente e' gia' 'new' -> gia' presente (no-op).
-     Qualsiasi altro valore -> saltata e contata.  Le posizioni in FORBID (unit id corrotti dell'out/full,
-     vedi work/ws/dtpkeys/NOTES_agent.md) vengono rifiutate anche se comparissero nel log.
+Takes a directory of fresh DRM files (reconversion, default work/ws/rebuild/out_fresh2) and applies, in order:
+  1. streamname_fix.fix_section      streamgroup names (type0 table, word straddling the NUL inverted)   [savehang]
+  2. R12 of refs_scan.string_fixes   corrupted name-like type0 strings (same logic as refs_scan.scan_strings,
+                                     per-file, on the fresh directory instead of the overlay)       [refs]
+  3. words from work/ws/dtpkeys/out/min/log_words.tsv, applied for each (file, DTP id, offset) ONLY if the value
+     is the log's 'old' value.  If the current value is already 'new' -> already present (no-op).
+     Any other value -> skipped and counted.  The positions in FORBID (corrupted unit ids of out/full,
+     see work/ws/dtpkeys/NOTES_agent.md) are rejected even if they appeared in the log.
 
-Scrive SOLO in una directory di output nuova sotto work/ws/converge/ (default work/ws/converge/out_post):
-i file non toccati sono copiati identici, quelli toccati sono riscritti; md5.txt rigenerato.
-Mai sopra out_fresh2 o sugli overlay.
+Writes ONLY to a new output directory under work/ws/converge/ (default work/ws/converge/out_post):
+untouched files are copied unchanged, touched ones are rewritten; md5.txt regenerated.
+Never over out_fresh2 or the overlays.
 
 usage:
   tools/venv/bin/python -I tools/dlc1_postfix.py [--src DIR] [--out DIR] [--no-words] [--only FILE,FILE]
-Report: OUT/../postfix_report.tsv (per file: conteggi di ogni passo), riepilogo su stdout.
+Report: OUT/../postfix_report.tsv (per-file: counts of each step), summary on stdout.
 """
 import sys, os, re, shutil, hashlib, collections, argparse
 TOOLS = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, TOOLS)
@@ -25,7 +25,7 @@ CONV = os.path.join(WS, 'converge')
 DEF_SRC = os.path.join(WS, 'rebuild', 'out_fresh2')
 DEF_OUT = os.path.join(CONV, 'out_post')
 WORDS_LOG = os.path.join(WS, 'dtpkeys', 'out', 'min', 'log_words.tsv')
-# unit id corrotti (out/full, NON nel min): (file, DTP id, offset) -> word [off, off+4) non si tocca mai
+# corrupted unit ids (out/full, NOT in min): (file, DTP id, offset) -> word [off, off+4) is never touched
 FORBID = {('dlc_dungeon.drm', 20258, 0x3308), ('dlc_dungeon.drm', 20258, 0x7cb8), ('dlc_dungeonhalla.drm', 20493, 0xed8)}
 
 import drm_write as DW
@@ -41,7 +41,7 @@ def step_streamname(rel, raw):
 
 
 def step_strings(rel, raw):
-    """R12 per file, come refs_scan.scan_strings (che lavora su overlay): -> (new raw, n_fixed, n_manual)"""
+    """R12 per-file, like refs_scan.scan_strings (which works on overlays): -> (new raw, n_fixed, n_manual)"""
     if not rel.endswith('.drm') or rel.startswith(('cinstream', 'music')): return raw, 0, 0
     try: xs = SF.xsecs_of(rel)
     except Exception: xs = None
@@ -101,7 +101,7 @@ def step_words(rel, raw, rows, st):
     if not touched: return raw
     o2 = D.write('le')
     if raw[:4] == b'CDRM': o2 = DW.cdrm_encode(o2, 'le')
-    # verifica: stesse intestazioni di sezione, esattamente le parole applicate cambiate
+    # check: same section headers, exactly the applied words changed
     D0 = DW.read(raw, 'le'); D2 = DW.read(o2, 'le'); diff = 0
     assert len(D0.sections) == len(D2.sections)
     for a0, a2 in zip(D0.sections, D2.sections):
@@ -120,13 +120,13 @@ def main():
     ap.add_argument('--src', default=DEF_SRC)
     ap.add_argument('--out', default=DEF_OUT)
     ap.add_argument('--no-words', action='store_true')
-    ap.add_argument('--only', help='file relativi separati da virgola (debug)')
+    ap.add_argument('--only', help='relative files separated by commas (debug)')
     a = ap.parse_args()
     src = os.path.realpath(a.src); out = os.path.realpath(a.out)
     if out == src or out.startswith(src + os.sep) or src.startswith(out + os.sep):
-        ap.error('out e src non devono sovrapporsi')
+        ap.error('out and src must not overlap')
     if out == os.path.realpath(DEF_SRC) or not out.startswith(os.path.realpath(CONV) + os.sep):
-        ap.error('out deve stare sotto work/ws/converge/ (mai out_fresh2 ne' ' gli overlay)')
+        ap.error('out must be under work/ws/converge/ (never out_fresh2 nor' ' the overlays)')
     if os.path.lexists(out): shutil.rmtree(out)
     shutil.copytree(src, out)
     rows_by = load_words(WORDS_LOG) if not a.no_words else {}
@@ -152,7 +152,7 @@ def main():
             rep.append((rel, len(raw0), len(r3), dict(st)))
         elif any(st.values()):
             rep.append((rel, len(raw0), len(r3), dict(st)))
-    # md5.txt rigenerato per tutti i file della directory di output (escluso md5.txt)
+    # md5.txt regenerated for all files of the output directory (excluding md5.txt)
     md = []
     for dp, dn, fn in os.walk(out):
         for f in sorted(fn):

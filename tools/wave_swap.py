@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Sostituisce IN PLACE gli stub di silenzio delle sezioni Wave (tipo 6) di un overlay PC con l'audio vero
-convertito dal DRM Xbox d'origine (XMA1 -> FMOD IMA ADPCM, wave_convert.xbox_wave_to_pc).
+"""Replaces IN PLACE the silence stubs of the Wave sections (type 6) of a PC overlay with the real audio
+converted from the original Xbox DRM (XMA1 -> FMOD IMA ADPCM, wave_convert.xbox_wave_to_pc).
 
-Perche' in place: la riconversione fresca NON riproduce l'overlay installato (CONOSCENZE: 899 parole divergenti),
-quindi si tocca SOLO il payload delle Wave; ogni altro byte del DRM resta identico.
+Why in place: a fresh reconversion does NOT reproduce the installed overlay (CONOSCENZE: 899 divergent words),
+so ONLY the Wave payload is touched; every other byte of the DRM stays identical.
 
-Accoppiamento: k-esima Wave del file PC <-> k-esima Wave del DRM Xbox (ordine dentro il tipo; la conversione
-conserva l'ordine). Verifiche per coppia (se una fallisce il FILE viene saltato, nessuna stima):
-  - lo stub PC e' silenzio (dati IMA quasi tutti zero) e il suo header (rate, n campioni) == decodifica XMA Xbox;
-  - il payload convertito ha la STESSA lunghezza dello stub (IMA a rapporto fisso) -> nessun offset/reloc cambia.
-uso: wave_swap.py SRC_MODS_DIR OUT_DIR [nome.drm ...]   (senza nomi: tutti i .drm di SRC con Wave mute)
+Pairing: k-th Wave of the PC file <-> k-th Wave of the Xbox DRM (order within the type; the conversion
+keeps the order). Checks per pair (if one fails the FILE is skipped, no estimate):
+  - the PC stub is silence (IMA data almost all zero) and its header (rate, n samples) == Xbox XMA decode;
+  - the converted payload has the SAME length as the stub (IMA at fixed ratio) -> no offset/reloc changes.
+usage: wave_swap.py SRC_MODS_DIR OUT_DIR [name.drm ...]   (without names: all the .drm of SRC with mute Waves)
 """
 import sys, os, struct, json
 from concurrent.futures import ProcessPoolExecutor
@@ -21,7 +21,7 @@ from names import crc
 XB_BASE = ['/path/to/TombRaiderUnderworld_Patched/' + f for f in ('layer1.000', 'layer2.000')]
 
 def raw_dlc(name):
-    """sorgente Xbox: pacchetti DLC, poi (per i file del gioco base presenti nell'overlay) i layer Xbox base"""
+    """Xbox source: DLC packages, then (for the base-game files present in the overlay) the Xbox base layers"""
     r, p = _raw_dlc(name)
     if r is not None: return r, p
     for lp in XB_BASE:
@@ -51,37 +51,37 @@ def swap_file(args):
     pw = [s for s in sp if s['type'] == 6]
     rep['waves'] = len(pw)
     if not pw or not any(is_silent(s['data']) for s in pw):
-        rep['status'] = 'nessuna wave muta'; return rep
+        rep['status'] = 'no mute wave'; return rep
     xr, pack = raw_dlc(name)
     if xr is None:
-        rep['status'] = 'SKIP sorgente Xbox non trovata'; return rep
+        rep['status'] = 'SKIP Xbox source not found'; return rep
     _, sx = drm.sections_with_data(drm.cdrm_decode(xr, 'be'), 'be')
     xw = [s for s in sx if s['type'] == 6]
     if len(xw) != len(pw):
-        rep['status'] = 'SKIP numero wave diverso xbox=%d pc=%d' % (len(xw), len(pw)); return rep
+        rep['status'] = 'SKIP wave count differs xbox=%d pc=%d' % (len(xw), len(pw)); return rep
     buf = bytearray(raw)
     errs = []
     for k, (p, x) in enumerate(zip(pw, xw)):
         if not is_silent(p['data']):
-            continue                                # gia' audio vero: non toccare
+            continue                                # already real audio: do not touch
         rate, length, comp = pc_wave_info(p['data'])
         try:
             new, info = WC.xbox_wave_to_pc(x['data'], name=b'silence.wav')
         except Exception as e:
-            errs.append('k%d decodifica: %s' % (k, str(e)[:80])); continue
+            errs.append('k%d decode: %s' % (k, str(e)[:80])); continue
         if info['rate'] != rate or max(info['samples'], 64) != length:
-            errs.append('k%d header stub (%d,%d) != xbox (%d,%d)' % (k, rate, length, info['rate'], info['samples'])); continue
+            errs.append('k%d stub header (%d,%d) != xbox (%d,%d)' % (k, rate, length, info['rate'], info['samples'])); continue
         if len(new) != len(p['data']):
-            errs.append('k%d dimensione %d != %d' % (k, len(new), len(p['data']))); continue
+            errs.append('k%d size %d != %d' % (k, len(new), len(p['data']))); continue
         buf[p['data_off']:p['data_off'] + p['size']] = new
         rep['swapped'] += 1
     if errs:
-        rep['status'] = 'SKIP %d coppie non verificate: %s' % (len(errs), '; '.join(errs[:4])); rep['swapped'] = 0
+        rep['status'] = 'SKIP %d pairs not verified: %s' % (len(errs), '; '.join(errs[:4])); rep['swapped'] = 0
         return rep
     assert len(buf) == len(raw)
     _, chk = drm.sections_with_data(bytes(buf), 'le')
     assert [(s['type'], s['id'], s['size']) for s in chk] == [(s['type'], s['id'], s['size']) for s in sp]
-    # tutto cio' che non e' payload Wave deve restare identico
+    # everything that is not Wave payload must stay identical
     for a, b in zip(sp, chk):
         if a['type'] != 6: assert a['data'] == b['data'] and a['reloc'] == b['reloc']
     data = DW.cdrm_encode(bytes(buf), 'le') if cd else bytes(buf)
@@ -98,7 +98,7 @@ if __name__ == '__main__':
     with ProcessPoolExecutor(max_workers=os.cpu_count()) as ex:
         for r in ex.map(swap_file, jobs):
             reps.append(r)
-            if r['waves']: print('%-50s wave=%4d sostituite=%4d  %s' % (r['file'], r['waves'], r['swapped'], r['status']), flush=True)
+            if r['waves']: print('%-50s wave=%4d replaced=%4d  %s' % (r['file'], r['waves'], r['swapped'], r['status']), flush=True)
     os.makedirs(dst, exist_ok=True)
     json.dump(reps, open(os.path.join(dst, 'wave_swap_report.json'), 'w'), indent=1)
-    print('TOTALE sostituite', sum(r['swapped'] for r in reps), 'file OK', sum(r['status'] == 'OK' for r in reps))
+    print('TOTAL replaced', sum(r['swapped'] for r in reps), 'files OK', sum(r['status'] == 'OK' for r in reps))

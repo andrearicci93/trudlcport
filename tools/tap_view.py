@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Filtra e raggruppa work/taps/<RunId>/tap.tsv offline, senza versare il log intero.
+"""Filters and groups work/taps/<RunId>/tap.tsv offline, without dumping the whole log.
 
-  tools/venv/bin/python -I tools/tap_view.py <RunId|percorso/tap.tsv> [--ret 0x454c62,0x455e2e]
+  tools/venv/bin/python -I tools/tap_view.py <RunId|path/tap.tsv> [--ret 0x454c62,0x455e2e]
         [--regex RE] [--seq-from N] [--seq-to N] [--top N] [--limit 50] [--width 160]
 
-Senza --top: stampa le righe filtrate (al massimo --limit) e il totale.
-Con --top N: raggruppa per (ret, testo) e stampa le N combinazioni piu' frequenti.
-Le righe che iniziano con '#' (#ATTACH/#DETACH) e l'intestazione vengono saltate.
+Without --top: prints the filtered lines (at most --limit) and the total.
+With --top N: groups by (ret, text) and prints the N most frequent combinations.
+Lines starting with '#' (#ATTACH/#DETACH) and the header are skipped.
 """
 import argparse
 import collections
@@ -44,19 +44,19 @@ def to_int(s, default=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('run', help='RunId (work/taps/<RunId>/tap.tsv) oppure percorso di tap.tsv')
-    ap.add_argument('--ret', default='', help='ret (hex o decimale), separati da virgola')
-    ap.add_argument('--regex', default='', help='regex (re.search) sul testo')
+    ap.add_argument('run', help='RunId (work/taps/<RunId>/tap.tsv) or path to tap.tsv')
+    ap.add_argument('--ret', default='', help='ret (hex or decimal), comma-separated')
+    ap.add_argument('--regex', default='', help='regex (re.search) on the text')
     ap.add_argument('--seq-from', type=int, default=None)
     ap.add_argument('--seq-to', type=int, default=None)
-    ap.add_argument('--top', type=int, default=0, help='N gruppi piu\' frequenti (ret, testo)')
-    ap.add_argument('--limit', type=int, default=50, help='max righe stampate senza --top')
-    ap.add_argument('--width', type=int, default=160, help='larghezza max del testo stampato')
+    ap.add_argument('--top', type=int, default=0, help='N most frequent groups (ret, text)')
+    ap.add_argument('--limit', type=int, default=50, help='max lines printed without --top')
+    ap.add_argument('--width', type=int, default=160, help='max width of the printed text')
     a = ap.parse_args()
 
     path = resolve(a.run)
     if not os.path.isfile(path):
-        print('manca: %s' % path, file=sys.stderr)
+        print('missing: %s' % path, file=sys.stderr)
         return 1
     rets = {to_int(x.strip()) for x in a.ret.split(',') if x.strip()} if a.ret else None
     rx = re.compile(a.regex) if a.regex else None
@@ -83,18 +83,18 @@ def main():
         else:
             matched.append(r)
 
-    print('file: %s  righe: %d  PERSI totali: %d' % (path, total, persi))
+    print('file: %s  lines: %d  PERSI total: %d' % (path, total, persi))
     if a.top:
-        print('%8s  %-12s  %s' % ('count', 'ret', 'testo'))
+        print('%8s  %-12s  %s' % ('count', 'ret', 'text'))
         for (ret, text), n in groups.most_common(a.top):
             print('%8d  %-12s  %s' % (n, ret, text[:a.width]))
-        print('gruppi: %d  righe filtrate: %d' % (len(groups), sum(groups.values())))
+        print('groups: %d  filtered lines: %d' % (len(groups), sum(groups.values())))
         return 0
 
-    print('%8s %10s %5s %-12s %s' % ('seq', 't', 'chan', 'ret', 'testo'))
+    print('%8s %10s %5s %-12s %s' % ('seq', 't', 'chan', 'ret', 'text'))
     for r in matched[:a.limit]:
         print('%8s %10s %5s %-12s %s' % (r['seq'], r['t'], r['chan'], r['ret'], r['text'][:a.width]))
-    print('filtrate: %d  mostrate: %d' % (len(matched), min(len(matched), a.limit)))
+    print('filtered: %d  shown: %d' % (len(matched), min(len(matched), a.limit)))
     return 0
 
 

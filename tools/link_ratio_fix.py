@@ -1,11 +1,11 @@
-"""link_ratio_fix.py - record UberObject di collegamento fra giunti {u8 0x0b, pad, ptr giunto A, ptr giunto B, f32 rapporto}:
-il motore PC legge +0xc come FLOAT (FUN_004d7ed0: 0x4d7f31 'fld dword [edi+0xc]' -> FUN_004e17b0(A, B, rapporto)).
-Base: 23/23 record di collegamento con +0xc convertito s32 (1.0 / 0.5 / 0.75). Il convertitore DLC lo lasciava RAW
-(byte0-first come i selettori dei record giunto 0..4): dlc1_uo_sewer_gate DTP 20754 @712 c0000000 (-2.0 Xbox) -> 2.7e-43 PC,
-giunti scollegati: la sbarra scende da sola fino alla finestra della condizione 0xe (azione 20) e il cancello resta chiuso.
-Riconoscimento: byte0 == 0x0b, byte1..3 == 0, +4 e +8 puntatori interni a due record giunto distinti (byte0 in 0..4).
+"""link_ratio_fix.py - UberObject link records between joints {u8 0x0b, pad, ptr joint A, ptr joint B, f32 ratio}:
+the PC engine reads +0xc as FLOAT (FUN_004d7ed0: 0x4d7f31 'fld dword [edi+0xc]' -> FUN_004e17b0(A, B, ratio)).
+Base: 23/23 link records with +0xc converted to s32 (1.0 / 0.5 / 0.75). The DLC converter left it RAW
+(byte0-first like the selectors of the joint records 0..4): dlc1_uo_sewer_gate DTP 20754 @712 c0000000 (-2.0 Xbox) -> 2.7e-43 PC,
+joints disconnected: the bar drops on its own down to the window of condition 0xe (action 20) and the gate stays closed.
+Recognition: byte0 == 0x0b, byte1..3 == 0, +4 and +8 internal pointers to two distinct joint records (byte0 in 0..4).
 Usage (python -I): tools/venv/bin/python -I tools/link_ratio_fix.py selftest | scan [DIR] | fix OUTDIR [DIR]
-Hook: fix_section(xd, xreloc, pd) -> (bytes, [(off, old, new)])   (dopo convert, solo sezioni type 7)"""
+Hook: fix_section(xd, xreloc, pd) -> (bytes, [(off, old, new)])   (after convert, type 7 sections only)"""
 import sys, os, struct, glob
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R, drm_write as DW

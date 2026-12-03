@@ -82,6 +82,15 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | DLC 2 sound numbers | In the converted DLC 2 data 215 of these numbers were wrong (converted like other ids, or not converted at all), so these sounds stay silent: the doppelganger, the goo rooms, machines and bridges. A fix tool sets them as the base game does | offline | ENGINE 18.1 |
 | In game | That the sounds are back is not yet confirmed in game | hypothesis | ENGINE 18.1 |
 
+## Effects and lights
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Particle settings | An object with particle effects carries a list of particle records in its object data; the game reads many of their values as single bytes or 16-bit numbers. The base game stores each place of such a record in one fixed byte order. A wrong order can crash the game (it did once, with dripping goo, in an older build of ours) | offline | ENGINE 5.1 |
+| Raft bridge | In the converted DLC 1 raft bridge (both files) one 4-byte value in four particle records was turned round as one 32-bit value. A fix tool puts the bytes back as the Xbox has them | offline | ENGINE 5.1 |
+| Area lights | Each area lists its lights; the game reads 16 values of each light one byte at a time, and the base game keeps them exactly as on the Xbox. In two converted DLC 2 areas (treasure room cutscene, level start) one such value of one light was turned round; the fix tool puts it back | offline | ENGINE 4.1 |
+| In game | What these values change on screen, and whether it shows, is not yet checked in game | hypothesis | ENGINE 4.1, 5.1 |
+
 ## Costumes
 
 | Topic | What it means | Level | Detail |

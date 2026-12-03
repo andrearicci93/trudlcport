@@ -33,6 +33,30 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | B281 | 322 words in 16 DRMs: base copies 206 in 3 (colour ramp DTP 18577 in `dlc_yggdrasil_end` / `dlc_yggdrasil_hall02`, 82 each; DTP 19397 in `dlc_yggdrasil_hall01`, 42; ramp bytes 00 01 02 03 ... swapped as u32), unit DTP intro data 112 in 13 DLC 1 / DLC 2 units (26 of them are water volume words of 11.1), uber action 1 (`dlc2_uo_capsuleadren_switch` DTP 25839 `+0x6c4`), SoundPlex type 9 3 (`dlc1_uo_dragon_slider` DTP 23637). Check / fix: `tools/typed_family_fix.py` | offline |
 | Effect | the single words were not measured in game | hypothesis |
 
+## 4. Units, streaming
+
+### 4.1 Unit light records
+
+| Item | PC | Level |
+|---|---|---|
+| Layout | unit DRM: Level (section 0) `+0x74` -> unit DTP {`+0` u32 count, `+4` pointer list, `+8` first record}, records of 0xe0 bytes in a row. `GetLight` `0x5c03c0` = `[[[unit+8]+0x74]+4][i]` (caller `NtLight::Start` `0x4ac269`), `RelocateUnit` `0x5c6210` walks them, `0x5c6530` builds a light from one record | offline |
+| Field widths | `0x5c6530` reads `+0x50 .. +0x53`, `+0x54`, `+0x5c` / `+0x5d`, `+0x6c`, `+0x88` / `+0x89`, `+0x8c .. +0x8f`, `+0x94 .. +0xa3`, `+0xa6` / `+0xa7`, `+0xa8 .. +0xb7`, `+0xd4` as single bytes; f32 at `+0x4c`, `+0x58`, `+0x60 .. +0x78`, `+0xc4 .. +0xcc`; u32 at `+0x0`, `+0x40`, `+0x48`, `+0x90`, `+0xbc`, `+0xd0`. So the 16 words `+0x50`, `+0x54`, `+0x5c`, `+0x6c`, `+0x88`, `+0x8c`, `+0x94` .. `+0xb4` (step 4), `+0xd4` keep the Xbox bytes in place | offline (code) |
+| Rule | PC word = Xbox word for these 16 fields. Base game (Xbox title update / layers vs PC patch / bigfile, records paired by index): 79 units, 573 records, 9 168 field words - 9 167 are the Xbox bytes (3 238 of them informative, i.e. not equal to their u32 or u16-pair swap), 0 byte permutations, 1 of another value (re-authored on the PC: `l3_caverns_start` record 9 `+0xd4` 1 -> 0); 2 units list another record count and are not paired (`tools/particle_light_bytes_fix.py proof`) | offline |
+| DLC data | B281: 2 words swapped as u32 - `dlc2_treasure_room_cine` record 5 and `dlc_level2_start` record 2, `+0xa8` Xbox `00000001`, PC `01000000`: the build reads byte `+0xa8` = 1 instead of 0 and byte `+0xab` = 0 instead of 1. `fix` writes the Xbox bytes; the colour word `+0x50` is also written when it is no byte order of the Xbox word (none in B281) | offline |
+| Effect | which light setting bytes `+0xa8` / `+0xab` hold is not known; whether the two lights look different in game was not checked | hypothesis |
+
+## 5. Objects and instances
+
+### 5.1 Particle records of the object data
+
+| Item | PC | Level |
+|---|---|---|
+| Layout | object section (type 11) `+8` = id reference to the object data DTP (type 7); in it `u16 [D+0x0c]` particle records of 0x17c bytes at the internal pointer `[D+0x10]` | offline |
+| Readers | the emitter set-up (`0x5442b9` ff., `0x5453a5`) reads byte and u16 fields of a record one by one; `+0x148` = {u8 animation, u8, u16 spawn bits}. A `+0x148` swapped as u32 (`dlc2_uo_goo_drips_spawned`: animation 65 on an object with 5) crashed at `0x442e62` | offline (the crash was seen in game, an older build of ours) |
+| Rule | per record word offset (`+0x000 .. +0x178`, step 4) the byte class = the permutation that turns the Xbox bytes into the PC bytes (s32, s16, u16u8u8, u8u8u16, raw), calibrated on the base objects (PC object list ids 1..821, Xbox layers vs PC bigfile): 471 objects, 11 032 records; an offset is ruled when it is no relocated slot and >= 20 informative samples (exactly one class fits) all agree - 66 of 95 offsets (52 s32, 6 s16, 3 u8u8u16, 5 raw), 328 877 informative samples, none against. Computed at run time (`tools/particle_light_bytes_fix.py proof`) | offline |
+| DLC data | B281: 8 words - `dlc1_uo_raft_bridge` DTP 20763 and `dlc1_uo_raft_bridge_spawned` DTP 23465, records 1 / 2 / 3 / 5 `+0x004` (raw on the base): Xbox `41010000`, PC `00000141` (swapped as u32). `fix` sets a word only when its PC bytes are another order of the Xbox bytes, never a relocated slot, in every copy of the DTP (the engine loads the first) | offline |
+| Effect | what bytes `+0x004` / `+0x005` select is not known; whether the raft bridge particles look different in game was not checked | hypothesis |
+
 ## 7. Scripts
 
 ### 7.1 Script VM: member operands

@@ -5,12 +5,21 @@ missing 360 feature; no earlier PC fix was found, 2026-11-22). This work makes t
 with a small ASI plugin. **No game file is changed**; removing the `.asi` restores the stock game.
 
 Status:
-- **Tested in game** on the **GOG** `tru.exe` (md5 `76b4da2f…`, the B138-style exe built from it), owner-played across
-  several base-game levels and DLC 1 (Beneath the Ashes): "everything works".
+- **Latest owner-reported in-game test (Dec 2026):** the Xbox-accurate profile passed on GOG. The owner also compared
+  the relevant behavior with the Xbox version. The report below distinguishes those observations from offline code
+  findings.
+- **Exact GOG install:** gameId `1900745791`, buildId `58082205556264096`; original GOG `tru.exe` MD5
+  `76b4da2fd9178299065bb83412f324ef`. The install used Andrea's `v-B270` test prerelease, kit `B270_acqua`
+  (`trudlcport-kit-B270.zip`, MD5 `369c35178de78baa5eac46301cd788be`, SHA-256
+  `619b7cd0c6a4f8bddbbcd53c429e47e17e2116022d0cdd66ad3656fc337188f0`).
+- The tested Xbox-profile ASI was version 0.7.1 (MD5 `0233bf0035169026c04f216148cb7a61`, SHA-256
+  `be0d64e095f290a86405f3f064fa6427f563aa8c115537c4a24048e17935d412`). The local install log records the active
+  patched `tru.exe` MD5 as `d8067b349c03aeeecb88bce0f60e002c`; that hash is recorded for the install, but has not been
+  independently tied to the exact Dec 2026 flashlight play session.
 - **Steam: not tested.** The GOG exe is the same retail v1.1 image as the Steamless-unpacked Steam exe at every
-  checked site (see the GOG research PR); the plugin checks every byte it patches and patches nothing on a mismatch,
-  so on Steam it either works or stays off. To be confirmed by a Steam tester.
-- Independent of the DLC port: it works on the base game with or without the DLC kit.
+  checked site (see the GOG research PR); the plugin checks every byte it patches and patches nothing on a mismatch.
+  That offline guard is not a Steam in-game test.
+- This contribution updates findings only. It does not submit plugin source or configuration changes.
 
 ## The result in one paragraph
 
@@ -32,7 +41,8 @@ Flashlight identification: a fingerprint of the first 0x40 bytes of its light re
 pointer is checked against the scene light array (`[0xa1407c] + 0xfdfc`, count `+0x14`, array `+0x1c`) before every
 use. Every patch site is byte-checked first and refused on mismatch; each part has an ini switch.
 
-The plugin goes beyond the Xbox on purpose: Lara and her guns cast too (the Xbox excludes them), and all terrain casts.
+The earlier broad profile is not exact Xbox parity: Lara and her gear may still cast, while the Xbox excludes them.
+Lara exclusion remains an ongoing bugfix and is not implemented by the tested Xbox-accurate profile.
 
 ## How it was found (short)
 
@@ -47,39 +57,38 @@ The plugin goes beyond the Xbox on purpose: Lara and her guns cast too (the Xbox
 4. Ghidra (headless) decompiled the caster paths; plugin diagnostics counted registrations. Side-by-side Xbox clips
    (Xenia) showed what the Xbox shadows. Gate 3 opened static batches; the pole still did not cast; reading the object
    list proved the pole is not an object; RTTI showed the per-part-mask draw `0x5128b0` belongs to `PCRenderTerrain`
-   -> gate 4. With 0.5 everything the Xbox shadows casts on PC.
+   -> gate 4. The 0.5 profile opened all four gates, but its broad caster settings were not yet Xbox-accurate.
 
-## Known issues (open)
+## Current findings and status
 
-- **Zone switch (Xbox too):** the game turns flashlight shadows off when Lara crosses into some lighting zones; the
-  scene brightens slightly with a smooth blend. Confirmed on Xbox (Xenia) at the start of Croft Manor (move forward:
-  ledge shadows; one step further: gone) and with the motorcycle in a Mexico tunnel (shadow on one side, not the
-  other, same brightness). This is why the Xbox (and PC) never shadow the pillar-room pillars or the sea levels. Next
-  step: find the zone / light-group blend code and keep the flashlight's shadow on across zones (a fifth gate).
-- **Light cut off by a hard horizontal line** above and below in two Mexico areas (Land of the Dead and the "days"
-  area), with a smooth transition at a boundary: possibly the same zone blend.
-  An almost complete pass through Mexico showed it in these two areas only.
-- **Faint flicker of the flashlight's glow** (the lit area itself, not the shadows): a slight, fast brightness
-  flicker that is barely noticeable, if at all. It is the same with the frame rate capped at 72 fps as uncapped, so it
-  is not frame-rate related. The shadows themselves do not flicker.
-- Some tests ran uncapped at 200+ fps; the cut-off still needs a re-check at a 60 fps cap before calling it a shadow
-  bug (the engine has frame-rate-dependent behaviour above 60).
-- Diagnostics are on in the tested ini (`Diagnostics=1`, `LogLevel=1`: a log line every 120 frames). A release build
-  should default them off.
+- **Zone switching:** confirmed stock Xbox behavior, not a PC bug. The profile preserves stock zone and brightness
+  behavior rather than forcing shadows into every zone.
+- **Hard beam cut:** resolved in the Xbox-accurate GOG test. The broader caster setting forced unmarked batches,
+  including water/sea surfaces, to cast into the flashlight shadow. `StaticAllCast=0` stopped that forced casting and
+  removed the straight cut; the Xbox reference has no artificial hard cut.
+- **High-speed flicker:** present on Xbox too; it is not classified as a PC-only flashlight-shadow defect.
+- **Lara/gear shadows:** exclusion remains an ongoing bugfix. The tested profile does not claim exact parity for Lara
+  or implement an incomplete exclusion radius.
+- The tracked 0.5 source/INI still defaults `StaticAllCast=1`; the owner-tested 0.7.1 profile used `0`. This
+  findings-only update does not change the tracked source or configuration.
+- Diagnostics were enabled in the earlier 0.5 test INI (`Diagnostics=1`, `LogLevel=1`); they are off by default in
+  the owner-tested Xbox-accurate profile.
 - **Underwater:** no flashlight shadows underwater on PC with the plugin. Xbox comparison still to do (it may be the
   same zone behaviour, or a separate underwater render path).
 - Mounting the motorcycle turns the flashlight off at once (game behaviour), so the plugin is not active while riding.
 - Also seen working in an ultrawide test build (a separate aspect-ratio plugin loaded at the same time): no conflict
   noticed.
 
-## Planned (not in this PR)
+## Planned (not in the original plugin PR)
 
 - **Fifth gate:** keep the flashlight shadow on in every lighting zone, so the pillar-room pillars and the sea levels
   get shadows too (beyond the Xbox).
 - **Menu / launcher option** to turn the flashlight shadows on and off, next to the game's own shadow settings.
 - **Motorcycle headlight shadows:** the headlight's spot record has shadow byte 0 on PC and on Xbox; the same four
   gates could be reused (beyond the Xbox).
-- Regression pass (combat, cutscenes, DLC 2, saves) and release defaults before the PR leaves draft.
+- Regression pass (combat, cutscenes, DLC 2, saves) and release defaults before the original PR leaves draft.
+
+The Lara / gear exclusion bugfix remains ongoing. Steam remains untested.
 
 ## Files
 

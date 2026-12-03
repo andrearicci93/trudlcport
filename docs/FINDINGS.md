@@ -105,16 +105,22 @@ Detail: `docs/ENGINE.md` 9.1.
 * B281 (offline): `dlc2_uo_machine_column` DTP 25548 has 4 wrong words - entry 2 record 0 value `00 00 02 00` (command 0x20000 instead of 2 for link 0, sent by the third switch) and entry 5 record 1 kept in Xbox order; no other uber DTP of B281 breaks a rule. `fix` changes exactly these words, `scan` then passes.
 * In game (our build, Steam, 2026-12-01, the same rule on our tree): the column rose stage by stage to `idle_three` on all three links; leaving the room powered the machine off, the energy pillars and yetis appeared and DLC 2 played to the credits.
 
-## Flashlight shadows (PC, verified in game on GOG, Nov 2026)
+## Flashlight shadows (Xbox parity update, verified in game, Dec 2026)
 
 The PC flashlight data already has the Xbox shadow spot light (`g_personal_light` DTP 3404, entry 3 = record 3407,
 spot, shadow on; identical on PC and Xbox). Four PC code gates stop its shadow: (1) the cast bit PCRenderLight `+0xc5`
 bit 2 is cleared after creation; (2) the flashlight is never in the shadow list passed by SetLights `0x5076a0` ->
 `0x505530` (call at `0x5076c2`); (3) static batches `0x50f7c0` register as casters (`0x504ee0`) only with data flag
 bit 2 (`je` at `0x50fc32 / 0x50fd10 / 0x50fe2f`); (4) `PCRenderTerrain` draw `0x5128b0` (vtable slot `0x8499c8`) casts
-per part through a 128-bit caster mask (part record `+0x18..+0x24`) without the flashlight's bit. Opening all four
-in memory (`work/ws/flashlight_shadow`, TruFlashShadow 0.5) gives Xbox-like flashlight shadows. Xbox and PC both
-switch flashlight shadows off per lighting zone (Croft Manor start, Mexico tunnel): not a port issue.
+per part through a 128-bit caster mask (part record `+0x18..+0x24`) without the flashlight's bit.
+
+In the owner-reported in-game GOG test, the Xbox-accurate profile used stock zone and brightness behavior
+(`AllZones=0`, `ShadowFovScale=1.0`), data-marked static batches, terrain caster masks, and `StaticAllCast=0`.
+Disabling forced casting of unmarked batches removed the straight beam cut seen with the broader caster setting.
+That cut was a PC-side bug, not Xbox behavior; the Xbox comparison shows a continuous beam without the artificial cut.
+Stock zone switching, including the Jan Mayen bright-zone detach, matches Xbox behavior. High-speed flickering was
+also observed on Xbox and is not classified as a PC-only defect. Lara and her gear may still cast; their exclusion
+remains an ongoing bugfix, not part of this update. Steam was not tested.
 
 ## Exe patch catalogue (`tru.exe` chain, B274, K13)
 Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/exe_patches.py`.

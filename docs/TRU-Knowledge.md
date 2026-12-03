@@ -59,6 +59,8 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Freezing thralls | With such a broken follow-up the enemy starts an attack that never ends and stands frozen (seen in game). A fix tool sets these values as the base game does; in B281 8 values in the three DLC 2 thralls | offline | ENGINE 13.5 |
 | Yeti numbers | A few decimal numbers in the two DLC 2 yetis (such as 10, 90, 199.78) were converted as two half-numbers, so the game reads almost 0. The same number stands correctly a little further on in the same data, which is how a tool finds them; it never fires on the base game. Which yeti setting they are is not known yet | offline | ENGINE 13.6 |
 | Yetis in game | With these numbers fixed (our build) the yeti thrall and the armored yeti attack, turn and run normally, without freezing | in game | ENGINE 13.6 |
+| Thrall companions | Each DLC 2 thrall brings a hidden companion object (its "extension") with its own data: steps, how it reacts to each kind of hit, a regeneration list and its attacks. Nothing like it exists in the base game, so the converter guessed the byte order word by word and got many of them wrong. A fix tool sets them as the Xbox reads them | offline | ENGINE 13.7 |
+| Wrong numbers | In this data one animation number was converted as if it were an object number (108 became 124), and the number of the thrall itself was shifted by 5, so it names another object. The tool puts the Xbox values back; what these two change in game has not been watched | offline | ENGINE 13.7 |
 
 ## Ledges and rings
 

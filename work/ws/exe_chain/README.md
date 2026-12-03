@@ -2,7 +2,7 @@
 
 The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 36 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
-reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes (Italian):
+reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`.
 
 | Output | MD5 | Stage |

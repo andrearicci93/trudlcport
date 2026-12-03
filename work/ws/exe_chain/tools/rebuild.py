@@ -4,16 +4,22 @@ Modi:
   python -I -B rebuild.py solo    ogni stadio sul SUO exe di ingresso di riferimento (prova isolata di ciascuno script)
   python -I -B rebuild.py catena  da 56d1ce2d in avanti, ogni stadio sull'uscita ricostruita dello stadio prima;
                                   lo stadio s8n usa tools/patch_nullfilter.py, RICOSTRUITO dal delta (lo script originale e' perso).
-Richiede clang (C:/Program Files/LLVM/bin) per gli script che usano asmx.py."""
+Richiede clang per gli script che usano asmx.py (cartella in CLANG_DIR, default C:/Program Files/LLVM/bin).
+Segnaposto negli script (come scripts/set_root.sh): /path/to/trudlcport -> radice del checkout; /path/to/Xenia-SteveRepack ->
+TRU_XENIA (cartella con Content/534307EC/... dei pack DLC, serve allo stadio fin); /path/to/TombRaiderUnderworld_Patched ->
+TRU_XBOX_BASE (layer Xbox del gioco base, serve allo stadio dlc2data). Ingresso: work/laa/tru_steam.exe.unpacked.exe (Steamless)."""
 import sys, os, re, json, glob, shutil, hashlib, subprocess, struct
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from chain import CHAIN, W
-T = 'C:/tru-port/'
-BASE = 'C:/tru-port/work/ws/exe_chain/rebuild/'
+from chain import CHAIN, W, ROOT
+T = ROOT
+BASE = ROOT + 'work/ws/exe_chain/rebuild/'
 SRC = BASE + 'src/'
 PY = sys.executable
-ENV = dict(os.environ); ENV['PATH'] = r'C:\Program Files\LLVM\bin;' + ENV.get('PATH', '')
+ENV = dict(os.environ); ENV['PATH'] = os.environ.get('CLANG_DIR', r'C:\Program Files\LLVM\bin') + os.pathsep + ENV.get('PATH', '')
+PLACEHOLDERS = [('/path/to/trudlcport', ROOT.rstrip('/')),
+                ('/path/to/Xenia-SteveRepack', os.environ.get('TRU_XENIA', '/path/to/Xenia-SteveRepack').replace(os.sep, '/').rstrip('/')),
+                ('/path/to/TombRaiderUnderworld_Patched', os.environ.get('TRU_XBOX_BASE', '/path/to/TombRaiderUnderworld_Patched').replace(os.sep, '/').rstrip('/'))]
 # cartelle di script da copiare (solo *.py)
 DIRS = ['tools', 'work/ws/giro10/out_b117/exe', 'work/ws/dlc2_prot/attach', 'work/ws/dlc2_wallvein', 'work/ws/dlc2_tuport/spec_load',
         'work/ws/dlc2_tuport/exe_build', 'work/ws/dlc2_tuport/animlog', 'work/ws/b236', 'work/ws/b245_fx', 'work/ws/b245_qe', 'work/ws/b245_fin',
@@ -30,13 +36,13 @@ def prepare():
         files = [T + d + '/' + f for f in TOOLS_ONLY] if d == 'tools' else glob.glob(T + d + '/*.py')
         for f in files:
             s = open(f, encoding='utf-8', errors='surrogateescape').read()
-            s = s.replace('/Users/andrearicci/Downloads/tru-port', 'C:/tru-port').replace('/Users/andrearicci/Downloads/Xenia-SteveRepack', 'C:/Xenia-SteveRepack')
+            for ph, real in PLACEHOLDERS: s = s.replace(ph, real)
             # sys.path verso le cartelle copiate -> copie in src/ (le altre restano sugli originali, importati con -B: sola lettura)
             def rp(m):
                 p = m.group(2)
-                rel = p[len('C:/tru-port/'):].rstrip('/')
+                rel = p[len(ROOT):].rstrip('/')
                 return m.group(1) + (SRC + rel if rel in DIRS else p) + m.group(3)
-            s = re.sub(r"(sys\.path\.insert\(0,\s*')(C:/tru-port/[^']*)(')", rp, s)
+            s = re.sub(r"(sys\.path\.insert\(0,\s*')(" + re.escape(ROOT) + r"[^']*)(')", rp, s)
             open(SRC + d + '/' + os.path.basename(f), 'w', encoding='utf-8', errors='surrogateescape', newline='').write(s)
 
 
@@ -52,7 +58,7 @@ def laa(inp, out):
 
 
 def apply_delta(inp, out, stage):
-    dl = json.load(open(glob.glob('C:/tru-port/work/ws/exe_chain/deltas/*_%s.json' % stage)[0]))
+    dl = json.load(open(glob.glob(ROOT + 'work/ws/exe_chain/deltas/*_%s.json' % stage)[0]))
     assert md5f(inp) == dl['input_md5'], 'ingresso delta diverso'
     d = bytearray(open(inp, 'rb').read()); d += bytes(max(0, dl['output_size'] - len(d))); d = d[:dl['output_size']]
     for off, hx in dl['ranges']: b = bytes.fromhex(hx); d[off:off + len(b)] = b

@@ -3,8 +3,8 @@
 uso: python -I -B chain_diff.py"""
 import sys, os, json, hashlib, numpy as np, pefile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from chain import CHAIN, W
-OUT = 'C:/tru-port/work/ws/exe_chain/'
+from chain import CHAIN, W, ROOT
+OUT = ROOT + 'work/ws/exe_chain/'
 
 
 def secmap(path):

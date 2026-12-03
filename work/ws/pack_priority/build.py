@@ -1,14 +1,14 @@
-"""Candidate PC DRMs from the pack11 Xbox copy at B286 quality (offline).
+"""Candidate PC DRMs from the pack11 Xbox copy at the shipped tree's quality (offline).
 Run from a checkout whose tool paths are set (scripts/set_root.sh):
   python -I -B work/ws/pack_priority/build.py FRESH10 FRESH11 TREE_MODS OUTDIR name.drm ...
 Rule per section key (type, id, n-th occurrence), skeleton and order = FRESH11 (fresh pack11 conversion):
-  * fresh10 == fresh11 (data, header, relocations compared by target key) -> the B286 section (it carries every post-hoc
+  * fresh10 == fresh11 (data, header, relocations compared by target key) -> the shipped tree's section (it carries every post-hoc
     fix: materials, meshes, real audio ...), external relocations remapped to the new section indices;
-  * section changed by pack11 -> the fresh11 section plus the B286-over-fresh10 word delta of that section, applied only
+  * section changed by pack11 -> the fresh11 section plus the shipped-over-fresh10 word delta of that section, applied only
     where the fresh11 word equals the fresh10 word (otherwise CONFLICT, exit 1); relocation delta must be empty;
   * section new in pack11 -> fresh11 as is;
-  * then every B286 ShaderLib (type 9) section, in B286 order (this PC has no work/render shader store).
-Sanity mode: FRESH11 = FRESH10 must give back the B286 file byte for byte (decoded DRM and CDRM)."""
+  * then every shipped ShaderLib (type 9) section, in the shipped order (this PC has no work/render shader store).
+Sanity mode: FRESH11 = FRESH10 must give back the shipped file byte for byte (decoded DRM and CDRM)."""
 import sys, os, collections, hashlib, json
 sys.path.insert(0, os.path.join(os.getcwd(), 'tools'))
 import drm_write as DW, drm_reloc as R
@@ -43,28 +43,28 @@ def build(f10p, f11p, mp):
     out, log, conflicts = [], collections.Counter(), []
     for k in order:
         if k[0] == 9:
-            s = SM[k]; out.append(DW.Section(s.type, s.id, s.data, remap(s, km, newidx), s.flags, s.ver, s.spec, s.pad)); log['shader_B286'] += 1; continue
+            s = SM[k]; out.append(DW.Section(s.type, s.id, s.data, remap(s, km, newidx), s.flags, s.ver, s.spec, s.pad)); log['shader_tree'] += 1; continue
         x = S11[k]; a = S10.get(k); m = SM.get(k)
         if a is not None and a.data == x.data and hdr(a) == hdr(x) and sem_reloc(a, k10) == sem_reloc(x, k11):
-            if m is None: raise SystemExit('%s: unchanged section %s not in B286' % (f11p, k))
-            out.append(DW.Section(m.type, m.id, m.data, remap(m, km, newidx), m.flags, m.ver, m.spec, m.pad)); log['same_B286'] += 1
+            if m is None: raise SystemExit('%s: unchanged section %s not in the shipped tree' % (f11p, k))
+            out.append(DW.Section(m.type, m.id, m.data, remap(m, km, newidx), m.flags, m.ver, m.spec, m.pad)); log['same_tree'] += 1
             continue
         if a is None:
             out.append(DW.Section(x.type, x.id, x.data, remap(x, k11, newidx), x.flags, x.ver, x.spec, x.pad)); log['new_fresh11'] += 1
             continue
-        # changed by pack11: fresh11 + delta(B286 - fresh10)
+        # changed by pack11: fresh11 + delta(shipped - fresh10)
         data = bytearray(x.data); ported = []
-        if m is None: raise SystemExit('%s: changed section %s not in B286' % (f11p, k))
+        if m is None: raise SystemExit('%s: changed section %s not in the shipped tree' % (f11p, k))
         if m.data != a.data:
-            if len(m.data) != len(a.data): conflicts.append((k, 'B286/fresh10 size %d/%d' % (len(m.data), len(a.data))))
+            if len(m.data) != len(a.data): conflicts.append((k, 'shipped/fresh10 size %d/%d' % (len(m.data), len(a.data))))
             else:
                 for o in range(0, len(a.data) - 3, 4):
                     if m.data[o:o+4] != a.data[o:o+4]:
                         if o + 4 <= len(x.data) and x.data[o:o+4] == a.data[o:o+4]:
                             data[o:o+4] = m.data[o:o+4]; ported.append('+0x%x %s->%s' % (o, a.data[o:o+4].hex(), m.data[o:o+4].hex()))
-                        else: conflicts.append((k, 'word +0x%x fresh10 %s B286 %s fresh11 %s' % (o, a.data[o:o+4].hex(), m.data[o:o+4].hex(), x.data[o:o+4].hex())))
-        if sem_reloc(m, km) != sem_reloc(a, k10): conflicts.append((k, 'B286 relocations differ from fresh10'))
-        if hdr(m) != hdr(a): conflicts.append((k, 'B286 header differs from fresh10'))
+                        else: conflicts.append((k, 'word +0x%x fresh10 %s shipped %s fresh11 %s' % (o, a.data[o:o+4].hex(), m.data[o:o+4].hex(), x.data[o:o+4].hex())))
+        if sem_reloc(m, km) != sem_reloc(a, k10): conflicts.append((k, 'shipped relocations differ from fresh10'))
+        if hdr(m) != hdr(a): conflicts.append((k, 'shipped header differs from fresh10'))
         out.append(DW.Section(x.type, x.id, bytes(data), remap(x, k11, newidx), x.flags, x.ver, x.spec, x.pad))
         log['changed_fresh11'] += 1
         if ported: log['ported %s %d: %s' % (k[:2], len(ported), '; '.join(ported))] += 1
@@ -79,7 +79,7 @@ if __name__ == '__main__':
         raw, enc, log, conf, dropped = build(os.path.join(f10, n), os.path.join(f11, n), os.path.join(mods, n))
         open(os.path.join(outd, n), 'wb').write(enc)
         mraw = DW.cdrm_decode(open(os.path.join(mods, n), 'rb').read(), 'le')
-        print('%s md5 %s raw==B286 %s cdrm==B286 %s dropped(B286 keys) %s' % (n, hashlib.md5(enc).hexdigest(), raw == mraw,
+        print('%s md5 %s raw==shipped %s cdrm==shipped %s dropped(shipped keys) %s' % (n, hashlib.md5(enc).hexdigest(), raw == mraw,
               enc == open(os.path.join(mods, n), 'rb').read(), dropped))
         for k, v in sorted(log.items()): print('   ', k, v)
         for c in conf: print('    CONFLICT', c); bad = 1

@@ -11,7 +11,8 @@ Each build applies the merged check / fix tools to the previous one, in sequence
 | B283_lukasfix | B282 + #18 (silent waves 1 784 -> 0, costume clone), #19 (sonar map meshes, 18 maps), #20 (215 SoundPlex wave ids), #22 (8 melee record words). 47 DRMs | Offline |
 | B284_lukasfix2 | B283 + #24 (machine column), #25 (machine room cast members), #26 (half-swapped f32), #29 (typed record families, 296 words), #30 (player chart), #31 (generalbank TU input bindings + player list), #32 (particle / light bytes), clone rebuilt. 25 DRMs | Offline |
 | B285_lukasfix3 | B284 + #35 (event lists), #36 (thrall extension data), #38 (chunkdoll owner id), clone rebuilt. 6 DRMs | Offline |
-| B286_unitid | B285 + `tools/unit_intro_id_fix.py`: 3 water volume links and the unit id of 10 DLC units were run through the Symbol id map (now the Xbox intro id); the `dlc2_goo_room` water volume flag byte `+0x70`. 12 DRMs | Offline |
+| B286_unitid | B285 + `tools/unit_intro_id_fix.py`: 3 water volume links and the first UnderWaterRay record (instance id of the underwater light rays) of 10 DLC units were run through the Symbol id map (now the Xbox intro id); the `dlc2_goo_room` water volume flag byte `+0x70`. 12 DRMs | Offline |
+| B287_rays | B286 + rule `unitid` extended to every UnderWaterRay record (#40 fixed only record 0): 20 words in 5 DRMs (8 Symbol-map values, 12 ids swapped as u32 in `dlc_dungeon`). Data parity: the ids name no DLC instance, so no visible change is expected | Offline |
 | B288_pack11 | B287 (#42) + the pack11 copy of the 9 names present in two packs (Xbox archive priority), rebuilt keeping the shipped sections pack11 did not change. 9 DRMs | Offline |
 
 ## Installer — Dec 2026 (not in a published kit yet)

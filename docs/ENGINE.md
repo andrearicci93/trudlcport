@@ -139,6 +139,18 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 
 ## 13. Enemies
 
+### 13.4 Chunkdoll owner id (thrall pieces)
+
+| Item | PC | Level |
+|---|---|---|
+| Layout | chunkdoll object data D = `[DTP + 0xc8]` (internal pointer): `+0x00` {u16 1, u16 `0x3b`}, `+0x04` u16 `0xb00b`, `+0x08` {u16 object id, u16 0}, `+0x18` piece count, `+0x1c` -> piece records of 0x14 bytes (`tools/chunkdoll_record_fix.py`) | offline |
+| Owner id | `+0x08` is the object id of the creature the chunkdoll belongs to. Base game, all 3 chunkdolls of the Xbox TU list: `viking_thrall_chunkdoll` -> `viking_thrall` (Xbox 361, PC 603), `yeti_thrall_chunkdoll` -> `yeti_thrall` (363 / 705), `panther_thrall_chunkdoll` -> `panther_thrall` (690 / 516). The PC holds the renumbered id, the high u16 is 0 on both platforms, the word is not relocated. No reader of `+0x08` is known (the chunkdoll create reads `+0x18` / `+0x1c`) | offline |
+| Rule owner | PC word = {u16 `objlists.build_remap(PC list, Xbox TU list)`[Xbox id], u16 0}: base ids by name, DLC ids (>= 822) kept, the remap of rule ownerid in 13.7. Base proof 3 / 3 pairs, all renumbered, 0 contradicting (`tools/chunkdoll_owner_fix.py proof`) | offline |
+| DLC data | 4 DLC chunkdolls: `knight_thrall_chunkdoll` (DLC 1, 855 `knight_thrall`), `yeti_thrall_chunkdoll_dlc2_` and `yeti_thrall_armored_chunkdoll_dlc_2_` (both 363 = base `yeti_thrall`, PC 705), `viking_thrall_chunkdoll_dlc2_` DTP 24559 `+0x108` (D `+0x100`, Xbox 927 `viking_thrall_dlc2_`). B281 and B270: 3 right; the viking holds 932 = Xbox + 5, which is `yeti_thrall_dlc2_extension`. `fix` sets 927, `scan` then passes | offline |
+| Tree-wide | B281, every paired type-7 section of the 294 DRMs: aligned u16 words outside relocations that hold a DLC object id (822 .. 1045) on the Xbox and Xbox + 5 on the PC: 4 words in 4 DRMs - this one and the three extension owners `+0x08` of 13.7 | offline |
+| Source of the + 5 | the four B281 owner words with Xbox + 5 equal the converter's symbol id map (`dlc_generic.DlcIds.sym`, type 100) of the Xbox ids: 927 -> 932, 931 -> 936, 943 -> 948 (with our copy of `work/generic/idmap.json`); the object id remap (type 11) gives 927 / 931 / 943. A replay of the class choice of `generic_type0.lookup` with our copy of the type-7 table gives class `s16` (Xbox id kept) for all 7 DLC owner words (4 chunkdolls, 3 extensions; same key, shape `0H`), so which conversion path chose the symbol map was not traced. The base-id owners (yeti chunkdolls, 363) are right in B281 | hypothesis |
+| Effect | what the wrong owner id does in game is not known (no reader) | hypothesis |
+
 ### 13.5 Melee attack records
 
 | Item | PC | Level |

@@ -55,6 +55,7 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 
 | Topic | What it means | Level | Detail |
 |---|---|---|---|
+| Thrall pieces | When a thrall breaks apart, its pieces come from a "chunkdoll" object that names the creature it belongs to by object number. In the DLC 2 viking thrall this number was shifted by 5 and names another object (the same shift as in the thrall companions, ENGINE 13.7); a fix tool puts the Xbox number back. What the wrong number does in game has not been watched | offline | ENGINE 13.4 |
 | Combo attacks | An enemy's close-combat attacks can chain: after one strike it may jump to a follow-up attack. Follow-ups that are only reached this way were converted the wrong way round | offline | ENGINE 13.5 |
 | Freezing thralls | With such a broken follow-up the enemy starts an attack that never ends and stands frozen (seen in game). A fix tool sets these values as the base game does; in B281 8 values in the three DLC 2 thralls | offline | ENGINE 13.5 |
 | Yeti numbers | A few decimal numbers in the two DLC 2 yetis (such as 10, 90, 199.78) were converted as two half-numbers, so the game reads almost 0. The same number stands correctly a little further on in the same data, which is how a tool finds them; it never fires on the base game. Which yeti setting they are is not known yet | offline | ENGINE 13.6 |

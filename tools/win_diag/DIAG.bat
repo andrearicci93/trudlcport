@@ -103,10 +103,8 @@ echo  applies the port patch, saves the backup and updates the install record.
 echo  If needed, it asks for administrator rights. Close the game before continuing.
 echo  Can be undone with:  python fix_exe.py --restore
 set "OK="
-set /p "OK=Proceed? (y = yes, n = no): "
-if /i "%OK%"=="y" goto :proceed_ok
+set /p "OK=Proceed? (s = yes, n = no): "
 if /i not "%OK%"=="s" goto menu
-:proceed_ok
 set "PY="
 where py >nul 2>nul && set "PY=py -3"
 if defined PY goto fix_run

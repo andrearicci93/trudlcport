@@ -2,7 +2,7 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
-## B283–B287 — Dec 2026 (Windows; offline only, kit not published, not played yet)
+## B283–B288 — Dec 2026 (Windows; offline only, kit not published, not played yet)
 
 Each build applies the merged check / fix tools to the previous one, in sequence; on the final tree every scan / check of those tools exits 0, the base-game proofs pass (Xbox base layers available) and `libgate` passes at derive time.
 
@@ -13,6 +13,7 @@ Each build applies the merged check / fix tools to the previous one, in sequence
 | B285_lukasfix3 | B284 + #35 (event lists), #36 (thrall extension data), #38 (chunkdoll owner id), clone rebuilt. 6 DRMs | Offline |
 | B286_unitid | B285 + `tools/unit_intro_id_fix.py`: 3 water volume links and the first UnderWaterRay record (instance id of the underwater light rays) of 10 DLC units were run through the Symbol id map (now the Xbox intro id); the `dlc2_goo_room` water volume flag byte `+0x70`. 12 DRMs | Offline |
 | B287_rays | B286 + rule `unitid` extended to every UnderWaterRay record (#40 fixed only record 0): 20 words in 5 DRMs (8 Symbol-map values, 12 ids swapped as u32 in `dlc_dungeon`). Data parity: the ids name no DLC instance, so no visible change is expected | Offline |
+| B288_pack11 | B287 (#42) + the pack11 copy of the 9 names present in two packs (Xbox archive priority), rebuilt keeping the shipped sections pack11 did not change. 9 DRMs | Offline |
 
 ## Installer — Dec 2026 (not in a published kit yet)
 

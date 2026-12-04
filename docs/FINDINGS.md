@@ -154,3 +154,18 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
   these two differ (`work/ws/gog/data/blocks_gog_tru_76b4da2f.txt`). Zeroing both turns the GOG exe into the Steamless
   output, so every exe stage and the kit's exe patch apply unchanged (`scripts/install_dlc.py gog_to_steamless`,
   `work/ws/gog/tools/gog_exe_normalize.py`). The GOG data files were already byte-identical to Steam.
+
+## Xbox archive priority (offline, Dec 2026)
+* With both DLCs installed the Xbox mounts the DLC packs in ascending number (`FUN_822d12a8` probes `dlc%i:\Pack%i.000`,
+  `FUN_822d2618` adds them through `0x8211c5a8(fs, pack, 0, 1)`, which inserts at the front of the archive list), appends
+  the base layers and then inserts the TitleUpdate at the front; lookup (`FUN_8211c138` / `8211c268`) returns the first
+  archive that has the name. Priority: TitleUpdate > pack11 > pack10 > pack2 > pack1 > base layers. Consistent: the TU's
+  `objectlist`, `objlist.dat`, `unitlist`, `locals.bin` equal pack11's.
+* 23 names exist in two packs with different content. The port took the pack10 copy of 9 of them (`tools/convert_dlc.py`
+  searched pack10 first): the three goo FX (`dlc_fx_goo_dun_ist`, `_tres_ist`, `_tres_line_ist`: pack11 drops one particle
+  record and its texture, edits 2-3 records and a 50000 -> 2000 radius), `dlc_fx_cine_thrall_death` (pack11: 14 records instead
+  of 10, 9 textures and 1 DTP more, animation 4246 -> 6535 / 6536), `co_dlc_knight_thrall` (5 FX records edited) and four
+  `co_*` files whose pack11 copy differs only in script order. Used by `dlc_dungeon`, `dlc_treasureroom` (DLC 1) and
+  `dlc2_machine_room`, `dlc2_hall_*`, `dlc2_treasure_room_cine` (DLC 2). `tools/convert_dlc.py` now searches in the Xbox
+  order; the 9 files are rebuilt with `work/ws/pack_priority/`. In-game look: untested.
+

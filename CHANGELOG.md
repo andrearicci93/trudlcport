@@ -15,6 +15,12 @@ Each build applies the merged check / fix tools to the previous one, in sequence
 | B287_rays | B286 + rule `unitid` extended to every UnderWaterRay record (#40 fixed only record 0): 20 words in 5 DRMs (8 Symbol-map values, 12 ids swapped as u32 in `dlc_dungeon`). Data parity: the ids name no DLC instance, so no visible change is expected | Offline |
 | B288_pack11 | B287 (#42) + the pack11 copy of the 9 names present in two packs (Xbox archive priority), rebuilt keeping the shipped sections pack11 did not change. 9 DRMs | Offline |
 
+## Exe — Dec 2026 (not in a published kit yet)
+
+| Stage | Change | Status |
+|---|---|---|
+| 37 `padshadow` (`2766ae16…`) | DLC 2 shadow power can be held with the controller: RB or LB (as on the Xbox TU), Left Shift still works. Before, the port read only the keyboard Shift key (a controller could not trigger it) | Offline: Xbox TU code read, unicorn emulation of the call site (RB / LB held -> 1, nothing held / game in background -> 0), chain rebuilt 37/37. Not played |
+
 ## Installer — Dec 2026 (not in a published kit yet)
 
 | Area | Change | Status |

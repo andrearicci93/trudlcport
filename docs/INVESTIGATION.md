@@ -76,3 +76,17 @@ Libs 21118 / 20262 / 21164 have no donor. The direct-light path of the harness i
 These imports go through `_require()`: the tool stops with "X needs tools/Y.py, which is not in this repository yet" instead of a bare `ModuleNotFoundError`, and the audit lists them as OPTIONAL. The only remaining MISSING import is `minidump` in `tools/dump_info.py`, the PyPI package (`minidump.minidumpfile`), which is not in `requirements.txt`.
 **Why it was missed:** the test runs of the wave-id step read cached base references from the contributor's checkout, so `base_refs()` never reached its import of `bigfile_extract` (now read through `archive.py`). A run that reuses cached inputs does not reach every import; the audit reads every import of every function instead.
 **Next:** the helper modules come with the contributions of those steps; run the audit on every checkout before a PR (`AGENTS.md`).
+
+## 13. Title-update loading screen (generalbank script 6 `uiloading`)
+**Fact (offline):** every build ships the PC script 6 (pre-title-update, 66 900 B). The Xbox TU version (75 124 B) adds the
+DLC branch: level number per DLC unit (101 / 102 / 103; the PC logs "Could not get current level num!"), the DLC story text
+on the loading screen, the backgrounds `image\loading_bg_dlc1.raw` / `loading_bg_dlc2.raw` (in the DLC packs, never shipped:
+no script on the PC asks for them) and the 101 / 102 / 103 broadcasts that start the DLC start cinematics. The port replaces
+those broadcasts with three script workarounds (CINE_NOWAIT in 20068, the cine part of dlc2_start_fix in 20089, fix259 in
+25699). The TU script also changes a few things on every base-game loading screen.
+**State:** `tools/generalbank_dlc.py` exists but its script 6 conversion is broken (array counts and prototypes left
+big-endian, Xbox virtual numbering, 68 calls to the wrong native, wrong text ids) and it starts from the PC base generalbank
+(would drop #31 and other later fixes). Details: `work/ws/analysis_uiloading/REPORT.md`.
+**Next:** decide whether to port it (fixed converter, built on the tree's generalbank, the two images, the three workarounds
+reverted in the same build) and test it in game on a base-game load, the DLC 1 start and the DLC 2 start.
+

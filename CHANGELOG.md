@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## Build order — Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Build chain | `tools/build_chain.py` + `docs/BUILD_ORDER.md`: the steps B270 -> B288 as data (parent, exact commands, files); `check` compares them with the baselines' manifests, `replay` re-runs them on a copy of the parent and compares file by file | Offline: `check` 17 / 17; replays B271..B282, B283..B285, B287, B288 each equal to the baseline byte for byte (488 files); a no-op step is caught |
+
 ## Converter — Dec 2026 (no build change)
 
 | Area | Change | Status |

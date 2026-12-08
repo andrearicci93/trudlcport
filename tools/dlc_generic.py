@@ -59,7 +59,7 @@ class DlcIds:
     def _sym_setup(self):
         """the DLC-new Symbol rule uses the fixed numbers of docs/data/dlc_symbol_shift.json, not the learned map's maxima:
         a rebuilt map that lacks its top pair would otherwise move every DLC-new Symbol by one"""
-        fx = json.load(open(self.SYM_SHIFT))
+        with open(self.SYM_SHIFT, encoding='utf-8') as f: fx = json.load(f)
         if fx['pc_max'] - fx['xbox_max'] != fx['shift']: sys.exit('%s: pc_max - xbox_max != shift' % self.SYM_SHIFT)
         m = self.base.setdefault(SYM, {})
         for a, b in fx['fixed_pairs'].items():

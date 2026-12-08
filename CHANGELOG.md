@@ -8,6 +8,18 @@
 |---|---|---|
 | Kit build | `tools/release/build_release_kit.py`: the whole kit build (shader gate, sources, patches, audit, install test, zip) on any OS, replacing the Mac-only script. `map_sources_kit.py` / `build_patches_kit.py` find the repository from their own location (no author path), take `--pc` / `--dlc`, and write `/` paths on Windows (before, 9 files had no source there and would have been copied into the kit as they are). A name in pack10 and pack11 is patched from pack11 unless both copies are identical | Offline: B288 kit built on Windows with exe `eee91f78`; install test 484 files + `tru.exe` = B288 byte for byte, `--verify` 485 OK; literal share 38.1 % (B270 kit 37.3 %) |
 
+## Build order — Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Build chain | `tools/build_chain.py` + `docs/BUILD_ORDER.md`: the steps B270 -> B288 as data (parent, exact commands, files); `check` compares them with the baselines' manifests, `replay` re-runs them on a copy of the parent and compares file by file | Offline: `check` 17 / 17; replays B271..B282, B283..B285, B287, B288 each equal to the baseline byte for byte (488 files); a no-op step is caught |
+
+## Converter — Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Symbols | `tools/dlc_generic.py` takes the DLC-new Symbol rule from `docs/data/dlc_symbol_shift.json` (Xbox max 16348, PC max 16828, shift 480, fixed pair 16348 -> 10718) instead of the learned map's maxima, so the project and the community fork write the same DLC Symbol values. Same output as before on our map | Offline: `DlcIds.sym` equal on all 65 536 values; a map without 16348 now gives the same table (before: 49 186 values one higher, plus 16348 itself; on the fork's map also one guessed base Symbol that had taken PC 10718, which now gets 40000 + Xbox id, as two Xbox Symbols must not share one PC name) |
+
 ## B283–B288 — Dec 2026 (Windows; offline only, kit not published, not played yet)
 
 Each build applies the merged check / fix tools to the previous one, in sequence; on the final tree every scan / check of those tools exits 0, the base-game proofs pass (Xbox base layers available) and `libgate` passes at derive time.

@@ -1777,6 +1777,54 @@
    ],
    "needed_for": "DLC 2",
    "needed_for_evidence": "type 22 vein boxes get no neighbour segment (TU 0x82400598); markup types 22 / 23 = DLC 2 rock veins (TU-new types; the TU changes no base-game data, fork Knowledge 13)"
+  },
+  {
+   "id": "ours.tu77bd80",
+   "order": 55,
+   "title": "HUD weapon icon 0x77bd80 (TU 0x8247dbc0): weapon kind 5 (golden shotgun) -> the name wp_dlc_gold_shotgun that picks the icon, as in the TU; compare 4 -> 5, sixth jump-table entry in the int3 padding after the table, case code + name in the .text zero tail 0x83dc60 (no new section)",
+   "origin": "TU (own translation, in place + cave)",
+   "stage": "-",
+   "fixed_since": "-",
+   "aliases": "",
+   "known_since": "2026-12-06 (fork: golden shotgun port, run-time patch); exe bytes 2026-12-07",
+   "where": "fork exe built from this catalogue (profile ours_b138 + this entry); before that a fork run-time patch (own 6-entry table copy in plugin memory, 2026-12-06)",
+   "in_game": "exe form in game 2026-12-07 (fork, DLC 1): golden shotgun, pistols and shotgun each show their own HUD icon; the fork's run-time patch refused the changed bytes, so the icon came from the exe alone. Without the entry kind 5 takes the default branch 0x77bf35 (wp_handgun = the pistols' icon)",
+   "status": "tested in game 2026-12-07",
+   "stage_evidence": "-",
+   "requires": [],
+   "conflicts": [],
+   "sites": [
+    {
+     "va": "0x77be4c",
+     "len": 1,
+     "file_off": "0x37be4c",
+     "orig": "04",
+     "patched": "05"
+    },
+    {
+     "va": "0x77bfb8",
+     "len": 4,
+     "file_off": "0x37bfb8",
+     "orig": "cccccccc",
+     "patched": "60dc8300"
+    },
+    {
+     "va": "0x83dc60",
+     "len": 10,
+     "file_off": "0x43dc60",
+     "orig": "00000000000000000000",
+     "patched": "686cdc8300e900e3f3ff"
+    },
+    {
+     "va": "0x83dc6c",
+     "len": 20,
+     "file_off": "0x43dc6c",
+     "orig": "0000000000000000000000000000000000000000",
+     "patched": "77705f646c635f676f6c645f73686f7467756e00"
+    }
+   ],
+   "needed_for": "DLC 1",
+   "needed_for_evidence": "weapon kind 5 = the golden shotgun (wp_dlc_gold_shotgun, DLC 1 reward 219); the TU function 0x8247dbc0 compares with 5 and has a sixth case (0x8247dd10, the only code reference of that name in the TU image), retail 0x82478168 and PC 1.1 stop at 4; in game 2026-12-07 (fork, DLC 1): with the entry the golden shotgun shows its own HUD icon"
   }
  ],
  "profiles": {

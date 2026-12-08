@@ -7,6 +7,7 @@ Compact reference of facts the project established. "Verified" = checked against
 * Relocations: *internal* (pointer inside a section) and *external* (section-index references). `idref`s resolve by (type,id) across the loaded set. Writing a DRM requires external-reloc section indices to be remapped when sections are added/removed; appending a section at the end is safe only if no existing external reloc targets an index ≥ the old count.
 * The engine keeps **one global texture cache keyed by id with a per-DRM refcount**. A material may point to a texture that is not in its own DRM, but then that texture must be contained in at least one *resident* DRM, otherwise it dangles when the container unloads → `R6025`. Check: `work/crash/B84_r6025/tex_lifetime_check.py`.
 * Same material id ⇒ the engine must see identical shader-lib bytes in every DRM (gate `gate_stesso_id`); each translated material gets its own lib id (2756–2774, 2775–2781, 2782; 975/976 are VS/PS donors copied into streamgroups).
+* DLC-new Symbols (type 100, Xbox id above the base map's largest Xbox Symbol 16348) are written as Xbox id + **480** (PC max 16828 - 16348); the base pair 16348 -> 10718 is fixed too. The numbers are fixed in `docs/data/dlc_symbol_shift.json` and read by `tools/dlc_generic.py`: a learned map rebuilt without its top pair would otherwise give 481 and move every DLC-new Symbol by one. Offline: the B270 kit's DLC scripts use 480 (38 220 script values checked by the community fork, none at 481); with the fixed file `DlcIds.sym` is unchanged on all 65 536 values for our map and equal to it for a map without 16348.
 * The engine has **16352 "dead bits"** (unique-id bits); uids ≥ 16352 are no-ops for set and read as alive. DLC ids were shifted by +20000 for 5 intro uids.
 
 ## Generalbank title-update data
@@ -169,3 +170,38 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
   `dlc2_machine_room`, `dlc2_hall_*`, `dlc2_treasure_room_cine` (DLC 2). `tools/convert_dlc.py` now searches in the Xbox
   order; the 9 files are rebuilt with `work/ws/pack_priority/`. In-game look: untested.
 
+
+## Golden shotgun (DLC 1 reward 219, Dec 2026)
+Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.
+* HUD icon: `0x77bd80` names the weapon in hand by its kind, and the name picks the HUD icon; PC 1.1 knows kinds 0..4,
+  the TU adds kind 5 = `wp_dlc_gold_shotgun`. Without it the HUD shows the pistols' icon while the golden shotgun is in
+  hand. Exe entry `ours.tu77bd80`: compare 5, sixth table entry in the int3 padding after the table, case + name in the
+  `.text` zero tail (no new section). In game 2026-12-07 (fork, DLC 1): golden shotgun, pistols and shotgun each show
+  their own icon, from the exe alone.
+* uidebugtext init blocks: the learned script table has no base sample for `uidebugtext` (Xbox userType 329), so the
+  converter Symbol-mapped the first u16 of flags, floats and colours. B281: 415 wrong words in 46 members of 24 unit
+  DRMs (`dlc_dungeon` 23339 member 2: 10; 45 countdown digits of the title-update error screen: 9 each).
+  `tools/script_learn.py` `uidebug_words` classes them by the PC layout; nothing outside these leaves changes. PC 1.1
+  never shows these screens, so the fix restores Xbox values without a visible change. For a finished tree:
+  `tools/uidebugtext_fix.py` (`scan` B281: 415 words in 24 DRMs; `fix`, re-scan 0; only these words differ).
+* Unlock screen heading (text 5174; our choice, not a port fault): the heading of the unlock screen (script 23339,
+  member 1) is a developer placeholder, Xbox 1289 = PC 5174, the same on both platforms and untranslated except
+  Dutch; the original constructor hides it and no script opens 23339. `tools/locals.py` has an opt-in rule
+  (`build --test-weapon-name`, or `testweapon IN_DIR OUT_DIR` on finished tables) that gives PC 5174 the weapon's
+  name PC 5172 (Xbox 1287) in each language. Without a mod that shows the heading nothing visible changes.
+
+**Loading screen check list** (title-update version of generalbank script 6 only). PC 1.1 and B281 carry the PC
+script 6, which has no golden-shotgun entry, so nothing changes in B281. A port of the TU script 6 should end with
+these four words in section 8:6 (offsets of the fork's port, 75 348 bytes; "first port" = what the fork's first
+conversion wrote):
+
+| Offset | Word | TU | first port | should be | Why |
+|---|---|---|---|---|---|
+| `+0xc7e0` | label text id of the golden entry | 1287 | 1287 | 5172 | 1287 is the Xbox id; PC 5172 is the weapon's name (DLC text ids: PC = Xbox + 3885) |
+| `+0x10cfc` | label binding path | [16417, 361] | [16417, 363] | [16897, 363] | 16897 = the PC name of the label member (DLC Symbol shift), field 361 -> 363 |
+| `+0xeda4` | binding count | 1 | 0 | 1 | the first port took the count for a glyph-list count and zeroed it |
+| `+0xed20` | menu row word | 6 (TU `+0xed1c`) | 5 | 6 | the PC menu block has one word more in front; 5 came with the PC init block |
+
+The first three are in the fork's tree and were seen in game. `+0xed20` = 6 is the TU value and was **not tested in
+game** (the fork still has 5). The words matter only with the TU script 6; the fork's build steps for that port can
+follow as a separate PR.

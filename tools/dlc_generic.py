@@ -3,7 +3,8 @@
 DlcIds(t, xid) -> PC id      (one deterministic table for every agent: work/generic/dlc_idmap.json)
   t == 11 (object ids)  : name-based object remap (objlists.py; base objects -> PC id, 822..1045 identity)
   t == 100 (Symbols u16): base map (generic_symbols) ; else consistent-span interpolation ; else
-                          Xbox ids above the Xbox base maximum are shifted by (PC max - Xbox max) ;
+                          Xbox ids above the Xbox base maximum are shifted by (PC max - Xbox max), fixed
+                          numbers from docs/data/dlc_symbol_shift.json (16348 / 16828 / 480) ;
                           remaining unmapped base-range symbols use the nearest lower neighbour's offset
   other types           : base id map (generic_ids, Xbox<->PC pairs incl. patch.000/TitleUpdate) ;
                           DLC-new ids keep their Xbox value unless it collides with any PC section id of
@@ -53,13 +54,22 @@ class DlcIds:
             json.dump({'rule': __doc__.split('\n\n')[1], 'new': {str(t): {str(a): b for a, b in sorted(v.items())} for t, v in self.new.items()},
                        'sym_info': self.sym_info}, open(table_path, 'w'))
 
-    PC_SYM_MAX = 16828       # largest PC symbol seen anywhere (patch.000 generalbank script names)
+    SYM_SHIFT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'data', 'dlc_symbol_shift.json')
 
     def _sym_setup(self):
-        m = self.base.get(SYM, {})
+        """the DLC-new Symbol rule uses the fixed numbers of docs/data/dlc_symbol_shift.json, not the learned map's maxima:
+        a rebuilt map that lacks its top pair would otherwise move every DLC-new Symbol by one"""
+        fx = json.load(open(self.SYM_SHIFT))
+        if fx['pc_max'] - fx['xbox_max'] != fx['shift']: sys.exit('%s: pc_max - xbox_max != shift' % self.SYM_SHIFT)
+        m = self.base.setdefault(SYM, {})
+        for a, b in fx['fixed_pairs'].items():
+            if m.setdefault(int(a), b) != b:
+                sys.exit('%s: base map has Symbol %s -> %d, the fixed pair says %d' % (self.SYM_SHIFT, a, m[int(a)], b))
+        if max(m) > fx['xbox_max']:
+            sys.exit('%s: base map has Xbox Symbol %d above xbox_max %d' % (self.SYM_SHIFT, max(m), fx['xbox_max']))
         self.sks = sorted(m)
         self.sused = set(m.values())
-        self.xs_max = max(m); self.ps_max = max(max(m.values()), self.PC_SYM_MAX)
+        self.xs_max = fx['xbox_max']; self.ps_max = fx['pc_max']
         self.sym_info = dict(mapped=len(m), xbox_max=self.xs_max, pc_max=self.ps_max, shift=self.ps_max - self.xs_max,
                              collision_base=40000)
         self.sym_stats = collections.Counter()

@@ -9,4 +9,5 @@ __pycache__/
 *.pkl
 .DS_Store
 work/baseline/
+trudlc.settings.json
 out/

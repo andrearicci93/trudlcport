@@ -1,0 +1,17 @@
+{
+ "_comment": "Copy this file to trudlc.settings.json (ignored by git) and enter your own paths; then run: python -I tools/settings.py --check. Values that still start with /path/to/ count as not set. Relative paths count from this folder. An empty value means the default. A command-line option or an environment variable TRUDLC_<KEY> (e.g. TRUDLC_GAME_DIR) wins over this file.",
+ "game_dir": "/path/to/Tomb Raider - Underworld",
+ "game_dir_comment": "Required. Your PC game folder (Steam or GOG), the one with bigfile.000, patch.000 and tru.exe. Read only. Example: /path/to/Tomb Raider - Underworld",
+ "out_dir": "",
+ "out_dir_comment": "Optional. Folder for the output of the tools; each tool writes into its own subfolder (e.g. globalsound/). Empty = out/ in this repository (ignored by git). Example: /path/to/trudlc-out",
+ "python": "",
+ "python_comment": "Optional. The Python for scripts that start a tool. Empty = the Python that runs the tool. The venv of AGENTS.md (python3 -m venv tools/venv) is recommended: tools/kit_inspect.py and tools/kit_rebuild.py need numpy. Example: /path/to/trudlcport/tools/venv/bin/python",
+ "kit_dir": "/path/to/trudlcport-kit",
+ "kit_dir_comment": "Optional (kit tools only). An extracted release kit: the folder with manifest.json, patches/ and authored/. Read only. Example: /path/to/trudlcport-kit-B270/kit",
+ "tree_dir": "/path/to/mods",
+ "tree_dir_comment": "Optional (tools/kit_dependency.py only). A mods tree your build produced, to compare with a kit. Read only. Example: /path/to/build/mods",
+ "xbox_dlc_dir": "/path/to/Content/534307EC/00000002",
+ "xbox_dlc_dir_comment": "Optional (tools/kit_rebuild.py with a format 2 kit). Your copy of the Xbox 360 DLC packages: the folder with the two package folders that hold pack10.000 and pack11.000. Read only. Example: /path/to/Content/534307EC/00000002",
+ "xbox_game_dir": "/path/to/TombRaiderUnderworld_Patched",
+ "xbox_game_dir_comment": "Optional, developers only (tools/globalsoundinfo_build.py learn). Your copy of the Xbox 360 game files layer1.000, layer2.000 and TitleUpdate.000. Read only. Example: /path/to/TombRaiderUnderworld_Patched"
+}

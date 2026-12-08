@@ -39,6 +39,12 @@ Each build applies the merged check / fix tools to the previous one, in sequence
 |---|---|---|
 | GOG | `scripts/install_dlc.py` accepts the GOG `tru.exe` (`76b4da2f…`) without Steamless: it zeroes the two ranges in which it differs from the Steamless output (DOS-stub area `0x40..0xFF`, 16 padding bytes at the end of `.text`), checks the result is `56d1ce2d…`, then applies the same exe patch. Steam path unchanged | Offline: whole-file MD5 proof; installer run on a synthetic kit with a reconstructed GOG exe (installed exe = reference, `--restore` gives the GOG exe back), Steam exe and a wrong exe (refused). GOG run by a contributor (offline installer 1.1, real GOG exe): install, `--verify`, `--restore` OK, DLC 1 played |
 
+## Tools, Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Build without the release kit | `tools/kit_dependency.py` (with `tools/kit_inspect.py` and `tools/kit_rebuild.py`) lists which files of a kit a build of your own already produces; the table for B138 and B270 is `docs/data/kit_dependency.tsv` (B270: 7 files come only from the kit, see FINDINGS "Files the release kit still ships"). `tools/globalsoundinfo_build.py` builds `globalsoundinfo.drm` from the player's PC file and the recorded title update edit (`docs/data/globalsoundinfo_tu.json`). The tools read local paths from `trudlc.settings.json` (copy of `trudlc.settings.example.json`, ignored by git; `python -I tools/settings.py --check`) | Offline |
+
 ## B282 — Nov 2026 (Windows, native D3D9; kit not published)
 
 | Build | Area | Change | Status |

@@ -49,7 +49,16 @@ Not included, needed by the setup: [ModLoader](https://github.com/TombRaiderModd
 
 ## Building a release kit (format 2)
 
-`tools/release/` (paths are the author's; adapt `T` at the top of each script):
-1. `map_sources_kit.py --baseline <name>`: for each file of the baseline, the user-owned source it is patched from (`pack10`/`pack11`/PC archives, donor for clones) and the DLC it belongs to.
+`tools/release/build_release_kit.py` runs the whole build on any OS (Windows included) and stops at the first failing step:
+`python -I tools/release/build_release_kit.py --baseline <name> --exe <final exe> --exe-md5 <md5> [--pc DIR] [--dlc DIR]`.
+Before the steps below it runs the native D3D9 shader gate on the baseline (0 `ABS_CONST`, 0 `SINCOS_SAME`, 0 pixel shaders
+with 2+ different constant registers in one instruction); after them it installs the kit into a scratch game folder
+(`scripts/install_dlc.py`, then `--verify`), compares every installed file and `tru.exe` by md5 with the baseline, and zips
+the kit. Nothing is published. The tools find the repository from their own location; `--pc` (default `<repo>/pc`) and
+`--dlc` give the PC archives and the Xbox DLC folder.
+
+The steps, also usable one by one from `tools/release/`:
+1. `map_sources_kit.py --baseline <name>`: for each file of the baseline, the user-owned source it is patched from (`pack10`/`pack11`/PC archives, donor for clones) and the DLC it belongs to. A name in pack10 and pack11 is patched from the pack11 copy (the one the Xbox loads), unless
+   both copies are byte-identical: then from pack10, so it stays a DLC 1 file. Only `MD5.txt` may have no source.
 2. `build_patches_kit.py --baseline <name> --exe <final exe> --exe-md5 <md5>`: bsdiff4 patches between decompressed DRMs, with the Xbox textures converted by `scripts/tex_convert.py` as an extra source (the installer runs the very same `build_old`/`finish` code from `scripts/install_dlc.py`); the exe patch starts from the Steamless output. Every patch is re-applied and checked before it is written.
 3. `patch_audit.py <kit>`: per file, how many output bytes are literal inside the patch (bsdiff "extra" block) instead of derived from the user's files. Use it before every release.

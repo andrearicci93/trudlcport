@@ -1,4 +1,4 @@
-# Build order (B270 -> B288)
+# Build order (B270 -> B289)
 
 How the current builds are made, step by step. The chain is data in `tools/build_chain.py` (`STEPS`): parent, exact
 commands, number of files changed. This page explains it; `docs/LINEAGE.md` covers the history up to B90.
@@ -12,9 +12,9 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 - **B270_acqua** is the root of this chain and the newest build with a published kit (`docs/data/B270_acqua.kit_manifest.json`).
   It is the result of B1..B270 (conversion, overlays, fixes); that history is not replayable as one script. The `origin`
   column of its `manifest.tsv` names the build that last changed each file.
-- **B271..B288** each apply one step to the previous build. All of them are checked offline only (gates green), none
+- **B271..B289** each apply one step to the previous build. All of them are checked offline only (gates green), none
   was played as a whole yet.
-- The exe is built separately (`scripts/build_exe.sh`, `docs/EXE_PATCHES.md`); B271..B288 change only `mods/`.
+- The exe is built separately (`scripts/build_exe.sh`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
 
 ## The chain
 
@@ -37,6 +37,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 15 | B286_unitid | B285 | 12 | `tools/unit_intro_id_fix.py fix` as of #40 |
 | 16 | B287_rays | B286 | 5 | the same tool with the UnderWaterRay rule (#42) |
 | 17 | B288_pack11 | B287 | 9 | names in pack10 and pack11 taken from pack11 (`work/ws/pack_priority`, #43) |
+| 18 | B289_uidebug | B288 | 24 | `tools/uidebugtext_fix.py fix`: 415 uidebugtext init words (#48) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 
@@ -58,6 +59,7 @@ Replay results (offline, Windows 11, 2026-12-08, tools of `main` at #43 with pat
 | B283_lukasfix..B285_lukasfix3 (from B282) | 488 files = B285 |
 | B287_rays (from B286) | 488 files = B287 |
 | B288_pack11 (from B287; fresh pack10 / pack11 conversions of the 9 names) | 488 files = B288 |
+| B289_uidebug (from B288; tools of `main` at #49) | 488 files = B289 |
 | sanity: B275 with a step that does nothing | 1 file differs (`dlc2_machine_room.drm`), exit 1 |
 
 ## Hand-made files

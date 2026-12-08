@@ -9,7 +9,7 @@ Latest build: **B270** (release build `B270_acqua`) → [Releases](https://githu
 
 B270_acqua is B269_nativo (B269_tubi plus native-D3D9 shader fixes) plus a fix for black water in the DLC1 dungeons. B269_tubi was tested in the VM; B269_nativo is in its first VM test; B270_acqua was installed in the VM: the black water of the DLC1 dungeons is fixed (it now looks translucent, like on Xbox).
 
-**Newer work, no kit published yet (B271–B282, Nov 2026).** Development moved to a Windows PC with the real game and **native Direct3D 9**. The rock veins now grab (B272–B274), and the machine-room terrain-group fix is in (B275). B276–B281 add more DLC2 data fixes and B282 corrects the water volumes (a finding of the community fork, see Credits): they are checked offline and not yet confirmed in game. The machine room can be passed with a corrected savegame; its live fault is still open. Details are in the [CHANGELOG](CHANGELOG.md). The release above is still B270.
+**Newer work, no kit published yet (B271–B289, Nov–Dec 2026).** Development moved to a Windows PC with the real game and **native Direct3D 9**. The rock veins now grab (B272–B274), and the machine-room terrain-group fix is in (B275). B276–B281 add more DLC2 data fixes and B282 corrects the water volumes (a finding of the community fork, see Credits): they are checked offline and not yet confirmed in game. B283–B288 apply the check / fix tools contributed by the community fork (audio, map meshes, record byte orders, thrall data, unit ids) and take the names present in both DLC packs from pack11, as the Xbox does; B289 restores the init words of the golden shotgun's unlock screen. All of them are offline only. The machine room can be passed with a corrected savegame; its live fault is still open. Every step from B270 to B289 is recorded and can be replayed byte for byte ([docs/BUILD_ORDER.md](docs/BUILD_ORDER.md)), and a kit can now be built on Windows (`tools/release/build_release_kit.py`; a B288 kit was built and install-tested offline, not published). Details are in the [CHANGELOG](CHANGELOG.md). The release above is still B270.
 
 
 ## Screenshots
@@ -78,7 +78,7 @@ Full guide: [docs/INSTALL.md](docs/INSTALL.md).
 
 More: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
-## Status (B270 release; B271–B282 in development)
+## Status (B270 release; B271–B289 in development)
 
 "Played" means the project owner ran it in game (Windows 11 VM, dgVoodoo2). "Offline" means it was only checked with static gates and comparisons against the Xbox/PC originals.
 
@@ -98,7 +98,8 @@ Known open issues:
 - **Shadow "teleport" between ledges (A19).** Still open. Found on GOG: instant death on the eitr-tub ledges of the goo room, see [docs/INVESTIGATION.md](docs/INVESTIGATION.md) section 10.
 - **Goo grinder / goo converter material 25165.** Black surrogate shader, not fixed.
 - **Final sequence of DLC2.** The 045 → 050 → credits chain is fixed offline in B266, and B281 neutralises 11 calls to a native `achievement` function that the PC does not have (the PC has 16 achievements, the Xbox title update 21). Not yet confirmed in game. Credits need `credits_DLC2.bik`.
-- **Older open items.** Rare FMOD crash at start-up, golden shotgun untested, dungeon material 23211.
+- **Golden shotgun.** Untested in our builds. B289 fixes the data of its unlock screen (offline). On PC 1.1 the HUD shows the pistols' icon while it is in hand; the exe entry `ours.tu77bd80` in [docs/EXE_PATCHES.md](docs/EXE_PATCHES.md) adds the title update's weapon kind 5 (seen in game on the community fork, not yet in our exe).
+- **Older open items.** Rare FMOD crash at start-up, dungeon material 23211.
 
 Per-area detail: [docs/STATUS.md](docs/STATUS.md). Changes since B138: [CHANGELOG.md](CHANGELOG.md).
 
@@ -106,14 +107,14 @@ Per-area detail: [docs/STATUS.md](docs/STATUS.md). Changes since B138: [CHANGELO
 
 - **GOG version.** The installer accepts the GOG `tru.exe` (MD5 `76b4da2f…`) without Steamless: it differs from the Steamless output only in two ranges outside the executed code, which the installer zeroes (offline proof: whole-file MD5). The GOG data files were already byte-identical to Steam. A full install of this kit on GOG has **not been played yet**. Research, tools and earlier GOG test results (DLC1 to the credits, DLC2 played, B272–B274 confirmed) are in [work/ws/gog/README.md](work/ws/gog/README.md).
 - **Flashlight shadows.** `TruFlashShadow`, an ASI plugin that gives the PC flashlight the Xbox 360's real-time shadows. It patches memory only, so removing the `.asi` restores the stock game. Tested on GOG, **not on Steam**: every patch site is byte-checked and stays off on a mismatch. Source and open issues: [work/ws/flashlight_shadow/REPORT.md](work/ws/flashlight_shadow/REPORT.md). No built `.asi` is published yet.
-- **Contributing.** Coding agents and contributors start from [AGENTS.md](AGENTS.md), which also says which project a change belongs to (port, parity, tools, qol, enhancement).
+- **Contributing.** Coding agents and contributors start from [AGENTS.md](AGENTS.md), which also says which project a change belongs to (port, parity, tools, qol, enhancement). How the builds are made: [docs/BUILD_ORDER.md](docs/BUILD_ORDER.md).
 
 ## Credits
 
 - The Tomb Raider modding community, for [ModLoader](https://github.com/TombRaiderModding/ModLoader) and the TR8/cdcEngine format work.
 - Xenia, for the Xenos texture and shader documentation.
 - [Steamless](https://github.com/atom0s/Steamless), [DXVK](https://github.com/doitsujin/dxvk), [dgVoodoo2](http://dege.fw.hu/), [ffmpeg](https://ffmpeg.org/) and RAD Video Tools, which are used but not redistributed.
-- LukasKurthRocks and the community fork, whose notes and rules led to the B277 data fixes and the B282 water-volume fix.
+- LukasKurthRocks and the community fork, whose notes, rules and check / fix tools led to the B277 data fixes, the B282 water-volume fix, the B283–B289 fixes and the kit-free build tools.
 - The players who tested on real GPUs and sent native-test reports.
 
 ## Legal

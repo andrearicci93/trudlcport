@@ -1,4 +1,4 @@
-"""The build order B270 -> B288 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
+"""The build order B270 -> B289 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
 
 Every baseline after B270 is its parent plus the files one step changed (tools/baseline_derive.py). STEPS below is that
 chain: parent, the commands (run from the repository root, in order), and the number of files the step changed.
@@ -82,6 +82,9 @@ STEPS = [
          run=[[WS + 'pack_priority/conv.py', '10', '{tmp}/f10', '--shaders', '{cur}', '--work-fallback', '{wf}'] + PACK_NAMES,
               [WS + 'pack_priority/conv.py', '11', '{tmp}/f11', '--shaders', '{cur}', '--work-fallback', '{wf}'] + PACK_NAMES,
               [WS + 'pack_priority/build.py', '{tmp}/f10', '{tmp}/f11', '{cur}', '{o}'] + PACK_NAMES]),
+    dict(build='B289_uidebug', parent='B288_pack11', files=24,
+         what='uidebugtext init words: golden shotgun unlock screen, title-update error countdown (PR #48)',
+         run=[['tools/uidebugtext_fix.py', 'fix', '{cur}', '{o}']]),
 ]
 BY = {s['build']: s for s in STEPS}
 

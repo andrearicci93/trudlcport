@@ -20,7 +20,7 @@
 |---|---|---|
 | Symbols | `tools/dlc_generic.py` takes the DLC-new Symbol rule from `docs/data/dlc_symbol_shift.json` (Xbox max 16348, PC max 16828, shift 480, fixed pair 16348 -> 10718) instead of the learned map's maxima, so the project and the community fork write the same DLC Symbol values. Same output as before on our map | Offline: `DlcIds.sym` equal on all 65 536 values; a map without 16348 now gives the same table (before: 49 186 values one higher, plus 16348 itself; on the fork's map also one guessed base Symbol that had taken PC 10718, which now gets 40000 + Xbox id, as two Xbox Symbols must not share one PC name) |
 
-## B283–B288 — Dec 2026 (Windows; offline only, kit not published, not played yet)
+## B283–B289 — Dec 2026 (Windows; offline only, kit not published, not played yet)
 
 Each build applies the merged check / fix tools to the previous one, in sequence; on the final tree every scan / check of those tools exits 0, the base-game proofs pass (Xbox base layers available) and `libgate` passes at derive time.
 
@@ -32,6 +32,7 @@ Each build applies the merged check / fix tools to the previous one, in sequence
 | B286_unitid | B285 + `tools/unit_intro_id_fix.py`: 3 water volume links and the first UnderWaterRay record (instance id of the underwater light rays) of 10 DLC units were run through the Symbol id map (now the Xbox intro id); the `dlc2_goo_room` water volume flag byte `+0x70`. 12 DRMs | Offline |
 | B287_rays | B286 + rule `unitid` extended to every UnderWaterRay record (#40 fixed only record 0): 20 words in 5 DRMs (8 Symbol-map values, 12 ids swapped as u32 in `dlc_dungeon`). Data parity: the ids name no DLC instance, so no visible change is expected | Offline |
 | B288_pack11 | B287 (#42) + the pack11 copy of the 9 names present in two packs (Xbox archive priority), rebuilt keeping the shipped sections pack11 did not change. 9 DRMs | Offline |
+| B289_uidebug | B288 + #48 `tools/uidebugtext_fix.py`: 415 `uidebugtext` init words (flags, floats and colours that the converter had written as Symbol u16 halves) in 46 members of 24 unit DRMs: the golden shotgun unlock screen (`dlc_dungeon` script 23339) and the countdown digit of the title-update error screen. PC 1.1 does not show these screens, so no visible change is expected. 24 DRMs | Offline: 19 gates exit 0, `build_chain.py replay B289_uidebug` = B289 (488 files) |
 
 ## Installer — Dec 2026 (not in a published kit yet)
 
@@ -154,9 +155,6 @@ The **exe** chain also gained, step by step, these patches (all on the Steamless
 | Glow pass without alpha clip in some goo libraries | translator bug found in B269. The affected libraries need regenerating |
 | Rare FMOD crash at start-up, golden shotgun, dungeon material 23211 | unchanged |
 
-### In breve (italiano)
-B269 aggiunge il DLC2 (*Lara's Shadow*): si gioca col doppelganger fino all'area finale; la finale e' corretta offline ma non ancora confermata. Servono anche `pack11.000` e l'exe sbustato con Steamless; i crediti `.bik` li crea l'installatore sul tuo PC con `--credits` (servono per finire i DLC). Blocca il gioco a 60 fps.
-
 ## B138 — 21 Oct 2026 (kit `trudlcport-kit-B138.zip`)
 
 Update of B132. Re-run `install_dlc.py` with the new kit: the previous `mods\` is kept as `mods_backup_<date>`. Start a **new DLC game** and remember to **lock the game to 60 fps**.
@@ -192,12 +190,6 @@ Update of B132. Re-run `install_dlc.py` with the new kit: the previous `mods\` i
 | DLC2 *Lara's Shadow* | not converted |
 
 Details per area: [docs/STATUS.md](docs/STATUS.md).
-
-### In breve (italiano)
-Aggiornamento di B132, solo verificato offline (non provato in gioco): shader corretti per il D3D9 nativo (errore "display driver"),
-giunti dei meccanismi di pillory e dungeon, numero di pipistrelli, audio senza gracchiare. Rilancia `install_dlc.py` col nuovo kit
-(la vecchia `mods\` resta come copia), inizia una **nuova partita** DLC e **blocca il gioco a 60 fps**. Elenco di cosa dovrebbe essere
-risolto e di cosa resta aperto qui sopra.
 
 ## B132 — 19 Oct 2026
 

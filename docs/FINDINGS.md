@@ -169,3 +169,20 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
   `dlc2_machine_room`, `dlc2_hall_*`, `dlc2_treasure_room_cine` (DLC 2). `tools/convert_dlc.py` now searches in the Xbox
   order; the 9 files are rebuilt with `work/ws/pack_priority/`. In-game look: untested.
 
+## Files the release kit still ships (offline, Dec 2026)
+* Inventory with `tools/kit_dependency.py` against the B138 and B270 kit manifests and the trees of a full build of the
+  community fork (`docs/data/kit_dependency.tsv`). B270: 485 files; 194 equal (99 md5, 95 same
+  content with another zlib stream), 283 produced but different (audio encoding, data fixes, shaders),
+  1 built on top of the kit file, 7 only from the kit.
+* The 7 files only from the kit and their own way: `tru.exe` (the exe chain; the B138 exe = `scripts/build_exe.sh` plus the fourth guard `up.reticle` that
+  `docs/data/exe_patches.json` already lists); `globalsoundinfo.drm` (`tools/globalsoundinfo_build.py`: the player's PC
+  file plus the title update edit of sound DTP 792, three new sound groups for DLC 2, 88 bytes of recorded values; raw
+  DRM md5 = the kit file); `dlc_doppel_costume_a.drm` (`tools/doppel_costume_clone.py`); `MD5.txt` (not needed); and
+  three files that need no tool because the PC original from the bigfile covers them: `l3_main_bedroom.drm` (a
+  converted Xbox unit, no DLC unit refers to it), `co_monitor_frame.drm` (object 111, requested only by two base game
+  units) and `pr_handgunbullet.drm` (object 59; B270 set the three wrong words of B138 in DTP 2906 back to the PC
+  values, so the PC original equals B270 apart from resident script copies and one normal byte; not checked in game).
+* `globalsoundinfo.drm`, group entry `+0x7c` is a u16 DSP kind (`0x58de54` compares a word, `0x587620` reads it with
+  `movzx`; base entries 58 / 59 carry it as u16 halves). The kit writes the two new values of groups 77 / 78 (4 / 1)
+  swapped as u32, so on PC their u16 reads 0 and the two groups get no DSP effect. `globalsoundinfo_build.py` keeps
+  the kit bytes by default (md5 gate) and writes the base-rule form with `--tu-form`. Offline; not heard in game.

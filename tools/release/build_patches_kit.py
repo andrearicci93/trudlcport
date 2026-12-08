@@ -7,29 +7,29 @@
 # Copia parametrizzata di ../../build_patches.py (l'originale non e' toccato). Le funzioni build_old/finish sono QUELLE dell'installatore.
 # uso: python -I build_patches_kit.py --baseline B269_nativo [--exe .../tru_s8n_sap_cs2_cs.exe --exe-md5 2b7ee74c...] [--only a,b] [--jobs 3]
 import sys, os, json, hashlib, time, argparse, glob
-T = '/Users/andrearicci/Downloads/tru-port'; sys.path.insert(0, T + '/tools')
+T = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')).replace(os.sep, '/'); sys.path.insert(0, T + '/tools')   # repository root
 HERE = os.path.dirname(os.path.abspath(__file__)); KIT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(KIT, 'scripts')); sys.path.insert(0, os.path.join(KIT, '..', 'scripts')); sys.path.insert(0, HERE)   # kit_B269/scripts oppure repo/scripts
 import bsdiff4
 import install_dlc as I
-import convert_dlc as C, override_merge as OM
+import convert_dlc as C
+import map_sources_kit as M
 
 DEF_EXE = T + '/work/ws/b269_crash/tru_s8n_sap_cs2_cs.exe'; DEF_EXE_MD5 = '2b7ee74c37394be208195efd0952cd5f'
 EXE_SRC = T + '/work/laa/tru_steam.exe.unpacked.exe'; EXE_SRC_MD5 = '56d1ce2dffa62f16354063da2df44d5a'   # Steamless(tru.exe Steam v1.1)
 ARC = None
 
-def arcs():
+def arcs(dirs):
     global ARC
     if ARC is None:
-        ARC = {p.split('/')[-1]: I.Archive(C.R + p, 'be') for p in C.PACKS[:2]}
-        ARC['patch.000'] = I.Archive(OM.SRC['pcpatch'][0], 'le'); ARC['bigfile.000'] = I.Archive(OM.SRC['pcbig'][0], 'le')
+        ARC = {n: I.Archive(q, e) for n, q, e in M.archive_paths(*dirs)}
     return ARC
 
-def entry_bytes(s):
-    return arcs()[s['archive']].read(s['name'], s['spec']) if s else None
+def entry_bytes(s, dirs):
+    return arcs(dirs)[s['archive']].read(s['name'], s['spec']) if s else None
 
 def work(job):
-    r, B, OUT = job
+    r, B, OUT, dirs = job
     rel = r['rel']; tb = open(os.path.join(B, 'mods', rel), 'rb').read()
     pf = 'patches/' + rel.replace('/', '__') + '.bsdiff'
     e = dict(rel=rel, md5=r['md5'], size=r['size'], dlc=r['dlc'], patch=pf, source=None, pc_also=None, mode='plain', aux=[])
@@ -37,8 +37,8 @@ def work(job):
         pf = 'authored/' + rel.replace('/', '__'); e['patch'] = pf
         os.makedirs(os.path.join(OUT, 'authored'), exist_ok=True); open(os.path.join(OUT, pf), 'wb').write(tb)
         return e
-    sb = entry_bytes(r['source']); e['source'] = dict(r['source'], md5=hashlib.md5(sb).hexdigest())
-    pb = entry_bytes(r.get('pc_also'))
+    sb = entry_bytes(r['source'], dirs); e['source'] = dict(r['source'], md5=hashlib.md5(sb).hexdigest())
+    pb = entry_bytes(r.get('pc_also'), dirs)
     if pb is not None: e['pc_also'] = dict(r['pc_also'], md5=hashlib.md5(pb).hexdigest()); e['aux'].append('pc')
     new = tb
     if tb[:4] == b'CDRM' and sb[:4] == b'CDRM':
@@ -52,7 +52,7 @@ def work(job):
     chk, st = I.finish(e, bsdiff4.patch(old, d))
     if st != 'exact': raise RuntimeError('%s: verifica patch fallita (%s)' % (rel, st))
     with open(os.path.join(OUT, pf) + '.tmp', 'wb') as f: f.write(d)
-    os.rename(os.path.join(OUT, pf) + '.tmp', os.path.join(OUT, pf))
+    os.replace(os.path.join(OUT, pf) + '.tmp', os.path.join(OUT, pf))
     return e
 
 def main():
@@ -61,8 +61,10 @@ def main():
     ap.add_argument('--exe', default=DEF_EXE); ap.add_argument('--exe-md5', default=DEF_EXE_MD5)
     ap.add_argument('--out'); ap.add_argument('--only', help='solo questi rel (virgola): prova parziale')
     ap.add_argument('--jobs', type=int, default=3)
+    ap.add_argument('--exe-source', default=EXE_SRC, help='Steamless output of the Steam tru.exe v1.1 (md5 %s)' % EXE_SRC_MD5)
+    ap.add_argument('--pc', default=T + '/pc', help='PC game files (patch.000, bigfile.000)')
+    ap.add_argument('--dlc', default=C.R, help='Xbox DLC folder (pack10.000, pack11.000 searched recursively)')
     a = ap.parse_args()
-    import map_sources_kit as M
     B = M.resolve_baseline(a.baseline); name = os.path.basename(B).split('-')[0]
     SRCJ = a.sources or os.path.join(KIT, 'sources_%s.json' % name)
     if not os.path.isfile(SRCJ): sys.exit('manca %s: lanciare prima map_sources_kit.py --baseline %s' % (SRCJ, a.baseline))
@@ -76,12 +78,12 @@ def main():
     t0 = time.time(); todo = sorted(rows, key=lambda r: -r['size'])
     from multiprocessing import Pool
     with Pool(a.jobs) as P:
-        for k, e in enumerate(P.imap_unordered(work, [(r, B, OUT) for r in todo])):
+        for k, e in enumerate(P.imap_unordered(work, [(r, B, OUT, (a.pc, a.dlc)) for r in todo])):
             man['files'].append(e)
             if k % 20 == 0: print(k, e['rel'], e['mode'], e['aux'], '%.0fs' % (time.time() - t0), flush=True)
     man['files'].sort(key=lambda e: e['rel'])
     if a.exe and not a.only or (a.only and 'tru.exe' in a.only):
-        tb = open(a.exe, 'rb').read(); sb = open(EXE_SRC, 'rb').read()
+        tb = open(a.exe, 'rb').read(); sb = open(a.exe_source, 'rb').read()
         if hashlib.md5(tb).hexdigest() != a.exe_md5: sys.exit('exe %s: md5 %s != atteso %s' % (a.exe, hashlib.md5(tb).hexdigest(), a.exe_md5))
         if hashlib.md5(sb).hexdigest() != EXE_SRC_MD5: sys.exit('sorgente exe Steamless con md5 inatteso')
         d = bsdiff4.diff(sb, tb); assert bsdiff4.patch(sb, d) == tb

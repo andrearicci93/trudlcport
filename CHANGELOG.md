@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## Release kit tools — Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Kit build | `tools/release/build_release_kit.py`: the whole kit build (shader gate, sources, patches, audit, install test, zip) on any OS, replacing the Mac-only script. `map_sources_kit.py` / `build_patches_kit.py` find the repository from their own location (no author path), take `--pc` / `--dlc`, and write `/` paths on Windows (before, 9 files had no source there and would have been copied into the kit as they are). A name in pack10 and pack11 is patched from pack11 unless both copies are identical | Offline: B288 kit built on Windows with exe `eee91f78`; install test 484 files + `tru.exe` = B288 byte for byte, `--verify` 485 OK; literal share 38.1 % (B270 kit 37.3 %) |
+
 ## B283–B288 — Dec 2026 (Windows; offline only, kit not published, not played yet)
 
 Each build applies the merged check / fix tools to the previous one, in sequence; on the final tree every scan / check of those tools exits 0, the base-game proofs pass (Xbox base layers available) and `libgate` passes at derive time.

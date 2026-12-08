@@ -76,3 +76,16 @@ Libs 21118 / 20262 / 21164 have no donor. The direct-light path of the harness i
 These imports go through `_require()`: the tool stops with "X needs tools/Y.py, which is not in this repository yet" instead of a bare `ModuleNotFoundError`, and the audit lists them as OPTIONAL. The only remaining MISSING import is `minidump` in `tools/dump_info.py`, the PyPI package (`minidump.minidumpfile`), which is not in `requirements.txt`.
 **Why it was missed:** the test runs of the wave-id step read cached base references from the contributor's checkout, so `base_refs()` never reached its import of `bigfile_extract` (now read through `archive.py`). A run that reuses cached inputs does not reach every import; the audit reads every import of every function instead.
 **Next:** the helper modules come with the contributions of those steps; run the audit on every checkout before a PR (`AGENTS.md`).
+
+## 13. Golden shotgun (DLC 1 reward 219)
+
+* `ours.tu77bd80` (HUD icon, kind 5): tables that pick something by weapon kind without a compare (holster, model) were
+  not searched for kind 5.
+* B284: the fix tool `tools/uidebugtext_fix.py` was run on B281 only (B284 is not available to us); `scan` on B284 tells
+  whether the 415 words are still there.
+* How the Xbox offers the weapon: in the data read so far nothing gives it by code - the reward code sets the reward
+  bit and counters only, script 23339 (the unlock screen) has no opener, and the weapon comes into the hand only by its
+  name (loading-screen choice list, PDA). `docs/STATUS.md` says "unlocked after all treasures"; no matching rule was
+  found. A source for that line would help.
+* Loading screen: the check list in FINDINGS "Golden shotgun" applies only once the title-update version of
+  generalbank script 6 is ported; its row word `+0xed20` = 6 is the TU value and was not tested in game.

@@ -20,6 +20,12 @@ CLASSES = ('s32', 's16', 'raw', 'b2s16', 's16b2', 'id16a:100', 'id16b:100', 'id1
            # unit ids (u16), intro unique ids (u32, generic_type0 113), localisation string ids (101, tools/locals.py)
            'id32:7', 'id16a:11', 'id16a:110', 'id32:113', 'id16a:101', 'id32:101', 'id32:6', 'id32:114')
 PREF = {c: i for i, c in enumerate(CLASSES)}
+# uidebugtext init blocks (docs/ENGINE.md 7.2): the learned table has no informative base word for this userType, so
+# every init word of such a member fell back to the generic label prefix ('init', 10, 1[, 0]) = id16a:100 (a Symbol
+# in the first u16 half): flags, floats and colours came out as u16 halves (flag 1 -> 0x10000, 9.0 -> 2.4e-41,
+# -1.0 -> 6.9e-41). The PC layout comes from the PC's own pair (PC generalbank script 9 member 1 / Xbox retail
+# generalbank script 10 member 1): every leaf s32, the text node (0, 92, *) and the byte field (0, 108) raw.
+UIDEBUG_UT = 329           # Xbox userType Symbol of uidebugtext (native type script 8:91; PC 331)
 
 def apply_word(xw, c, ids):
     if c == 'syma_r':
@@ -90,16 +96,65 @@ def train(pairs, ids, T=None):
             T.add(lab + ('~' + _shape(xw),), cs)        # most specific level: value shape (prefixes = plain label)
     return T
 
+def _init_node(W, t):
+    """word offsets of the init node starting at t: the run of ('init', ...) / ('itext', ...) labels with offsets
+    0, 4, 8, ... (the walker's offset field saturates at 64, so beyond that the run goes on while the labels stay
+    'init' at the same depth); a pointer target ends the run"""
+    lab = W.lab.get(t)
+    if not lab or lab[0] not in ('init', 'itext'): return []
+    out = []; o = t
+    while True:
+        l = W.lab.get(o)
+        if not l or l[0] != lab[0] or (lab[0] == 'init' and (l[2] != lab[2] or l[3] != min(o - t, 64))): break
+        if o != t and o in W.targets: break
+        out.append(o); o += 4
+    return out
+
+def _init_leaves(W, a, path=(), seen=None):
+    """(path, offset) of every non-pointer word of an init tree; path = word offsets from the member's init root"""
+    seen = set() if seen is None else seen
+    if a in seen: return
+    seen.add(a)
+    for o in _init_node(W, a):
+        if o in W.it: yield from _init_leaves(W, W.it[o], path + (o - a,), seen)
+        else: yield path + (o - a,), o
+
+def uidebug_roots(xd, W, e='be'):
+    """[(entry offset, init root offset)] of every uidebugtext member / argument / local (20-byte entries, userType
+    at +4, init pointer at +16); also used by tools/uidebugtext_fix.py"""
+    E = '>' if e == 'be' else '<'
+    out = []
+    for nm, t, n, sz in W.arrays:
+        if nm not in ('members', 'args', 'locals') or sz != 20: continue
+        for k in range(n):
+            a = t + 20 * k
+            if a + 20 > len(xd) or struct.unpack_from(E + 'H', xd, a + 4)[0] != UIDEBUG_UT: continue
+            ia = W.it.get(a + 16)
+            if ia is not None: out.append((a, ia))
+    return out
+
+def uidebug_words(xd, W, e='be'):
+    """init leaves of uidebugtext members / args / locals -> {offset: class} by their path in the PC layout
+    (UIDEBUG_UT above). TRUDLC_SCRIPT_UIDEBUG=off in convert restores the learned classes (A/B runs)."""
+    out = {}
+    for a, ia in uidebug_roots(xd, W, e):
+        for path, o in _init_leaves(W, ia):
+            if o + 4 <= len(xd): out[o] = 'raw' if path[:2] == (0, 92) or path == (0, 108) else 's32'
+    return out
+
 def convert(xd, rel, ids, T, fallback=None, W=None):
-    """xd: Xbox section data, rel: parsed BE reloc. fallback(w, xw) -> class for words the walker did not label."""
+    """xd: Xbox section data, rel: parsed BE reloc. fallback(w, xw) -> class for words the walker did not label.
+    uidebugtext init words (uidebug_words) take their class from the PC layout first."""
     W = W or S.walk(xd, rel)
     out = bytearray(xd)
     skip = set(rel.pointer_offsets()) | set(rel.id_offsets())
+    udbg = uidebug_words(xd, W) if os.environ.get('TRUDLC_SCRIPT_UIDEBUG', '').lower() != 'off' else {}
     for w in range(0, len(xd) // 4 * 4, 4):
         if w in skip: continue
         xw = xd[w:w + 4]
         lab = W.lab.get(w)
-        if lab is not None: c = T.best(lab + ('~' + _shape(xw),))
+        if w in udbg: c = udbg[w]
+        elif lab is not None: c = T.best(lab + ('~' + _shape(xw),))
         elif fallback is not None: c = fallback(w, xw)
         else: c = 'raw' if G.is_text(xw) and xw != xw[::-1] else 's32'
         out[w:w + 4] = apply_word(xw, c, ids)

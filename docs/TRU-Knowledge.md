@@ -41,6 +41,8 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Types rebuilt on the PC | A few base types got a different list of values on the PC. There the fix tool finds the value by its name, but only when the PC name is proven from the base game; a guessed name could point at another value, so such a place is left alone | offline | ENGINE 7.1 |
 | Machine room crash | In the DLC 2 machine room the room script reads a saved yes / no flag of a switch 12 bytes too early and gets a different value; the game crashed right after "Machine power turned off". A fix tool corrects this one place in 10 DLC 2 files, as the base game does it in its own scripts | in game (crash) + offline | ENGINE 7.1 |
 | In game | With the same correction on our own data the machine room passed, the checkpoint was saved and DLC 2 was played to the end | in game | ENGINE 7.1 |
+| Debug text boxes | A few DLC screens carry a small debug text box whose settings (on / off, size, colours) had no example in the base game for the converter to learn from; it turned half of each value into a name number. B281 has 415 such values in 24 DLC files; a converter rule now takes them as the PC stores its own debug text box, and a fix tool corrects them in an already converted tree | offline | ENGINE 7.2 |
+| Visible? | These boxes belong to screens the PC game never opens (a "title update missing" error screen and the golden shotgun's unlock screen), so nothing changes on screen | offline | ENGINE 7.2 |
 
 ## Animation and object events
 
@@ -129,3 +131,4 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Ledge depth (B274) | The title update lets Lara grab a ledge above a slightly higher floor than PC 1.1 does. Without it she does not grab one DLC 2 goo-room ledge and falls into the goo; with it she grabs it | in game | EXE_PATCHES B274 |
 | Rock-vein jumps (K13a) | DLC 2 adds new climbing types (rock veins). PC 1.1 does not know their jump settings, so a jump from a ledge aimed at the wrong place; with the title-update rule it aims at the vein | in game | EXE_PATCHES ours.k13a |
 | Camera on a vein | While Lara hangs on a vein the title update switches the camera to a climbing mode; PC 1.1 keeps the normal mode | in game | EXE_PATCHES ours.tu5e7db0 |
+| Golden shotgun in the HUD | The title update taught the HUD one more weapon kind, the golden shotgun; PC 1.1 shows the pistols' icon while it is in hand. A small exe change adds the sixth kind as the title update has it; with it each weapon shows its own icon | in game | EXE_PATCHES ours.tu77bd80, ENGINE 20.2 |

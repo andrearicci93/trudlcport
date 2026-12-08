@@ -10,6 +10,10 @@ Usage: python3 -I tools/locals.py survey      (compare all versions)
        python3 -I tools/locals.py build [out]  -> <out>/mods/local/locals.bin_<NNN> (ModLoader per-language name:
             '%s_%03d' % (path, specMask & ~0x80000000); NNN = 001/002/004/008/016 from the spec low bits, 032 for 0xffffffe0 = GUESS)
             + <out>/locmap_xbox_to_pc.json (Xbox TU string index -> PC string id, for the data converters)
+            --test-weapon-name (opt-in): test_weapon_named() - the placeholder heading PC 5174 (Xbox 1289) of
+            the golden-shotgun unlock screen takes the weapon's name PC 5172 (Xbox 1287) in each language.
+       python3 -I tools/locals.py testweapon IN_DIR OUT_DIR  -> that rule on existing tables (IN_DIR read
+            only): OUT_DIR/locals.bin_<NNN> for the six languages, only id 5174 changed.
 """
 import sys, os, struct, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -127,6 +131,56 @@ def merged(V, spec, m):
         elif x < len(X) and T[x] != X[x]: st['tu_changed_but_pc_differs_kept_pc'] += 1
     return lang, pc, st
 
+# Unlock screen heading (opt-in): the heading of the golden-shotgun unlock screen (script 8:23339, member 1) is the
+# developer placeholder Xbox 1289 (PC 5174), the same on both platforms and untranslated except Dutch; Xbox 1287
+# (PC 5172) is the weapon's name in every language. PC = Xbox + 3885 for these DLC ids (appended by build_map).
+# The original constructor hides the heading and no script opens 23339: a choice for mods that show the screen,
+# not a port fault.
+TEST_WEAPON_IDS = {1289: 5174}
+WEAPON_NAME_IDS = {1287: 5172}
+
+def test_weapon_named(strings, m=None):
+    """Rule (opt-in --test-weapon-name / subcommand testweapon): the placeholder heading PC 5174 (Xbox 1289) of
+    the golden-shotgun unlock screen takes the text of PC 5172 (Xbox 1287, the weapon's name) in the same language.
+    With a map m (build) the two ids are checked against it first. A table where 5172 is empty keeps 5174."""
+    st = collections.Counter()
+    for (xt, pt), (xn, pn) in zip(TEST_WEAPON_IDS.items(), WEAPON_NAME_IDS.items()):
+        if m is not None:
+            assert m.get(xt) == pt and m.get(xn) == pn, 'test weapon id map changed: %s / %s' % (m.get(xt), m.get(xn))
+        if max(pt, pn) >= len(strings) or not strings[pn]: st['test_weapon_name_missing'] += 1; continue
+        if strings[pt] == strings[pn]: st['test_weapon_named_already'] += 1; continue
+        strings[pt] = strings[pn]; st['test_weapon_named'] += 1
+    return st
+
+def rule_dir(src, dst, rule, allowed, title):
+    """One text rule on the six tables in src (read only), written to dst. The source bytes stay as they are; each
+    changed string is appended at the end and only its offset word is repointed (other ids that share the old string
+    keep it). Checks: same count / language, only the ids in allowed differ, every other offset and every source
+    byte unchanged."""
+    os.makedirs(dst, exist_ok=True)
+    ok = True
+    for sfx in ('001', '002', '004', '008', '016', '032'):
+        raw = open(os.path.join(src, 'locals.bin_' + sfx), 'rb').read()
+        lang, st, offs = parse(raw, 'le')
+        new = list(st); stat = rule(new)
+        b = bytearray(raw); offs2 = list(offs)
+        for i in range(len(st)):
+            if new[i] != st[i]:
+                offs2[i] = len(b); b += new[i] + b'\0'
+                struct.pack_into('<I', b, 8 + 4 * i, offs2[i])
+        b = bytes(b)
+        lang2, back, offs3 = parse(b, 'le')
+        diff = [i for i in range(len(st)) if back[i] != st[i]]
+        moved = [i for i in range(len(st)) if offs3[i] != offs[i]]
+        words = {8 + 4 * i + k for i in diff for k in range(4)}   # the repointed offset words
+        kept = all(b[k] == raw[k] for k in range(len(raw)) if k not in words)
+        ok &= (lang2 == lang and len(back) == len(st) and diff == moved and kept
+               and all(i in allowed for i in diff))
+        open(os.path.join(dst, 'locals.bin_' + sfx), 'wb').write(b)
+        print('locals.bin_%s lang %d n %d changed %s source bytes kept %s %s' % (sfx, lang, len(st), diff, kept, dict(stat)))
+    print('%s: %s' % (title, 'ok' if ok else 'FAIL'))
+    return ok
+
 def write_pc(lang, strings, offs_pc):
     """PC layout: index 0 and PC 'missing' ids point at offset 0 (the header) like the shipped PC file."""
     n = len(strings); hdr = 8 + 4 * n
@@ -141,6 +195,11 @@ files_cache = {}
 
 if __name__ == '__main__':
     import json
+    if sys.argv[1:2] == ['testweapon']:
+        sys.exit(0 if rule_dir(sys.argv[2], sys.argv[3], test_weapon_named, set(TEST_WEAPON_IDS.values()),
+                               'testweapon') else 1)
+    test_weapon = '--test-weapon-name' in sys.argv
+    if test_weapon: sys.argv.remove('--test-weapon-name')
     for k in SRC:
         f, e = files(k)
         if f: files_cache[k] = f
@@ -156,6 +215,7 @@ if __name__ == '__main__':
         d = os.path.join(out, 'mods', 'local'); os.makedirs(d, exist_ok=True)
         for spec in SPECS:
             lang, strings, st = merged(V, spec, m)
+            if test_weapon: st.update(test_weapon_named(strings, m))
             offs_pc = parse(files_cache['pcpatch'][spec], 'le')[2]
             b = write_pc(lang, strings, offs_pc)
             back = parse(b, 'le')[1]

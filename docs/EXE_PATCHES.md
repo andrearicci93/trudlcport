@@ -20,18 +20,18 @@ the evidence column point to the fork's own notes; they are not in this reposito
 TU code the PC exe never received is patched into the exe; DLC data are rebuilt by the converter (data rules, not
 part of this catalogue).
 
-45 entries (2026-12-01; `tools/exe_patches.py list` prints the counts):
+46 entries (2026-12-07; `tools/exe_patches.py list` prints the counts):
 
 | Needed for \ Origin | guard | TU | upstream | diag | all |
 |---|---|---|---|---|---|
 | base game | 2 | - | - | - | 2 |
-| DLC 1 | 1 | - | - | - | 1 |
+| DLC 1 | 1 | 1 | - | - | 2 |
 | DLC 2 | 10 | 24 | 3 | - | 37 |
 | tool | - | - | - | 2 | 2 |
 | unknown | 3 | - | - | - | 3 |
-| all | 16 | 24 | 3 | 2 | 45 |
+| all | 16 | 25 | 3 | 2 | 46 |
 
-TU = 19 upstream translations + B274 + 4 own translations (`ours.*`). No entry is needed by both DLCs (`DLCs`) on the
+TU = 19 upstream translations + B274 + 5 own translations (`ours.*`). No entry is needed by both DLCs (`DLCs`) on the
 evidence at hand.
 
 ## What belongs here (and what does not)
@@ -151,6 +151,7 @@ in the fork (upstream played B270 in its VM).
 | ours.k13b | 0x759b01 120 (in place) | TU | DLC 2: markup types 22 / 23 = DLC 2 rock veins (TU-new types; the TU changes no base-game data, fork Knowledge 13) | - | K13b (TU 0x82452198): one type call, 16..20 / 1 / 6 / 4 / 9 / 15 / 22 / 23 -> `[P+0x214]` | JSON | played, not targeted (2026-12-01) |
 | ours.tu5e7db0 | 0x5e7e4a 16, 0x5e7e6a 3 | TU | DLC 2: type 22 -> camera mode 61, a TU climb mode of the doppelganger camera settings (DTP 21237, fork ENGINE 22); markup types 22 / 23 = DLC 2 rock veins (TU-new types; the TU changes no base-game data, fork Knowledge 13) | - | box class 0x5e7db0 (TU 0x822ac0c8): type 22 -> 0x3d (camera mode 61, caller 0x5e8295 -> camera manager +0x58); in game 2026-12-01 hanging on the vein: mode 61, without the patch 1 | JSON | tested in game 2026-12-01 (A/B) |
 | ours.tu6fe790 | 0x6fe798 8, cave 0x83dee8 22 | TU | DLC 2: type 22 vein boxes get no neighbour segment (TU 0x82400598); markup types 22 / 23 = DLC 2 rock veins (TU-new types; the TU changes no base-game data, fork Knowledge 13) | - | segment step 0x6fe790 (TU 0x82400598): -1 for flag 0x400000 **or type 22**; alternative to the segment-step part of `up.s7.wallrun` | `f7 c6 00 00 40 00 74 05` / `e8 4b f7 13 00 75 06 90` | played, not targeted (2026-12-01) |
+| ours.tu77bd80 | 0x77be4c 1, 0x77bfb8 4, 0x83dc60 10, 0x83dc6c 20 | TU | DLC 1: weapon kind 5 = the golden shotgun (DLC 1 reward 219); the TU function 0x8247dbc0 has a sixth case, retail 0x82478168 and PC 1.1 stop at 4; in game 2026-12-07 (fork, DLC 1) with the entry the golden shotgun shows its own HUD icon | - | HUD weapon icon 0x77bd80 (TU 0x8247dbc0): kind 5 -> `wp_dlc_gold_shotgun` instead of the default `wp_handgun` (the name picks the icon); compare 4 -> 5, sixth table entry in the int3 padding after the table, case + name in the `.text` zero tail; bytes below | JSON | tested in game 2026-12-07 |
 
 `ours.k13a` bytes (64 B at 0x5d5930; identical to the run-time patch the fork wrote on 2026-11-30; the catalogue
 builder checked both):
@@ -185,6 +186,32 @@ handles at run time (type 22 skips the angle); they are not in this catalogue.
 `[this+0x58]` and sets byte `+0x7d`; +0x58 is the camera mode of the camera manager 0xe804f0 (fork ENGINE 22: TU mode +0x54
 = PC +0x58), read by offset match, not live. TU type 22 -> 0x3d = camera mode 61, one of the TU climb modes 60..63 of
 the doppelganger camera settings (TU DTP 21237; the PC settings DTP 20 has no entry for 58..63).
+
+**HUD weapon icon 0x77bd80 (`ours.tu77bd80`, 2026-12-07)**: the function that names the weapon in Lara's hand for
+the HUD (`uigamedata`; the HUD shows no text, the name picks the weapon icon) switches on the weapon kind (byte +4 of
+the weapon data). PC 1.1 and the retail exe compare with
+4 (`cmp eax,4; ja 0x77bf35; jmp [eax*4+0x77bfa4]`, five cases `wp_uzi`, `wp_shotgun`, `wp_assault_rifle`, `wp_tranq`,
+`wp_speargun`); the TU compares with 5 (TU 0x8247dc94) and its sixth case (0x8247dd10) names `wp_dlc_gold_shotgun`, the
+only code reference of that name in the TU image. On PC 1.1 kind 5 takes the default branch 0x77bf35, which returns
+the preset `wp_handgun`: the HUD shows the pistols' icon while the golden shotgun is in hand. The entry needs no new section:
+
+- 0x77be4c: the compare's immediate 4 -> 5 (`83 f8 04` -> `83 f8 05`).
+- 0x77bfb8: the sixth table entry (`60 dc 83 00` = 0x83dc60) in the int3 padding right after the five-entry table
+  (0x77bfb8 .. 0x77bfbf; the next function starts at 0x77bfc0). No branch lands in it, and the table address has one
+  reference, the `jmp` at 0x77be53 (byte search and rel32 scan of the Steamless exe).
+- 0x83dc60 (10 bytes): `push 0x83dc6c; jmp 0x77bf6a` (`68 6c dc 83 00 e9 00 e3 f3 ff`). 0x77bf6a is the common tail
+  where every original case continues after pushing the address of its name; 0x4a2a90 there copies the `const char *`.
+  The original cases push a stack buffer they filled, this case pushes a constant: the same single push.
+- 0x83dc6c (20 bytes): `wp_dlc_gold_shotgun` and its NUL; it ends at 0x83dc80, where the `up.dlc2data` cave starts.
+
+0x83dc60 .. 0x83dc7f is zero and unreferenced in the Steamless, build_exe.sh, B138, B270, B274, `ours` and `ours_b138`
+exes and in the exe of chain stage 37 (`padshadow`); the GOG exe after `gog_exe_normalize` equals the Steamless exe.
+The first zero byte of that run (0x83dc5f) is left alone. Offline proof: `tools/exe_patches.py build` with this entry on
+the `ours_b138` and the `b274` profile (md5 `ba0568fb46a6c9f9b6ef1f5bfb7b53a3` and `746e02d9da5cb2237d45f9ce26681fbd`);
+`diff` against the profile exe = exactly the three ranges of this entry; the new case decoded and followed to the name
+and to 0x77bf6a. In game 2026-12-07 (fork, DLC 1, the `ours_b138` exe with this entry): the golden shotgun, the
+pistols and the shotgun each show their own HUD icon. The fork's run-time form of the same logic (a six-entry copy of
+the table in plugin memory, 2026-12-06) refused the changed bytes in that run, so the icon came from the exe alone.
 
 ## Profiles and the tool
 
@@ -245,3 +272,5 @@ Settled on 2026-12-01: the "index 6 -> 7" of fork ENGINE 14.1 (TU 0x8245fde8 / 0
   objects before trusting it.
 - Needed for `unknown` (`up.laa`, `up.lighttex`, `up.reticle`) and the single DLC 1 entry (`up.soundplex`, file of the
   null node not named): an exe without the entry and a play test of the matching DLC would decide.
+- `ours.tu77bd80`: tables that pick something by weapon kind without a compare (holster, model) were not searched for
+  kind 5.

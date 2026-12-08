@@ -1,0 +1,8 @@
+{
+ "rule": "Xbox Symbol ids above xbox_max are DLC-new: PC id = Xbox id + shift (shift = pc_max - xbox_max). Fixed numbers, read by tools/dlc_generic.py instead of being recomputed from the learned base map (work/generic/idmap.json), so every build that uses this rule writes the same DLC Symbol values. fixed_pairs are base Symbol pairs that hold whatever the learned map contains.",
+ "xbox_max": 16348,
+ "pc_max": 16828,
+ "shift": 480,
+ "fixed_pairs": {"16348": 10718},
+ "evidence": "xbox_max = largest Xbox Symbol of the base map (pair 16348 -> 10718 in the map the B270 kit was built with; a map rebuilt without that pair ends at 16347 and gives 481). pc_max = largest PC Symbol seen anywhere (patch.000 generalbank script names; the largest mapped PC value is 16800). The B270 kit's DLC scripts use 480 (38 220 script values checked by the community fork, none at 481)."
+}

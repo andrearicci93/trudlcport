@@ -67,6 +67,15 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | B281: 8 words - `dlc1_uo_raft_bridge` DTP 20763 and `dlc1_uo_raft_bridge_spawned` DTP 23465, records 1 / 2 / 3 / 5 `+0x004` (raw on the base): Xbox `41010000`, PC `00000141` (swapped as u32). `fix` sets a word only when its PC bytes are another order of the Xbox bytes, never a relocated slot, in every copy of the DTP (the engine loads the first) | offline |
 | Effect | what bytes `+0x004` / `+0x005` select is not known; whether the raft bridge particles look different in game was not checked | hypothesis |
 
+### 5.1.1 Texture lists of the object data
+
+| Item | PC | Level |
+|---|---|---|
+| Layout | in the object data DTP (5.1) `u16 [D+0x64]` groups at the internal pointer `[D+0x68]`, each `{u32 n; u32 texture id[n]}`; the ids are kind-A id references of type 5, the counts are never relocated | offline |
+| Reader | after an object load `0x54e89c` calls `0x52b360`, which masks texture ids of the object data with `0x1fff` in place (particle records `+0x110`, five more record arrays, then every id of these groups); the group walk trusts `n` | offline |
+| Fault | a count left in Xbox byte order (4 -> `0x04000000`) makes the walk write past the section: AV at `0x52b4a0`. B288 / B289: `dlc_fx_cine_thrall_death` DTP 20369, group 4 of 7 (the word was padding in the pack10 copy); crash entering `dlc2_ceremony_room` and on resuming a save there | in game 2026-12-09: crash with and without plugins; with the count fixed the save resumes, no crash |
+| Rule | `texcount` (`tools/texlist_count_fix.py`): n must equal the run of type-5 references after the count word; a byte-swapped n equal to the run is fixed, anything else stops. B287: 598 groups, all equal; B289: 1 to fix; B290: 601 equal | offline |
+
 ### 5.2 Object and anim event lists
 
 | Item | PC | Level |

@@ -23,6 +23,9 @@ Detail: `docs/ENGINE.md` 20.1 and 21.1.
 ## Particle and light record bytes
 Detail: `docs/ENGINE.md` 4.1 and 5.1.
 * Particle records (0x17c B, object data DTP `[+0x10]`, count u16 `+0x0c`): 66 of 95 word offsets have one byte class on all base objects (471 objects, 11 032 records, 328 877 informative samples, 0 against; offline, `tools/particle_light_bytes_fix.py proof`). B281: `+0x004` (raw) swapped as u32 in 4 records each of `dlc1_uo_raft_bridge` / `dlc1_uo_raft_bridge_spawned` (8 words); `fix` then `scan` exit 0 (offline).
+* Object texture lists (object data DTP `u16 [+0x64]` groups `{u32 n; ids}` at `[+0x68]`): `0x52b360` masks every id with
+  `0x1fff` after an object load and trusts n; a count in Xbox byte order crashed at `0x52b4a0` (B288 / B289
+  `dlc_fx_cine_thrall_death`, in game 2026-12-09). Rule and tool: `docs/ENGINE.md` 5.1.1, `tools/texlist_count_fix.py`.
 * Unit light records (0xe0 B, Level `+0x74` -> unit DTP): the light build reads 16 words only as bytes, and the base game keeps the Xbox bytes in all 9 168 such words of 573 records but one re-authored word (offline, same tool). B281: `+0xa8` swapped as u32 in `dlc2_treasure_room_cine` and `dlc_level2_start` (2 words); `fix` then `scan` exit 0 (offline). The effect of both in game is not checked.
 
 ## Shaders

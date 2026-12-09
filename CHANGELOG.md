@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## Texture catalog — Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `tools/tex_catalog.py` + `docs/CATALOGS.md`: catalog of every texture section and loose `.raw` image of the PC archives (`base`, with a `generalbank.drm` filter) and of the converted tree (`shared`, `dlc1`, `dlc2` from the kit manifest): id, owner DRMs, size, format, alpha, md5, a ring score, small PNG previews, and the texture ids referenced through relocations that no section of the scope provides (DLC: resolves in `shared` / `base` / nowhere). Output in `out/catalog/textures/` (never committed) | Offline: `--selftest` (synthetic DXT1 / DXT5 / `.raw`, missing id); full run on the PC archives and B290_texcount |
+
 ## Release kit tools — Dec 2026 (no build change)
 
 | Area | Change | Status |

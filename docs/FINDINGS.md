@@ -189,6 +189,14 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
   the kit bytes by default (md5 gate) and writes the base-rule form with `--tu-form`. Offline; not heard in game.
 
 
+## UI widget members (generalbank screens, offline, Dec 2026)
+* A script member's type is the Script named by its DataType union (kind-B id relocation of type 8), named by that
+  Script's nativeName: PC `uibitmap` 89, `uitext` 92, `uidebugtext` 91, `uirenderimage` 86. PC generalbank has 52
+  screen scripts (all under `uiscreen` 93) with 1404 widget members.
+* Init block +0x5c holds the content: `uibitmap` = texture section id (kind-A id relocation type 5, resolves in the
+  same DRM on every instance, PC and Xbox), `uitext` = locals.bin string index, `uidebugtext` = pointer to the text.
+  Position / size / rotation fields are inferred only (`docs/ENGINE.md` 7.3, `tools/ui_catalog.py`).
+
 ## Golden shotgun (DLC 1 reward 219, Dec 2026)
 Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.
 * HUD icon: `0x77bd80` names the weapon in hand by its kind, and the name picks the HUD icon; PC 1.1 knows kinds 0..4,

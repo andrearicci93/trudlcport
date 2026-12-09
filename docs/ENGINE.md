@@ -111,6 +111,21 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data (B281) | 415 wrong words in 46 members of 24 unit DRMs (19 script ids): the golden shotgun's unlock screen (`dlc_dungeon` script 23339, member 2: 10 words) and 45 copies of the countdown digit of a "title update missing" error screen (9 words each, e.g. script 22902 +0x1054 flag 1, +0x1088 / +0x108c 0.1). Converted with the rule exactly these 415 words change, each to the Xbox value in PC order; no word outside these leaves changes (`uidebug_words` on the Xbox originals of the 24 DRMs, compared with B281 and with a build of the fork that has the same fix) | offline |
 | Visible? | the error screen opens only where the profile menu's title-update query (`uiprofilemenu` native 18) answers "not found"; on PC 1.1 that native returns the constant 2 (`0x798580`), so the screen is never built. Script 23339 has no opener in the DLC data on either platform. The rule restores Xbox values; nothing changes on screen in the shipped game | offline |
 
+### 7.3 UI widget members and their init blocks (generalbank screens)
+
+Catalog and per-field evidence: `tools/ui_catalog.py`, `docs/CATALOGS.md` "UI script catalog". Offsets are from the
+init block (DataMember +16 -> word -> block). Same offsets on PC and Xbox TU (every check below passes on both).
+
+| Item | PC | Level |
+|---|---|---|
+| Member type | DataMember +8 (DataType union) is a kind-B id relocation of type 8 = the type's Script; the type name is that Script's nativeName (root +0x10). PC: `uibitmap` 89 (userType 320), `uitext` 92 (301), `uidebugtext` 91 (331), `uimeter` 204 (1343), `uidynamicbitmap` 245 (2703), `uirenderimage` 86 (306). Every screen script has super `uiscreen` (93) or a script derived from it | offline |
+| Common header | `uibitmap`, `uitext`, `uidebugtext`, `uimeter`, `uidynamicbitmap` share one header: +0x18 / +0x1c / +0x20 x, y, z (f32, UI units, centre 0, +y down, z = layer), +0x24..+0x2c a second vec3 (meaning unknown), +0x34 / +0x38 width, height (UI units), +0x40..+0x48 rotation in degrees, +0x4c colour ARGB | inferred (value ranges, texture aspect ratios, ring symmetry; not read from code) |
+| uibitmap +0x5c | texture section id: kind-A id relocation of type 5, names a texture section of the same DRM on every instance (PC 488, Xbox 324) | offline |
+| uitext +0x5c | locals.bin string index (all 534 valid; strings fit the screen) | offline |
+| uidebugtext +0x5c | internal pointer to the literal text | offline |
+| uirenderimage | own layout: +0x08 / +0x0c x, y and +0x14 / +0x18 width, height as screen fractions, +0x10 depth, +0x20 colour; +0x24 / +0x28 / +0x2c pointers to C strings, +0x28 = image name (`dlc_outfit_costume_a`..) | fractions and image name inferred; string pointers offline |
+| Negative control | with every offset moved by +4 or -4 all eight layout checks fail (`--selftest`) | offline |
+
 ## 9. Uber objects (state graph in a DTP)
 
 ### 9.1 Object command table

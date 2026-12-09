@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 36 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 37 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`.
@@ -9,7 +9,8 @@ reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain
 |---|---|---|
 | Steamless output (input) | `56d1ce2dffa62f16354063da2df44d5a` | - |
 | B270 kit exe | `2b7ee74c37394be208195efd0952cd5f` | 35 `cs2` |
-| current (B274) | `eee91f786b7d198a51de2b2d7c7cddab` | 36 `tu616` |
+| B274 | `eee91f786b7d198a51de2b2d7c7cddab` | 36 `tu616` |
+| current (B289) | `746e02d9da5cb2237d45f9ce26681fbd` | 37 `tu77bd80` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.

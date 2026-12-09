@@ -20,7 +20,7 @@
 |---|---|---|
 | Symbols | `tools/dlc_generic.py` takes the DLC-new Symbol rule from `docs/data/dlc_symbol_shift.json` (Xbox max 16348, PC max 16828, shift 480, fixed pair 16348 -> 10718) instead of the learned map's maxima, so the project and the community fork write the same DLC Symbol values. Same output as before on our map | Offline: `DlcIds.sym` equal on all 65 536 values; a map without 16348 now gives the same table (before: 49 186 values one higher, plus 16348 itself; on the fork's map also one guessed base Symbol that had taken PC 10718, which now gets 40000 + Xbox id, as two Xbox Symbols must not share one PC name) |
 
-## B283–B289 — Dec 2026 (Windows; offline only, kit not published, not played yet)
+## B283–B289 — Dec 2026 (Windows; offline only, not played yet; B289 kit published as a test pre-release)
 
 Each build applies the merged check / fix tools to the previous one, in sequence; on the final tree every scan / check of those tools exits 0, the base-game proofs pass (Xbox base layers available) and `libgate` passes at derive time.
 
@@ -33,6 +33,8 @@ Each build applies the merged check / fix tools to the previous one, in sequence
 | B287_rays | B286 + rule `unitid` extended to every UnderWaterRay record (#40 fixed only record 0): 20 words in 5 DRMs (8 Symbol-map values, 12 ids swapped as u32 in `dlc_dungeon`). Data parity: the ids name no DLC instance, so no visible change is expected | Offline |
 | B288_pack11 | B287 (#42) + the pack11 copy of the 9 names present in two packs (Xbox archive priority), rebuilt keeping the shipped sections pack11 did not change. 9 DRMs | Offline |
 | B289_uidebug | B288 + #48 `tools/uidebugtext_fix.py`: 415 `uidebugtext` init words (flags, floats and colours that the converter had written as Symbol u16 halves) in 46 members of 24 unit DRMs: the golden shotgun unlock screen (`dlc_dungeon` script 23339) and the countdown digit of the title-update error screen. PC 1.1 does not show these screens, so no visible change is expected. 24 DRMs | Offline: 19 gates exit 0, `build_chain.py replay B289_uidebug` = B289 (488 files) |
+| B289 exe | B274 exe + exe chain stage 37 `tu77bd80` (`work/ws/b289_hudicon/patch_tu77bd80.py`, catalogue entry `ours.tu77bd80`): weapon kind 5 = the golden shotgun gets its own HUD icon, as in the title update (PC 1.1 shows the pistols' icon). md5 `746e02d9` | Offline: `rebuild.py catena` from the Steamless output reproduces every stage; `exe_patches.py diff` = the 3 ranges of the entry, profile `b289`; same bytes the community fork played on 2026-12-07 (icon seen in game there), not played with our exe |
+| B289 kit | `build_release_kit.py`: shader gate (0 ABS_CONST / SINCOS_SAME, 0 of 2547 PS with two constant registers), 483 of 484 files patched from the player's own files (only `MD5.txt` carried as written), 38.1% literal, manifest `docs/data/B289_uidebug.kit_manifest.json` | Offline: install test into a scratch game folder = B289 + exe by MD5 (484 files + `tru.exe`), `--verify` 485 OK |
 
 ## Installer — Dec 2026 (not in a published kit yet)
 

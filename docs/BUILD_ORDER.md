@@ -14,7 +14,8 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
   column of its `manifest.tsv` names the build that last changed each file.
 - **B271..B289** each apply one step to the previous build. All of them are checked offline only (gates green), none
   was played as a whole yet.
-- The exe is built separately (`scripts/build_exe.sh`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
+- The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
+  The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`).
 
 ## The chain
 

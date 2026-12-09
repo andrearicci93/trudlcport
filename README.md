@@ -5,7 +5,7 @@ This project ports the **Xbox 360-only DLC of Tomb Raider: Underworld** to the *
 - **Beneath the Ashes** (DLC1) can be played from the start to the end credits.
 - **Lara's Shadow** (DLC2) can be played as the doppelganger through its levels. Its ending is fixed offline but has not yet been confirmed in game.
 
-Latest build: **B289** (test pre-release, build `B289_uidebug`) → [Releases](https://github.com/andrearicci93/trudlcport/releases). Previous: **B270** (`B270_acqua`).
+Latest build: **B289** (test pre-release, build `B289_uidebug`) → [Release v-B289](https://github.com/andrearicci93/trudlcport/releases/tag/v-B289). Previous: **B270** (`B270_acqua`).
 
 B270_acqua is B269_nativo (B269_tubi plus native-D3D9 shader fixes) plus a fix for black water in the DLC1 dungeons. B269_tubi was tested in the VM; B269_nativo is in its first VM test; B270_acqua was installed in the VM: the black water of the DLC1 dungeons is fixed (it now looks translucent, like on Xbox).
 
@@ -34,7 +34,7 @@ On the Steam PC game, no emulator:
 
 > **Temporary test kit.** The B289 kit attached to the release is a test build for a few testers. It still carries about 38% of the installed bytes literally inside the patches (see Legal). The final release will not: the installer will recreate every file from your own game data.
 
-1. From [Releases](https://github.com/andrearicci93/trudlcport/releases/latest) download `install_dlc.py`, `tex_convert.py`, `credits_convert.py` and `trudlcport-kit-B289.zip`. Put them in one folder and unzip the kit there into a folder named `kit`.
+1. From the [B289 release](https://github.com/andrearicci93/trudlcport/releases/tag/v-B289) download `install_dlc.py`, `tex_convert.py`, `credits_convert.py` and `trudlcport-kit-B289.zip`. Put them in one folder and unzip the kit there into a folder named `kit`.
 2. Run Steamless on `<game folder>\tru.exe`. It writes `tru.exe.unpacked.exe` next to it; leave that file there.
 3. Close the game and check your files first. This step writes nothing:
    `python install_dlc.py --game "<game folder>" --dlc "<folder with the Xbox files>" --kit kit --check`

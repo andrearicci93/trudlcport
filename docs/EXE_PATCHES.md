@@ -62,6 +62,7 @@ fixes); the origin (TU, conversion, upstream) is a separate column.
 | B138 | `5560abacbc6968cdc17871c3ec8ca21c` | upstream chain stage `reticle` (B117) = B138 kit exe = the exe the fork plays | `b138` |
 | B270 | `2b7ee74c37394be208195efd0952cd5f` | upstream B269 / B270 exe (`tools/win_diag/fix_exe.py`, chain stage `cs2`) | `b270` |
 | B274 | `eee91f786b7d198a51de2b2d7c7cddab` | upstream chain stage `tu616` (`work/ws/exe_chain/tools/chain.py`); not published as an exe | `b274` |
+| B289 | `746e02d9da5cb2237d45f9ce26681fbd` | B274 + `ours.tu77bd80`: upstream chain stage `tu77bd80` (`work/ws/b289_hudicon/patch_tu77bd80.py`); the B289 kit exe | `b289` |
 | ours | `6f795ed40271b3d91a45e654486b3de8` | B274 state, K13 as our in-place translation (`ours.k13a` / `ours.k13b`) + `ours.tu5e7db0` | `ours` |
 | ours_b138 (first) | `2ce1444f1a2bded1b6a7ac5ced9b3e1e` | B138 + `B274` + `ours.k13a` + `ours.k13b` + `ours.tu5e7db0` (no upstream payload), 2026-12-01 | `ours_b138_0112` |
 | ours_b138 | `a077a515b3d674faab281e8651a0d065` | the first ours_b138 + `ours.tu6fe790` (hook + cave in the `.text` zero tail, no new section); the exe the fork played on 2026-12-01 | `ours_b138` |
@@ -70,7 +71,7 @@ Every profile was rebuilt in our fork on 2026-12-01 from the Steamless output an
 (md5 MATCH: `build_exe_sh` `f47814ff`, `b138` `5560abac`, `b270` `2b7ee74c`, `b274` `eee91f78`, `ours` `6f795ed4`,
 `ours_b138_0112` `2ce1444f`, `ours_b138` `a077a515`); the build mode used for that is not part of this repository.
 The four upstream md5 values (build_exe.sh, B138, B270, B274) came out exactly, so the catalogue covers every byte
-upstream changes. The upstream chain itself (35 stages + `tu616`, stage -> md5 -> script) is in
+upstream changes. The upstream chain itself (35 stages + `tu616` + `tu77bd80`, stage -> md5 -> script) is in
 `work/ws/exe_chain/CATENA.md` / `tools/chain.py`; most stage scripts are not in this repository, so the catalogue
 takes those bytes from the exe compare (Steamless -> B270, 1306 changed bytes outside the new sections, every one
 assigned to exactly one entry; `diff` Steamless -> B270: 106 ranges, all catalogued).
@@ -151,7 +152,7 @@ in the fork (upstream played B270 in its VM).
 | ours.k13b | 0x759b01 120 (in place) | TU | DLC 2: markup types 22 / 23 = DLC 2 rock veins (TU-new types; the TU changes no base-game data, fork Knowledge 13) | - | K13b (TU 0x82452198): one type call, 16..20 / 1 / 6 / 4 / 9 / 15 / 22 / 23 -> `[P+0x214]` | JSON | played, not targeted (2026-12-01) |
 | ours.tu5e7db0 | 0x5e7e4a 16, 0x5e7e6a 3 | TU | DLC 2: type 22 -> camera mode 61, a TU climb mode of the doppelganger camera settings (DTP 21237, fork ENGINE 22); markup types 22 / 23 = DLC 2 rock veins (TU-new types; the TU changes no base-game data, fork Knowledge 13) | - | box class 0x5e7db0 (TU 0x822ac0c8): type 22 -> 0x3d (camera mode 61, caller 0x5e8295 -> camera manager +0x58); in game 2026-12-01 hanging on the vein: mode 61, without the patch 1 | JSON | tested in game 2026-12-01 (A/B) |
 | ours.tu6fe790 | 0x6fe798 8, cave 0x83dee8 22 | TU | DLC 2: type 22 vein boxes get no neighbour segment (TU 0x82400598); markup types 22 / 23 = DLC 2 rock veins (TU-new types; the TU changes no base-game data, fork Knowledge 13) | - | segment step 0x6fe790 (TU 0x82400598): -1 for flag 0x400000 **or type 22**; alternative to the segment-step part of `up.s7.wallrun` | `f7 c6 00 00 40 00 74 05` / `e8 4b f7 13 00 75 06 90` | played, not targeted (2026-12-01) |
-| ours.tu77bd80 | 0x77be4c 1, 0x77bfb8 4, 0x83dc60 10, 0x83dc6c 20 | TU | DLC 1: weapon kind 5 = the golden shotgun (DLC 1 reward 219); the TU function 0x8247dbc0 has a sixth case, retail 0x82478168 and PC 1.1 stop at 4; in game 2026-12-07 (fork, DLC 1) with the entry the golden shotgun shows its own HUD icon | - | HUD weapon icon 0x77bd80 (TU 0x8247dbc0): kind 5 -> `wp_dlc_gold_shotgun` instead of the default `wp_handgun` (the name picks the icon); compare 4 -> 5, sixth table entry in the int3 padding after the table, case + name in the `.text` zero tail; bytes below | JSON | tested in game 2026-12-07 |
+| ours.tu77bd80 | 0x77be4c 1, 0x77bfb8 4, 0x83dc60 10, 0x83dc6c 20 | TU | DLC 1: weapon kind 5 = the golden shotgun (DLC 1 reward 219); the TU function 0x8247dbc0 has a sixth case, retail 0x82478168 and PC 1.1 stop at 4; in game 2026-12-07 (fork, DLC 1) with the entry the golden shotgun shows its own HUD icon | tu77bd80 / B289 | HUD weapon icon 0x77bd80 (TU 0x8247dbc0): kind 5 -> `wp_dlc_gold_shotgun` instead of the default `wp_handgun` (the name picks the icon); compare 4 -> 5, sixth table entry in the int3 padding after the table, case + name in the `.text` zero tail; bytes below | JSON | tested in game 2026-12-07 |
 
 `ours.k13a` bytes (64 B at 0x5d5930; identical to the run-time patch the fork wrote on 2026-11-30; the catalogue
 builder checked both):
@@ -212,6 +213,11 @@ the `ours_b138` and the `b274` profile (md5 `ba0568fb46a6c9f9b6ef1f5bfb7b53a3` a
 and to 0x77bf6a. In game 2026-12-07 (fork, DLC 1, the `ours_b138` exe with this entry): the golden shotgun, the
 pistols and the shotgun each show their own HUD icon. The fork's run-time form of the same logic (a six-entry copy of
 the table in plugin memory, 2026-12-06) refused the changed bytes in that run, so the icon came from the exe alone.
+
+Upstream chain stage 37 `tu77bd80` (`work/ws/b289_hudicon/patch_tu77bd80.py`, B289) writes the same bytes on the B274
+exe: it asserts the input md5, the five-entry table and its single reference, and that 0x83dc5f..0x83dc7f is zero and
+unreferenced. Output `746e02d9da5cb2237d45f9ce26681fbd` (profile `b289`) = the fork's build of `b274` + this entry above;
+`rebuild.py catena` reproduces it from the Steamless output. Not played yet with our exe.
 
 ## Profiles and the tool
 

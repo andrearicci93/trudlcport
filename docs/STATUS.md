@@ -61,7 +61,7 @@ pillar_of_doom data reference (dungeon) · global sound-info table from the Xbox
 | Occasional crash right at game start (FMOD audio init fails and the game ignores the error) | start the game again |
 | "A problem has occurred with your display driver" on a real GPU (reported 20 Oct 2026) | cause: 2 shader forms rejected by Windows' D3D9 on AMD; fixed in B133, came back in B147–B268, fixed again in B269 (offline). See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | Physics and camera tied to the frame rate (base game) | lock the game to 60 fps |
-| Golden shotgun (unlocked after all treasures) depends on title-update scripts/tables the PC exe lacks | may not work or crash when equipped; untested |
+| Golden shotgun (unlocked after all treasures) depends on title-update scripts/tables the PC exe lacks | B289 restores its unlock-screen data and its HUD icon (exe stage `tu77bd80`, as the title update; seen in game on the community fork); not yet played in our builds |
 | Material 23211 (dungeon) texture layout | small visual defect |
 | Blue reflection on Lara at the four thrall portals (balcony) | probably faithful to Xbox |
 | ~200 data words of mechanical objects with no offline rule | would show as odd behaviour of a mechanism; report it |

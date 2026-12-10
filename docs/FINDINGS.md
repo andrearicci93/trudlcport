@@ -213,6 +213,14 @@ Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.
   the right id equals the Xbox pack11 English text, for none of the 993 the old one (offline). 110 fields of PC base
   copies (DLC 2 Script 72 members 54..59, Script 73) are the PC game's own data and are not written.
   `tools/uitext_id_fix.py` (`scan` / `fix`, re-scan 0). Not seen in game.
+* UI element init words (`docs/ENGINE.md` 7.4): the other init words of the same UI members (floats, u32 fields,
+  the colour `ff606060`, the PC-only field behind the text id) were classed per label, not per field. B291: 2 387 words
+  in 31 scripts of 24 unit DRMs; the text ids of these members are already right there (B291_uitextid, same 177 values).
+  One of them is the flags word of the caption screen 26728's colour timeline (`+0x628`, `00010000` instead of
+  `00000100`): the timeline never notifies the screen at its end, and the game stays black and paused after the
+  treasure room cinematic of ceremony visit 2. In game, same save, only the four DRMs with 26728 swapped: black with the
+  B289 files, plays on with the fixed ones. `tools/ui_init_fix.py` (`proof` / `scan` / `fix`, re-scan 0), gate
+  `tools/ui_text_init_scan.py`.
 * Unlock screen heading (text 5174; our choice, not a port fault): the heading of the unlock screen (script 23339,
   member 1) is a developer placeholder, Xbox 1289 = PC 5174, the same on both platforms and untranslated except
   Dutch; the original constructor hides it and no script opens 23339. `tools/locals.py` has an opt-in rule

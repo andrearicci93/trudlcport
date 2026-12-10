@@ -1,0 +1,11 @@
+{
+ "rule": "Type-8 ids that a build step renumbered after the conversion, for tools/dlc_script_pairs.py (an Xbox script whose converted PC id is `old` is also looked up under `new`). B276_scriptclash (work/ws/b276_scriptclash/scriptclash_fix.py, issue #5): the DLC 2 thrall base class was converted under the id of an always-resident PC script (generalbank 12433) with another instance layout and renumbered. Entries never change.",
+ "ids": [
+  {
+   "type": 8,
+   "old": 12433,
+   "new": 26893,
+   "note": "DLC 2 thrall base class (Xbox 8453, pack11): instance size 8, health +4; resident main-game 12433: size 16, playersensor +4 / +8, health +12 (B276_scriptclash)"
+  }
+ ]
+}

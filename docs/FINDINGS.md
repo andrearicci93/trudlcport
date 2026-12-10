@@ -223,3 +223,17 @@ conversion wrote):
 The first three are in the fork's tree and were seen in game. `+0xed20` = 6 is the TU value and was **not tested in
 game** (the fork still has 5). The words matter only with the TU script 6; the fork's build steps for that port can
 follow as a separate PR.
+
+## Base-twin check of the converted DLC (offline, Dec 2026)
+Tool: `tools/base_twin_check.py TREE` (read-only).
+* Offline: on B291 and on B292 (253 DLC DRMs with an Xbox source), 31 879 sections of types 2 / 7 / 8 / 11 are base copies
+  the DLC did not change (normalised Xbox content = an Xbox base content of the same id). 31 838 equal the PC base content
+  byte for byte. The other 41 are scripts PC 213 (27 DRMs) and 66 (14 DRMs) with another size than the PC base; their
+  Xbox content matches another Xbox base version of the id (`loose`). These are version mismatches between the stores, not
+  proven conversion faults.
+* Offline: 5 294 base sections the DLC changed have one layout on all four sides (Xbox DLC, Xbox base, PC base, PC DLC).
+  In every one of them, each word the DLC left equal to the Xbox base is the PC base word. 268 sections of another size and 2 with
+  other relocations are skipped. That is the case of the DLC 1 copies of Script 72 (a re-authored UI script): their init words
+  were wrong in B291 and are covered by `tools/ui_init_fix.py` (B292), not by this check.
+* The harness was sanity-checked on a copy of `dlc_caverns`: one changed word in an unchanged base copy and one u16-swapped
+  word in a checked DLC-changed section are each reported (exit 1).

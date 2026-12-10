@@ -100,6 +100,19 @@ Detail: `docs/ENGINE.md` 13.7; catalogue `docs/DATA_FIXES.md`.
 * The `_extension` objects of the DLC 2 thralls (object data type `0x3d`, read by the Xbox title update at 47 places) have no base twin; the converter typed their words by the learned table. Field widths from the TU readers, the embedded hit reaction struct from the base enemies (19 pairs, 9 405 words, 0 contradicting), the move records they point at by the melee record table (offline, `tools/thrall_extension_fix.py proof`). B281: 196 + 33 words in 3 DRMs; `fix` then `scan` pass (offline).
 * Two value faults: the anim id at `+0x3c` of the viking extension went through the object id remap (Xbox 108 = `co_recorder` -> PC 124); the owner id at `+0x08` holds Xbox + 5 in B281 (932 / 936 / 948 instead of 927 / 931 / 943), ids of other objects in the build's own object list. `objlists.build_remap` keeps DLC ids, so the PC value is the Xbox id (offline).
 
+## Jump records of the DLC 2 player (issue #68, goo room)
+Detail: `docs/ENGINE.md` 12.2; catalogue `docs/DATA_FIXES.md` D.jumpflags.
+* The flag word `+0x2c` of a jump record decides at `0x771c96` whether the target search may pick the box Lara hangs
+  on (bit `0x10`) or excludes the whole box (bit `0x20`). In `doppelganger_casual` the converter sent it through the DTP
+  id map (Xbox DTP 1056 -> PC DTP 857): `0x420` -> `0x359` in 17 jump kinds, among them the hang kinds 86 / 87. At the
+  end of a ledge piece of a round goo tub the search then finds Lara's own ring and the chart takes the ledge end jump
+  #522 / #523 instead of the shimmy. The base pairs keep the word as a byte-swapped u32 (`lara` / `lara_casual`: 212 /
+  212 records, 34 of them `0x420`), `tools/jump_flags_fix.py proof`.
+* B289 (offline): 34 words in 2 DRMs (`doppelganger_casual` 17, its clone `dlc_doppel_costume_a` 17; B270 the same);
+  the 6 other player DRMs with an Xbox source have 0. `fix` then `scan` 0. Played 2026-12-10 with these files: kit
+  without the step = #522 / #523 at the tub ends and one death with full health; with the step 0 x #522 / #523 (two
+  sessions, a full circle around the top tub). The cause of death after #522 / #523 is not known.
+
 ## Uber object command table (machine column)
 Detail: `docs/ENGINE.md` 9.1.
 * The object command table of an uber block (`+0x10` count, `+0x14` entries {word, record count, records}, records {link index, message kind, value}) holds u32 words only: the base game has all 1 214 informative words byte-reversed Xbox -> PC, 0 kept (offline, `tools/uber_record_order_fix.py proof`, which also proves the other uber record rules R1 - R7 with 0 words to change). The executor `0x4d77a0` skips a record whose link index is out of range; a command value that no transition matches is dropped silently.

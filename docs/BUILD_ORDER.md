@@ -1,4 +1,4 @@
-# Build order (B270 -> B289)
+# Build order (B270 -> B300)
 
 How the current builds are made, step by step. The chain is data in `tools/build_chain.py` (`STEPS`): parent, exact
 commands, number of files changed. This page explains it; `docs/LINEAGE.md` covers the history up to B90.
@@ -12,8 +12,9 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 - **B270_acqua** is the root of this chain and the newest build with a published kit (`docs/data/B270_acqua.kit_manifest.json`).
   It is the result of B1..B270 (conversion, overlays, fixes); that history is not replayable as one script. The `origin`
   column of its `manifest.tsv` names the build that last changed each file.
-- **B271..B289** each apply one step to the previous build. All of them are checked offline only (gates green), none
-  was played as a whole yet.
+- **B271..B289** and **B300** each apply one step to the previous build. All of them are checked offline (gates
+  green), none was played as a whole yet; the two files of B300 were played on their own (2026-12-10, goo room). B290..B299 are taken by steps and exe stages of other open pull requests; B300
+  follows B289 here and takes the last of them as its parent once they are merged.
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
   The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`).
 
@@ -39,6 +40,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 16 | B287_rays | B286 | 5 | the same tool with the UnderWaterRay rule (#42) |
 | 17 | B288_pack11 | B287 | 9 | names in pack10 and pack11 taken from pack11 (`work/ws/pack_priority`, #43) |
 | 18 | B289_uidebug | B288 | 24 | `tools/uidebugtext_fix.py fix`: 415 uidebugtext init words (#48) |
+| 19 | B300_jumpflags | B289 | 2 | `tools/jump_flags_fix.py fix`: 34 jump record flag words `+0x2c` in `doppelganger_casual` and `dlc_doppel_costume_a` (D.jumpflags, #68) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 

@@ -20,6 +20,12 @@
 |---|---|---|
 | Symbols | `tools/dlc_generic.py` takes the DLC-new Symbol rule from `docs/data/dlc_symbol_shift.json` (Xbox max 16348, PC max 16828, shift 480, fixed pair 16348 -> 10718) instead of the learned map's maxima, so the project and the community fork write the same DLC Symbol values. Same output as before on our map | Offline: `DlcIds.sym` equal on all 65 536 values; a map without 16348 now gives the same table (before: 49 186 values one higher, plus 16348 itself; on the fork's map also one guessed base Symbol that had taken PC 10718, which now gets 40000 + Xbox id, as two Xbox Symbols must not share one PC name) |
 
+## B300, Dec 2026 (Windows; the two changed files played)
+
+| Build | Change | Status |
+|---|---|---|
+| B300_jumpflags | B289 (B290..B299 are steps and exe stages of other open pull requests) + `tools/jump_flags_fix.py`: the flag word `+0x2c` of the jump records in the player block. In `doppelganger_casual` (DTP 20212) the converter sent it through the DTP id map (Xbox DTP 1056 -> PC DTP 857): `0x420` -> `0x359` in 17 jump kinds, so the jump target search (`0x771c96`) no longer excludes the box Lara hangs on, and at the end of a ledge piece of a round goo tub the shimmy turns into the ledge end jump #522 / #523 (issue #68). 34 words in 2 DRMs: `doppelganger_casual` 17 and its clone `dlc_doppel_costume_a` 17 | Offline on the B289 kit (DLC 2 DRMs, `doppelganger_casual` md5 `c18e9eb7` -> `51e61a2d`, `dlc_doppel_costume_a` `329fc2d9` -> `03b7d5cb`): `proof` base `lara` / `lara_casual` 212 records, 0 breaks (34 hold `0x420`, kept on PC); `scan` 34 words; `fix` 2 files, 0 refused, re-scan 0; the 6 other player DRMs with an Xbox source 0 words; B270 the same 34 words. Played 2026-12-10 (goo room, the two B289 kit DRMs swapped in): without the step the issue reproduces (#522 / #523 at the tub ends, one death with full health 0.4 s after #522); with the step, two sessions incl. a full circle around the top tub: 0 x #522 / #523, the shimmy `450 -> 463 -> 436` as on Xbox. `build_chain.py check` / `replay B300_jumpflags` not run (no baselines here) |
+
 ## B283–B289 — Dec 2026 (Windows; offline only, not played yet; B289 kit published as a test pre-release)
 
 Each build applies the merged check / fix tools to the previous one, in sequence; on the final tree every scan / check of those tools exits 0, the base-game proofs pass (Xbox base layers available) and `libgate` passes at derive time.

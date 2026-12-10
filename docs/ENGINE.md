@@ -160,6 +160,17 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Effect of the order 8 / 9 | slot 8 (-> record 90) needs condition 610 == 1 NOT to hold, slot 9 (-> record 618) needs 610 == 1, neither has kinds; so in one check at most one of them holds and both orders take the same transition - no change in game expected (offline from the data, assuming condition 610, the markup test `0x782810`, gives one value per check) | offline / hypothesis |
 | Costume clone | `dlc_doppel_costume_a` is built from `doppelganger_casual` (19.1) and carries the same DTP 20212: in B281 the same 6 words; `tools/doppel_costume_clone.py build` on the fixed file gives the clone the fixed words | offline |
 
+### 12.2 Jump records of the player block (flag word `+0x2c`)
+
+| Item | PC | Level |
+|---|---|---|
+| Jump table | player block P (the target of the player object DTP's relocated pointer `+0xc8`, 0x1034 bytes, air maximum s16 `+0xf8` = 4000): count s32 `P+0xde4`, `P+0xde8` -> {u32 jump id, record X*} (lookup `0x6f1950`(id)), records of 0xfc bytes. Base `lara`: 106 records; `doppelganger_casual` DTP 20212: 111 records | offline |
+| Flag word `X+0x2c` | a bit field. While Lara hangs on a box (`[ebx+0xc94]` != 0) the jump target search tests it at `0x771c96`: bit `0x10` set -> the hang box is not excluded; bit `0x20` -> the whole hang box is put on the exclusion list (`0x780e00`, segment -1), which the target search `0x70f300` skips. A round tub ring is one box, so its next ledge piece is excluded only with `0x20` | offline (code) |
+| Fault | `doppelganger_casual` DTP 20212 has no same-size base twin (route `convert`); the learned type-7 word table classed `+0x2c` as a DTP id and sent it through the DTP id map (Xbox DTP 1056 -> PC DTP 857): Xbox `0x00000420` -> PC `0x00000359` in 17 records (jump ids 73 - 77, 80 - 88, 90, 91, 99, among them the hang kinds 86 / 87). `0x359` sets `0x10` and clears `0x20` (and changes `0x400`, `0x200`, `0x100`, `0x40`, `0x8`, `0x1`): at the end of a ledge piece the search finds the piece Lara hangs on (`T+0xa64 == T+0xc94`), condition 610 holds, and states 455 / 456 / 459 take the ledge end jump #523 (left: #522 from 453 / 454 / 458) before the shimmy #436 (issue #68, goo room tubs) | offline |
+| Rule | `tools/jump_flags_fix.py`: PC `X+0x2c` = the Xbox word byte-swapped (u32), records paired by jump id. `proof` on the base pairs `lara` / `lara_casual` (Xbox layer2, PC files): 212 records, 212 = rule, 0 breaks; 34 of them hold Xbox `0x420` and the PC keeps `0x420` (the word is no id) | offline |
+| DLC data (B289) | 34 words in 2 DRMs: `doppelganger_casual` 17, `dlc_doppel_costume_a` 17 (the clone of 19.1, paired with the casual's Xbox original). The 6 other player DRMs with an Xbox source (`lara_doppelganger`, `dlc_costume_b` / `c` / `e` / `f` / `j` / `o`): every flag word right. B270 has the same 34 words. `fix`, then re-scan 0 | offline |
+| Visible? | played 2026-12-10 with the B289 kit files in the goo room: without this step `450 -> 464 -> #522` and `#523` at the tub ends, and 0.4 s after a #522 a death with full health (2600 -> -9745, a hit of 12345 without an attacker); with this step two sessions incl. a full circle around the top tub: 0 x #522 / #523, the shimmy `450 -> 463 -> 436` / `450 -> 464 -> 437` as on Xbox. What kills Lara after #522 / #523 is not known | in game / cause of death open |
+
 ## 13. Enemies
 
 ### 13.4 Chunkdoll owner id (thrall pieces)

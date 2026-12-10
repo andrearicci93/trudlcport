@@ -221,6 +221,13 @@ Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.
   treasure room cinematic of ceremony visit 2. In game, same save, only the four DRMs with 26728 swapped: black with the
   B289 files, plays on with the fixed ones. `tools/ui_init_fix.py` (`proof` / `scan` / `fix`, re-scan 0), gate
   `tools/ui_text_init_scan.py`.
+* Camera orientation records (`docs/ENGINE.md` 7.5): the camera command gamebase f54 applies a `rotationtarget`
+  record's yaw / pitch curve only when the byte `+0x18` / `+0x19` is set (PC `0x7767e0`, Xbox `0x824a3a70`). The
+  converter swapped that word as one u32 (`01 01 00 00` -> `00 00 01 01`), so f54 does nothing in every DLC record
+  (B292: 49 of 49, 16 scripts in 16 unit DRMs; 7 yaw targets also through the Symbol map): after the DLC 1 intro and
+  the DLC 2 ceremony flashback the camera stays steep from above. `tools/rottarget_fix.py` (`proof` / `scan` / `fix`,
+  re-scan 0). In game (16 DRMs swapped, A / B): DLC 1 intro end A steep from above (pitch -60), B behind Lara (pitch -17);
+  DLC 2 start A no turn, B turned to the record's yaw -170. The ceremony flashback return was not played.
 * Unlock screen heading (text 5174; our choice, not a port fault): the heading of the unlock screen (script 23339,
   member 1) is a developer placeholder, Xbox 1289 = PC 5174, the same on both platforms and untranslated except
   Dutch; the original constructor hides it and no script opens 23339. `tools/locals.py` has an opt-in rule

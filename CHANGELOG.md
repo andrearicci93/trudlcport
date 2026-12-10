@@ -20,6 +20,12 @@
 |---|---|---|
 | Symbols | `tools/dlc_generic.py` takes the DLC-new Symbol rule from `docs/data/dlc_symbol_shift.json` (Xbox max 16348, PC max 16828, shift 480, fixed pair 16348 -> 10718) instead of the learned map's maxima, so the project and the community fork write the same DLC Symbol values. Same output as before on our map | Offline: `DlcIds.sym` equal on all 65 536 values; a map without 16348 now gives the same table (before: 49 186 values one higher, plus 16348 itself; on the fork's map also one guessed base Symbol that had taken PC 10718, which now gets 40000 + Xbox id, as two Xbox Symbols must not share one PC name) |
 
+## B295, Dec 2026 (Windows; offline, 16 files A / B tested in game)
+
+| Build | Change | Status |
+|---|---|---|
+| B295_rottarget | B292 (B293 / B294 are exe stages, #64 / #65) + `tools/rottarget_fix.py`: the camera orientation records of DLC scripts (member type `rotationtarget`, the record the camera command gamebase f54 hands to the camera manager). The converter swapped the record's last word as one u32, so the two flag bytes "yaw on" (`+0x18`) / "pitch on" (`+0x19`) moved onto the padding (Xbox `01 01 00 00` -> PC `00 00 01 01`) and f54 does nothing: after a cutscene that moves Lara (DLC 1 intro end, DLC 2 ceremony flashback return) the camera keeps a steep angle from above. In 7 records the yaw target had also gone through the Symbol map (Xbox 35.0 / -35.0 / -170.0 -> PC `0x000043ec` / `0x0000c3ec` / `0x0000c50a`). 49 records in 16 scripts of 16 unit DRMs (DLC 1: 2 records, 2 DRMs; DLC 2: 47 records, 14 DRMs), 56 words (49 flag words, 7 yaw targets) | Offline on B292 (the 289 kit DRMs with an Xbox source, B290..B292 applied): `proof` 49 Xbox records, 0 layout breaks; `fix` 16 files, 0 refused, re-scan 0; `ui_init_fix` scan 0 words, `uitext_id_fix` scan 0 to fix (1 893 ok, 110 pcbase), `texlist_count_fix` scan 0 to fix, `ui_text_init_scan` 424 anchors 0 broken on the result. In game (Steam PC, the 16 DRMs swapped, A = as converted / B = fixed, Lara not moved): DLC 1 intro end A camera steep above Lara (pitch -60), B behind Lara (pitch -17, facing as Lara); DLC 2 start A no turn (facing N), B turned (facing S, record yaw -170); continue at the checkpoint no f54 call; DLC 2 ceremony flashback not played. `build_chain.py check` / `replay B295_rottarget` not run (no baselines here) |
+
 ## B292, Dec 2026 (Windows; offline, four files A / B tested in game)
 
 | Build | Change | Status |

@@ -275,6 +275,16 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | T5 | hit reaction `0x63ad50`, `0x63ad82` = the `[data+0x64] == 1` block | `0x823038d8` (`0x8230390c..0x82303a78`): companion, LP not above the amount, ShouldRegenerate no -> death switch kind 7 with the normalised hit direction (type 0x19 crossed with (0, 0, -1)), return the amount | fork logs (0.6.6 T5 lines, ENGINE 13.4) |
 | Fix | exe chain stage 43 `death` (`ours.death`, number to be agreed, on stage 42 `difmedium`): code `0x1243400` (1345 B, `.tucmb`), data `0x1243040..0x1243080`, bits 8..13 of the mask `0x1243000` (default 0xfc -> 0x3ffc, tested in byte `0x1243001`; every entry starts with `test byte ptr [0x1243001], <bit>`): 33 / 34 / 38 / list / Land / T5 at the 10 sites above. Gates `check_death.py` 43 / 43, `emu_death.py` 195 / 195 | offline (exe not played) |
 
+### 13.13 Enemy state MeleeAttack (stage 44 `melee`)
+
+| Item | PC = retail | TU | Level |
+|---|---|---|---|
+| State | object `0x8aea00`, vtable `0x85912c` (retail `0x82779a74` / vtable `0x8206d160`); brain `[[inst+0x2d0]]+0x2ec`, state data esi, record `[data+0x50]` | `0x82779cf4` / vtable `0x8206d450` | offline |
+| T-M1 messages | slot 10 `0x666350`: switch (message - 0x15) via byte table `0x666764` + jump table `0x66672c`; entry 0 (0x15 / 0x8a) -> `0x6663c7` (+0xa4 = 2), entry 5 (0xbe) -> `0x6663b8` (self check, then +0xa4 = 2); default `0x666721` returns 0 | `0x82330d40`: the three only with data pointer 0 (`0x82331164..0x8233117c`), else return 0 | fork logs (plugin 0.6.4) |
+| T-M2 Enter | slot 7 `0x65c7b0`: `0x65c9da` record+8 bit 24 -> `0x6224c0` (brain+8 \|= 0x800000), then `0x65c9ea` record+0x1f8 -> `0x618ee0` | `0x8232fb48`: plus `0x8232fd6c..0x8232fd8c` record+8 bit 2 clear -> brain+0xc \|= 1 (the bit of message 0xcb, PC `0x66670e`) | fork logs (plugin 0.6.4) |
+| T-M3 interruption | slot 13 `0x642f40`: record+8 bit 2, death states, Fall / Land / FinishAttack -> `0x670400`, else -1 | `0x82330830`: also Vaulted and, with the companion (`0x822da918`), RegenerateDeath -> `next ? [next+4] : 0` | fork logs (plugin 0.6.5 H5) |
+| Fix | exe chain stage 44 `melee` (`ours.melee`, number to be agreed, on stage 43 `death`): code `0x1243960` (192 B, `.tucmb`), bits 14 / 15 of the mask `0x1243000` (default 0x3ffc -> 0xfffc, tested in byte `0x1243001`): jump table entries 0 / 5 -> `0x1243960` / `0x1243979`, `0x65c9ea` -> `0x1243997`, vtable `0x859160` -> `0x12439bf` (companion = stage 43 `0x12438b9`). Gates `check_melee.py` 35 / 35, `emu_melee.py` 71 / 71 | offline (exe not played) |
+
 ## 14. Markup, maps
 
 ### 14.1 Sonar map collision mesh (`*_map.drm`)

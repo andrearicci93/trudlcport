@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B302_melee - Dec 2026 (exe only, offline; number to be agreed)
+
+| Build | Change | Status |
+|---|---|---|
+| B302 exe | B301 exe (stage 43 `death`) + exe chain stage 44 `melee` (`work/ws/stage_combat/patch_melee.py`, catalogue entry `ours.melee`): the title update's three changes to the enemy state MeleeAttack behind bits 14 / 15 of the `.tucmb` mask (default 0x3ffc -> 0xfffc): T-M1 messages 0x15 / 0x8a / 0xbe end the attack only without a data pointer (jump table 0x66672c entries 0 / 5; TU 0x82330d40), T-M2 MeleeAttack Enter sets brain+0xc bit 0 when record+8 bit 2 is clear (0x65c9ea; TU 0x8232fb48), T-M3 slot 13 lets Vaulted and, with a companion, RegenerateDeath interrupt (vtable 0x859160; TU 0x82330830); code 0x1243960 (192 B). Gates `check_melee.py` 35 / 35, `emu_melee.py` 71 / 71, `emu_death.py` 195 / 195, `emu_combat2.py` 48 / 48, `emu_state1004.py` 34 / 34, `emu_difmedium.py` 34 / 34 on the stage 44 output; output md5 `d951522c2358853f300a326026db6c97` | offline |
+
 ## B301_death - Dec 2026 (exe only, offline; number to be agreed)
 
 | Build | Change | Status |

@@ -56,7 +56,8 @@ Variants `tuload_cs`, `s1_cs`, `s2_cs`, `s4_cs`, `s1n_log*`, `s2*`, `s4n`, `s8nh
 | 34 | sap | work/ws/b265_sap/patch_sap3000.py | d114a34e | 981ea0b3 | SweepAndPrune 1000/200 -> 3000/500 as in the TU (0x5be3a7/ac/c4) | yes |
 | 35 | cs2 | work/ws/b269_crash/camerashakes_guard2.py | 981ea0b3 | **2b7ee74c** | second camerashakes guard 0x5ee9bc, cave 0x83dfa8 | yes |
 | 36 | tu616 | work/ws/b274_tu616/patch_tu616.py | 2b7ee74c | eee91f78 | ledge floor limit 0x85e4ac -628.94 -> -616.30 as the TU (B274) | yes |
-| 37 | tu77bd80 | work/ws/b289_hudicon/patch_tu77bd80.py | eee91f78 | **746e02d9** | HUD weapon icon: kind 5 = golden shotgun as the TU (0x77be4c, 0x77bfb8, 0x83dc60..0x83dc7f; B289) | yes |
+| 37 | tu77bd80 | work/ws/b289_hudicon/patch_tu77bd80.py | eee91f78 | 746e02d9 | HUD weapon icon: kind 5 = golden shotgun as the TU (0x77be4c, 0x77bfb8, 0x83dc60..0x83dc7f; B289) | yes |
+| 38 | fin1008 | work/ws/b293_finisher/patch_fin1008.py | 746e02d9 | **97de9ef2** | TU finisher Y: state 1008 enter / tick + 1015 exit (ThrallFatalityEnd) in .tufin 0x1242d60..0x1242f76, records 1008 / 1015 of the .tuext state table, fin mask bit 6 (B293) | yes |
 
 Machine results: `rebuild/catena/esito_catena.tsv`, `rebuild/solo/esito_solo.tsv`, full logs `rebuild/*/rebuild_*.log`.
 The side-branch exes (nullret_cs/gold B231, b157_wall_nat, tuload_flag11, s8nh, logb/c/d...) are NOT in the chain.
@@ -88,7 +89,9 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
    `asmx.assemble(ASM, CODE_VA, SYMS)` (clang i386); manifest `OUT.json` (sites, labels, data); name `tru_s8n_sap_cs2_<new>_cs.exe`.
    Then add the row in `tools/chain.py` and check with `rebuild.py catena`.
 2. **Where to put the code** (`freespace_2b7ee74c.txt`, runs of zeros with no absolute references and no call/jmp rel32 into them):
-   - **.tufin 0x1242d0a..0x1243000 (758 B, RWX)**: right after the chunk code (0x1242c80, 138 B). It is the natural choice (same logic as chunk/dtpg).
+   - **.tufin 0x1242d0a..0x1243000 (758 B, RWX)**: right after the chunk code (0x1242c80, 138 B). Since stage 38: 0x1242d60..0x1242f76 used by
+     `fin1008` (data 0x1242d60..0x1242d6b, code 0x1242d70..); free **0x1242f76..0x1243000 (138 B)**; 0x1242d0a..0x1242d60 kept free for the not
+     installed `b269_crash/patch_aa_mask.py` (it asserts zero at 0x1242d10..0x1242d50).
    - .tufin 0x12420f1..0x1242200 (271 B) has no references but lies in the fin data area (0..0x200): avoid it.
    - .tuext has free runs between the extended tables (e.g. 0x123bcaf..0x123c000 849 B, 0x1237e03..0x1238000 509 B, 0x123d9b8..0x123db00 328 B,
      0x123f785..0x123f800 123 B): they are tails of the s1-s8 tables/data; use them only after checking their layout in RAPPORTO_exe_build.txt.
@@ -98,8 +101,10 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
    - .shad 0x10d9e0e..0x10d9f00 (242 B, RX, before the g0 cave): not writable, code only.
    - Clean alternative: a **new section** like fin/fx (`patch_fin.py` lines 36-47): there is room in the header (10 sections, the table ends at
      0x388, zeros up to 0x1000); new VA 0x1243000, raw 0x62d000 (= end of file), update NumberOfSections and SizeOfImage.
-3. **Switches**: the recent guards are conditioned on bits of the fin mask at 0x1242020 (today 0x3f: bit0-4 fin F1-F5, bit5 chunk):
-   a new stage can use bit6 (0x40) so that it can be switched off at run time. To hook into the player's frame, chain onto `hook_lara`
+3. **Switches**: the recent guards are conditioned on bits of the fin mask at 0x1242020 (0x7f since stage 38: bit0-4 fin F1-F5, bit5 chunk,
+   bit6 (0x40) fin1008): a new stage can use bit7 (0x80) so that it can be switched off at run time. A gate that compares the mask with 0x3f on a later exe
+   needs the new value: the local `b247_chunk/emu_chunk.py` (not in the repository) does so in `fin` mode, so on stage 38 or later that one
+   structural check reports 0x7f (expected). To hook into the player's frame, chain onto `hook_lara`
    (0x123e044 -> gp7 0x1241800 -> fx2 -> fx -> shadow_update 0x123df0c), never replace it.
 4. **Emulation gate** (model: `b269_crash/emu_guard2.py`, `b265_sap/emu_sapctor.py` for the simple ones; `b247_chunk/emu_chunk.py`,
    `b246_crash/emu_dtpg.py` for the complete ones): unicorn `UC_MODE_32`, map 0x400000 and copy `.text` (or all the sections) from the file

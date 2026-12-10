@@ -89,3 +89,15 @@ These imports go through `_require()`: the tool stops with "X needs tools/Y.py, 
   found. A source for that line would help.
 * Loading screen: the check list in FINDINGS "Golden shotgun" applies only once the title-update version of
   generalbank script 6 is ported; its row word `+0xed20` = 6 is the TU value and was not tested in game.
+
+## 14. Finisher Y: states 1008 / 1015 (exe stage `fin1008`)
+
+* Channel modes 2 / 3: the PC writers `0x438d00` / `0x438dc0` / `0x43e480` exist and other states use them (e.g.
+  `0x75f470`), but the consumer that turns the channel into motion during state 1008 was not traced. Whether the leap
+  lands on the target with stage 38 is an in-game question (test list in `work/ws/b293_finisher/README.md`).
+* TU state 231 (`0x82464160`, code `0x824641a0`: a gameTracker handle at +0x1284 and the same busy test) is not ported.
+  A later lever could port it and then drop slot 4 of record 1008 as the TU does (deviation D1).
+* The state-1015 exit kill was never reached in the fork's 5 runs (the strike killed first); its effect in game is
+  unknown.
+* The TU enter's debug-print arguments read `[t+0x10]` / `[t+0x58]` even when t = 0 (a latent NULL read on the Xbox);
+  not ported (the print is a `blr`).

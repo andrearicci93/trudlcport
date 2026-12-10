@@ -10,6 +10,9 @@ stage, title-update translation, crash guard, own fix), each with one or more si
   patched   patched bytes (hex), or patched_md5 for long sites (compared by md5)
 Entries may name `requires` (other entries that must be in the same exe) and `conflicts` (alternatives; `check`
 reports the unused side as `replaced`).
+A section site (kind "section") holds the md5 of the section as its entry writes it; a later entry may write inside that
+section with its own hex sites: `check` reverts those sites to their `orig` bytes (only where they read as patched)
+before it compares the section md5.
 Every entry names `needed_for` (base game / DLC 1 / DLC 2 / DLCs / tool / unknown) with `needed_for_evidence`;
 `list` counts them and refuses (exit 1) a catalogue with a missing or unknown value. Top-level `candidates`: TU
 functions without evidence, not patched (listed only).
@@ -124,14 +127,18 @@ def matches(have, hexval, md5val):
     return False
 
 
-def site_state(pe, site):
+def site_state(pe, site, cat=None):
     """original / patched / unknown for one site in the exe"""
     if site.get('kind') == 'section':
         have = pe.read(site['va_int'], site['len'])
         if have is None:
             return 'original'
+        if not matches(have, site.get('patched'), site.get('patched_md5')) and cat is not None:
+            have = section_without_later(pe, cat, site, have)
         return 'patched' if matches(have, site.get('patched'), site.get('patched_md5')) else 'unknown'
     have = pe.read(site['va_int'], site['len'])
+    if have is None:
+        return 'original'     # the site lies in a section this exe does not have (yet)
     if matches(have, site.get('patched'), site.get('patched_md5')):
         return 'patched'
     if matches(have, site.get('orig'), site.get('orig_md5')):
@@ -139,8 +146,22 @@ def site_state(pe, site):
     return 'unknown'
 
 
-def entry_state(pe, entry):
-    states = [site_state(pe, site) for site in entry['sites']]
+def section_without_later(pe, cat, section, have):
+    """section bytes with every patched hex site of another entry inside it put back to its orig bytes"""
+    lo, hi = section['va_int'], section['va_int'] + section['len']
+    out = bytearray(have)
+    for entry in cat['patches']:
+        for site in entry['sites']:
+            if site is section or site.get('kind') == 'section' or site.get('orig') is None:
+                continue
+            if lo <= site['va_int'] and site['va_int'] + site['len'] <= hi and site_state(pe, site) == 'patched':
+                start = site['va_int'] - lo
+                out[start:start + site['len']] = bytes.fromhex(site['orig'])
+    return bytes(out)
+
+
+def entry_state(pe, entry, cat=None):
+    states = [site_state(pe, site, cat) for site in entry['sites']]
     if not states:
         return 'original', states
     if 'unknown' in states:
@@ -156,7 +177,7 @@ def check_exe(cat, data):
     pe = Pe(data)
     rows = []
     for entry in cat['patches']:
-        state, states = entry_state(pe, entry)
+        state, states = entry_state(pe, entry, cat)
         rows.append({'id': entry['id'], 'state': state, 'sites': len(states),
                      'sites_patched': states.count('patched'), 'sites_unknown': states.count('unknown')})
     mark_replaced(cat, rows)
@@ -384,8 +405,11 @@ def synth_catalog(base, table):
                                           'orig': '00' * 40, 'patched': bytes(new_table).hex()},
                                          {'va': '0x403000', 'len': 0x200, 'file_off': '0x1600', 'kind': 'section',
                                           'patched_md5': md5(section)}]),
+                site_entry('later', 6, [{'va': '0x403010', 'len': 2, 'file_off': '0x1610', 'orig': section[0x10:0x12].hex(),
+                                         'patched': 'abcd'}], requires=['newsec']),
             ],
-            'profiles': {'all': {'ids': ['laa', 'hook', 'inplace', 'newsec']}, 'small': {'ids': ['laa']}}}, section
+            'profiles': {'all': {'ids': ['laa', 'hook', 'inplace', 'newsec']}, 'small': {'ids': ['laa']},
+                         'later': {'ids': ['laa', 'hook', 'inplace', 'newsec', 'later']}}}, section
 
 
 def site_entry(ident, order, sites, requires=(), conflicts=()):
@@ -449,6 +473,15 @@ def selftest():
     broken[0x410] ^= 0xff
     rows_b, _ = check_exe(cat, bytes(broken))
     expect('check: foreign bytes read as unknown', {r['id']: r['state'] for r in rows_b}['hook'] == 'unknown')
+    out_l = selftest_patch(cat, base, cat['profiles']['later']['ids'], bytes(payload))
+    rows_l, prof_l = check_exe(cat, out_l)
+    states_l = {r['id']: r['state'] for r in rows_l}
+    expect('check: entry written inside a new section -> section and entry patched, profile later',
+           states_l['newsec'] == 'patched' and states_l['later'] == 'patched' and prof_l == 'later')
+    foreign = bytearray(out_l)
+    foreign[0x1620] ^= 0xff
+    expect('check: other bytes changed inside the section still read as unknown',
+           {r['id']: r['state'] for r in check_exe(cat, bytes(foreign))[0]}['newsec'] == 'unknown')
     half = bytearray(base)
     half[0x96:0x98] = bytes.fromhex('2301')
     rows_h, prof_h = check_exe(cat, bytes(half))

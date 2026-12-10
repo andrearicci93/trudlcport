@@ -42,4 +42,5 @@ CHAIN = [
  ('cs2',      '2b7ee74c37394be208195efd0952cd5f', 'ws/b269_crash/tru_s8n_sap_cs2_cs.exe', 'work/ws/b269_crash/camerashakes_guard2.py', []),
  ('tu616',    'eee91f786b7d198a51de2b2d7c7cddab', 'ws/b274_tu616/tru_s8n_sap_cs2_tu616_cs.exe', 'work/ws/b274_tu616/patch_tu616.py', []),
  ('tu77bd80', '746e02d9da5cb2237d45f9ce26681fbd', 'ws/b289_hudicon/tru_s8n_sap_cs2_tu616_hud_cs.exe', 'work/ws/b289_hudicon/patch_tu77bd80.py', []),
+ ('fin1008',  '97de9ef2db54f37683b78bdbd466008f', 'ws/b293_finisher/38_fin1008.exe', 'work/ws/b293_finisher/patch_fin1008.py', []),
 ]

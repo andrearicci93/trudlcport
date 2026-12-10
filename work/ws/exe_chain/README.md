@@ -11,7 +11,8 @@ reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain
 | B270 kit exe | `2b7ee74c37394be208195efd0952cd5f` | 35 `cs2` |
 | B274 | `eee91f786b7d198a51de2b2d7c7cddab` | 36 `tu616` |
 | B289 | `746e02d9da5cb2237d45f9ce26681fbd` | 37 `tu77bd80` |
-| current (B294, limit tested in game, exe started): chunkdoll limit 8 in `.tucmb` | `85e9e2cce9f189462c3549a4728f26ed` | 38 `combat` |
+| B294 (limit tested in game, exe started): chunkdoll limit 8 in `.tucmb` | `85e9e2cce9f189462c3549a4728f26ed` | 38 `combat` |
+| current (B293, not played) | `97de9ef2db54f37683b78bdbd466008f` | 38 `fin1008` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.

@@ -1885,6 +1885,58 @@
    ],
    "needed_for": "DLC 1",
    "needed_for_evidence": "weapon kind 5 = the golden shotgun (wp_dlc_gold_shotgun, DLC 1 reward 219); the TU function 0x8247dbc0 compares with 5 and has a sixth case (0x8247dd10, the only code reference of that name in the TU image), retail 0x82478168 and PC 1.1 stop at 4; in game 2026-12-07 (fork, DLC 1): with the entry the golden shotgun shows its own HUD icon"
+  },
+  {
+   "id": "ours.fin1008",
+   "order": 56,
+   "title": "finisher Y (player state 1008) and ThrallFatalityEnd (state 1015 exit) as the TU: record 1008 of the .tuext state table gets enter / empty / tick handlers that keep the targeter-7 handle and aim the anim channel of the machine's section at the target every frame (mode 3 face / point / n * 100 or frame count; mode 2 while the gameTracker+0x31c busy test holds); record 1015 slot 2 kills a target still held in CM+0x48 before the retail clear; code + data in .tufin 0x1242d60..0x1242f76, switch = fin mask bit 6",
+   "origin": "TU (own translation, cave + table words)",
+   "stage": "fin1008 / B293",
+   "fixed_since": "-",
+   "aliases": "work/ws/b293_finisher/patch_fin1008.py",
+   "known_since": "2026-12-10 (issue #60 / PR #61: TU record 1008 / 1015 handlers, fork run-time translation); exe bytes 2026-12-10",
+   "where": "upstream chain stage 38 fin1008 (work/ws/exe_chain/tools/chain.py), B293 exe (not played)",
+   "in_game": "exe form not played. The fork's run-time translation of the same handlers (issue #60, Steam B289): 5 / 5 finishers landed and killed (tutorial viking, viking_thrall_dlc2_, yeti_thrall_dlc2_), exit kill never reached. Exe form offline: emu_fin1008.py 18 / 18 (unicorn, real PC channel writers and 1015 clear), check_fin1008.py all MATCH; the PC anim consumer of channel modes 2 / 3 during state 1008 was not traced",
+   "status": "offline / to test (exe)",
+   "stage_evidence": "VA named in CATENA.md / chain.py stage",
+   "requires": [
+    "up.sections",
+    "up.s1.tables",
+    "up.s4.slot7"
+   ],
+   "conflicts": [],
+   "sites": [
+    {
+     "va": "0x1239c70",
+     "len": 16,
+     "file_off": "0x623c70",
+     "orig": "00000000000000000000000000000000",
+     "patched": "712d240100000000702d2401cb2d2401"
+    },
+    {
+     "va": "0x1239d04",
+     "len": 4,
+     "file_off": "0x623d04",
+     "orig": "f0e07500",
+     "patched": "092f2401"
+    },
+    {
+     "va": "0x1242020",
+     "len": 1,
+     "file_off": "0x62c020",
+     "orig": "3f",
+     "patched": "7f"
+    },
+    {
+     "va": "0x1242d70",
+     "len": 518,
+     "file_off": "0x62cd70",
+     "orig": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "patched_md5": "f20f863f849caaeaf953f7ac59b8bd14"
+    }
+   ],
+   "needed_for": "DLC 2",
+   "needed_for_evidence": "finisher Y on a downed thrall (issue #60, in game 2026-11-10 on PC 1.1: 340..660 units, up to 345 past the target): PC 1.1 / retail record 1008 = {1008, 0, 0, 0, 0, 0x76d9a0, 0} (the leap is root motion only and misses / overshoots), TU 0x82758940 record 1008 = {0x3f0, 0x8245f7b0, 0, 0x82455a38, 0x8245fa40, 0, 0} and record 1015 slot 2 0x8245fe58 (ThrallFatalityEnd); the TU code has no doppelganger test, so the entry changes every finisher (DLC 1 knights and the base game too)"
   }
  ],
  "profiles": {
@@ -2054,6 +2106,55 @@
    ],
    "md5": "746e02d9da5cb2237d45f9ce26681fbd",
    "note": "upstream chain.py stage tu77bd80 (B289 kit exe)"
+  },
+  "b293": {
+   "ids": [
+    "up.laa",
+    "up.fmodinit",
+    "up.lighttex",
+    "up.soundplex",
+    "up.reticle",
+    "up.nullret",
+    "up.dlc2data",
+    "up.sections",
+    "up.tuload",
+    "up.s1.tables",
+    "up.s2.frame",
+    "up.s2.pred",
+    "up.s4.tm10",
+    "up.s4.slot7",
+    "up.k13a",
+    "up.k13b",
+    "up.s6.markup",
+    "up.s7.wallrun",
+    "up.s8.nullkey",
+    "up.fmodempty",
+    "up.cs",
+    "up.s8n",
+    "up.log",
+    "up.btnmap",
+    "up.logf",
+    "up.att608",
+    "up.g0",
+    "up.fx.cm",
+    "up.fx.null",
+    "up.fx2",
+    "up.keep",
+    "up.gp7",
+    "up.dmg",
+    "up.splash",
+    "up.fin",
+    "up.dtpg",
+    "up.chunk",
+    "up.hairdt",
+    "up.sap",
+    "up.cs2",
+    "B274",
+    "ours.tu77bd80",
+    "ours.fin1008"
+   ],
+   "md5": "97de9ef2db54f37683b78bdbd466008f",
+   "note": "upstream chain.py stage fin1008 (B293 exe, not played)"
   },
   "ours": {
    "ids": [

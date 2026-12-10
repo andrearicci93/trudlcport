@@ -99,3 +99,15 @@ These imports go through `_require()`: the tool stops with "X needs tools/Y.py, 
 * The B294 exe itself was started with the fork's data: main menu, DLC 2 mission start, mask 0x04 + `CMB1` at 0x1243000 and
   the jump at 0x696fa8 live, death reload as with B289. Open: a fight on the B294 exe with the mask A / B (0x04 / 0x00),
   test list in `work/ws/stage_combat/README.md`.
+
+## 15. Finisher Y: states 1008 / 1015 (exe stage `fin1008`)
+
+* Channel modes 2 / 3: the PC writers `0x438d00` / `0x438dc0` / `0x43e480` exist and other states use them (e.g.
+  `0x75f470`), but the consumer that turns the channel into motion during state 1008 was not traced. Whether the leap
+  lands on the target with stage 38 is an in-game question (test list in `work/ws/b293_finisher/README.md`).
+* TU state 231 (`0x82464160`, code `0x824641a0`: a gameTracker handle at +0x1284 and the same busy test) is not ported.
+  A later lever could port it and then drop slot 4 of record 1008 as the TU does (deviation D1).
+* The state-1015 exit kill was never reached in the fork's 5 runs (the strike killed first); its effect in game is
+  unknown.
+* The TU enter's debug-print arguments read `[t+0x10]` / `[t+0x58]` even when t = 0 (a latent NULL read on the Xbox);
+  not ported (the print is a `blr`).

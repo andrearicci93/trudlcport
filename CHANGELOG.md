@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B293_fin1008 — Dec 2026 (exe only, not played)
+
+| Build | Change | Status |
+|---|---|---|
+| B293 exe | B289 exe + exe chain stage 38 `fin1008` (`work/ws/b293_finisher/patch_fin1008.py`, catalogue entry `ours.fin1008`): finisher Y as in the title update. Record 1008 of the state table gets the TU enter / empty / tick handlers (aim the leap at the targeter-7 target every frame), record 1015 slot 2 the TU exit (kills a target the strike left alive), code in `.tufin`, switch = fin mask bit 6 (0x3f -> 0x7f). Slot 4 of 1008 keeps the retail handler (deviation D1, `docs/ENGINE.md` 12.2). Applies to every finisher (no doppelganger test in the TU code). md5 `97de9ef2`. `tools/exe_patches.py`: a section md5 now ignores the hex sites of later entries inside that section | Offline: `rebuild.py catena` reproduces `97de9ef2`; `emu_fin1008.py` 18 / 18, `check_fin1008.py` all MATCH; `exe_patches.py check` = profile `b293`, `diff` 37 -> 38 = the 4 sites of the entry. Not played; the fork's run-time translation of the same handlers landed 5 / 5 (issue #60) |
+
 ## B294_combat - Dec 2026 (exe only; the limit tested in game, the stage exe started but not fought with)
 
 | Build | Change | Status |

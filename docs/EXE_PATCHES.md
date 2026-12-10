@@ -63,6 +63,7 @@ fixes); the origin (TU, conversion, upstream) is a separate column.
 | B270 | `2b7ee74c37394be208195efd0952cd5f` | upstream B269 / B270 exe (`tools/win_diag/fix_exe.py`, chain stage `cs2`) | `b270` |
 | B274 | `eee91f786b7d198a51de2b2d7c7cddab` | upstream chain stage `tu616` (`work/ws/exe_chain/tools/chain.py`); not published as an exe | `b274` |
 | B289 | `746e02d9da5cb2237d45f9ce26681fbd` | B274 + `ours.tu77bd80`: upstream chain stage `tu77bd80` (`work/ws/b289_hudicon/patch_tu77bd80.py`); the B289 kit exe | `b289` |
+| B293 | `97de9ef2db54f37683b78bdbd466008f` | B289 + `ours.fin1008`: upstream chain stage `fin1008` (`work/ws/b293_finisher/patch_fin1008.py`); not played | `b293` |
 | ours | `6f795ed40271b3d91a45e654486b3de8` | B274 state, K13 as our in-place translation (`ours.k13a` / `ours.k13b`) + `ours.tu5e7db0` | `ours` |
 | ours_b138 (first) | `2ce1444f1a2bded1b6a7ac5ced9b3e1e` | B138 + `B274` + `ours.k13a` + `ours.k13b` + `ours.tu5e7db0` (no upstream payload), 2026-12-01 | `ours_b138_0112` |
 | ours_b138 | `a077a515b3d674faab281e8651a0d065` | the first ours_b138 + `ours.tu6fe790` (hook + cave in the `.text` zero tail, no new section); the exe the fork played on 2026-12-01 | `ours_b138` |
@@ -72,7 +73,7 @@ Every profile was rebuilt in our fork on 2026-12-01 from the Steamless output an
 (md5 MATCH: `build_exe_sh` `f47814ff`, `b138` `5560abac`, `b270` `2b7ee74c`, `b274` `eee91f78`, `ours` `6f795ed4`,
 `ours_b138_0112` `2ce1444f`, `ours_b138` `a077a515`); the build mode used for that is not part of this repository.
 The four upstream md5 values (build_exe.sh, B138, B270, B274) came out exactly, so the catalogue covers every byte
-upstream changes. The upstream chain itself (35 stages + `tu616` + `tu77bd80`, stage -> md5 -> script) is in
+upstream changes. The upstream chain itself (35 stages + `tu616` + `tu77bd80` + `fin1008`, stage -> md5 -> script) is in
 `work/ws/exe_chain/CATENA.md` / `tools/chain.py`; most stage scripts are not in this repository, so the catalogue
 takes those bytes from the exe compare (Steamless -> B270, 1306 changed bytes outside the new sections, every one
 assigned to exactly one entry; `diff` Steamless -> B270: 106 ranges, all catalogued).
@@ -155,6 +156,7 @@ in the fork (upstream played B270 in its VM).
 | ours.tu6fe790 | 0x6fe798 8, cave 0x83dee8 22 | TU | DLC 2: type 22 vein boxes get no neighbour segment (TU 0x82400598); markup types 22 / 23 = DLC 2 rock veins (TU-new types; the TU changes no base-game data, fork Knowledge 13) | - | segment step 0x6fe790 (TU 0x82400598): -1 for flag 0x400000 **or type 22**; alternative to the segment-step part of `up.s7.wallrun` | `f7 c6 00 00 40 00 74 05` / `e8 4b f7 13 00 75 06 90` | played, not targeted (2026-12-01) |
 | ours.combat | 0x400106 1, 0x400151 2, 0x400388 40 (header, section 11), 0x696fa8 7, `.tucmb` 0x1243000 4096 | TU | DLC 2: the DLC 2 thralls shatter into chunkdolls (8 / 13 / 14 pieces, 7.5 s); with 4 alive PC 1.1 and retail refuse the next one, the TU allows 8 | combat / B294 | combat parts of the TU in one own section `.tucmb` with one mask bit each (mask 0x1243000, default 0x04): bit2 chunkdoll limit 4 -> 8 (TU 0x823766c0); bits 0 / 1 reserved; grows the section count / image size of `up.sections` again (`takes_over`); text below | JSON | offline / to test (exe) |
 | ours.tu77bd80 | 0x77be4c 1, 0x77bfb8 4, 0x83dc60 10, 0x83dc6c 20 | TU | DLC 1: weapon kind 5 = the golden shotgun (DLC 1 reward 219); the TU function 0x8247dbc0 has a sixth case, retail 0x82478168 and PC 1.1 stop at 4; in game 2026-12-07 (fork, DLC 1) with the entry the golden shotgun shows its own HUD icon | tu77bd80 / B289 | HUD weapon icon 0x77bd80 (TU 0x8247dbc0): kind 5 -> `wp_dlc_gold_shotgun` instead of the default `wp_handgun` (the name picks the icon); compare 4 -> 5, sixth table entry in the int3 padding after the table, case + name in the `.text` zero tail; bytes below | JSON | tested in game 2026-12-07 |
+| ours.fin1008 | 0x1239c70 16, 0x1239d04 4, 0x1242020 1, 0x1242d70 518 | TU | DLC 2: finisher Y on a downed thrall misses / overshoots on PC 1.1 (issue #60: 340..660 units, up to 345 past the target); TU record 1008 = enter / empty / tick (retail and PC: slot 4 only), TU record 1015 slot 2 = ThrallFatalityEnd; the TU code has no doppelganger test, so every finisher changes | fin1008 / B293 | finisher Y as the TU: records 1008 / 1015 of the `.tuext` state table, enter / tick aim the anim channel at the targeter-7 target every frame, exit kills a target still held; code in `.tufin`; switch fin mask bit 6; text below | JSON | offline / to test (exe) |
 
 `ours.k13a` bytes (64 B at 0x5d5930; identical to the run-time patch the fork wrote on 2026-11-30; the catalogue
 builder checked both):
@@ -258,13 +260,40 @@ exe: it asserts the input md5, the five-entry table and its single reference, an
 unreferenced. Output `746e02d9da5cb2237d45f9ce26681fbd` (profile `b289`) = the fork's build of `b274` + this entry above;
 `rebuild.py catena` reproduces it from the Steamless output. Not played yet with our exe.
 
+**Finisher Y, state 1008 / 1015 (`ours.fin1008`, 2026-12-10)**: on PC 1.1 and the retail Xbox, player state 1008
+(record `{1008, 0, 0, 0, 0, 0x76d9a0, 0}`) has only slot 4, which stores the facing and the target point in
+gameTracker +0x1270 / +0x1260; the leap is the animation's root motion and misses or overshoots a downed thrall. The TU
+record (0x82758940) is `{0x3f0, enter 0x8245f7b0, 0, empty 0x82455a38, tick 0x8245fa40, 0, 0}`: enter takes targeter 7
+(`up.s4.slot7` data) and keeps its handle, enter and tick aim the anim channel of the machine's section at the target
+every frame (mode 3 `{face, point, n * 100 | frame count}`, mode 2 while the gameTracker +0x31c busy test holds). TU record
+1015 slot 2 (0x8245fe58, "ThrallFatalityEnd") kills a target still held in CM+0x48 (death switch, kind 0) before the
+retail clear. Chain stage 38 `fin1008` (`work/ws/b293_finisher/patch_fin1008.py`, B293) ports the three handlers to x86
+with the PC equivalents of every TU callee (targeter 0x71c9a0, FaceTarget 0x76a750, n 0x75f3e0, channel writers
+0x438d00 / 0x438dc0 / 0x43e480, death switch 0x641650, clear 0x6e66d0):
+
+- 0x1239c70 (16 B): record 1008 slots 0..3 of the state table the game uses (`.tuext` 0x1238d00, push at 0x768b99) =
+  enter 0x1242d71, 0, empty 0x1242d70, tick 0x1242dcb. Slot 4 keeps the retail 0x76d9a0 (deviation D1: the TU drops it,
+  but it also rewrote state 231, which reads that blackboard; TU state 231 is not ported, `docs/ENGINE.md` 12.2).
+- 0x1239d04 (4 B): record 1015 slot 2 0x75e0f0 -> exit 0x1242f09 (it tail-jumps to the retail clear).
+- 0x1242020 (1 B): fin mask 0x3f -> 0x7f, bit 6 = this entry; cleared at run time, enter / tick do nothing and the exit
+  is the retail clear.
+- 0x1242d70 (518 B): the code; data (machine, object, id of the kept handle) at 0x1242d60..0x1242d6b, zero in the file.
+  The TU keeps the handle in machine +0x4f4 / +0x4f8, which on the PC are other fields.
+
+The retail table 0x8b0a50 (unused by the game) is not touched. Offline proof: `check_fin1008.py` all MATCH (DIFF on the
+input stage 37), `emu_fin1008.py` 18 / 18 (unicorn; real PC channel writers and 1015 clear, stubs for the non-leaf
+callees; harness sanity: four mutated copies fail 1..5 scenarios, stage 37 fails all 18), `rebuild.py catena` reproduces
+`97de9ef2`, `check` reads the B293 exe as profile `b293`. The fork's run-time translation of the same handlers (issue
+#60, PR #61) landed and killed 5 / 5 finishers in game on B289; the exe form is not played. Detail and test list:
+`work/ws/b293_finisher/README.md`.
+
 ## Profiles and the tool
 
 ```
 python -I tools/exe_patches.py check EXE [--json OUT]                 # state per entry; exit 0 = all known
 python -I tools/exe_patches.py diff OLD_EXE NEW_EXE [--json OUT]       # changed ranges -> entry or "new (candidate)"
 python -I tools/exe_patches.py list                                    # entries, profiles, Needed for / origin counts; exit 1 = Needed for missing
-python -I tools/exe_patches.py --selftest                              # synthetic PE, 18 checks
+python -I tools/exe_patches.py --selftest                              # synthetic PE, 20 checks
 ```
 
 The tool only reads exes. A profile names the entries of one reference exe and its md5; `check` names the profile an
@@ -274,7 +303,10 @@ table of `CATENA.md`; the generator is not part of this repository, so new entri
 checked with `list` (Needed for) and `check` / `diff` (bytes, against an exe that holds them).
 
 Sites longer than 256 bytes (the four new sections, the `dlc2data` cave) are kept as md5 only; `check` compares them by
-md5. `requires` names entries that must be in the same exe (e.g. every hook into a new section needs `up.sections`);
+md5. A later entry may write inside one of those sections with its own hex sites (`ours.fin1008` in `.tuext` /
+`.tufin`): `check` puts such a site back to its `orig` bytes, where it reads as patched, before it compares the section
+md5, so the section entry and the later entry are both recognised; any other changed byte in the section still reads as
+`unknown`. A site in a section the exe does not have reads as `original`. `requires` names entries that must be in the same exe (e.g. every hook into a new section needs `up.sections`);
 `conflicts` names alternatives on the same site, and `check` reports the unused side as `replaced`.
 
 `takes_over` names an earlier entry whose header fields a later entry rewrites at the same va and length (one more new
@@ -327,3 +359,6 @@ Settled on 2026-12-01: the "index 6 -> 7" of fork ENGINE 14.1 (TU 0x8245fde8 / 0
   the B294 exe with mask 0x04 / 0x00 (hall02, 5 and more thralls), test list in `work/ws/stage_combat/README.md`.
 - `ours.tu77bd80`: tables that pick something by weapon kind without a compare (holster, model) were not searched for
   kind 5.
+- `ours.fin1008`: that the PC anim system consumes channel modes 2 / 3 during state 1008 as the Xbox does (consumer not
+  traced); TU state 231 (0x82464160) not ported, so slot 4 of 1008 is kept (D1); the 1015 exit kill was never reached in
+  the fork's runs.

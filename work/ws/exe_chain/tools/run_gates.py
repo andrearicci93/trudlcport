@@ -12,6 +12,7 @@ ROOT = RB.ROOT
 WS = ROOT + 'work/ws/'; SRC = RB.SRC; SWS = SRC + 'work/ws/'
 G = ROOT + 'work/ws/exe_chain/gates/'
 FINAL = WS + 'b269_crash/tru_s8n_sap_cs2_cs.exe'
+B289 = WS + 'b289_hudicon/tru_s8n_sap_cs2_tu616_hud_cs.exe'; COMBAT = WS + 'stage_combat/tru_s8n_sap_cs2_tu616_hud_combat_cs.exe'  # stage 37 / 38 (B294)
 LOGF = WS + 'b234/tru_s8n_logf_cs.exe'; ATT = WS + 'b236/tru_s8n_att_cs.exe'; G0 = WS + 'b236/tru_s8n_g0_cs.exe'; FX = WS + 'b236/tru_s8n_fx_cs.exe'
 FX2 = WS + 'b236/tru_s8n_fx2_cs.exe'; KEEP = WS + 'b236/tru_s8n_keep_cs.exe'; GP7 = WS + 'b245_fx/tru_s8n_gp7_cs.exe'; DMG = WS + 'b245_qe/tru_s8n_dmg_cs.exe'
 B245 = WS + 'b245_all/tru_s8n_b245_cs.exe'; FIN = WS + 'b245_fin/tru_s8n_fin_cs.exe'; DTPG = WS + 'b246_crash/tru_s8n_dtpg_cs.exe'
@@ -29,6 +30,7 @@ GATES = [
  ('fin',  'b250_verifica/emu_fin_local.py', B245, FIN, None, []),
  ('dtpg', 'b246_crash/emu_dtpg.py', FIN, DTPG, WS + 'b246_crash/tru_s8n_dtpg_cs.json', [ROOT + 'work/crash/B245_lotta/tru.exe.7852.dmp']),
  ('chunk', 'b247_chunk/emu_chunk.py', DTPG, CHUNK, WS + 'b247_chunk/tru_s8n_chunk_cs.json', [ROOT + 'work/crash/B246_finisher/live_t43.dmp']),
+ ('combat', 'stage_combat/check_combat.py', B289, COMBAT, WS + 'stage_combat/tru_s8n_sap_cs2_tu616_hud_combat_cs.json', []),  # static (capstone), no emulator; in 'fin' mode the final exe must be the stage 38 output
 ]
 SINGLE = [  # single-exe gates (patched exe)
  ('sap',  'b265_sap/emu_sapctor.py', SAP),

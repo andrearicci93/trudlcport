@@ -223,3 +223,13 @@ conversion wrote):
 The first three are in the fork's tree and were seen in game. `+0xed20` = 6 is the TU value and was **not tested in
 game** (the fork still has 5). The words matter only with the TU script 6; the fork's build steps for that port can
 follow as a separate PR.
+
+
+## Chunkdoll limit 8 (thrall pieces, Dec 2026)
+Detail: `docs/ENGINE.md` 13.8, `docs/EXE_PATCHES.md` `ours.combat`, `work/ws/stage_combat/README.md`. All offline (code
+reading of the TU, retail and PC images, byte compare, static walk of the stage code); in game: the limit 8 / 4 at the
+same compare (8 / 4 chunkdolls at once, no crash), the B294 exe started; not fought with on the B294 exe.
+* "Create chunkdoll" refuses while the global count is at the limit: PC 1.1 `0x696fa8` `cmp dword ptr [0xecfc70], 4` and
+  retail Xbox `0x823769a0` compare with 4, the TU `0x823766c0` with 8 (`0x82376700 cmpwi r11, 8`). The count has no array
+  behind it (only `inc` `0x6970b8` / `dec` `0x696e5c`), so 8 needs no other change. Exe chain stage 38 `combat` (B294 exe
+  `85e9e2cc`) sets the limit 8 behind bit 2 of the mask in its own section `.tucmb`; `check_combat.py` 19 / 19.

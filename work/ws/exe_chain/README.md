@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 39 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 40 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`.
@@ -12,7 +12,8 @@ reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain
 | B274 | `eee91f786b7d198a51de2b2d7c7cddab` | 36 `tu616` |
 | B289 | `746e02d9da5cb2237d45f9ce26681fbd` | 37 `tu77bd80` |
 | B294 (limit tested in game, exe started): chunkdoll limit 8 in `.tucmb` | `85e9e2cce9f189462c3549a4728f26ed` | 38 `combat` |
-| current (B293 = #64 on B294, not played): finisher Y states 1008 / 1015 in `.tufin` | `58129c149895a20e09cd371d8cdb1b1e` | 39 `fin1008` |
+| B293 = #64 on B294 (not played): finisher Y states 1008 / 1015 in `.tufin` | `58129c149895a20e09cd371d8cdb1b1e` | 39 `fin1008` |
+| current (B297, number to be agreed, played 2026-12-10): Lara's state 1004 slot 1 (punch combo hit list) in `.tucmb` | `db5b55ed1c59cabb322bc3a5a607e5f1` | 40 `state1004` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -42,7 +43,9 @@ published. `tools/chain_diff.py` regenerates `PATCHES.tsv` and the per-stage del
 `tools/run_gates.py` (emulator gates) needs crash dumps and helper scripts that are not in the repository.
 Stage 38 `combat` (B294) has its own gate with capstone only: `python -I -B work/ws/stage_combat/check_combat.py B289.exe NEW.exe`
 (it reads `NEW.json`, the manifest the stage script writes next to the output); `run_gates.py` lists it as the static
-single-exe gate `combat` (detail: `work/ws/stage_combat/README.md`).
+single-exe gate `combat` (detail: `work/ws/stage_combat/README.md`). Stage 40 `state1004` has a static gate
+`check_state1004.py IN39.exe NEW.exe` and a unicorn gate `emu_state1004.py IN39.exe NEW.exe` (GATES `state1004` /
+`state1004emu`; detail: `work/ws/stage_combat/README_state1004.md`).
 
 ## Stage scripts
 

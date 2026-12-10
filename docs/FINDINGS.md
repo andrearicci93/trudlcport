@@ -250,3 +250,12 @@ same compare (8 / 4 chunkdolls at once, no crash), the B294 exe started; not fou
   retail Xbox `0x823769a0` compare with 4, the TU `0x823766c0` with 8 (`0x82376700 cmpwi r11, 8`). The count has no array
   behind it (only `inc` `0x6970b8` / `dec` `0x696e5c`), so 8 needs no other change. Exe chain stage 38 `combat` (B294 exe
   `85e9e2cc`) sets the limit 8 behind bit 2 of the mask in its own section `.tucmb`; `check_combat.py` 19 / 19.
+
+
+## Punch combo: every punch hits (stage 40 `state1004`, Dec 2026)
+Detail: `docs/ENGINE.md` 13.9, `docs/EXE_PATCHES.md` `ours.state1004`, `work/ws/stage_combat/README_state1004.md`. Offline
+(TU / retail / PC code reading, static and unicorn gates); the exe stage was not played.
+* Lara's contact hit adds its target to the player's hit list (+0xa4, 8 slots) and drops a contact whose target is already
+  listed (`0x7190ad` add-if-absent `0x6e6990`). The TU clears the list on every combo record: record 1004 of Lara's state
+  machine has a slot 1 (re-enter) = `0x8245efc8` (clear unless parameter 0x415). Retail and PC 1.1 have no slot 1, so punches
+  2 - 4 of X X X X never hit; a fork log on the chain exe (2026-12-10) shows 752 hit 10 times and 755 / 754 / 753 / 759 never.

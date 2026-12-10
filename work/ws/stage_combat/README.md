@@ -10,6 +10,7 @@ a fight on the B294 exe with the mask A / B is still open.
 |---|---|
 | `patch_combat.py` | stage 38 script: `patch_combat.py IN.exe OUT.exe`; asserts the input md5, the fin mask (0x3f + `FIN1`), records 1008 / 1015 retail and the compare context; adds `.tucmb`, writes the hook; `.tufin` / `.tuext` byte-equal before and after; writes `OUT.json` (sites, labels) next to the output |
 | `check_combat.py` | read-only static gate (capstone only, no emulator): `check_combat.py B289.exe NEW.exe`; reads `NEW.json`; exit 0 = 19 / 19 PASS (`run_gates.py` GATES entry `combat`) |
+| `patch_state1004.py`, `check_state1004.py`, `emu_state1004.py` | stage 40 `state1004` (bit 6 of the same mask): `README_state1004.md` |
 
 Requirements: `capstone` (`requirements.txt`). Commands (repository root):
 `python -I -B work/ws/stage_combat/patch_combat.py IN.exe OUT.exe`, `python -I -B work/ws/stage_combat/check_combat.py IN.exe OUT.exe`;

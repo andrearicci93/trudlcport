@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 42 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 43 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`.
@@ -15,7 +15,8 @@ reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain
 | B293 = #64 on B294 (not played): finisher Y states 1008 / 1015 in `.tufin` | `58129c149895a20e09cd371d8cdb1b1e` | 39 `fin1008` |
 | B297 (number to be agreed, played 2026-12-10): Lara's state 1004 slot 1 (punch combo hit list) in `.tucmb` | `db5b55ed1c59cabb322bc3a5a607e5f1` | 40 `state1004` |
 | B298 (number to be agreed, played 2026-12-10): splash main target, impulse gate, hit speed in `.tucmb` | `1148411a7f5e0c3210b1e01b08bce30b` | 41 `combat2` |
-| current (B299, number to be agreed, played 2026-12-10): tailoring reset to Medium in the dialog accept case 8, as the TU, in `.tucmb` | `c0730dfb0d935923576b699aead53b61` | 42 `difmedium` |
+| B299 (number to be agreed, played 2026-12-10): tailoring reset to Medium in the dialog accept case 8, as the TU, in `.tucmb` | `c0730dfb0d935923576b699aead53b61` | 42 `difmedium` |
+| current (B301, number to be agreed, not played): the TU's death chain of the DLC 2 thralls (notifications 33 / 34 / 38, regeneration list, Land, T5) in `.tucmb` | `fd939ddebf068573932149f4f029317f` | 43 `death` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -53,6 +54,9 @@ single-exe gate `combat` (detail: `work/ws/stage_combat/README.md`). Stage 40 `s
 Stage 42 `difmedium` has a static gate `check_difmedium.py IN41.exe NEW.exe` and a unicorn gate `emu_difmedium.py
 IN41.exe NEW.exe` (GATES `difmedium` / `difmediumemu`; `combat2emu42` runs the stage 41 unicorn gate on the stage 42
 output; detail: `work/ws/stage_combat/README_difmedium.md`).
+Stage 43 `death` has a static gate `check_death.py IN42.exe NEW.exe` and a unicorn gate `emu_death.py IN42.exe NEW.exe`
+(GATES `death` / `deathemu`; `combat2emu43` / `difmediumemu43` run the stage 41 / 42 unicorn gates on the stage 43
+output; detail: `work/ws/stage_combat/README_death.md`). Its script assembles with clang (`asmx.py`).
 
 ## Stage scripts
 

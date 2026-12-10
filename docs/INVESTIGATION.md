@@ -89,3 +89,21 @@ These imports go through `_require()`: the tool stops with "X needs tools/Y.py, 
   found. A source for that line would help.
 * Loading screen: the check list in FINDINGS "Golden shotgun" applies only once the title-update version of
   generalbank script 6 is ported; its row word `+0xed20` = 6 is the TU value and was not tested in game.
+
+## 14. DLC texts (text catalog, offline)
+
+Evidence: `tools/text_catalog.py` on B290 (`docs/CATALOGS.md`, FINDINGS "DLC text ids").
+* 96 of the 123 DLC text ids have no proven use in any converted DRM, among them the father's journal (5176, 5192..5200), the
+  DLC 1 area names (5183..5191), the DLC 2 PDA hint pages and their texts (5220..5246, 5252..5278), the monologues
+  and the DLC descriptions 5169 / 5170 / 5173 / 5177. No pack holds a generalbank; the title-update generalbank
+  (its PDA) is the likely user (hypothesis, not checked: the title update was not read).
+* `uitext` ids written through the Symbol map: what the player sees. Several affected Scripts share their id with a
+  generalbank Script (72 chapter title, 3581); which copy the engine runs is open. The error screen and the
+  objective / hint pop-ups are unit Scripts of their own; whether their text comes from the init word or is set at
+  run time was not traced. A fix (text map for the `uitext` +0x5c word, both DLCs) would be one lever with its own
+  gate: the `xbox_check` column of `uses.tsv` is that gate.
+* The 84 fields of the DLC 2 Script 72 copies (PC 429..434) match neither the text map nor the Symbol map; their
+  origin (a later fix step?) was not traced.
+* DLC 1: the pack1 / pack2 table holds 58 quoted DLC 1 hint lines at Xbox 1316..1375 (and more below, e.g. 1297);
+  pack10 left 1316..1354 empty and the title update uses these ids for DLC 2 texts. The only DLC 1 field into
+  1316..1375 is 1374 (error screen countdown, the same text in pack1, pack10 and pack11).

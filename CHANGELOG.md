@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## Text catalog — Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Texts | `tools/text_catalog.py` + `docs/CATALOGS.md` "Text catalog": every DLC text id (both DLCs, six languages, language inferred from content) with category and where it is used (`uitext` / `uilocalstrproperty` fields, converter words, candidates), TSV per language + one HTML page; output stays local. Found: 1 077 `uitext` text ids of DLC Scripts went through the Symbol map (FINDINGS "DLC text ids") | Offline: B290 331 ids, 202 with a proven use; Script 104 menu ids found; not a build change, nothing fixed |
+
 ## Release kit tools — Dec 2026 (no build change)
 
 | Area | Change | Status |

@@ -119,3 +119,12 @@ These imports go through `_require()`: the tool stops with "X needs tools/Y.py, 
   bit 6 clear (0x04: only the first punch should hit), the kick, a long fight with several thralls.
 * Where the data set parameter 0x415 (keep the list) was not listed; other states or machines that reach record 1004 were
   not searched (machine 2 has its own table without slot 1 on the TU too).
+
+## 17. Melee parts of stage 41 `combat2` (B298, number to be agreed)
+
+* Played 2026-12-10 on a build with stages 38 + 39 + 40 + 41: bits 3 - 5 set = thralls stay on their feet (no impulse 0x91),
+  hits carry the attack force (msg+0x44 200 / +0x48 1); mask 0xc4 at run time = 0x91 on every punch, msg+0x44 0 / +0x48 0.
+  Open: the exe part of bit 3 (splash main target) was not hit in a group yet; test list in
+  `work/ws/stage_combat/README_combat2.md`.
+* Which enemies carry the flag 0x400000 in `[[inst+0x10]]+4` was not listed here; the TU type-27 substitute record
+  `[CM+0xc8]` is not ported.

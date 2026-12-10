@@ -243,6 +243,16 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Effect | without slot 1 the list keeps the first punch's target, so punches 2 - 4 of a combo never hit (a fork log on the chain exe, 2026-12-10: 752 hit 10 times, 755 / 754 / 753 / 759 0 times, 23 contacts dropped); the TU hits 20 / 40 / 60 (kicks 130 / 100 / 70) | log (fork) |
 | Fix | exe chain stage 40 `state1004` (`ours.state1004`, B297 number to be agreed): record 1004 slots 0 / 1 -> 0x1243300 / 0x1243312 in `.tucmb`, TU body behind bit 6 of the mask (default 0x44); bit clear = PC enter, slot 1 returns. Gates `check_state1004.py` 25 / 25, `emu_state1004.py` 34 / 34 | offline (exe not played) |
 
+### 13.10 Melee contact hit and splash: what the title update added (stage 41 `combat2`)
+
+| Item | PC = retail | TU | Level |
+|---|---|---|---|
+| Splash main target | `MeleeSplashDamage` `0x6e68b0` (retail `0x823dedc0`, CM in edi) calls the area damage `0x69f1e0` (retail `0x8237b2a8`, cdecl, 17 arguments) per splash record at `0x6e692d`; the area loop `0x69f224` skips only the source (`cmp esi, edi`), so the main target of the swing also takes the area hit | `0x823e1220` resolves the handle CM+0x48 per record (inline `0x823e1324..0x823e1348`, = PC `0x5b39d0`) and passes the instance as an 18th argument; `0x8237ae88` skips it right after the self test (`0x8237af64` `lwz r11, 0x32c(r1)`, `cmplw r11, r29`, `beq`); the nine other callers pass 0 | offline |
+| Impulse gate | Lara's contact-hit sender `0x719050` (retail `0x823def28`; ebx = hit instance) sends the impulse 0x91 (`0x7192da..0x719394`) whenever A+0x10 > 0; the receiver `0x624c60` throws the enemy up | `0x823e1870..0x823e1884`: `[[inst+0x10]]+4` bit 0x00400000 set -> `0x823e1934` (= PC `0x719398`), no impulse | offline (fork plugin: played) |
+| Hit speed | `0x719169` pushes 0 / 0 / 0 as arguments 7 / 6 / 5 of the message builder `0x63c9b0` -> msg+0x40 / +0x48 / +0x44 = 0; the knockback `0x620650` then takes the record's s+0x30, which is 0 for hit types 21 / 26 | `0x823e169c` `fctiwz f28` (A+0x10) -> r7 -> msg+0x44, `0x823e16ac` `fctiwz f29` (A+0x14) -> r8 -> msg+0x48, r9 = 0 | offline (fork plugin: played) |
+| Type 27 substitute | - | `0x823e160c..0x823e1674`: for attack type 0x1b the TU copies 10 words of `[CM+0xc8]` over its copy of A when the handle at gameTracker+0x1284 resolves to an instance other than the hit one | offline, not ported |
+| Fix | exe chain stage 41 `combat2` (`ours.combat2`, B298 number to be agreed, on stage 40 `state1004`): code at `0x1243240` (147 B) in `.tucmb`, below the stage 40 code `0x1243300`, bits 3 / 4 / 5 of the mask `0x1243000` (default 0x44 -> 0x7c); 0x6e692d call -> notes the main target in `0x1243008`, 0x69f224 -> self test + main target test only for a call that returns to `0x6e6932`; 0x7192da -> TU flag test; 0x719169 -> `cvttss2si` of A+0x14 / A+0x10. Gates `check_combat2.py` 28 / 28, `emu_combat2.py` 48 / 48 | offline (exe not played) |
+
 ## 14. Markup, maps
 
 ### 14.1 Sonar map collision mesh (`*_map.drm`)

@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B298_combat2 - Dec 2026 (exe only, played 2026-12-10; number to be agreed)
+
+| Build | Change | Status |
+|---|---|---|
+| B298 exe | B297 exe (stage 40 `state1004`) + exe chain stage 41 `combat2` (`work/ws/stage_combat/patch_combat2.py`, catalogue entry `ours.combat2`): three melee parts of the title update in `.tucmb` behind bits 3 / 4 / 5 of the mask 0x1243000 (default 0x44 -> 0x7c): the melee splash no longer hits its main target with the area hit (0x6e692d / 0x69f224, TU 0x823e1220 / 0x8237af64); Lara's contact hit sends no impulse 0x91 to targets with flag 0x400000 (0x7192da, TU 0x823e1870); the hit message carries the attack force in msg+0x44 / +0x48 (0x719169, TU 0x823e169c / 0x823e16ac). Code 0x1243240 (147 B) below the stage 40 code 0x1243300, cell 0x1243008; no new section, nothing in `.tufin` / `.tuext`, stage 38 / 40 code, record 1004 and the count cell 0x124300c unchanged. md5 `1148411a` | Offline: `check_combat2.py` 28 / 28, `emu_combat2.py` 48 / 48 (unicorn, masks with bit 6 on / off), `emu_state1004.py` 34 / 34 on the stage 41 exe, second run same md5; `exe_patches.py check`: stage 41 = `b298` with no unknown entry, stage 40 / 39: `ours.combat2` original; `--selftest` 23 / 23. In game 2026-12-10: bits 3 - 5 set = thralls stay on their feet (no 0x91), hits with attack force; mask 0xc4 at run time = 0x91 on every punch, no attack force; splash main-target rule seen with the fork's run-time plugin (exe bit 3 not hit in a group yet); the same three translations run in the fork as a run-time plugin |
+
 ## B297_state1004 - Dec 2026 (exe only, played 2026-12-10; number to be agreed)
 
 | Build | Change | Status |

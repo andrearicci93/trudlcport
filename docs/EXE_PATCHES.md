@@ -69,6 +69,7 @@ fixes); the origin (TU, conversion, upstream) is a separate column.
 | ours_b138 | `a077a515b3d674faab281e8651a0d065` | the first ours_b138 + `ours.tu6fe790` (hook + cave in the `.text` zero tail, no new section); the exe the fork played on 2026-12-01 | `ours_b138` |
 | B294 | `85e9e2cce9f189462c3549a4728f26ed` | B289 + `ours.combat`: chain stage 38 `combat` (`work/ws/stage_combat/patch_combat.py`); limit tested in game on the compare, exe started, not fought with | `b294` |
 | B297 (number to be agreed) | `db5b55ed1c59cabb322bc3a5a607e5f1` | B294 + #64 `fin1008` (stage 39, `58129c14`) + `ours.state1004`: chain stage 40 `state1004` (`work/ws/stage_combat/patch_state1004.py`); played 2026-12-10 | `b297` |
+| B298 (number to be agreed) | `1148411a7f5e0c3210b1e01b08bce30b` | B297 + `ours.combat2`: chain stage 41 `combat2` (`work/ws/stage_combat/patch_combat2.py`); played 2026-12-10 | `b298` |
 
 Every profile was rebuilt in our fork on 2026-12-01 from the Steamless output and the catalogue sites, byte for byte
 (md5 MATCH: `build_exe_sh` `f47814ff`, `b138` `5560abac`, `b270` `2b7ee74c`, `b274` `eee91f78`, `ours` `6f795ed4`,
@@ -157,6 +158,7 @@ in the fork (upstream played B270 in its VM).
 | ours.tu6fe790 | 0x6fe798 8, cave 0x83dee8 22 | TU | DLC 2: type 22 vein boxes get no neighbour segment (TU 0x82400598); markup types 22 / 23 = DLC 2 rock veins (TU-new types; the TU changes no base-game data, fork Knowledge 13) | - | segment step 0x6fe790 (TU 0x82400598): -1 for flag 0x400000 **or type 22**; alternative to the segment-step part of `up.s7.wallrun` | `f7 c6 00 00 40 00 74 05` / `e8 4b f7 13 00 75 06 90` | played, not targeted (2026-12-01) |
 | ours.combat | 0x400106 1, 0x400151 2, 0x400388 40 (header, section 11), 0x696fa8 7, `.tucmb` 0x1243000 4096 | TU | DLC 2: the DLC 2 thralls shatter into chunkdolls (8 / 13 / 14 pieces, 7.5 s); with 4 alive PC 1.1 and retail refuse the next one, the TU allows 8 | combat / B294 | combat parts of the TU in one own section `.tucmb` with one mask bit each (mask 0x1243000, default 0x04): bit2 chunkdoll limit 4 -> 8 (TU 0x823766c0); bits 0 / 1 reserved; grows the section count / image size of `up.sections` again (`takes_over`); text below | JSON | offline / to test (exe) |
 | ours.state1004 | 0x1239c1c 8 (record 1004 slots 0 / 1 in `.tuext`), `.tucmb` 0x1243000 4096 | TU | DLC 2: the punch combo X X X X (records 752 > 755 > 754 > 753) hits only with its first punch on PC 1.1 and retail; the TU clears the hit list on every combo record (record 1004 slot 1) | state1004 / B297 (number to be agreed) | Lara's state 1004 slots 0 / 1 = TU 0x8245efc8 behind bit 6 of the `.tucmb` mask (default 0x44): clear the hit list +0xa4 unless parameter 0x415, then 0x7036c0; code 0x1243300 (115 B), clear counter 0x124300c; rewrites the section of `ours.combat` (`takes_over`); text below | JSON | tested in game 2026-12-10 |
+| ours.combat2 | 0x69f224 8, 0x6e692d 5, 0x719169 6, 0x7192da 5, `.tucmb` 0x1243000 4096 | TU | base game: Lara's melee contact hit and the melee splash (the TU code has no DLC test) | combat2 / B298 (number to be agreed) | three melee parts of the TU behind bits 3 / 4 / 5 of the `.tucmb` mask (default 0x44 -> 0x7c): splash main target excluded from the area hit, impulse 0x91 gate for flag 0x400000, hit message msg+0x44 / +0x48 from the attack data; code 0x1243240 (147 B); rewrites the section of `ours.combat` and `ours.state1004` (`takes_over`); text below | JSON | tested in game 2026-12-10 (bit 3 open) |
 | ours.tu77bd80 | 0x77be4c 1, 0x77bfb8 4, 0x83dc60 10, 0x83dc6c 20 | TU | DLC 1: weapon kind 5 = the golden shotgun (DLC 1 reward 219); the TU function 0x8247dbc0 has a sixth case, retail 0x82478168 and PC 1.1 stop at 4; in game 2026-12-07 (fork, DLC 1) with the entry the golden shotgun shows its own HUD icon | tu77bd80 / B289 | HUD weapon icon 0x77bd80 (TU 0x8247dbc0): kind 5 -> `wp_dlc_gold_shotgun` instead of the default `wp_handgun` (the name picks the icon); compare 4 -> 5, sixth table entry in the int3 padding after the table, case + name in the `.text` zero tail; bytes below | JSON | tested in game 2026-12-07 |
 | ours.fin1008 | 0x1239c70 16, 0x1239d04 4, 0x1242020 1, 0x1242d70 518 | TU | DLC 2: finisher Y on a downed thrall misses / overshoots on PC 1.1 (issue #60: 340..660 units, up to 345 past the target); TU record 1008 = enter / empty / tick (retail and PC: slot 4 only), TU record 1015 slot 2 = ThrallFatalityEnd; the TU code has no doppelganger test, so every finisher changes | fin1008 / B293 | finisher Y as the TU: records 1008 / 1015 of the `.tuext` state table, enter / tick aim the anim channel at the targeter-7 target every frame, exit kills a target still held; code in `.tufin`; switch fin mask bit 6; text below | JSON | offline / to test (exe) |
 
@@ -246,6 +248,37 @@ with no unknown entry (`ours.combat`, `ours.fin1008`, `ours.state1004` patched),
 as `check` does (section md5 without the hex sites of later entries), so `up.sections` stays patched on stages 39 / 40.
 In game 2026-12-10 (exes 38 + 39 + 40): combo X X X X chains, every punch hits, 0x124300c up once per combo record.
 
+**Melee splash main target, impulse gate, hit speed (`ours.combat2`, B298 number to be agreed, 2026-12-10)**: chain stage 41
+`combat2` (`work/ws/stage_combat/patch_combat2.py IN OUT`, IN = stage 40 `db5b55ed1c59cabb322bc3a5a607e5f1` = `state1004`
+on stage 39, OUT `1148411a7f5e0c3210b1e01b08bce30b`, profile `b298`) puts 147 bytes of code at 0x1243240 in `.tucmb` (behind
+the stage 38 code, below the stage 40 code 0x1243300) and sets bits 3 / 4 / 5 of the mask (0x44 -> 0x7c). No header change,
+nothing in `.tufin` / `.tuext`; the stage 38 code / site, the stage 40 code, record 1004 and the count cell 0x124300c and
+upstream's F4 site 0x6e68dc byte-equal. Detail, code and test list: `work/ws/stage_combat/README_combat2.md`.
+
+- bit3, splash main target: 0x6e692d `call 0x69f1e0` -> `call 0x1243240` (bit set: instance of the handle CM+0x48 through
+  0x5b39d0 into 0x1243008, else 0; then `jmp 0x69f1e0`, return 0x6e6932 as before); 0x69f224 `cmp esi, edi; je 0x69f7ed`
+  (8 B) -> `jmp 0x1243261` + 3 x `int3`: self test, then `cmp edi, [0x1243008]` only in a call whose return address
+  `[ebp+4]` is 0x6e6932. TU 0x823e1220 passes the instance as an 18th argument and 0x8237ae88 skips it at 0x8237af64; the
+  nine other TU callers pass 0.
+- bit4, impulse gate: 0x7192da `lea edx, [esp+0x20]; push edx` -> `jmp 0x1243287`: `[[ebx+0x10]]+4` bit 0x400000 -> 0x719398
+  (no impulse 0x91), else the two moved instructions and back to 0x7192df. TU 0x823e1870..0x823e1884 (no null tests there,
+  none here).
+- bit5, hit speed: 0x719169 three `push 0` -> `jmp 0x12432ac` + `int3`: `push 0; push (int) A+0x14; push (int) A+0x10`
+  (`cvttss2si`, truncation as the TU's `fctiwz` at 0x823e169c / 0x823e16ac), back to 0x71916f. Not ported: the TU's type-27
+  substitute record `[CM+0xc8]` (0x823e160c..0x823e1674).
+- Catalogue: the section site has the same va / len as the ones of `ours.combat` and `ours.state1004` with another md5; the
+  entry names `takes_over: ["ours.combat", "ours.state1004"]` (both earlier sections read patched while this one is; this one
+  reads original while the section is the stage 40 or the stage 38 one).
+
+Offline proof (2026-12-10): `check_combat2.py IN40 NEW` 28 / 28 (changed bytes only at the declared places, frozen ranges
+incl. the stage 40 code / cell / record, data area, decode without gaps, branch targets, one call 0x5b39d0, mask test first
+in every part, sites, no branch into a replaced site); `emu_combat2.py IN40 NEW` 48 / 48 (unicorn on both images, masks on /
+off, bit 6 on / off); `emu_state1004.py IN39 NEW` 34 / 34 (record 1004 slots on the stage 41 exe); a second run gives the same
+md5; `exe_patches.py check`: stage 41 = `b298` with no unknown entry (`ours.combat`, `ours.fin1008`, `ours.state1004` and
+`ours.combat2` patched), `ours.combat2` original on stage 40 (`b297`) and 39 (`b293`); `--selftest` 23 / 23; `diff` stage
+40 -> 41: 6 ranges, all catalogued. In game 2026-12-10: bits 3 - 5 set = thralls stay on their feet (no 0x91), hits with
+attack force (msg+0x44 200 / +0x48 1); mask 0xc4 = 0x91 on every punch, msg+0x44 0 / +0x48 0; bit 3 not hit in a group yet.
+
 **HUD weapon icon 0x77bd80 (`ours.tu77bd80`, 2026-12-07)**: the function that names the weapon in Lara's hand for
 the HUD (`uigamedata`; the HUD shows no text, the name picks the weapon icon) switches on the weapon kind (byte +4 of
 the weapon data). PC 1.1 and the retail exe compare with
@@ -333,7 +366,7 @@ section moves NumberOfSections / SizeOfImage again; `ours.combat` over `up.secti
 the earlier entry as patched while the later entry's twin site is patched, and the later entry's twin site as original
 while it holds the earlier entry's original bytes (an exe from before both). Every other byte keeps its own state, so a
 section count no entry writes still reads as `unknown`. The same holds for a section site (`ours.state1004` over
-`ours.combat`: a later stage adds code to an earlier stage's section): the earlier section reads as patched while the later
+`ours.combat`, `ours.combat2` over both: a later stage adds code to an earlier stage's section): the earlier section reads as patched while the later
 one is, the later one as original while the section is the earlier entry's patched one; a section no entry writes stays
 `unknown`.
 
@@ -382,6 +415,9 @@ Settled on 2026-12-01: the "index 6 -> 7" of fork ENGINE 14.1 (TU 0x8245fde8 / 0
 - `ours.state1004`: played 2026-12-10 (combo X X X X, every punch hits); the A / B run with bit 6 clear not reported
   (INVESTIGATION 16); other users of state 1004 outside the punch combo (if any) and
   where parameter 0x415 is set in the data were not listed.
+- `ours.combat2`: played 2026-12-10 (bits 4 / 5 seen); the exe part of bit 3 (splash) not hit in a group yet
+  (INVESTIGATION 17); the TU type-27 substitute record `[CM+0xc8]` is not ported; which
+  enemies carry the flag 0x400000 was not listed.
 - `ours.tu77bd80`: tables that pick something by weapon kind without a compare (holster, model) were not searched for
   kind 5.
 - `ours.fin1008`: that the PC anim system consumes channel modes 2 / 3 during state 1008 as the Xbox does (consumer not

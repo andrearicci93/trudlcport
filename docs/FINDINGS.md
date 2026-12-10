@@ -259,3 +259,16 @@ Detail: `docs/ENGINE.md` 13.9, `docs/EXE_PATCHES.md` `ours.state1004`, `work/ws/
   listed (`0x7190ad` add-if-absent `0x6e6990`). The TU clears the list on every combo record: record 1004 of Lara's state
   machine has a slot 1 (re-enter) = `0x8245efc8` (clear unless parameter 0x415). Retail and PC 1.1 have no slot 1, so punches
   2 - 4 of X X X X never hit; a fork log on the chain exe (2026-12-10) shows 752 hit 10 times and 755 / 754 / 753 / 759 never.
+
+## Melee splash main target, impulse gate, hit speed (stage 41 `combat2`, Dec 2026)
+Detail: `docs/ENGINE.md` 13.10, `docs/EXE_PATCHES.md` `ours.combat2`, `work/ws/stage_combat/README_combat2.md`. Offline
+(TU / retail / PC code reading, static and unicorn gates); the exe stage was not played. The same translations run in the
+fork as a run-time plugin.
+* Splash: the TU passes the main target of a melee splash as an 18th argument to the area damage (`0x823e1220` ->
+  `0x8237ae88`), which skips it after its self test (`0x8237af64`); PC 1.1 and retail have 17 arguments and hit the main
+  target twice (direct + area).
+* Impulse gate: the TU sends no impulse 0x91 from Lara's contact hit to a target with `[[inst+0x10]]+4` bit 0x400000
+  (`0x823e1870`); PC 1.1 `0x7192da` and retail send it to every target, which throws the enemy up on every punch.
+* Hit speed: the TU fills the hit message msg+0x44 / +0x48 with (int) A+0x10 / A+0x14 of the attack data (`0x823e169c` /
+  `0x823e16ac`); PC 1.1 `0x719169` pushes 0 / 0, so hit types 21 / 26 (record s+0x30 = 0) are never knocked back.
+* Not ported: the TU's type-27 substitute attack record `[CM+0xc8]` (`0x823e160c..0x823e1674`).

@@ -201,8 +201,9 @@ Detail: `docs/ENGINE.md` 12.2, `docs/EXE_PATCHES.md` `ours.fin1008`, `work/ws/b2
 * The TU inserted 0x10 bytes in the state machine (PC +0x4f0..+0x4fc = TU +0x500..+0x50c; TU +0x4f4 / +0x4f8 have no PC
   field) and 4 bytes in the gameTracker before +0x540 (TU +0x544); the other fields the handlers use have the same
   offsets on PC, retail and TU.
-* Exe chain stage 38 `fin1008` (B293 exe `97de9ef2`) ports the three handlers with the PC twins of every TU callee;
-  `emu_fin1008.py` 18 / 18, `check_fin1008.py` all MATCH, `rebuild.py catena` reproduces it.
+* Exe chain stage 39 `fin1008` (B293 exe `58129c14` on B294; on B289 `97de9ef2`) ports the three handlers with the PC
+  twins of every TU callee; `emu_fin1008.py` 18 / 18, `check_fin1008.py` all MATCH, `rebuild.py catena` reproduced the
+  B289 form.
 
 
 ## Golden shotgun (DLC 1 reward 219, Dec 2026)

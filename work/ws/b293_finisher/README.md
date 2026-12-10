@@ -1,7 +1,10 @@
-# B293 / exe stage 38 `fin1008`: TU finisher Y (state 1008) and ThrallFatalityEnd (state 1015 exit) in x86
+# B293 / exe stage 39 `fin1008`: TU finisher Y (state 1008) and ThrallFatalityEnd (state 1015 exit) in x86
 
-Input stage 37 `tu77bd80` (`work/ws/exe_chain/rebuild/catena/37_tu77bd80.exe`) md5 `746e02d9da5cb2237d45f9ce26681fbd`.
-Output `38_fin1008.exe` md5 **`97de9ef2db54f37683b78bdbd466008f`** (reproduced from the input by `patch_fin1008.py` and by `exe_chain/tools/rebuild.py catena`).
+Input stage 38 `combat` (B294, `work/ws/stage_combat/patch_combat.py`) md5 `85e9e2cce9f189462c3549a4728f26ed`.
+Output `39_fin1008.exe` md5 **`58129c149895a20e09cd371d8cdb1b1e`** (from the input by `patch_fin1008.py`; `check_fin1008.py`
+all MATCH, `emu_fin1008.py` 18 / 18). Renumbered from stage 38: the script was first built on stage 37 `tu77bd80`
+(`746e02d9...` -> `97de9ef2db54f37683b78bdbd466008f`, also by `exe_chain/tools/rebuild.py catena`); stage 38 `combat` shares
+no byte with it, so only the input md5 changed. The measurements below were taken on that B289 form.
 Everything here is **offline** (code reading, byte comparison, emulation). Nothing was run in game.
 
 Files in this folder (the listings, mutated exes and outputs used during the analysis are not in the repository: they
@@ -9,7 +12,7 @@ are game code or game-derived; regenerate them with the tools below from your ow
 
 | File | What |
 |---|---|
-| `patch_fin1008.py` | stage 38 script: `patch_fin1008.py IN.exe OUT.exe`, asserts input md5, cave zero / unreferenced, retail words, writes 4 sites |
+| `patch_fin1008.py` | stage 39 script: `patch_fin1008.py IN.exe OUT.exe`, asserts input md5, cave zero / unreferenced, retail words, writes 4 sites |
 | `fin1008_asm.py` | assembler source of the inserted code (clang via `work/ws/dlc2_tuport/exe_build/asmx.py`); `python -I -B fin1008_asm.py` re-assembles and compares with the bytes embedded in the patch script (`IDENTICAL`) |
 | `check_fin1008.py` | read-only static check (building blocks, sites, decode, call / data targets, references into the cave); exit 0 = all MATCH |
 | `emu_fin1008.py` | unicorn gate, 18 scenarios; exit 0 = 18 / 18 PASS (`run_gates.py` SINGLE entry `fin1008`) |
@@ -20,7 +23,7 @@ Requirements: `capstone` (`requirements.txt`) for the check and the listing tool
 in `requirements.txt`, as for the other emulation gates) for `emu_fin1008.py`, clang only for `fin1008_asm.py` (the patch
 script embeds the bytes). Commands (repository root): `python -I -B work/ws/b293_finisher/patch_fin1008.py IN.exe OUT.exe`,
 `python -I -B work/ws/b293_finisher/check_fin1008.py EXE`, `python -I -B work/ws/b293_finisher/emu_fin1008.py EXE`; in the
-chain: `work/ws/exe_chain/tools/rebuild.py catena` (stage 38) and `run_gates.py` (SINGLE `fin1008`, `fin1008s`).
+chain: `work/ws/exe_chain/tools/rebuild.py catena` (stage 39) and `run_gates.py` (SINGLE `fin1008`, `fin1008s`).
 
 ## 1. VMX128 decoder (capstone does not decode Xenon VMX128)
 
@@ -187,7 +190,7 @@ Risks: a crash would most likely come from a wrong pointer chain on a machine th
 the player's table; the code reads `[M+4]`, `[M+8]+0x280`, `[ch+0x80]` like PC 0x75f3e0 does); a stale kept handle from an earlier
 finisher can steer to another living thrall if the targeter returns no handle (TU behaviour, ported as is).
 
-## 9. What the human should test in game (Steam, a build with stage 38)
+## 9. What the human should test in game (Steam, a build with stage 39)
 
 1. DLC 2, finisher Y on a downed thrall (`viking_thrall_dlc2_`, `yeti_thrall_dlc2_`, armored yeti if reachable): the leap ends
    on the thrall (no overshoot, no falling off an edge), the strike kills and the thrall chunks. Several tries, also with the

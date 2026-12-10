@@ -1,4 +1,4 @@
-"""B293 stage 38 (fin1008): Xbox title-update finisher Y handlers of player state 1008 and the state-1015 exit, ported to x86.
+"""B293 stage 39 (fin1008): Xbox title-update finisher Y handlers of player state 1008 and the state-1015 exit, ported to x86.
 PC 1.1 record 1008 = {1008, 0, 0, 0, 0, 0x76d9a0, 0}: slot 4 only stores facing / target point in gameTracker+0x1270 / +0x1260 and
 the leap is the animation's root motion (misses / overshoots the downed thrall). TU table 0x82758940 record 1008 =
 {0x3f0, enter 0x8245f7b0, 0, empty 0x82455a38, tick 0x8245fa40, 0, 0}: enter takes targeter 7 and keeps its handle, enter and
@@ -12,10 +12,10 @@ Sites (all in the input file, nothing else changes):
   record 1015 of the same table: slot 2 -> exit
   fin mask byte 0x1242020: 0x3f -> 0x7f (bit 6 = this stage; cleared at run time -> retail behaviour)
 Code bytes: fin1008_asm.py (clang via asmx; `python -I -B fin1008_asm.py` re-assembles and compares with CODE_HEX).
-usage: patch_fin1008.py IN.exe OUT.exe   (IN = 746e02d9, stage tu77bd80)"""
+usage: patch_fin1008.py IN.exe OUT.exe   (IN = 85e9e2cc, stage 38 combat; OUT = 58129c14)"""
 import sys, struct, hashlib, re
 d = bytearray(open(sys.argv[1], 'rb').read())
-assert hashlib.md5(d).hexdigest() == '746e02d9da5cb2237d45f9ce26681fbd', hashlib.md5(d).hexdigest()
+assert hashlib.md5(d).hexdigest() == '85e9e2cce9f189462c3549a4728f26ed', hashlib.md5(d).hexdigest()
 pe = struct.unpack_from('<I', d, 0x3c)[0]; ns = struct.unpack_from('<H', d, pe + 6)[0]; so = struct.unpack_from('<H', d, pe + 20)[0]
 ib = struct.unpack_from('<I', d, pe + 0x34)[0]
 def off(va):

@@ -63,7 +63,7 @@ fixes); the origin (TU, conversion, upstream) is a separate column.
 | B270 | `2b7ee74c37394be208195efd0952cd5f` | upstream B269 / B270 exe (`tools/win_diag/fix_exe.py`, chain stage `cs2`) | `b270` |
 | B274 | `eee91f786b7d198a51de2b2d7c7cddab` | upstream chain stage `tu616` (`work/ws/exe_chain/tools/chain.py`); not published as an exe | `b274` |
 | B289 | `746e02d9da5cb2237d45f9ce26681fbd` | B274 + `ours.tu77bd80`: upstream chain stage `tu77bd80` (`work/ws/b289_hudicon/patch_tu77bd80.py`); the B289 kit exe | `b289` |
-| B293 | `97de9ef2db54f37683b78bdbd466008f` | B289 + `ours.fin1008`: upstream chain stage `fin1008` (`work/ws/b293_finisher/patch_fin1008.py`); not played | `b293` |
+| B293 | `58129c149895a20e09cd371d8cdb1b1e` | B294 + `ours.fin1008`: upstream chain stage 39 `fin1008` (`work/ws/b293_finisher/patch_fin1008.py`; the same entry on B289 gave `97de9ef2`); not played | `b293` |
 | ours | `6f795ed40271b3d91a45e654486b3de8` | B274 state, K13 as our in-place translation (`ours.k13a` / `ours.k13b`) + `ours.tu5e7db0` | `ours` |
 | ours_b138 (first) | `2ce1444f1a2bded1b6a7ac5ced9b3e1e` | B138 + `B274` + `ours.k13a` + `ours.k13b` + `ours.tu5e7db0` (no upstream payload), 2026-12-01 | `ours_b138_0112` |
 | ours_b138 | `a077a515b3d674faab281e8651a0d065` | the first ours_b138 + `ours.tu6fe790` (hook + cave in the `.text` zero tail, no new section); the exe the fork played on 2026-12-01 | `ours_b138` |
@@ -267,7 +267,7 @@ record (0x82758940) is `{0x3f0, enter 0x8245f7b0, 0, empty 0x82455a38, tick 0x82
 (`up.s4.slot7` data) and keeps its handle, enter and tick aim the anim channel of the machine's section at the target
 every frame (mode 3 `{face, point, n * 100 | frame count}`, mode 2 while the gameTracker +0x31c busy test holds). TU record
 1015 slot 2 (0x8245fe58, "ThrallFatalityEnd") kills a target still held in CM+0x48 (death switch, kind 0) before the
-retail clear. Chain stage 38 `fin1008` (`work/ws/b293_finisher/patch_fin1008.py`, B293) ports the three handlers to x86
+retail clear. Chain stage 39 `fin1008` (`work/ws/b293_finisher/patch_fin1008.py`, B293, on stage 38 `combat`) ports the three handlers to x86
 with the PC equivalents of every TU callee (targeter 0x71c9a0, FaceTarget 0x76a750, n 0x75f3e0, channel writers
 0x438d00 / 0x438dc0 / 0x43e480, death switch 0x641650, clear 0x6e66d0):
 
@@ -283,7 +283,9 @@ with the PC equivalents of every TU callee (targeter 0x71c9a0, FaceTarget 0x76a7
 The retail table 0x8b0a50 (unused by the game) is not touched. Offline proof: `check_fin1008.py` all MATCH (DIFF on the
 input stage 37), `emu_fin1008.py` 18 / 18 (unicorn; real PC channel writers and 1015 clear, stubs for the non-leaf
 callees; harness sanity: four mutated copies fail 1..5 scenarios, stage 37 fails all 18), `rebuild.py catena` reproduces
-`97de9ef2`, `check` reads the B293 exe as profile `b293`. The fork's run-time translation of the same handlers (issue
+`97de9ef2` on B289. Renumbered to stage 39 on B294 (only the input md5 changed): output `58129c14`, `check_fin1008.py` all
+MATCH, `emu_fin1008.py` 18 / 18 (it now maps the image up to its end, `.tucmb` included), `check` reads it as profile
+`b293` with no unknown entry, `diff` B294 -> B293 = the 4 sites of the entry. The fork's run-time translation of the same handlers (issue
 #60, PR #61) landed and killed 5 / 5 finishers in game on B289; the exe form is not played. Detail and test list:
 `work/ws/b293_finisher/README.md`.
 

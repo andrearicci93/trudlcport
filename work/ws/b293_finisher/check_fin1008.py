@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""check_fin1008.py - read-only static check of exe stage 38 (fin1008: TU finisher Y state 1008 / 1015 exit in x86).
+"""check_fin1008.py - read-only static check of exe stage 39 (fin1008: TU finisher Y state 1008 / 1015 exit in x86).
 
 Checks, printing MATCH / DIFF per item:
   A. the PC building blocks the inserted code calls or reads (bytes as analysed in NOTES.md; they must hold on the input too);

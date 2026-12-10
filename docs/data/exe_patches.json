@@ -1888,14 +1888,14 @@
   },
   {
    "id": "ours.fin1008",
-   "order": 56,
+   "order": 57,
    "title": "finisher Y (player state 1008) and ThrallFatalityEnd (state 1015 exit) as the TU: record 1008 of the .tuext state table gets enter / empty / tick handlers that keep the targeter-7 handle and aim the anim channel of the machine's section at the target every frame (mode 3 face / point / n * 100 or frame count; mode 2 while the gameTracker+0x31c busy test holds); record 1015 slot 2 kills a target still held in CM+0x48 before the retail clear; code + data in .tufin 0x1242d60..0x1242f76, switch = fin mask bit 6",
    "origin": "TU (own translation, cave + table words)",
    "stage": "fin1008 / B293",
    "fixed_since": "-",
    "aliases": "work/ws/b293_finisher/patch_fin1008.py",
    "known_since": "2026-12-10 (issue #60 / PR #61: TU record 1008 / 1015 handlers, fork run-time translation); exe bytes 2026-12-10",
-   "where": "upstream chain stage 38 fin1008 (work/ws/exe_chain/tools/chain.py), B293 exe (not played)",
+   "where": "upstream chain stage 39 fin1008 (work/ws/exe_chain/tools/chain.py), B293 exe (not played)",
    "in_game": "exe form not played. The fork's run-time translation of the same handlers (issue #60, Steam B289): 5 / 5 finishers landed and killed (tutorial viking, viking_thrall_dlc2_, yeti_thrall_dlc2_), exit kill never reached. Exe form offline: emu_fin1008.py 18 / 18 (unicorn, real PC channel writers and 1015 clear), check_fin1008.py all MATCH; the PC anim consumer of channel modes 2 / 3 during state 1008 was not traced",
    "status": "offline / to test (exe)",
    "stage_evidence": "VA named in CATENA.md / chain.py stage",
@@ -2151,10 +2151,11 @@
     "up.cs2",
     "B274",
     "ours.tu77bd80",
+    "ours.combat",
     "ours.fin1008"
    ],
-   "md5": "97de9ef2db54f37683b78bdbd466008f",
-   "note": "upstream chain.py stage fin1008 (B293 exe, not played)"
+   "md5": "58129c149895a20e09cd371d8cdb1b1e",
+   "note": "upstream chain.py stage 39 fin1008 (B293 exe = #64 on B294, not played; on B289 the same entry gave 97de9ef2)"
   },
   "ours": {
    "ids": [

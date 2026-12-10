@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""emu_fin1008.py - emulation gate (unicorn, x86-32) of exe stage 38 (fin1008).
+"""emu_fin1008.py - emulation gate (unicorn, x86-32) of exe stage 39 (fin1008).
 
 Runs the inserted handlers of the given exe (enter 0x1242d71, tick 0x1242dcb, exit 0x1242f09) as the PC dispatcher calls
 them (cdecl, one argument = the machine, sentinel return address) on fake memory, and compares the result with the
@@ -41,7 +41,8 @@ class Run:
     def __init__(self, img, sc):
         d, ib, secs = img
         u = self.u = Uc(UC_ARCH_X86, UC_MODE_32)
-        u.mem_map(0x400000, 0x1243000 - 0x400000)
+        top = max(ib + va + max(vs, rs) for vs, va, rs, ro in secs)     # image end (stage 38 combat adds .tucmb at 0x1243000)
+        u.mem_map(0x400000, ((top + 0xfff) & ~0xfff) - 0x400000)
         for vs, va, rs, ro in secs: u.mem_write(ib + va, d[ro:ro + rs])
         u.mem_map(H, 0x20000); u.mem_map(STK, STKSZ); u.mem_map(SENT & ~0xfff, 0x1000)
         self.sc = sc; self.calls = []; self.writes = []; self.err = []

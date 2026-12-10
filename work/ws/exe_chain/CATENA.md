@@ -57,8 +57,8 @@ Variants `tuload_cs`, `s1_cs`, `s2_cs`, `s4_cs`, `s1n_log*`, `s2*`, `s4n`, `s8nh
 | 35 | cs2 | work/ws/b269_crash/camerashakes_guard2.py | 981ea0b3 | **2b7ee74c** | second camerashakes guard 0x5ee9bc, cave 0x83dfa8 | yes |
 | 36 | tu616 | work/ws/b274_tu616/patch_tu616.py | 2b7ee74c | eee91f78 | ledge floor limit 0x85e4ac -628.94 -> -616.30 as the TU (B274) | yes |
 | 37 | tu77bd80 | work/ws/b289_hudicon/patch_tu77bd80.py | eee91f78 | 746e02d9 | HUD weapon icon: kind 5 = golden shotgun as the TU (0x77be4c, 0x77bfb8, 0x83dc60..0x83dc7f; B289) | yes |
-| 38 | combat | work/ws/stage_combat/patch_combat.py | 746e02d9 | **85e9e2cc** | combat parts of the TU in one new section `.tucmb` 0x1243000 with its own mask (0x1243000, file 0x62d000, default 0x04): bit2 chunkdoll limit 4 -> 8 (TU 0x823766c0, compare 0x696fa8); bits 0 / 1 reserved; nothing in `.tufin` / `.tuext`; gate `check_combat.py` (B294) | stage only (offline, script run on the B289 kit exe; not in game) |
-| 38 | fin1008 | work/ws/b293_finisher/patch_fin1008.py | 746e02d9 | **97de9ef2** | TU finisher Y: state 1008 enter / tick + 1015 exit (ThrallFatalityEnd) in .tufin 0x1242d60..0x1242f76, records 1008 / 1015 of the .tuext state table, fin mask bit 6 (B293) | yes |
+| 38 | combat | work/ws/stage_combat/patch_combat.py | 746e02d9 | 85e9e2cc | combat parts of the TU in one new section `.tucmb` 0x1243000 with its own mask (0x1243000, file 0x62d000, default 0x04): bit2 chunkdoll limit 4 -> 8 (TU 0x823766c0, compare 0x696fa8); bits 0 / 1 reserved; nothing in `.tufin` / `.tuext`; gate `check_combat.py` (B294) | stage only (offline, script run on the B289 kit exe; not in game) |
+| 39 | fin1008 | work/ws/b293_finisher/patch_fin1008.py | 85e9e2cc | **58129c14** | TU finisher Y: state 1008 enter / tick + 1015 exit (ThrallFatalityEnd) in .tufin 0x1242d60..0x1242f76, records 1008 / 1015 of the .tuext state table, fin mask bit 6 (B293, #64 renumbered 38 -> 39: only the input md5 changed) | stage only (offline, script run on the stage 38 exe built offline; on B289 `rebuild.py catena` gave `97de9ef2`; not in game) |
 
 Machine results: `rebuild/catena/esito_catena.tsv`, `rebuild/solo/esito_solo.tsv`, full logs `rebuild/*/rebuild_*.log`.
 The side-branch exes (nullret_cs/gold B231, b157_wall_nat, tuload_flag11, s8nh, logb/c/d...) are NOT in the chain.
@@ -90,7 +90,7 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
    `asmx.assemble(ASM, CODE_VA, SYMS)` (clang i386); manifest `OUT.json` (sites, labels, data); name `tru_s8n_sap_cs2_<new>_cs.exe`.
    Then add the row in `tools/chain.py` and check with `rebuild.py catena`.
 2. **Where to put the code** (`freespace_2b7ee74c.txt`, runs of zeros with no absolute references and no call/jmp rel32 into them):
-   - **.tufin 0x1242d0a..0x1243000 (758 B, RWX)**: right after the chunk code (0x1242c80, 138 B). Since stage 38: 0x1242d60..0x1242f76 used by
+   - **.tufin 0x1242d0a..0x1243000 (758 B, RWX)**: right after the chunk code (0x1242c80, 138 B). Since stage 39: 0x1242d60..0x1242f76 used by
      `fin1008` (data 0x1242d60..0x1242d6b, code 0x1242d70..); free **0x1242f76..0x1243000 (138 B)**; 0x1242d0a..0x1242d60 kept free for the not
      installed `b269_crash/patch_aa_mask.py` (it asserts zero at 0x1242d10..0x1242d50).
    - .tufin 0x12420f1..0x1242200 (271 B) has no references but lies in the fin data area (0..0x200): avoid it.
@@ -104,7 +104,7 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
      0x388, zeros up to 0x1000); new VA 0x1243000, raw 0x62d000 (= end of file), update NumberOfSections and SizeOfImage.
      Stage 38 `combat` takes this section as `.tucmb` (0x1243000..0x1244000) for combat parts of the TU; it uses nothing in `.tufin`
      (no fin mask bit, no cave there), so the `.tufin` tail stays for the stage `fin1008` of #64 (0x1242d60..0x1242f76, fin mask
-     bit 6), planned as stage 39 on top. Layout:
+     bit 6), stage 39 on top. Layout:
 
      | `.tucmb` offset | use |
      |---|---|
@@ -119,9 +119,9 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
      appends its code after the last part, takes the next free bit and keeps the addresses of the parts before it (the gate
      `check_combat.py` checks every declared part). The section is the last one of the file, so it can grow (SizeOfImage) while no
      stage adds a section after it; a further new section would start at VA 0x1244000, raw 0x62e000.
-3. **Switches**: the recent guards are conditioned on bits of the fin mask at 0x1242020 (0x7f since stage 38: bit0-4 fin F1-F5, bit5 chunk,
+3. **Switches**: the recent guards are conditioned on bits of the fin mask at 0x1242020 (0x7f since stage 39: bit0-4 fin F1-F5, bit5 chunk,
    bit6 (0x40) fin1008): a new stage can use bit7 (0x80) so that it can be switched off at run time. A gate that compares the mask with 0x3f on a later exe
-   needs the new value: the local `b247_chunk/emu_chunk.py` (not in the repository) does so in `fin` mode, so on stage 38 or later that one
+   needs the new value: the local `b247_chunk/emu_chunk.py` (not in the repository) does so in `fin` mode, so on stage 39 or later that one
    structural check reports 0x7f (expected). Stage 38 `combat` has its own mask cell at the start
    of its section (0x1243000, file offset 0x62d000; marker `CMB1` at +4), so the fin mask keeps its free bits. To hook into the player's frame, chain onto `hook_lara`
    (0x123e044 -> gp7 0x1241800 -> fx2 -> fx -> shadow_update 0x123df0c), never replace it.

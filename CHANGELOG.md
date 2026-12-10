@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B299_difmedium - Dec 2026 (exe only, played 2026-12-10; number to be agreed)
+
+| Build | Change | Status |
+|---|---|---|
+| B299 exe | B298 exe (stage 41 `combat2`) + exe chain stage 42 `difmedium` (`work/ws/stage_combat/patch_difmedium.py`, catalogue entry `ours.difmedium`): the title update's "Resetting player tailoring to Medium difficulty." in the dialog accept case 8 (pause menu -> DLC -> mission screen -> yes, TU 0x8247f2e8..0x8247f3a0) behind bit 7 of the `.tucmb` mask (default 0x7c -> 0xfc): site 0x77e8c0 -> code 0x1243380 (73 B) calls the five tailoring setters 0x6e75a0 / 0x6e75e0 / 0x6e7620 / 0x6e7660 / 0x6e76a0 with 1; PC 1.1 keeps a lowered step (EnemyHP Easy = half the DLC 2 thralls' hit points). Gates `check_difmedium.py` 27 / 27, `emu_difmedium.py` 34 / 34, `emu_combat2.py` 48 / 48 and `emu_state1004.py` 34 / 34 on the stage 42 output; output md5 `c0730dfb0d935923576b699aead53b61` | offline; in game 2026-12-10: DLC 1 -> pause menu -> DLC -> DLC 2 -> yes sets EnemyHP 0 -> 1, tutorial thrall 500 / yeti 750 hit points |
+
 ## B298_combat2 - Dec 2026 (exe only, played 2026-12-10; number to be agreed)
 
 | Build | Change | Status |

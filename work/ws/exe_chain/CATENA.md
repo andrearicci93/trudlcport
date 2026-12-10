@@ -61,6 +61,7 @@ Variants `tuload_cs`, `s1_cs`, `s2_cs`, `s4_cs`, `s1n_log*`, `s2*`, `s4n`, `s8nh
 | 39 | fin1008 | work/ws/b293_finisher/patch_fin1008.py | 85e9e2cc | 58129c14 | TU finisher Y: state 1008 enter / tick + 1015 exit (ThrallFatalityEnd) in .tufin 0x1242d60..0x1242f76, records 1008 / 1015 of the .tuext state table, fin mask bit 6 (B293, #64 renumbered 38 -> 39: only the input md5 changed) | stage only (offline, script run on the stage 38 exe built offline; on B289 `rebuild.py catena` gave `97de9ef2`; not in game) |
 | 40 | state1004 | work/ws/stage_combat/patch_state1004.py | 58129c14 | **db5b55ed** | Lara's state 1004 as the TU behind bit 6 of the `.tucmb` mask (default 0x04 -> 0x44), code 0x1243300 (115 B): record 1004 of the machine-1 table (0x1239c18) slot 0 -> 0x1243300, slot 1 -> 0x1243312, both = TU 0x8245efc8 (clear the hit list +0xa4 unless parameter 0x415, then 0x7036c0), so every punch of the combo hits; clear counter 0x124300c; gates `check_state1004.py`, `emu_state1004.py` (B297, number to be agreed) | stage only (script run on stage 39 built offline; played 2026-12-10) |
 | 41 | combat2 | work/ws/stage_combat/patch_combat2.py | db5b55ed | **1148411a** | three melee parts of the TU behind bits 3 / 4 / 5 of the `.tucmb` mask (default 0x44 -> 0x7c), code 0x1243240 (147 B, below the stage 40 code): splash main target excluded from the area hit (0x6e692d, 0x69f224; TU 0x823e1220 / 0x8237af64), no impulse 0x91 to targets with flag 0x400000 (0x7192da; TU 0x823e1870), hit message msg+0x44 / +0x48 from the attack force (0x719169; TU 0x823e169c); gates `check_combat2.py`, `emu_combat2.py` (B298, number to be agreed) | stage only (script run on stage 40 built offline; played 2026-12-10) |
+| 42 | difmedium | work/ws/stage_combat/patch_difmedium.py | 1148411a | **c0730dfb** | the TU's "Resetting player tailoring to Medium difficulty." in the dialog accept case 8 (pause menu -> DLC -> mission screen -> yes) behind bit 7 of the `.tucmb` mask (default 0x7c -> 0xfc): site 0x77e8c0 (first instruction of the inlined UILoadLevel, after the name test) -> code 0x1243380 (73 B): the five tailoring setters 0x6e75a0 / 5e0 / 620 / 660 / 6a0 with 1 (EnemyHP / AmmoAdj / PlayerHP / SavingGrabAdj / f10, TU 0x8247f2e8..0x8247f3a0), eax kept, then the moved instruction; gates `check_difmedium.py`, `emu_difmedium.py` (number to be agreed) | stage only (script run on stage 41 built offline; played 2026-12-10) |
 
 Machine results: `rebuild/catena/esito_catena.tsv`, `rebuild/solo/esito_solo.tsv`, full logs `rebuild/*/rebuild_*.log`.
 The side-branch exes (nullret_cs/gold B231, b157_wall_nat, tuload_flag11, s8nh, logb/c/d...) are NOT in the chain.
@@ -110,7 +111,7 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
 
      | `.tucmb` offset | use |
      |---|---|
-     | 0x000 | mask dword (file offset 0x62d000), one bit per part, default 0x04 (stage 40 `state1004`: 0x44, stage 41 `combat2`: 0x7c) |
+     | 0x000 | mask dword (file offset 0x62d000), one bit per part, default 0x04 (stage 40 `state1004`: 0x44, stage 41 `combat2`: 0x7c, stage 42 `difmedium`: 0xfc) |
      | 0x004 | marker `CMB1` |
      | 0x008 | stage 41 `combat2`: main target of the running splash call (3a) |
      | 0x00c | stage 40 `state1004`: count of hit list clears (diagnostics, wraps) |
@@ -119,11 +120,13 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
      | 0x240..0x2d2 | code: stage 41 `combat2` (147 B: splash call 0x1243240, area loop 0x1243261, impulse 0x1243287, hit speed 0x12432ac) |
      | 0x2d3..0x2ff | free (45 B) |
      | 0x300..0x372 | code: stage 40 `state1004` (115 B: slot 0 0x1243300, slot 1 0x1243312, TU body 0x1243320) |
-     | 0x373..0xfff | free code for later combat parts (3213 B) |
+     | 0x373..0x37f | free (13 B) |
+     | 0x380..0x3c8 | code: stage 42 `difmedium` (73 B: case 8 0x1243380, moved instruction 0x12433bd) |
+     | 0x3c9..0xfff | free code for later parts (3127 B) |
 
      Mask bits: bit0 / bit1 reserved (clear; a first draft held states 1008 / 1015 there, which `fin1008` now does), bit2 chunkdoll
      limit 8 (on), bit3 splash main target, bit4 impulse gate, bit5 hit speed (stage 41, on), bit6 state 1004 slot 1 (stage 40,
-     on), bit7..31 free. A later combat part appends its code after the last part, takes the next free bit and keeps the
+     on), bit7 tailoring reset to Medium in dialog case 8 (stage 42, on), bit8..31 free. A later combat part appends its code after the last part, takes the next free bit and keeps the
      addresses of the parts before it (the gates `check_combat.py` / `check_state1004.py` / `check_combat2.py` check every
      declared part). The section is the last one of the file, so it can grow (SizeOfImage) while no
      stage adds a section after it; a further new section would start at VA 0x1244000, raw 0x62e000.

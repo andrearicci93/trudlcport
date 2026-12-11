@@ -20,6 +20,12 @@
 |---|---|---|
 | Symbols | `tools/dlc_generic.py` takes the DLC-new Symbol rule from `docs/data/dlc_symbol_shift.json` (Xbox max 16348, PC max 16828, shift 480, fixed pair 16348 -> 10718) instead of the learned map's maxima, so the project and the community fork write the same DLC Symbol values. Same output as before on our map | Offline: `DlcIds.sym` equal on all 65 536 values; a map without 16348 now gives the same table (before: 49 186 values one higher, plus 16348 itself; on the fork's map also one guessed base Symbol that had taken PC 10718, which now gets 40000 + Xbox id, as two Xbox Symbols must not share one PC name) |
 
+## B306, Dec 2026 (Windows; tested in game: the three files load)
+
+| Build | Change | Status |
+|---|---|---|
+| B306_leftovers | B289 (B290..B305 are steps and exe stages of other open pull requests; number to be agreed) + three small data leftovers of the B289 kit, 3 DRMs: (1) `tools/model_reclist_stride_fix.py`: `dlc_fx_bloom` DTP 26699, the record list B278 left out (4 records still 0x24 bytes), re-spaced to 0x28 with the section widened 1 064 -> 1 080 bytes and every later pointer moved; (2) `tools/record_index_word_fix.py`: `dlc1_uo_water_wheel` DTP 20790, 4 descending record index words in u16-pair order instead of u8 u8 u16; (3) build step for the merged `tools/soundplex_sequence_fix.py`: `dlc1_uo_crushers` DTP 20247, 2 Sequence words `+0xc` u8 u8 u16 instead of raw (repeat byte already right) | Offline on the B289 kit: proofs reclist 27 base lists / 806 records = rule, index word 77 base DTP pairs / 848 words, Sequence 90 base pairs 0 against; scans 1 list, 4 words, 2 words; `fix` 3 files (md5 `dlc_fx_bloom` `12bf3fff` -> `f89f1a9e`, `dlc1_uo_water_wheel` `01f69c36` -> `6392717c`, `dlc1_uo_crushers` `5ec1b0f4` -> `66f47950`), 0 refused, re-scans 0; the bloom DTP equals the community fork's byte for byte. Tested in game 2026-12-11: the three fixed files load in their units (machine room, water wheel, dungeon halls), no crash, no visible / audible change seen; `build_chain.py check` / `replay B306_leftovers` not run (no baselines here) |
+
 ## B283–B289 — Dec 2026 (Windows; offline only, not played yet; B289 kit published as a test pre-release)
 
 Each build applies the merged check / fix tools to the previous one, in sequence; on the final tree every scan / check of those tools exits 0, the base-game proofs pass (Xbox base layers available) and `libgate` passes at derive time.

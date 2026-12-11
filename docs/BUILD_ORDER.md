@@ -14,6 +14,8 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
   column of its `manifest.tsv` names the build that last changed each file.
 - **B271..B289** each apply one step to the previous build. All of them are checked offline only (gates green), none
   was played as a whole yet.
+- **B306_leftovers** follows B289 here (tested in game: the three files load); B290..B305 are taken by steps and exe stages of other open pull
+  requests, so its parent becomes the last of them once they are merged (number to be agreed).
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
   The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`).
 
@@ -39,6 +41,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 16 | B287_rays | B286 | 5 | the same tool with the UnderWaterRay rule (#42) |
 | 17 | B288_pack11 | B287 | 9 | names in pack10 and pack11 taken from pack11 (`work/ws/pack_priority`, #43) |
 | 18 | B289_uidebug | B288 | 24 | `tools/uidebugtext_fix.py fix`: 415 uidebugtext init words (#48) |
+| 19 | B306_leftovers | B289 | 3 | `tools/model_reclist_stride_fix.py fix` (`dlc_fx_bloom` record list 0x24 -> 0x28), `tools/record_index_word_fix.py fix` (4 water wheel index words), `tools/soundplex_sequence_fix.py fix` (2 crushers Sequence words) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 

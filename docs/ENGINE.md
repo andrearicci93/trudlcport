@@ -111,6 +111,16 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data (B281) | 415 wrong words in 46 members of 24 unit DRMs (19 script ids): the golden shotgun's unlock screen (`dlc_dungeon` script 23339, member 2: 10 words) and 45 copies of the countdown digit of a "title update missing" error screen (9 words each, e.g. script 22902 +0x1054 flag 1, +0x1088 / +0x108c 0.1). Converted with the rule exactly these 415 words change, each to the Xbox value in PC order; no word outside these leaves changes (`uidebug_words` on the Xbox originals of the 24 DRMs, compared with B281 and with a build of the fork that has the same fix) | offline |
 | Visible? | the error screen opens only where the profile menu's title-update query (`uiprofilemenu` native 18) answers "not found"; on PC 1.1 that native returns the constant 2 (`0x798580`), so the screen is never built. Script 23339 has no opener in the DLC data on either platform. The rule restores Xbox values; nothing changes on screen in the shipped game | offline |
 
+### 7.3 Symbol collision placeholders in script copies (script 72)
+
+| Item | PC | Level |
+|---|---|---|
+| Placeholder | `DlcIds.sym` maps an Xbox Symbol without a map entry by a guess from the lower neighbour; a guess that hits an existing PC Symbol becomes `40000 + Xbox`. Such a value names no PC Symbol | offline (code) |
+| Where (B289) | the copy of generalbank script 72 in 12 DLC 1 DRMs: the prototype name words `+0x6a40` (Xbox 2047 in both halves) and `+0x6a5c` (Xbox 2048) hold 42047 / 42048. The same script in the 14 DLC 2 scripts that carry these Symbols has 2108 / 2109. In the run of the converter code for this step `DlcIds.sym` already guesses 2108 / 2109, so the placeholders come from an older build in the B270 history | offline |
+| Base pair | generalbank script 72, Xbox title update against PC patch: prototypes 3 / 4 at the same offsets, Xbox 2047 / 2048, PC 2108 / 2109. Over all 142 generalbank script pairs (paired by the name Symbol at `+8`) these are the only votes for 2047 / 2048 (2 each, both in script 72), 0 contradicting; 2108 / 2109 are not the base-map name of any other Xbox Symbol | offline |
+| Rule | `tools/symbol_placeholder_fix.py`: a Symbol half (walker labels root name / `+0x4c`, state, prototype name, DataType userType, DataMember name) of a DLC script whose Xbox half is 2047 / 2048 and whose PC half is the placeholder 42047 / 42048 is set to 2108 / 2109; same script id (converter id map), same offset, same walker label, else reported and left alone | offline |
+| Visible? | not expected: the DLC copies of script 72 are not the instance the game uses (the resident script 72 of generalbank is; noted in the community fork, not re-checked here). Data parity with the base pair | offline / not checked in game |
+
 ## 9. Uber objects (state graph in a DTP)
 
 ### 9.1 Object command table

@@ -85,6 +85,9 @@ STEPS = [
     dict(build='B289_uidebug', parent='B288_pack11', files=24,
          what='uidebugtext init words: golden shotgun unlock screen, title-update error countdown (PR #48)',
          run=[['tools/uidebugtext_fix.py', 'fix', '{cur}', '{o}']]),
+    dict(build='B305_symplace', parent='B289_uidebug', files=12,
+         what='Symbol placeholders 42047 / 42048 in the DLC 1 copies of script 72 -> PC Symbols 2108 / 2109: 24 words',
+         run=[['tools/symbol_placeholder_fix.py', 'fix', '{cur}', '{o}']]),
 ]
 BY = {s['build']: s for s in STEPS}
 

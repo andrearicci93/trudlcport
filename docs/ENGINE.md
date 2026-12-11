@@ -246,6 +246,36 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | the learned type-7 table gave the wave id word the DTP-id class or no class: in B281 215 wave ids in 22 DLC 2 DRMs are wrong (156 converted as DTP ids, 59 not mapped). `fix` rewrites only these words; `scan` then exit 0 (1 930 leaf words ok) | offline |
 | Effect | those leaves play no sound (doppelganger, goo rooms, machines, bridges); not yet confirmed in game | hypothesis |
 
+### 18.3 SoundPlex node types
+
+| Node | PC handler / layout | Level |
+|---|---|---|
+| Walker | `0x5920b0`, jump table `0x5923cc`, 14 types; node {u32 type, ptr data}. Null data on type 0 -> access violation at `0x592218`; a u16-swapped type word (e.g. 0xb0000) falls to the default and returns NULL without harm (seen in costume DTPs, `knight_thrall`, `adren_trap`) | offline (code) |
+| 0 TimeIn | walker case `0x5921f9`: allocates 0x1c bytes, reads only the f32 at data `+0`, ctor `0x583bf0` | offline (code) |
+| 1 Indirect | data -> DTP id of another tree | offline |
+| 2 Wave (leaf) | `0x591220`, see 18.1. Group table `[0x8a80d8]` indexed by params `+0x14`; the bounds check `0x591281` only logs, so a raw group value is an access violation. `+4` u8 = FMOD priority (getDefaults / setDefaults with priority 255 - byte); a u32-swapped `+4` word turns the byte into 0 and `+6` non-zero, which runs an extra channel-mode branch | offline (code) |
+| 4 Assign | `0x590970`, 0x48 bytes: `+0` child, `+4` .. `+0x3c` s32 / f32, `+0x40` s32 sound group (0 / -1 = inherit), `+0x44` {u8 max instances, u8 counter, u16} | offline (code) |
+| 5 Envelope | `0x590ce0`: data {`+0` child, `+4` u32 track count, `+8` -> track pointers, `+0xc` ptr}; allocates 16 x count (a raw count gave a 256 MB out-of-memory). Track {u16 parameter index, u16, ptr curve}; curve {s32 loop / hold start, s32 loop / hold end (-1 = none), u32 point count, points of 12 bytes {f32, f32 value, flags}}; flag bit 1 -> curve `+0` = point index, bit 2 -> curve `+4` | offline (code) |
+| 8 | data word is an id (surface variant) | offline |
+| 9 Modulation (name not confirmed) | walker case `0x592335` -> ctor `0x590f30`, update `0x592640`: data {`+0` child, `+4` byte bit 0, `+5` u8 record count, `+8` -> records of 0x1c bytes}; record {`+0` u16 selector (low byte 0xff = random `+0xc` .. `+0x10`; low nibble = input parameter; bits 8 - 11 = output slot; `& 0xf00 == 0x100` = add, else multiply; bits 12 - 13 mode), `+2` byte bit 0 = record off, `+4` .. `+0x10` f32, `+0x14` u32, `+0x18` ptr}. Xbox -> PC: data `+4` s32, record `+0` u16 swap (the type 9 rule of 2.2), `+0x14` s32 | offline (code, base pairs) |
+| 10 Sequence | ctor `0x58e070` (vtable `0x85127c`), update `0x593720`; data {u32 count, children, ptr, s8 repeat + 3 bytes}: repeat 0 = play the children for ever (18.2) | offline (code) |
+| 12 DSP | {child, u16 DSP kind, u16 0, params, 0}; chain `0x59219f` -> `0x58def0` -> `0x58dad0` -> `0x587620` (kinds 1 .. 11, table `0x5876fc`) -> FMOD createDSPByType; kind 7 -> FMOD type 5 = highpass (params `0x582ec0`: cutoff 2200 Hz, resonance 1.3334); an out-of-range kind gives no DSP and no crash. The DSP kind is a u16: `dlc_caverns_hall` DTP 23469 `+0x74` kept raw (0x0700) in the fork's own conversion gave no highpass | offline (code) |
+| Envelope flags (DLC 2) | `player_tru_dlc2_extension.drm` (shadow power loop sound): the envelope flags word must be the u16 pair (Xbox `00 03 00 00` -> PC `03 00 00 00`); u32-swapped there is no hold point | offline |
+
+### 18.4 Emitters and object sound slots
+
+| Item | PC | TU | Level |
+|---|---|---|---|
+| Anim event kind 0 | `0x5b99c0`: payload byte 0 = 0 -> emitter through `0x5935d0` (sound manager `[0x8a8100]`); the emitter joins the instance sound list `[inst+0x248]` only if payload byte 1 bit 0 is set, otherwise the handle is freed at once (a looping tree then never ends). Byte 0 = 1 -> `0x5953e0` (sound by section id; lookup `0x54df80` = `[0xc36f28 + id x 4]`) | `0x8226d900` with one more argument | offline (code) |
+| Sound by section id | `0x594fb0` / `0x594ff0` (AI attack sound) / `0x595050` pass the lookup result unchecked to `0x594ea0`, which uses it only as a hash key and as the data of the emitter `0x5935d0`; `0x5935d0` tests the data for 0. So "not found" (0) is safe on these paths; an id >= 0x8000 reads beyond the lookup table and faults | | offline (code + crash dump) |
+| Emitter | 0xb0 bytes, ctor `0x590860` (vtable `0x851240`, `+0x14` params block); `0x5935d0` sets `+0xc` = the SoundPlex section id and starts the walker `0x5920b0(data, &emitter+0x14, &emitter+0x50, emitter)` | | offline (code) |
+| Voice -> emitter | the wave node ctor `0x591220` keeps its 4th argument (the emitter) at node `+0x10` and plays the voice itself (`call 0x58bfc0` VoicePool::Play at `0x591351`, one stack argument = wave table entry `+4`, the sample object); before Play the node's params are replaced by a new 0x90-byte params object (ctor `0x5906e0`, the node's params kept at `+0x74`). Wave table: manager vtable `+0x64` = `0x584300`, entry = manager `+8` + id x 0x18, entry `+0` != 0 = loaded | | offline (code) |
+| Owning object | the instance whose sound list `[inst+0x248]` (`+0xc` slot table of 0xc bytes, slot = handle, `[handle]` = emitter; `+0x10` dynamic list, end node `[0xcd3bb8]`) holds the emitter; an emitter in no list was released at once by its starter | | offline (code) |
+| Anim event kind 2 | `0x5b9fd8` -> `0x5b69c0` (type table `0x5b6b30`) -> slot object `0x593d50`(slot, mode, p3, p4); instance sound object `0x58d6a0`: count `[obj+0xa8]`, table `[obj+0xac]` (8 bytes per slot) | `0x8226de00` with a 5th argument | offline (code) |
+| The TU's extra argument | kind 0 (arg 8) and kind 2 (arg 5): a segment (bone) remap only: when set and no matrix is given, the payload segment goes through `0x821cc2c8`(model, seg) - a table at model `+0x4c` of 3-byte entries {u8 a, u8 b, u8 n} swaps the bone ranges [a, a+n) and [b, b+n) (left / right pairs). The PC passes the segment unchanged: the emitter starts at / follows the other side's bone; volume, group and wave are the same | (TU) | offline (code) |
+| Embedded trees | the root of an anim event-list tree is the target of a kind-0 record's payload `+4` (internal relocation) with payload byte 0 = 0. Base Xbox: 2 398 event lists, 1 624 with sound roots (15 061 kind-0 sound records, 14 899 point at an Assign); their trees reach waves almost only through Indirect nodes, only 4 Wave leaves sit in an embedded tree (`tools/soundplex_wave_id_fix.py proof --embedded`) | | offline (data) |
+| Doppelganger anim sounds | the DLC 2 player's anim-event trees are not quieter than Lara's: tree volume (product of the Assign volumes) and first group of the started trees in the same ranges as `lara_casual` / `lara_jungle_a` (4 213 starts traced in game) | | offline (data) + in game (trace) |
+
 ## 19. Costumes
 
 ### 19.1 Doppelganger costume `dlc_doppel_costume_a`

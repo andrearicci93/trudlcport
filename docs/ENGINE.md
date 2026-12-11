@@ -162,6 +162,79 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 
 ## 13. Enemies
 
+### 13.1 Instance -> brain
+
+| Item | PC | TU | Level |
+|---|---|---|---|
+| Brain pointer | `[[inst+0x2d0]]+0x2ec` (0 = no brain); stored by the enemy init `0x63c190` at `0x63c215` | | offline (code) |
+| Brain | ctor `0x634020`, 0x5040 bytes | 0x50a0 bytes | offline (code) |
+| Has a brain | enemy data `[inst+0x50]` magic 0xdaf00018 with byte `+0x18` (tune count) > 0 (`0x63c1b5` .. `0x63c1d3`) | | offline (code) |
+| Function table | `0x8abbb8`: init `0x63c530`, process `0x638d40`, message `0x627a80` -> `0x6254b0` -> default handler `brain+0x1c44` = `0x63b330`; query `brain+0x1c48` = `0x632200` | | offline (code) |
+| Behaviour tree byte | `0x63c2e2`: 1 Creature, 2 CreatureVolumetric, 3 Thrall, else Soldier (tree vtables `0x857964` / `6c` / `74` / `7c`) | | offline (code) |
+| Intro data optional | the enemy init reads the intro data `inst+0x104` only behind NULL tests: tune select `0x637730` (no intro data -> tune id = object data `+0x10`, else intro data `+0x84` / `+0x68`) and the spawn setup `0x625200`. A spawned enemy without intro data gets brain, tune, senses and behaviour tree, but no patrol / spawn behaviour | | offline (code) |
+| Health at birth | init: brain ctor LP 1.0, tune `0x637730`, then the first tune record with a health record `+0x3c` -> `0x620cc0` -> LP `+0x2c64` / `+0x2c6c` by the EnemyHP step of the player tailoring (`[[0xc59264]+0x3ef98]`: easy / medium / hard value of the record); no record = LP 1.0. A spawned `viking_thrall` had LP 350 like the placed ones | | offline (code) + in game (fork build) |
+| Enemy objects | 26 objects carry enemy data: base 21 (`shark_blueshark`, `merc`, `merc_deux`, `bat_enemy`, `tiger`, `naga_green`, `naga_red`, `small_albino_spider`, `small_brown_spider`, `small_brown_spider_no_jump`, `panther_thrall`, `cat_panther`, `poacher`, `poacher_long_range`, `mayan_thrall`, `viking_thrall`, `giant_albino_tarantula`, `giant_albino_tarantula_blind`, `yeti_thrall`, `yeti_thrall_yggdrasil`, `shark_greenland`), DLC 1 `knight_thrall`, DLC 2 `viking_thrall_dlc2_`, `yeti_thrall_dlc2_`, `yeti_thrall_armored_dlc2_`, `viking_thrall_tutorial_dlc2_`; none in `jellyfish_a`, `amanda`, `natla_end`, `natla_thrall` | | offline |
+
+| Brain field | Meaning | Level |
+|---|---|---|
+| `+0x08` | AI gate bits (bit 0x800: the damage function returns at once) | offline (code) |
+| `+0x0c` | bit 0 melee flag, bit 1 "skip death check" | offline (code) |
+| `+0x168` / `+0x16c` | current tune / tune id | offline (code) |
+| `+0x170` / `+0x1a0` | EnemySensesControl / 12 sense slots of 0xe0 bytes | offline (code) |
+| `+0x11a0` | bits 1 / 2: get-up decision (13.2, state Land) | offline (code) |
+| `+0x11e0` / `+0x1254` | behaviour tree / state machine | offline (code) |
+| `+0x125c` / `+0x1260` | current state object, layer 0 / 1 | offline (code) |
+| `+0x18f8` / `+0x18fc` | requested state | offline (code) |
+| `+0x1c44` / `+0x1c48` | message / query handler | offline (code) |
+| `+0x2c60` | health component (`+0x2c64` LP, `+0x2c6c` health from the tune) | offline (code) |
+| `+0x2c84` | EnemyHP step the LP was computed for | offline (code) |
+| `+0x4e10` | EnemyTargeting | offline (code) |
+| TU block | TU only: `+0x2c7c`, `+0x5080` Vaulted clock start (ms), `+0x5084` saved time multiplier, `+0x5090` / `+0x5094` companion handle. The TU block sits before the brain's tail: TU `+0x5088` = PC `+0x5030` (shift 0x58), so the TU fields from about `+0x5030` on have no room in the PC brain | offline (code) |
+
+Tune (enemy data `+0x1c` array, count `+0x18`, default `+0x20`; names from the 69 retail getters
+`EnemyObjectDataControl::get_*`): `+0x1c` parent tune, `+0x30` senses, `+0x3c` health, `+0x58` wrestle, `+0x64`
+directionalDeath (regeneration data), `+0x68` .. `+0x70` rangedAttack1..3, `+0x80` .. `+0xac` meleeAttack1..12 (13.5),
+`+0x11c` spawn, `+0x13c` meleeController.
+
+### 13.2 Enemy state machine (not Lara's chart)
+
+State objects are static (name `(char*)[obj+8]`, name tree `[0xecfb4c]`, 79 names); `IsInState` `0x6711f0`. State
+data `(brain+0x1273 + (slot + 2 x layer) x 0x19c) & ~0xf`, data `+0x198` = state object (same on PC, retail and TU).
+Helpers: switch `0x671d30`, by object `0x63d4a0` (TU `0x8230bf78`), typed data `0x63d6e0`, refusing path `0x671080`.
+Vtable slots (18): 7 Enter, 8 / 9 per frame, 10 message, 11 query, 12 Exit, 13 interruption (Xbox the same).
+
+| State | PC object | Vtable / slots | TU | Level |
+|---|---|---|---|---|
+| Land | `0x8ae808` | `0x858c5c`; slot 9 `0x65afe0` (LP <= 0 -> LandDeath at `0x65b1aa`; LP > 0 and brain `+0x11a0` bit 1 and not bit 2 -> Getup) | slot 9 `0x82328aa0`, TU-only slot 13 `0x82329060` | offline (code) |
+| Getup | `0x8ae82c` | | `0x82779b20` | offline (code) |
+| Vaulted | `0x8ae8bc` | `0x858e14`; Enter `0x64fcf0`, anim end `0x64ff30` (calls the death check), message `0x64ffe0` | TU-only Enter `0x8232b630`, message case 0xbe `0x8232be54`, slot 11 `0x8232c068`, Exit `0x8232b930` | offline (code) |
+| Death | `0x8ae904` | `0x858edc`; slot 7 `0x66c500` (death event 31 via `0x66c310`); slot 8 `0x66c950` builds the chunkdoll | `0x8232cd50` | offline (code) |
+| LandDeath | `0x8ae928` | slot 7 `0x66ccf0` | `0x82779c1c` | offline (code) |
+| DrownDeath | | `0x66da90` | | offline (code) |
+| Attack / FinishAttack | `0x8ae970` / `0x8aeb20` | FinishAttack via `0x65c660` | | offline (code) |
+| MeleeAttack | `0x8aea00` | `0x85912c` (13.5) | `0x82779cf4` | offline (code) |
+| Fall | `0x8ae79c` | `0x858b34`, slot 9 `0x65adb0` (damage type 8) | | offline (code) |
+| RegenerateDeath | `0x8afa4c` | `0x85b0d4`; slot 7 Enter `0x67ed20`; slot 9 `0x67ee20` (clock >= wake -> Regenerate); slot 10 `0x682490` (only message 0x11c); slot 11 `0x682510`; slot 12 Exit `0x67eeb0` | vtable `0x8206ea40`, Enter `0x8235dff8`, slot 10 `0x8235e3a8` (TU-only), slot 12 `0x8235e338` | offline (code) |
+| Regenerate | `0x8afa70` | `0x85b134`; slot 7 Enter `0x67eef0`; slot 10 `0x682680` (message 0x11c: brain `+0xfe8` set and ShouldRegenerate `0x67f040` -> `0x614ee0`, else `0x65ac80`); slot 11 `0x67efe0`; slot 12 Exit `0x67ef80` | slot 10 `0x8235e998` | offline (code) |
+
+| Item | PC | TU | Level |
+|---|---|---|---|
+| In a death state | `IsInDeathState` `0x640e90` (Death, LandDeath, DeferredInstantDie, DrownDeath, Fade) | `0x82324700` | offline (code) |
+| Death switch | `0x641650` (cdecl, 7 arguments, `EnemyDeathSwitchData` 0x20 bytes, `+0x14` kind; kind from `0x613b40`: type 4 -> 7, 0xe -> 0, else 5). Its end `0x64170b` calls `0x63d6e0`(inst, Death, &data, 0) -> `0x671d30` (files the request; unless the current state refuses, the machine switches at once through `0x671c10`) | `0x823258c8`: inlines the same call with the same callee and arguments - no port needed | offline (code) |
+
+### 13.3 Damage
+
+| Item | PC | TU | Level |
+|---|---|---|---|
+| Damage function | `0x637590` cdecl, 7 arguments (inst, vector, f amount, reset, type `[esp+0x14]`, subtype, flags*: bit 0 death check, bit 1 stamina); brain `+8` bit 0x800 returns at once | `0x822f60e0` | offline (code) |
+| Type switch | `cmp esi, 0x10` at `0x637619`, byte table `0x6376c4`, jump table `0x6376b8`: A damage + death check `0x637630`, B stamina `0x637685`, C nothing `0x6376b1` | bound 0x1b, 28 entries: 17 -> nothing, 18..27 -> A. On PC 1.1 the DLC 2 types 18..27 do nothing (thralls never die); the exe chain stage `dmg` (`up.dmg` in `docs/EXE_PATCHES.md`) widens the switch as the TU | offline (code) + in game (thralls die with the stage) |
+| Type names | 0 Light, 1 Medium, 2 Heavy, 4 Explosion, 6 RigidBody, 8 Falling, 10 Fire, 11 Stamina (B); C: 3, 5, 7, 9, 12, 15 | Lara in DLC 2 (`doppelganger_casual` DTP 20212): combo 18..25, shadow moves 26 / 27, shadow step 17, finisher 1 / 4 | offline (code, data) |
+| Health component | `0x62e370`: a mask bit `+0x1c + (type >> 5) x 4` absorbs; else LP (`+4`) -= amount, `+8` += amount; then `0x62e180`; stamina `0x620ea0`. The one-hit-kill cheat byte `0xe91ffd` makes `0x62e39f` store LP 0 whatever the amount | `0x822f90b8` | offline (code) |
+| Hit message 0x11c | `0x63aaa0` (from `0x63ad50`): type = message `+0x50`, subtype `+0x64`, argument `+0x6e`; builder `0x63c9b0` (0x80 bytes, 22 arguments); Lara's senders `0x6e6840`, `0x71917d`, `0x71d871`, `0x75519e` | | offline (code) |
+| Kill | `0x6376e0` (amount = LP, flags 3; from `0x63831c`, type 6) | | offline (code) |
+| Damage to Lara | LP `[[0xfadb58]+0x628]`. `0x6f5030`(f amount, int type, source): returns in cheat / god mode; type 8 unscaled, types 8 and 5 skip the hit cooldown `+0x638`; then `0x6f4f70` (LP -= amount x the difficulty factor `[[0xe7ee50]+0x24]` entry `+0xc` unless raw), `+0x63c` = type (the last damage type, the only cause field; there is no "last attacker" field). Call sites by cause: `0x71f7b1` hit records, `0x741378` type 6 crush kill, `0x755397` type 3 drowning, `0x75d176` type 8 fall landing, `0x79412b` / `0x794284` type 8 script natives, `0x6ab89f` type 1 an object. Player message 0xd(n) -> `0x6f5140` = untyped damage | | offline (code) |
+| Instant death | `0x6f55a0`: stream flags \|= 0x80000, player tracker `+0x968` / `+0x960` \|= 0x8000, LP = 0, no type written; its only callers are the two slots of `DeathState` (scripted / volume deaths); the in-game frame serves the restart request at `0x5dfcba` | | offline (code) |
+
 ### 13.4 Chunkdoll owner id (thrall pieces)
 
 | Item | PC | Level |

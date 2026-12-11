@@ -57,6 +57,10 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 
 | Topic | What it means | Level | Detail |
 |---|---|---|---|
+| Enemy brain | Every enemy (26 objects, 4 of them from the DLCs) has a "brain" with its senses, a behaviour tree, a state machine (attack, fall, death, regeneration ...) and its hit points; the title update made the brain larger | offline | ENGINE 13.1, 13.2 |
+| Spawned enemies | An enemy created without placement data still gets a full brain and the same hit points, only no patrol or spawn behaviour | offline | ENGINE 13.1 |
+| Damage kinds | Every hit carries a kind (light, heavy, fire, fall ...). The DLC 2 player's combo, shadow moves and finisher use new kinds 17 to 27 that PC 1.1 does not know, so on PC 1.1 they hurt no thrall; the exe chain teaches the game these kinds as the title update | in game | ENGINE 13.3 |
+| What killed Lara | The game keeps only the kind of the last hit, not who dealt it; scripted deaths write no kind at all | offline | ENGINE 13.3 |
 | Thrall pieces | When a thrall breaks apart, its pieces come from a "chunkdoll" object that names the creature it belongs to by object number. In the DLC 2 viking thrall this number was shifted by 5 and names another object (the same shift as in the thrall companions, ENGINE 13.7); a fix tool puts the Xbox number back. What the wrong number does in game has not been watched | offline | ENGINE 13.4 |
 | Combo attacks | An enemy's close-combat attacks can chain: after one strike it may jump to a follow-up attack. Follow-ups that are only reached this way were converted the wrong way round | offline | ENGINE 13.5 |
 | Freezing thralls | With such a broken follow-up the enemy starts an attack that never ends and stands frozen (seen in game). A fix tool sets these values as the base game does; in B281 8 values in the three DLC 2 thralls | offline | ENGINE 13.5 |

@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B303_k2 - Dec 2026 (exe only, offline; number to be agreed)
+
+| Build | Change | Status |
+|---|---|---|
+| B303 exe | B302 exe (stage 44 `melee`) + exe chain stage 45 `k2` (`work/ws/stage_climb/patch_k2.py`, catalogue entry `ours.k2`): the rock-vein drop K2 of stage 7 (TNode attach point of a type-22 box, cave 0x123f5cb) set to the title update's value - 0x123d9b4 2.024233 (the word at TU 0x8208e5ac) -> 474.075 (TU 0x8207e5ac, the signed `lfs -0x1a54(r9)` at 0x823fddc8; = PC 0x85e640). Without it the attach point on a rock vein sits 472.05 units higher than in the TU. 4 bytes of data, no mask bit. Gates `check_k2.py` 12 / 12, `emu_k2.py` 35 / 35, `emu_melee.py` 71 / 71 on the stage 45 output; output md5 `9b92cf01635594c5a9c91c39fd57b61b` | offline |
+
 ## B302_melee - Dec 2026 (exe only, offline; number to be agreed)
 
 | Build | Change | Status |

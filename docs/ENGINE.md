@@ -307,6 +307,15 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | `dlc2_uo_gooconverter` DTP 22645, poly line of markup 2207 (the upper goo ring, 25 points): our conversion had `+0x938` (point 24 z, 3273.258) as a u16 pair (= -0.0), so the last ring point lay below the ring. B281 has this word right: 0 wrong words in 288 DRMs with an Xbox original (29 object DTPs, 83 poly lines, 2 288 words) - in B281 the tool is a guard | offline |
 | In game | upper goo ring in our build before the fix (2026-11-30): the ledge ended at the seam, Lara hung on the last slanted piece 253 units lower and the camera tilted. After the fix (2026-12-01, two visits): Lara climbed all the way round; second visit 106 of 114 hang log lines at the same height, camera mode 11 throughout, jump-off with a target set (our build, Steam) | in game |
 
+### 14.3 Rock-vein attach point: the drop K2 (stage 45 `k2`)
+
+| Item | PC | Level |
+|---|---|---|
+| Function | `PLAYER_GetMarkupAttachTNodeAttachmentPoint` PC `0x707c60` (TU `0x823fd890`); the TU's type-22 branch `0x823fdd9c..0x823fde10`: position + normalize(facing `[esp+0x40]`) x K1, then z - K2. Stage 7 (S7d) sends the PC default `0x707fc8` to the cave `0x123f5cb` (`.tuext`), K1 `[0x123d9b0]`, K2 `[0x123d9b4]` (one reader, `subss` at `0x123f62d`) | offline |
+| K2 | TU `0x823fddc4` `lis r9, -0x7df8` / `0x823fddc8` `lfs f0, -0x1a54(r9)` = `0x8207e5ac` = `0x43ed099a` = 474.075 (signed displacement); stage 7 has `0x40018d08` = 2.024233, the word at `0x8208e5ac` (a {function pointer, float} table). The PC holds 474.075 at `0x85e640` (readers `0x7399ef`, `0x739c09`, `0x73a2fc`), 47.4075 at `0x85a134` / `0x85e57c` | offline |
+| Effect | with 2.024233 the type-22 attach point lies 472.05 units higher than in the TU (position (1000, 2000, 3000), facing (0, -3, 0): z 2997.976 instead of 2525.925) | offline (unicorn) |
+| Fix | exe chain stage 45 `k2` (`ours.k2`, number to be agreed, on stage 44 `melee`): `0x123d9b4` `08 8d 01 40` -> `9a 09 ed 43`; gates `check_k2.py` 12 / 12, `emu_k2.py` 35 / 35. The fork's run-time plugin computes the same branch with 474.075 (played since 2026-11-13) | offline (exe) |
+
 ## 18. Sound
 
 ### 18.1 SoundPlex Wave leaves

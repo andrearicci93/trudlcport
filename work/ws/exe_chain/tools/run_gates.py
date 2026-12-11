@@ -18,6 +18,7 @@ COMBAT2 = WS + 'stage_combat/41_combat2.exe'  # stage 41 on stage 40
 DIFMEDIUM = WS + 'stage_combat/42_difmedium.exe'  # stage 42 on stage 41
 DEATH = WS + 'stage_combat/43_death.exe'  # stage 43 on stage 42 (number to be agreed)
 MELEE = WS + 'stage_combat/44_melee.exe'  # stage 44 on stage 43 (number to be agreed)
+K2 = WS + 'stage_climb/45_k2.exe'  # stage 45 on stage 44 (number to be agreed)
 LOGF = WS + 'b234/tru_s8n_logf_cs.exe'; ATT = WS + 'b236/tru_s8n_att_cs.exe'; G0 = WS + 'b236/tru_s8n_g0_cs.exe'; FX = WS + 'b236/tru_s8n_fx_cs.exe'
 FX2 = WS + 'b236/tru_s8n_fx2_cs.exe'; KEEP = WS + 'b236/tru_s8n_keep_cs.exe'; GP7 = WS + 'b245_fx/tru_s8n_gp7_cs.exe'; DMG = WS + 'b245_qe/tru_s8n_dmg_cs.exe'
 B245 = WS + 'b245_all/tru_s8n_b245_cs.exe'; FIN = WS + 'b245_fin/tru_s8n_fin_cs.exe'; DTPG = WS + 'b246_crash/tru_s8n_dtpg_cs.exe'
@@ -52,6 +53,9 @@ GATES = [
  ('melee', 'stage_combat/check_melee.py', DEATH, MELEE, WS + 'stage_combat/44_melee.json', []),  # static (capstone); input = stage 43
  ('meleeemu', 'stage_combat/emu_melee.py', DEATH, MELEE, None, []),  # unicorn: T-M1 / T-M2 / T-M3 on stage 43 and 44, bits 14 / 15 on / off
  ('deathemu44', 'stage_combat/emu_death.py', DIFMEDIUM, MELEE, None, []),  # unicorn: the stage 43 sites still as stage 43 on stage 44
+ ('k2', 'stage_climb/check_k2.py', MELEE, K2, None, []),  # static (capstone): only the 4 bytes of K2, one reader; input = stage 44
+ ('k2emu', 'stage_climb/emu_k2.py', MELEE, K2, None, []),  # unicorn: the stage 7 TNode cave on stage 44 and 45, K2 2.024233 -> 474.075
+ ('meleeemu45', 'stage_combat/emu_melee.py', DEATH, K2, None, []),  # unicorn: the stage 44 sites still as stage 44 on stage 45
 ]
 SINGLE = [  # single-exe gates (patched exe)
  ('sap',  'b265_sap/emu_sapctor.py', SAP),

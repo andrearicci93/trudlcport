@@ -111,6 +111,79 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data (B281) | 415 wrong words in 46 members of 24 unit DRMs (19 script ids): the golden shotgun's unlock screen (`dlc_dungeon` script 23339, member 2: 10 words) and 45 copies of the countdown digit of a "title update missing" error screen (9 words each, e.g. script 22902 +0x1054 flag 1, +0x1088 / +0x108c 0.1). Converted with the rule exactly these 415 words change, each to the Xbox value in PC order; no word outside these leaves changes (`uidebug_words` on the Xbox originals of the 24 DRMs, compared with B281 and with a build of the fork that has the same fix) | offline |
 | Visible? | the error screen opens only where the profile menu's title-update query (`uiprofilemenu` native 18) answers "not found"; on PC 1.1 that native returns the constant 2 (`0x798580`), so the screen is never built. Script 23339 has no opener in the DLC data on either platform. The rule restores Xbox values; nothing changes on screen in the shipped game | offline |
 
+### 7.6 Script VM: opcodes and calls
+
+Code word = `opcode << 24 | operand`; interpreter and member operands in 7.1. Handlers read through the jump table
+`0x57e52c` (index opcode - 1).
+
+| Item | PC | Level |
+|---|---|---|
+| Stack and locals | op00 nop / line marker; op01 pop; op02 / op05 push word (op05 a relocated pointer); op03 push s24; op04 push byte; op06 / 07 / 08 / 0a push local u8 / u16 / u32; op09 address of a local | offline (code) |
+| Stores, strings, logic | op2e / op2f store byte / u32 (op2f skips address 0); op31 string assign; op3e / op3f int add / sub (`0x57d996` / `0x57d9a8`); op43 / op44 / op45 int `<` / `<=` / `==` (the first pushed value on the left, `0x57da36` / `0x57da4e` / `0x57da66`), op46 byte `==`; op4f strcmp; op50 / 51 / 52 NOT / AND / OR; op5c int -> float (`0x57dd57`) | offline (code) |
+| Flow | op63 jump, op64 jump if 0 (pops a byte): target = the word after the jump + 4 x s24 (`0x57de22`); op7b return; op7d set state and leave (`0x57e50d`); op7e cast along `[R+8]` (`0x57e720`); op80 wait N s (`0x57e27e`) | offline (code) |
+| Calls by function entry | the operand is a function entry (entry `+0` = prototype): op65 native (`0x57de34`: pops the object and the argument slots, pushes nothing, results through pointer arguments; a call through a null pointer at `0x57dea3` / `0x57deae` = an unbound native type), op66 on self (`0x57deb8` -> `CallFunction` `0x57ad10`), op69 on a popped object (`0x57df5a`, skips a null object), op71 on a popped object (`0x57dfd3`), op6b on a popped object and leave the loop (`0x57e2b0`), op6c on self and leave (`0x57e335`), op6f on a popped object and leave (`0x57e3da`) | offline (code) |
+| Calls by prototype (virtual) | u16 vtable index at prototype `+6`, looked up by `0x574990`: op68 self (`0x57df06`), op6a popped object (`0x57df7d`, vtable `[[obj+8]+0x3c]`), op6e self and leave (`0x57e3c4`), op70 popped object and leave (`0x57e419`); op67 / op6d (self) take two words: a pointer to a script root `+0x3c` (vtable size, compared with the index) and the prototype | offline (code) |
+| Calls into native types | in one converted DLC tree (PC natives from generalbank): op65 42 960, op66 10 706, op69 2 708, op6b 705, op67 43; a check that looks at op65 / op66 alone misses 3 498 of 57 164 (e.g. `g_binoculars` calls `screenshotsystem` by op69) | offline |
+| Member defaults | a member int without an init pointer keeps its default as the inline word at member entry `+0x10` (the runtime member entry shows the same word) | offline (code + memory dump) |
+| Script manager | `[0xcc4f5c]`; `ScriptObject` `+8` type, `+0xc` instance data; `CallFunction` `0x57b380` | offline (code) |
+| Code count word | the word in front of a function's code array (function entry `+0x18`, count at -4) is read by the link pass `0x57ee20` (only caller `0x54f255`), which binds the native types of the pending scripts and walks every function's code from `code` to `code + 4 x count`; the interpreter itself does not read it | offline (code) |
+
+### 7.7 Script section layout and count words
+
+| Item | PC | Level |
+|---|---|---|
+| Layout | root `+0x08` name, `+0x0c` native package, `+0x10` native name, `+0x14` self id, `+0x18` super id, `+0x20` states, `+0x2c` members, `+0x30` start function (sfi list), `+0x34` prototypes, `+0x38` functions, `+0x3c` vtable size, `+0x44` vtable. Member 20 bytes {DataType 12, u16 offset, name, init}; prototype 28 bytes {script, flags, callType, u16 vtIndex, name, args, ret}; function 28 bytes; an array's count is the word at its pointer - 4 (17 039 Xbox / PC pairs, `tools/script_conv.py`) | offline |
+| Port hazards | PC `uiscreen` (script 93) has 32 vtable slots, the Xbox 31; swapped u16 halves in counts; member init blocks; a base-class clash: a DLC rebuild of base class 8453 as 152 bytes against the resident class 12433 (3 300 bytes) crashed the unload at `0x5976a3` | offline (crash seen in game, fork build) |
+| sfi start list | stored from the last declared member to the first (Xbox and PC, compiler layout); the engine (`0x57c1e0`) builds exactly `count` entries from the front, so a short count drops the oldest members, and TU insertions push original base members to the end. "An old widget is gone / never drawn" or "a screen without a child or focus list" -> check the sfi count against the stored entries and the Xbox first | offline (code) |
+| Why count words get lost | `script_conv.Walk.root` walks the members and their init blocks before the start list, prototypes, functions and dependencies; an init block that ends right before an array swallows the array's count word (it is no pointer target) as an init word. Then (1) the converter converts that count with the class learned for the init label (an id map turned the g_pda count 13 into 12: the sonar crash), and (2) a tool that copies the PC words of an init node also copies the PC count (generalbank script 8:6: sfi 193 -> 182, plus three code counts of 8:6). Rule for every port tool: never copy or re-derive a word that is an array count in the Xbox walk - set it to the Xbox count or gate it | offline (the crash seen in game) |
+| Structural counts in a converted tree | over every same-size script pair of a whole converted DLC tree only `g_pda.drm` differed (DLC 1: 3 of 61 203 count words, DLC 2: 3 of 104 803); g_pda is rebuilt separately in the fork, so the converter leaves no wrong structural count elsewhere | offline |
+
+### 7.8 Natives
+
+| Native / type | PC | TU | Level |
+|---|---|---|---|
+| `dlc2data` (script 21239) | not in the exe | TU-only: f0 = byte GameTracker `+0x1244` (doppelganger mode), f1 = hint-box byte (only TU reader: the Guide pause listener `0x8248cea8`); the only nameless native type of the DLC scripts | offline (code) |
+| `achievement` (script 66) | binder `0x7abb80`, all 16 natives = `0x796620` (`jmp 0x6457a0`, an empty return) | 21 natives (binder `0x8249e990`); f16 .. f20 award the DLC achievements 47 / 54 / 55 / 56 / 57. Index -> achievement id (each native a 0x68-byte stub ending `li r4, id`): f0 1, f1 40, f2 41, f3 42, f4 43, f5 44, f6 45, f7 46, f8 2, f9 23, f10 24, f11 25, f12 27, f13 14, f14 17, f15 18 (retail = TU) | offline (code) |
+| `corebase` | f7 print `0x795e30`, f14 `0x795f30`; f15 and f16 = `0x79eb10` -> `0x60d630` = false | f16 = isPlatformXenon(): retail `0x82497c38` / TU `0x824c9fc8` return 1; f15 = 0 on all three. Every achievement script tests f16 | offline (code) |
+| Exe-awarded achievements | the PC keeps each function without its award block: chapter end `0x5561e0` (flags game block `+0x424` + 20k), reward pickup `0x5db6a0` (counts game block `+0x3ee90` + (kind x 16 + chapter) x 4), enemy hit `0x63aaa0`, chimney jump `0x75e350` (counter `+0x4ec`) | chapter end `0x821ff9b8`, rewards `0x8229fc08` (TU) | offline (code) |
+| `dlcsystem` | f0 = `0x54dc20` (always false); f1 -> `0x776cd0` -> file system `0x472b50` method `+8` (file exists); f1 decides which DLC mission slots and outfits are offered | | offline (code) |
+| `uigamedata` f34 | `0x7a0e10` (binder `0x7af0c0`): unit name | | offline (code) |
+| `larabase` | binder `0x7b5490`, 70 natives (0 .. 0x45); f36 = `0x79a290` -> `0x777dc0` reads GameTracker `+0x1244` | adds f70 .. f73 | offline (code) |
+| `instanceref` | `InstanceRef::Birth` `0x4ac0d0` | | offline (code) |
+| Music stop | `0x4aa490` (`push 0` -> `0x594320`) | `0x824ae8c8`, the same | offline (code) |
+| Group fade | native `0x79c6b0` -> `0x4aa7b0` -> `0x587770` | | offline (code) |
+| DLC native offsets | DLC scripts call natives at function-table offsets `+0x214` .. `+0x284`, past the end of the PC table | | offline |
+
+### 7.9 Script unit manager, events, notifications
+
+| Item | PC | TU | Level |
+|---|---|---|---|
+| `TRScriptUnitManager` | `0xa13eec`, vtable `0x860160`, unit list `[0xa13ef0]` | | offline (code) |
+| Instance event sender | `0x799390` (vtIndex in `[0x105b864]`); only caller `0x4b0850`: the instance, then every script unit | | offline (code) |
+| Who sends the death event (vt31) | Death Enter `0x66c500` (via `0x66c310`), LandDeath `0x66ccf0`, DrownDeath `0x66d890`, DeferredInstantDie `0x652630`, `0x624c60`, `0x6d3080`; not Despawn `0x61cda0`, ReallyRemoveInstance `0x5bc4e0`, RegenerateDeath | | offline (code) |
+| `PlayNotification` | `0x77a540` (`ret 4`, this `[0xfae880]`): loops the stream table (state 2), unit event vt23 via `[0x105b8e0]`, sender `0x79d650`. Script message 0x20 -> `0x768a20` (the only native PC caller) | `0x8247b0f0`, this `[0x829ca684]`; `0x82473928` drops a repeat of the last id, the PC does not | offline (code) |
+| Instance message switch | `0x5b6ba0` (needs instance `+0x280`): index message - 3 (3 .. 0x23), byte map `0x5b6d98`, targets `0x5b6d74` | | offline (code) |
+
+| Notification | Sent by (TU) | Effect in `dlc_yggdrasil_hall02` (level script 23101 f3 "OnNotification") | Level |
+|---|---|---|---|
+| 33 | enemy state Land slot 9 / the death check: a lethal hit on a regenerating enemy | shows the finisher hint `hint_17` once | offline (code) + in game (fork build, translated) |
+| 34 | RegenerateDeath Exit (slot 12, TU `0x8235e338`) on every exit | closes `hint_17` | offline (code) |
+| 38 | RegenerateDeath / Regenerate slot 10 (TU `0x8235e3a8` / `0x8235e998`): a type 16 (or type 1 sub 1) hit on a lying thrall with a companion -> death kind 7 | closes `hint_17` | offline (code) |
+| Rule | the PC sends none of the three; 33, 34 and 38 must come together: 33 alone leaves `hint_17` open and blocks the next tutorial hint | | in game (fork build) |
+
+### 7.10 State-chart VM (second VM)
+
+| Item | PC | Level |
+|---|---|---|
+| VM | a separate small VM for state-chart programs: interpreter `0x432b20` (byte map `0x432e48`, jump table `0x432df8`); native table `0x8ac128` (namespace 0: 7 natives, namespace 1: 102); context 0x2c bytes (ctor `0x437020`: `+0` code, `+4` top, `+8` pc, `+0xc` base, `+0x10` stack 0x200, `+0x14` frames, `+0x1c` owner); opcodes 0x47 .. 0x52 arithmetic / logic, 0x63 jump, 0x64 jump if false, 0x65 native, 0x7b return | offline (code) |
+| Converter faults | literal halves swapped and code words left unswapped, found only in `doppelganger_casual.drm` | offline |
+
+### 7.11 Log channels
+
+| Item | PC | Level |
+|---|---|---|
+| ScriptDebugger | only a log channel (`0x598760`, table `0xcda0d0`); all channel output goes to the `ret` stub `0x6457a0`. Port 9264 is the FMOD profiler (init flags 0x200080 at `0x586f67` / `0x586f91`), not a developer channel; no script debugger server exists in the exe | offline (code) |
+
 ## 9. Uber objects (state graph in a DTP)
 
 ### 9.1 Object command table

@@ -234,6 +234,46 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | `dlc2_uo_gooconverter` DTP 22645, poly line of markup 2207 (the upper goo ring, 25 points): our conversion had `+0x938` (point 24 z, 3273.258) as a u16 pair (= -0.0), so the last ring point lay below the ring. B281 has this word right: 0 wrong words in 288 DRMs with an Xbox original (29 object DTPs, 83 poly lines, 2 288 words) - in B281 the tool is a guard | offline |
 | In game | upper goo ring in our build before the fix (2026-11-30): the ledge ended at the seam, Lara hung on the last slanted piece 253 units lower and the camera tilted. After the fix (2026-12-01, two visits): Lara climbed all the way round; second visit 106 of 114 hang log lines at the same height, camera mode 11 throughout, jump-off with a target set (our build, Steam) | in game |
 
+## 17. Materials and shaders
+
+### 17.1 Material section (type 10)
+
+| Offset | Content | Level |
+|---|---|---|
+| `+0x28` / `+0x2c` / `+0x30` / `+0x34` | 4 shader lib ids (data) / `PCShaderLib*` (run time): PS pass 0 (depth / alpha test), PS pass 1, PS pass 2 (colour, lit), VS; 0 = empty | offline |
+| `+0x38` | blend type (5 additive SRCALPHA / ONE, 6 reverse subtract, 2 - 4 / 7 - 9 others; `0x527a80`) | offline (code) |
+| `+0x40` | bits 0x88 = translucent sort class only | offline (code) |
+| `+0x44` bit 1 | back-buffer users (153 / 153 such materials): render key 0x400 at `0x50fa54` -> list `+0x648` instead of `+0x628` (`0x503367`, terrain `0x5116f8`) | offline (code, data) |
+| `+0x4c` .. `+0x53` | per-pass bytes: `+0x51` ordinary texture records, `+0x52` all records; records [`+0x52`, `+0x52` + byte `+0x50`) are per-instance textures | offline |
+| `+0x58` / `+0x5c` | PS MaterialParams count / pointer -> PS c100 (`0x505acf`) | offline (code) |
+| `+0x68` / `+0x6c` | VS MaterialParams count / pointer -> VS c25 (`0x505c2a`); `+0x3c` is not a VS count | offline (code) |
+| Texture record | {u32 id, f32, u32 type, u8 kind, u8 slot, u16 filter}; kind 9 = back buffer, 10 = depth buffer (texture from `[[renderer+0xfa50]+0x46c+kind*4]`); a sampler without a record keeps the previous draw's texture. Set-up `0x505ad4` .. `0x505bb2`, bind `0x5076e0` (mip bias via `0x527840`) | offline (code) |
+| Per-instance records | kind 1 / 2 / 3 (terrain: three per-chunk atlases fetched at texcoord0.zw); the record holds a default id (PC 121 / 255 / 719, Xbox 119 / 288 / 147), the real texture comes from the terrain Y record's i32 x4 = indices into the terrain texture list. The terrain init `0x510780` resolves them into a 0x24-byte entry per Y record at `[obj+0x38]`; the draw (`0x510dd0` -> `0x505a90`, loop `0x505b80`) samples `entry[kind - 1]`, 0 -> the record default. Record word `+8` ("type") is not read by the bind loops | offline (code, data) |
+| Per-instance defaults | the id word `+0` is an id reference (type 5) like in the ordinary records; default ids pair Xbox 119 -> PC 121 (kind 1, 731 / 731 pairs), 288 -> 255 (kind 2, 265), 147 -> 719 (kind 3, 625); f32 / filter / type equal in all 1 736 paired per-instance records. The converter re-slots them like ordinary records, so a shader translation must map them too | offline (data) |
+| MaterialParams | the layouts differ between Xbox and PC per shader family (a per-lib-pair permutation / compaction); blind scaling gives wrong colours (green planks, red tints). When a PS is replaced by a translation, its MaterialParams become the Xbox values (missing vec4s appended, the block grows, relocations behind it shift) | offline + in game (the wrong colours) |
+
+### 17.2 Runtime objects
+
+| Item | PC | Level |
+|---|---|---|
+| MaterialSection | vtable `0x84c8d4`, hash {buckets `0x8a6ebc`, nodes `0x8a6ec4`}, bucket = id % buckets; node {next, id, PCMaterial*, data, refcount, size}; resolve `0x550ae0` / `0x550b20`; node write `0x551e84`; the **first loaded copy of a material id wins** (`0x551ec9`) | offline (code) |
+| PCMaterial | 0x1c bytes, vtable `0x849018`, ctor `0x505cf0` (RenderDevice `+0xa0` = `0x507180`); slot 0 `0x505980` clears all 4 libs if any lib has no D3D shader | offline (code) |
+| ShaderLibSection | vtable `0x84c874`, {`0x8a6ef0`, `0x8a6ef8`}; PCShaderLib vtable `0x849a78` (RenderDevice `+0xa8` = `0x5071f0`) | offline (code) |
+| Current material | `[0xa14188]` (written by `0x506b80` / `0x5066e0`) | offline (code) |
+| Loaded stream groups | vector {count `0x8aa5cc`, capacity `0x8aa5d0`, entries `0x8aa5d4`} (12 bytes: record (`+0xc` name), u32, u8 keep); load `0x5b8dc0`, streaming set `0x5b8fc0` | offline (code) |
+| Stream group content | stream groups hold only materials, shader libs, textures, terrain and tiny DTPs | offline (data) |
+
+### 17.3 Shader lib container (type 9) and registers
+
+| Item | Xbox / PC | Level |
+|---|---|---|
+| Entry | Xbox: `0xbaadf00d`, size, 8-byte hash, Xenos container (0x102a1100 PS / 0x102a1101 VS), constant table, microcode. PC: u32 word0, u32 size, hash, D3D9 tokens; **PC size word = (16 + code bytes) \| (dcl_cube sampler mask << 16)** (6 139 / 6 139 base libs) | offline |
+| Samplers | a declaration at s16 or above broke the driver at start-up: stay in s0 .. s15. s15 = fog / attenuation lookup `texld (v4.w, c54.z)` (the Xbox shaders read their `AttenuationSampler` s15 the same way); final colour `lerp(color, c0, fog)`. Xbox `p_Lights` uses 13 registers per light | offline + in game (the start-up failure) |
+| PS registers Xbox -> PC | MaterialParams c100 -> c100; MaterialOpacity c1 -> c98; TimeVector c33 -> c53; CameraPosition c35 -> c1; AlphaThreshold c4 -> c2; ScreenExtents c16 -> c51; DepthToW c36 -> c77; GlobalParams[7] c147; InstanceParams c132 | offline |
+| VS registers Xbox -> PC | MaterialParams c100 -> c25; TimeVector c98 -> c23; TexcoordScale c161 -> c254; CameraPos c16 -> c24; fogScaleAndOffset c96 -> c22; World / WVP / VP stay c4 / c0 / c12; the PC adds NormalScaleOffset c21, WorldToPSSM0 c81, SkinMatrices c85 + 168 | offline |
+| Permutation slots | pass-2 PS: Xbox 2 -> PC 8 (PC k <- Xbox k & 1); pass-0 PS: Xbox 2 -> PC 4 (PC 2 = depth permutation c78, PC 3 empty); VS 256 permutations, the PC lacks Xbox 40 - 42 / 104 - 106 / 168 - 170 / 232 - 234 and adds PSSM in 32 / 96 / 160 / 224; PC depth VS slots write z/w to TEXCOORD6. A missing permutation slot means the surface is not drawn | offline + in game (a DLC 1 water surface not drawn) |
+| Built-in exe shader libs | the PC keeps `.shad` blobs in `tru.exe` (e.g. ColorDOF `0x10d8fc0`; 13 constant tables). Xbox render device fields `rd+0xfd84` .. `+0xfdb0` (ctor `0x821afd78`): motion-blur VS lib `0x8272fc20` (4 shaders), velocity PS lib `0x82730e80`, post-fx lib `0x82710530` (22 shaders vs PC 4; slot 14 = camera motion blur, slots 12 / 13 = VSM blur). They are in no DRM: a port takes them from the exe image | offline (code) |
+
 ## 18. Sound
 
 ### 18.1 SoundPlex Wave leaves

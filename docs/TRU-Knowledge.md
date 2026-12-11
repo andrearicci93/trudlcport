@@ -22,6 +22,16 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | DLC 2 machine column | In the converted machine column one command was turned round the wrong way, so after the third switch one of the three column parts got a step number it does not know and stayed one stage down; the column was never complete and what follows it (energy pillars, light rays, a yeti) never came. A fix tool turns these numbers round as the base game does - in B281 4 numbers in this one file | offline | ENGINE 9.1 |
 | In game | With the fixed command list the column rose all the way, the room powered down when leaving it and DLC 2 could be played to the end (our build, same rule) | in game | ENGINE 9.1 |
 
+## Saves and checkpoints
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| A checkpoint is a copy | Reaching a checkpoint copies the whole current game state into one snapshot; a reload after a death copies it back. There is only one snapshot, the last one | offline | ENGINE 6.2, 6.4 |
+| What a reload forgets | Script values of objects are not saved, only the values a script keeps on purpose (stickies); generators and scripts do not repeat their set-up on a reload | offline | ENGINE 6.1, 6.3 |
+| Objects that do not come back | A saved object returns only when its area and its object type are loaded and the object it is attached to exists. If that never happens the object stays gone, and an item of the inventory that waits for it stays missing | offline | ENGINE 6.4 |
+| Autosave on the PC | Every checkpoint writes the single file `Autosave.TRUSave`; "Continue" takes the last checkpoint of this session or that file, never a manual save | offline | ENGINE 6.2 |
+| Autosave on the Xbox | The title update marks saves made in a DLC area, and "Continue" skips marked saves, so after the end of a DLC it goes back to the base game. The PC never sets this mark | offline (Xbox: in game) | ENGINE 6.2 |
+
 ## Water
 
 | Topic | What it means | Level | Detail |

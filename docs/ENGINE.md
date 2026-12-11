@@ -80,6 +80,72 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | B281: object lists 0 words - the six sub `0x32` id words (`doppelganger_casual` DTP 20172 `+0xc58` / `+0xc68`, the four DLC 2 thralls `+0x39c`) already hold the u32. Anim lists 2 words in `doppelganger_casual`: DTP 22271 `+0x1c` (kind 2, event type 14: Xbox `000e0009`, PC `000e0900`) and DTP 24382 `+0x12c` (type 13: Xbox `000d0008`, PC `08000d00`); base class u16 pair (242 / 241 base words). `fix` sets a word only when its PC bytes are another order of the wanted bytes | offline |
 | Effect | the u16-halves form of a sub `0x32` id faulted in `0x54df80` in an older build of ours; what the two kind-2 events of type 13 / 14 do, and whether their wrong order shows in game, was not checked | in game (the fault, our build) / hypothesis (the two events) |
 
+## 6. Saves, checkpoints, stickies
+
+### 6.1 What is saved and what is not
+
+| Item | PC | Level |
+|---|---|---|
+| Saved | units, instances (by save class, 6.4), the game block (unit, checkpoint, play time, chapter, costume), stickies, dead bits | offline (code) |
+| Enemy extra | 16 bytes {4, parent generator intro (enemy `+0x4c4c`; TU `+0x4c9c`), `+0x16c`, bit 23 of `+0x14`}; the generator spawn counter `+0x80` and the expected children `+0x7c` are saved too (message 0x23) | offline (code) |
+| Not saved | script members of instances: the member descriptor has no "save" flag, only `stickyint` (script 68) / `stickybool` (69) members persist (6.3). Generator OnSpawn and script OnRestore do not run on a restore. PC and TU behave the same | offline (code) |
+
+### 6.2 Save code (PC = TU)
+
+| Item | PC | TU | Level |
+|---|---|---|---|
+| Arenas | two arenas of 0x140000 bytes: live SaveInfo `[0xc59258]` (= `[0xc57250]`, every `SAVE_Instance` / dead-bit writer) and snapshot `[0xc5925c]`; game block (block 6, 0x41028 bytes) of the live arena `[0xc59264]`, of the snapshot `[0xc59268]`. `SAVE_ClearMemory` `0x556940` clears both | live `[0x8287aa78]`, snapshot `[0x8287aa7c]` | offline (code) |
+| `SAVE_GetSavedBlock` | `0x556310` (savedID < 7, head `id \| (size >> 2) << 8`); block types 1 unit, 2 instance extra, 3 instance with intro, 4 saved instance, 5 small instance, 6 game block | | offline (code) |
+| Save order | `0x5568d0`: instances `0x556680` -> units `0x5563d0` -> `SAVE_Stickies` `0x555820` | | offline (code) |
+| Instance save | classifier `SAVE_SaveableInstance` `0x556020`, dispatcher `SAVE_Instance` `0x556680`, writer "instance with intro" `0x555370`; enemy extra (query 0x17) `0x632674` -> `0x60f7a0`, restore `0x625200`; restore list `0x555640`, kind 3 `0x5bb160`, kind 4 `0x5bb640` | `0x821fd618`, `0x821fe138`, `0x821fd760`, `0x82308f74`, `0x821fdab8`, `0x82273fd0`, `0x822743f8` | offline (code) |
+| Checkpoint = copy | `SAVE_SaveGame(0)` `0x5570f0`: instances of the loaded units (`0x5568c0`), game block `0x555be0`, then `memcpy(snapshot, live, 0x140004)`. `SAVE_RestoreGame` `0x557130`: `memcpy(live, snapshot)`, 0xdeadbeef check, buffered list cleared, stickies `0x5558a0`, game block restore `0x556e90` ("MAIN checkpoint restore"); a kind-3 restore rebuilds the instance and sends message 0x23 (with the extra), then 0x2a | `SAVE_SaveGame` `0x821ff750`, `SAVE_RestoreGame` `0x821ff7a8`, game block restore `0x821ff1e0` | offline (code) |
+| One snapshot | there is one snapshot (the last `SAVE_SaveGame`), not one per reached checkpoint | same | offline (code) |
+| Dead bits | `+0x1357f8`, 0x7fc bytes (set `0x5559a0`, test `0x555a10`, mark `0x555a80`); run-time ids (>= 0x40000000: weapons, gear) have no dead bit | | offline (code) |
+| Save file I/O | open `0x6db690`: write = `CreateFileW`(GENERIC_WRITE, share 0, CREATE_ALWAYS, overlapped), read = (GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING); writer tick `0x6db810` (overlapped `WriteFile` `0x6db700`, poll `0x6db7a0`); on an error `0x6db956` closes and deletes the file. No retry, no temporary file: the slot is truncated in place | | offline (code) |
+| Autosave | every checkpoint: the handler `0x6a1a70` sets the countdown `[0xe7ee5c]` = 5 after `SAVE_SaveGame(0)`; the frame code `0x5d48e8` .. `0x5d490c` counts it down -> `0x789e40(0)` -> one file `Autosave.TRUSave`. Script autosaves (`uisavemenu` f5 / f6 = `0x77d880` / `0x77d8a0`) write the same single file | only the script calls `uisavemenu` f5 / f6 (`0x824cb058` / `0x824cb0c8`): one device file per autosave id; the checkpoint handler `0x82387328` sets no autosave | offline (code); PC file times = checkpoint + about 0.3 s (5 / 5, in game) |
+| "Continue" | never a manual save: in the same session the RAM snapshot (last checkpoint), after a restart `Autosave.TRUSave` (read once at boot, `0x789fc0`). Manual saves load only through "Load game" | `0x824916b8` takes the newest device entry whose DLC mark is 0 over all entries of the save list, so by code a newer manual save wins over the autosave | offline (code); Xbox: in game (emulator, TU) |
+| DLC mark | the PC never sets one: the only writer of game block `+0x1a4` is `0x5de01f` and it stores 0 | unit load callback `0x8229ac18`: level byte n of the unit info DTP (`+0x90`, 4.3) != 0 -> `+0x1a4` \|= 1 << (n - 1); the TU adds bit 0x10000000 for n == 11 (DLC 2). DLC 1 units have n = 10 (bit 0x200); `dlc2_treasure_room_cine` and `dlc2_costumes` have 0. "Continue" skips every save with `+0x1a4` != 0, so after the end of a DLC it loads the base game | offline (code, data); Xbox: in game (DLC 1 played to the end, 4 manual saves `+0x1a4` = 0x200, no autosave file, "Continue" loaded the base game) |
+
+| Game block field | Meaning | Level |
+|---|---|---|
+| `+0x0a` | version 0x0c2c | offline |
+| `+0x10` / `+0x90` | checkpoint record: unit name (char[128]) / checkpoint intro unique id (writer `0x555c20`, restore `0x556f38`) | offline (code) |
+| `+0x94` / `+0x114` | alternative record, used instead when word `+0x1f4` != 0 (meaning of `+0x1f4` not known) | offline (code) |
+| `+0x1a0` | play time (s) | offline |
+| `+0x1a4` | DLC mark (Xbox only, see above) | offline (code) |
+| `+0x1f2` / `+0x1f8` | chapter / autosave id (0 = manual save) | offline (code) |
+| `+0x20c` / `+0x20e` / `+0x210` | chosen costume words (cleared by the new-game block of a mission start, 4.4) | offline (code) |
+| `+0x424` + 20n | chapter table | offline |
+
+### 6.3 Sticky store
+
+| Item | PC | Level |
+|---|---|---|
+| StickyManager | impl `[0xa13f18]` (created `0x4b1440`), outer `[0xa13f1c]` | offline (code) |
+| Stores | int `[impl+0]` cap 0x200; bool `[impl+4]` cap 0x1000 (bits); float `[impl+8]` cap 0x80; overflow text "maximum number of stickies" | offline (code) |
+| Finder entry (12 bytes) | {u32 owner, u16 key Symbol, u8 kind, pad, u32 watcher}; `StickyFinder::Find` `0x4aee30` (linear, appends missing ids); CopyIDs `0x4abfd0`, restore `0x4aef10` | offline (code) |
+| Owner kinds | 0 intro unique id; 1 unit; 2 global script object (`u16 hdr+8 \| u16 hdr+0x4e << 16`, e.g. GameGlobals 0x012500ba) | offline (code) |
+| Accessors | bool get `0x4b08a0` / `0x7b35a0`, set `0x4b0900` / `0x7b3520`; int `0x4b1770` / `0x4b17c0`; float `0x4b1820` / `0x4b1870`; watchers `0x4af6d0` / `0x4af740` / `0x4af7b0` | offline (code) |
+| Key | the first word of the sticky member's init block | offline (code) |
+| `stickybool` get | script 69 f2 = `0x7b6220` -> `0x7b35a0`(member data {`+0` owner, `+4` u16 key, `+6` u8 kind, `+8` store, `+0xc` index}): the finder runs only while `+8` is 0, else it reads bit `[+0xc]` of `[[+8]+0x14]` with no check - a script that passes another member (a wrong member offset, 7.1) crashes there | offline (code + crash dump) |
+| Save tail | int ids `+0x13e9f8` / values `+0x13e1f8`; bool ids `+0x1361f4` / bits `+0x135ff4`; float ids `+0x13fbfc` / values `+0x13f9fc` | offline (code) |
+
+### 6.4 Checkpoints, restore order, inventory
+
+| Item | PC | Level |
+|---|---|---|
+| Checkpoint record | the last reached checkpoint is one 0x84-byte record {char unit[128], u32 checkpoint intro unique id} held three times: player tracker `[0xfadb58]+0x648` (player query 0x62), live game block `+0x10` and snapshot game block `+0x10` (`0x555be0` copies it from query 0x62 before the snapshot copy). The player birth takes the tracker record from the game block when `+0x90` != 0 | offline (code + memory dumps) |
+| Checkpoint set = message 0x196 | `checkpointbase` (script 3511) native f3 = `INSTANCE_Post`(own instance, 0x196, 1). Handler `0x6a1a70`: the previous record checkpoint gets 0x196(0) (switch off), record unit = the own unit's name, record id = instance `+0x58`, `SAVE_SaveGame(0)` at `0x6a1e12`, autosave countdown 5. `INSTANCE_Post` (`0x5b3750`) calls the instance's message function directly (no queue), so the save is done when the call returns. TU handler `0x82387328` does the same without the autosave | offline (code) |
+| Player placement | `0x5d40c0`(stream entry): player intro = the first intro of that unit with object `player`, else the costume object; that intro is rewritten to the costume object and id -1. Neither found -> fatal "Couldn't find a player object..". Checkpoint = the intro of this unit whose `+0x58` equals game block `+0x90` (any intro qualifies, a cinematic object too); id 0 -> the intro of object `checkpoint` / `invis_checkpoint` | offline (code) |
+| Save classes | classifier `0x556020` on the object DTP: `+4 & 2` or instance `+0x18 & 0x20000` -> never; `+4 & 0x400000` / `+8 & 0x800` -> dead bit first; player or `+0 & 0x80000000` -> full (block 3 when the current unit differs from the birth unit, the intro id is >= 0x40000000 or there is no intro record, else block 4); else block 5 (animation words only, no position) | offline (code) |
+| Block 3 / 4 fields | block 3 (`0x555370`): `+4` current unit, `+8` object, `+0xc` birth unit, `+0x10` link parent id (instance `+0x228`), `+0x14` intro id, `+0x18` / `+0x1c` flags, position / rotation, extra. Block 4 (`0x555470`): `+4` birth unit, `+0x10` link parent, `+0x14` intro id, position / rotation only if changed | offline (code) |
+| Restore order | unit load -> `0x5556d0` buffers the blocks 3 / 4 of that unit (table `0xc57258`, 0x800 slots) -> `0x555640` each pass: a block stays buffered while its object is not loaded or its link parent does not exist (`INSTANCE_Find` `0x5b3950`); unit not loaded -> slot removed (buffered again at the next load) | offline (code) |
+| Unit dump | `0x5c1c70`(unit, save): an instance whose current unit (`+0xe0`) is the unit is saved and removed; one whose birth unit (`+0xe4`) is the unit is saved and lives on, detached from its intro record. A movable object therefore disappears with the unit it currently stands in, not with its birth unit | offline (code) |
+| Birth suppression | the intro birth `0x5bcc30` skips an intro when the instance exists, a block 3 / 4 with its intro id exists (`0x555730`) or its dead bit is set: a block that never restores means the object is gone for good | offline (code) |
+| Inventory save | query 0x17 of the player (`0x709fd0`) writes the live game block: `+0x350` .. `+0x358` player fields, `+0x1a8` player unit, WeaponManager `0x6f5910`: `+0x48` 15 intro ids, `+0x84` 8 intro ids, `+0xa4` 6 u16 counts, `+0xbc` 6 floats | offline (code) |
+| Inventory restore | `0x715ef0`: each id -> `0x555f60`: the instance exists -> given now, else a waiting table `0xc592a8` (64 x 0x14; full = silently dropped) fired on every birth / restore. An item whose instance never comes back stays missing | offline (code) |
+| TU | none of these functions changes behaviour on the TU: `0x715ef0` = TU `0x823e8fd8` only shifts player-state offsets by 4 | offline (code) |
+
 ## 7. Scripts
 
 ### 7.1 Script VM: member operands

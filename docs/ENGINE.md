@@ -174,6 +174,17 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Source of the + 5 | the four B281 owner words with Xbox + 5 equal the converter's symbol id map (`dlc_generic.DlcIds.sym`, type 100) of the Xbox ids: 927 -> 932, 931 -> 936, 943 -> 948 (with our copy of `work/generic/idmap.json`); the object id remap (type 11) gives 927 / 931 / 943. A replay of the class choice of `generic_type0.lookup` with our copy of the type-7 table gives class `s16` (Xbox id kept) for all 7 DLC owner words (4 chunkdolls, 3 extensions; same key, shape `0H`), so which conversion path chose the symbol map was not traced. The base-id owners (yeti chunkdolls, 363) are right in B281 | hypothesis |
 | Effect | what the wrong owner id does in game is not known (no reader) | hypothesis |
 
+### 13.4.1 Chunkdoll piece records
+
+| Item | PC | Level |
+|---|---|---|
+| Readers | create chunkdoll `0x696f90` (retail `0x823769a0`, TU `0x823766c0`): D = `[[object]+0xc8]`, `D+0x18` s32 piece count N, `D+0x1c` -> N records of 0x14 bytes; spawn piece `0x696b90` (retail `0x823761d0`, TU `0x82375ea0`) reads per record `+0x00` u8 model index (-> birth `0x5bd270`, body create `0x497270`), `+0x01` u8, `+0x02` s16 bone A, `+0x04` s16 bone B, `+0x06` s16, `+0x08` f32 lerp A -> B, `+0x0c` pointer (relocated on both platforms), `+0x10` u32 flags (bit 0) | offline (code) |
+| PC bytes | each field little-endian: word `+0x0` {u8, u8, s16} -> Xbox bytes x0 x1 x3 x2; word `+0x4` {s16, s16} -> x1 x0 x3 x2; words `+0x8` / `+0x10` -> x3 x2 x1 x0. Base proof: `viking_thrall_chunkdoll` and `yeti_thrall_chunkdoll` (Xbox TU / layers vs PC patch / bigfile), 27 records, 108 words, 0 contradicting (`tools/chunkdoll_record_fix.py proof`) | offline |
+| Cause | the DLC 2 chunkdoll DTPs have no base twin of the same size (other piece counts), so they take the converter's generic `convert` route; for a record word `+0x0` of shape `HH` (e.g. `02 00 00 16`) several keys of the learned type-7 table hold a u16 pair, so model and the byte after it are swapped (`00 02 16 00` = model 0). Words of another shape get the right class, hence only some records (`tools/chunkdoll_record_fix.py explain`) | offline |
+| DLC data | the fork's own conversion: `viking_thrall_chunkdoll_dlc2_` DTP 24559 records 0 and 2, `yeti_thrall_armored_chunkdoll_dlc_2_` DTP 26190 record 0; `knight_thrall_chunkdoll` (DLC 1) DTP 20951 has the same class (set by `tools/analog_word_fix.py`). B281 was not counted; `tools/chunkdoll_record_fix.py scan` reports it | offline |
+| Rule | every word of every piece record := the typed PC bytes above, only where the PC word is another byte order of the Xbox word; a PC word that is no byte order of it stops the tool (UNEXPECTED). Header words of D and relocated words are never touched | offline |
+| Effect | a piece with model 0 is spawned with the wrong model; what that looks like in game was not recorded | hypothesis |
+
 ### 13.5 Melee attack records
 
 | Item | PC | Level |

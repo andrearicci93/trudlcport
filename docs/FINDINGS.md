@@ -205,6 +205,14 @@ Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.
   `tools/script_learn.py` `uidebug_words` classes them by the PC layout; nothing outside these leaves changes. PC 1.1
   never shows these screens, so the fix restores Xbox values without a visible change. For a finished tree:
   `tools/uidebugtext_fix.py` (`scan` B281: 415 words in 24 DRMs; `fix`, re-scan 0; only these words differ).
+* uitext text ids (`docs/ENGINE.md` 7.3): the id at `+0x5c` of a `uitext` member's depth-1 init node (Xbox u16 +
+  0, PC u32) was written through the Symbol map instead of the text map (Xbox 30 `MEDITERRANEAN SEA` -> PC 30 `Are
+  you sure?...`, map 52). B290: 993 such fields in 26 unit DRMs (DLC 1 842, DLC 2 151: DLC 1 copies of the chapter
+  title Script 72, title-update error screens, DLC 2 objective / hint revealed pop-ups, the DLC 2 skip-cutscene
+  prompt, an area name list, the unlock screen); 900 fields right. For every one of the 1 893 the PC English text of
+  the right id equals the Xbox pack11 English text, for none of the 993 the old one (offline). 110 fields of PC base
+  copies (DLC 2 Script 72 members 54..59, Script 73) are the PC game's own data and are not written.
+  `tools/uitext_id_fix.py` (`scan` / `fix`, re-scan 0). Not seen in game.
 * Unlock screen heading (text 5174; our choice, not a port fault): the heading of the unlock screen (script 23339,
   member 1) is a developer placeholder, Xbox 1289 = PC 5174, the same on both platforms and untranslated except
   Dutch; the original constructor hides it and no script opens 23339. `tools/locals.py` has an opt-in rule

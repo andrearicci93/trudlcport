@@ -20,6 +20,12 @@
 |---|---|---|
 | Symbols | `tools/dlc_generic.py` takes the DLC-new Symbol rule from `docs/data/dlc_symbol_shift.json` (Xbox max 16348, PC max 16828, shift 480, fixed pair 16348 -> 10718) instead of the learned map's maxima, so the project and the community fork write the same DLC Symbol values. Same output as before on our map | Offline: `DlcIds.sym` equal on all 65 536 values; a map without 16348 now gives the same table (before: 49 186 values one higher, plus 16348 itself; on the fork's map also one guessed base Symbol that had taken PC 10718, which now gets 40000 + Xbox id, as two Xbox Symbols must not share one PC name) |
 
+## B291 — Dec 2026 (Windows; offline only, not played yet)
+
+| Build | Change | Status |
+|---|---|---|
+| B291_uitextid | B290 + `tools/uitext_id_fix.py`: 993 text ids of `uitext` script members that the converter had written through the Symbol map instead of the text map (Xbox 30 `MEDITERRANEAN SEA` had become PC 30 `Are you sure?...`). DLC 1: 842 in 12 unit DRMs (the DLC copies of the chapter title Script 72, title-update error screens, the golden shotgun unlock screen); DLC 2: 151 in 14 unit DRMs (objective / hint revealed pop-ups, the skip-cutscene prompt, an area name list, error screens). 110 fields of PC base copies (DLC 2 Script 72 members 54..59, Script 73) are the PC game's own data and stay as they are. 26 DRMs | Offline: 21 gates exit 0 (the 20 of B290 + `uitextid`), re-scan 0, the PC English text of every fixed id equals the Xbox English text, `build_chain.py replay B291_uitextid` = B291 (488 files). Not seen in game; which of these screens the PC shows is not known (the error screen and the unlock screen are never opened on PC 1.1) |
+
 ## B290 — Dec 2026 (Windows; crash fix, played)
 
 | Build | Change | Status |

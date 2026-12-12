@@ -1,4 +1,4 @@
-"""The build order B270 -> B290 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
+"""The build order B270 -> B291 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
 
 Every baseline after B270 is its parent plus the files one step changed (tools/baseline_derive.py). STEPS below is that
 chain: parent, the commands (run from the repository root, in order), and the number of files the step changed.
@@ -88,6 +88,9 @@ STEPS = [
     dict(build='B290_texcount', parent='B289_uidebug', files=1,
          what='object texture list group count left in Xbox byte order (pack11 copy of B288): crash 0x52b4a0',
          run=[['tools/texlist_count_fix.py', 'fix', '{cur}', '{o}']]),
+    dict(build='B291_uitextid', parent='B290_texcount', files=26,
+         what='uitext text ids written through the Symbol map: 993 ids set to the text map of the Xbox id (both DLCs)',
+         run=[['tools/uitext_id_fix.py', 'fix', '{cur}', '{o}']]),
 ]
 BY = {s['build']: s for s in STEPS}
 

@@ -1,4 +1,4 @@
-# Build order (B270 -> B300)
+# Build order (B270 -> B306)
 
 How the current builds are made, step by step. The chain is data in `tools/build_chain.py` (`STEPS`): parent, exact
 commands, number of files changed. This page explains it; `docs/LINEAGE.md` covers the history up to B90.
@@ -12,18 +12,13 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 - **B270_acqua** is the root of this chain and the newest build with a published kit (`docs/data/B270_acqua.kit_manifest.json`).
   It is the result of B1..B270 (conversion, overlays, fixes); that history is not replayable as one script. The `origin`
   column of its `manifest.tsv` names the build that last changed each file.
-- **B271..B292** and **B295** each apply one step to the previous build. All of them are checked offline only (gates
-  green), none was played as a whole yet. B293 and B294 are exe chain stages (#64, #65) and change no `mods/` file, so
-  B295 follows B292 here.
-- **B271..B289** and **B300** each apply one step to the previous build. All of them are checked offline (gates
-  green), none was played as a whole yet; the two files of B300 were played on their own (2026-12-10, goo room). B290..B299 are taken by steps and exe stages of other open pull requests; B300
-  follows B289 here and takes the last of them as its parent once they are merged.
-- **B271..B289** each apply one step to the previous build. All of them are checked offline only (gates green), none
-  was played as a whole yet.
-- **B306_leftovers** follows B289 here (tested in game: the three files load); B290..B305 are taken by steps and exe stages of other open pull
-  requests, so its parent becomes the last of them once they are merged (number to be agreed).
+- **B271..B306** each apply one step to the previous build (B271..B292, B295, B296, B300, B305, B306). They are checked
+  offline (gates green); B290 was played, the changed files of B292, B295, B300 and B306 were played on their own, and
+  B306 with the stage 46 exe was started and played briefly as a whole (2026-12-12). The numbers in between (B293, B294,
+  B297..B299, B301..B304) are exe chain stages, which change no `mods/` file.
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
-  The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`).
+  The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`),
+  the RC1 test build (B306) the B304 exe (stage 46 `climb`, `ff579bbe`).
 
 ## The chain
 
@@ -49,11 +44,12 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 18 | B289_uidebug | B288 | 24 | `tools/uidebugtext_fix.py fix`: 415 uidebugtext init words (#48) |
 | 19 | B290_texcount | B289 | 1 | `tools/texlist_count_fix.py fix`: 1 texture-list group count (`dlc_fx_cine_thrall_death`) |
 | 20 | B291_uitextid | B290 | 26 | `tools/uitext_id_fix.py fix`: 993 uitext text ids through the text map |
-| 21 | B292_uiinit | B291 | 24 | `tools/ui_init_fix.py fix`: 2387 UI element init words in 31 DLC scripts (D.uiinit) |
+| 21 | B292_uiinit | B291 | 26 | `tools/ui_init_fix.py fix`: 2387 UI element init words in 31 DLC scripts (D.uiinit) |
 | 22 | B295_rottarget | B292 | 16 | `tools/rottarget_fix.py fix`: 49 camera orientation records (`rotationtarget`) in 16 DLC scripts, flag bytes in Xbox order, 7 yaw targets (D.rottarget) |
-| 19 | B300_jumpflags | B289 | 2 | `tools/jump_flags_fix.py fix`: 34 jump record flag words `+0x2c` in `doppelganger_casual` and `dlc_doppel_costume_a` (D.jumpflags, #68) |
-| 19 | B305_symplace | B289 | 12 | `tools/symbol_placeholder_fix.py fix`: 24 Symbol words (placeholders 42047 / 42048 -> 2108 / 2109) in the DLC 1 copies of script 72 (D.symplace) |
-| 19 | B306_leftovers | B289 | 3 | `tools/model_reclist_stride_fix.py fix` (`dlc_fx_bloom` record list 0x24 -> 0x28), `tools/record_index_word_fix.py fix` (4 water wheel index words), `tools/soundplex_sequence_fix.py fix` (2 crushers Sequence words) |
+| 23 | B296_tailoring | B295 | 1 | `tools/generalbank_tu_data_fix.py fix --rules tailoring`: generalbank script 104 resets the player tailoring to Medium at a DLC start (TU script 134 block) |
+| 24 | B300_jumpflags | B296 | 2 | `tools/jump_flags_fix.py fix`: 34 jump record flag words `+0x2c` in `doppelganger_casual` and `dlc_doppel_costume_a` (D.jumpflags, #68) |
+| 25 | B305_symplace | B300 | 12 | `tools/symbol_placeholder_fix.py fix`: 24 Symbol words (placeholders 42047 / 42048 -> 2108 / 2109) in the DLC 1 copies of script 72 (D.symplace) |
+| 26 | B306_leftovers | B305 | 3 | `tools/model_reclist_stride_fix.py fix` (`dlc_fx_bloom` record list 0x24 -> 0x28), `tools/record_index_word_fix.py fix` (4 water wheel index words), `tools/soundplex_sequence_fix.py fix` (2 crushers Sequence words) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 

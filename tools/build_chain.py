@@ -1,4 +1,4 @@
-"""The build order B270 -> B300 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
+"""The build order B270 -> B306 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
 
 Every baseline after B270 is its parent plus the files one step changed (tools/baseline_derive.py). STEPS below is that
 chain: parent, the commands (run from the repository root, in order), and the number of files the step changed.
@@ -91,19 +91,22 @@ STEPS = [
     dict(build='B291_uitextid', parent='B290_texcount', files=26,
          what='uitext text ids written through the Symbol map: 993 ids set to the text map of the Xbox id (both DLCs)',
          run=[['tools/uitext_id_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B292_uiinit', parent='B291_uitextid', files=24,
+    dict(build='B292_uiinit', parent='B291_uitextid', files=26,   # 26 on the maintainer's baselines, 24 on the fork's tree (#62)
          what='UI element init words of DLC scripts from the Xbox original: 2387 words, caption screen 26728 timeline flags (black screen)',
          run=[['tools/ui_init_fix.py', 'fix', '{cur}', '{o}']]),
     dict(build='B295_rottarget', parent='B292_uiinit', files=16,
          what='camera orientation records (rotationtarget, gamebase f54) of DLC scripts: 49 flag words in Xbox order, 7 yaw targets from the Xbox original',
          run=[['tools/rottarget_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B300_jumpflags', parent='B289_uidebug', files=2,
+    dict(build='B296_tailoring', parent='B295_rottarget', files=1,
+         what='generalbank rule tailoring: the player tailoring reset to Medium at a DLC start from the main menu, as the TU script 134',
+         run=[['tools/generalbank_tu_data_fix.py', 'fix', '{cur}', '{o}', '--rules', 'tailoring']]),
+    dict(build='B300_jumpflags', parent='B296_tailoring', files=2,
          what='jump record flag word +0x2c of the DLC 2 player and its costume clone from the Xbox original: 34 words (issue #68)',
          run=[['tools/jump_flags_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B305_symplace', parent='B289_uidebug', files=12,
+    dict(build='B305_symplace', parent='B300_jumpflags', files=12,
          what='Symbol placeholders 42047 / 42048 in the DLC 1 copies of script 72 -> PC Symbols 2108 / 2109: 24 words',
          run=[['tools/symbol_placeholder_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B306_leftovers', parent='B289_uidebug', files=3,
+    dict(build='B306_leftovers', parent='B305_symplace', files=3,
          what='small leftovers: dlc_fx_bloom record list 0x24 -> 0x28, water wheel index words (4), crushers Sequence words (2)',
          run=[['tools/model_reclist_stride_fix.py', 'fix', '{cur}', '{o}'], ['tools/record_index_word_fix.py', 'fix', '{cur}', '{o}'],
               ['tools/soundplex_sequence_fix.py', 'fix', '{cur}', '{o}']]),

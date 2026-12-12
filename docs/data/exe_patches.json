@@ -1783,7 +1783,7 @@
    "order": 58,
    "title": "Lara's state 1004 as the TU in the section .tucmb of ours.combat (code 0x1243300, 115 B; mask 0x1243000 default 0x04 -> 0x44): bit6 = record 1004 of the machine-1 table 0x1238d00 (record 0x1239c18) slot 0 0x75e020 -> 0x1243300, slot 1 0 -> 0x1243312, both = TU 0x8245efc8: clear the player's hit list +0xa4 (0x6e6950) unless the bool state parameter 0x415 is set, then 0x7036c0 (TU 0x823dfc98); counter of clears 0x124300c; bit6 clear = PC enter / no slot 1; rewrites the section of ours.combat (takes_over)",
    "origin": "TU (own translation, state table record + code in an existing section)",
-   "stage": "state1004 / B297 (number to be agreed)",
+   "stage": "state1004 / B297",
    "fixed_since": "-",
    "aliases": "work/ws/stage_combat/patch_state1004.py",
    "known_since": "2026-11-09 (punch combo hits only once, K-8), fork run-time plugin since 2026-11-04; exe bytes 2026-12-10",
@@ -1822,7 +1822,7 @@
    "order": 60,
    "title": "the TU's tailoring reset to Medium in the dialog accept case 8 (pause menu -> DLC -> mission screen -> yes), in the section .tucmb of ours.combat (code 0x1243380, 73 B, behind the code of ours.state1004; mask 0x1243000 default 0x7c -> 0xfc): bit7 = site 0x77e8c0 (first instruction of the inlined UILoadLevel, after the name test) -> 0x1243380: push eax, the five setters 0x6e75a0 / 0x6e75e0 / 0x6e7620 / 0x6e7660 / 0x6e76a0 with 1, pop eax, then the moved mov byte [0xfae8d9], 1 and jmp 0x77e8c7 (TU 0x8247f2e8..0x8247f3a0); rewrites the section of ours.combat, ours.state1004 and ours.combat2 (takes_over)",
    "origin": "TU (own translation, hook in an existing section)",
-   "stage": "difmedium (stage 42, number to be agreed)",
+   "stage": "difmedium (stage 42)",
    "fixed_since": "-",
    "aliases": "work/ws/stage_combat/patch_difmedium.py",
    "known_since": "2026-11-11 (TU case 8 reset, fork run-time plugin, opt-in); exe bytes 2026-12-10",
@@ -1865,7 +1865,7 @@
    "order": 61,
    "title": "type-22 TNode attach drop K2 of stage 7 (.tuext 0x123d9b4, read only by the S7d subss xmm2 behind cmp eax, 0x16) 2.024233 -> 474.075 as the TU: TU 0x823fddc4 / 8 lis r9,-0x7df8; lfs f0,-0x1a54(r9) = 0x8207e5ac = 0x43ed099a; stage 7 read the displacement 0xe5ac unsigned (0x8208e5ac in .pdata = 0x40018d08); one data word, no code, no mask bit",
    "origin": "TU (constant of the upstream stage-7 translation corrected)",
-   "stage": "k2fix (stage 43, build number to be agreed)",
+   "stage": "k2fix (stage 43, B303)",
    "fixed_since": "-",
    "aliases": "work/ws/stage_k2fix/patch_k2fix.py; upstream PR #77 (joeyxo-rgb), which corrects K2_BITS in stage7_src.py instead",
    "known_since": "2026-12-12 (PR #77 by joeyxo-rgb: TU signed displacement, in-game test of the word on the contributor's exe); exe chain stage 2026-12-12",
@@ -1895,7 +1895,7 @@
    "order": 62,
    "title": "the TU's death chain of the DLC 2 thralls in the section .tucmb of ours.combat (code 0x1243400, 1345 B, behind the code of ours.difmedium; data 0x1243040..0x1243080; mask 0x1243000 default 0xfc -> 0x3ffc, bits 8..13 tested in byte 0x1243001): bit8 notification 33 at the death check (call 0x6203fb -> 0x1243400, then 0x682780) and in T2; bit9 notification 34 after the RegenerateDeath Exit (vtable 0x85b104); bit10 finisher hit 0x11c type 0x10 or 1 / 1 on a thrall with a companion -> death switch kind 7 + notification 38 (vtables 0x85b0fc / 0x85b15c, then the up.fin wrappers); bit11 the companion's regeneration list before the tune list (calls 0x6203e4 / 0x6824b9 / 0x6826d3 of ShouldRegenerate 0x67f040); bit12 Land: T2 at the landing (0x65b181), slot 13 answers 6 (vtable 0x858c90), the T3 Land exception; bit13 T5: lethal hit without regeneration -> death switch kind 7 (0x63ad82); companion = child of the thrall object with data type 0x3d in the object table 0xdb7400 (TU 0x822da800 / 0x822da918); rewrites the section of ours.combat, ours.state1004, ours.combat2, ours.difmedium and two vtable slots of up.fin (takes_over)",
    "origin": "TU (own translation, hooks in an existing section)",
-   "stage": "death (stage 44, number to be agreed)",
+   "stage": "death (stage 44)",
    "fixed_since": "-",
    "aliases": "work/ws/stage_combat/patch_death.py",
    "known_since": "2026-11-07 / 2026-11-08 (fork run-time plugin, notifications 33 / 34 / 38, regeneration list, Land, T5); exe bytes 2026-12-11; on stage 43 k2fix 2026-12-12",
@@ -2005,7 +2005,7 @@
    "order": 63,
    "title": "the TU's three changes to the enemy state MeleeAttack in the section .tucmb of ours.combat (code 0x1243960, 192 B, behind the code of ours.death; mask 0x1243000 default 0x3ffc -> 0xfffc, bits 14 / 15 tested in byte 0x1243001): bit14 T-M1 messages 0x15 / 0x8a / 0xbe end the attack only without a data pointer (jump table 0x66672c entries 0 / 5 -> 0x1243960 / 0x1243979) and T-M2 MeleeAttack Enter sets brain+0xc bit 0 when record+8 bit 2 is clear (0x65c9ea -> 0x1243997); bit15 T-M3 slot 13 lets Vaulted and, with a companion (ours.death's lookup 0x12438b9), RegenerateDeath interrupt (vtable 0x859160 -> 0x12439bf); TU 0x82330d40 / 0x8232fb48 / 0x82330830; rewrites the section of ours.combat, ours.state1004, ours.combat2, ours.difmedium, ours.death (takes_over)",
    "origin": "TU (own translation, hooks in an existing section)",
-   "stage": "melee (stage 45, number to be agreed)",
+   "stage": "melee (stage 45)",
    "fixed_since": "-",
    "aliases": "work/ws/stage_combat/patch_melee.py",
    "known_since": "2026-11-07 (fork run-time plugin, T-M1 / T-M2 0.6.4, T-M3 0.6.5); exe bytes 2026-12-11; on stage 44 death 2026-12-12",
@@ -2073,7 +2073,7 @@
    "order": 64,
    "title": "three published TU fixes of Lara's climbing in one own section .tuclb (VA 0x1244000, 0x1000, RWX; mask dword 0x1244000, marker CLB1, default 0x0f; code 0x1244100, 1007 B; diagnostics counters at +0x14 / +0x18 / +0x1c): bit0 ledge corner (TU 0x8242eeac: same box + same segment as the corner partner -> t = floor - 0.001 / floor + 1.01; site 0x74e814 + look-ahead reuse at the call 0x74eaed), bit1 jump targets on vertical segments (TU 0x823f6b08 +0x96c: |t|, clamp, ParabolaVsPoint on the segment point; site 0x6fa855), bit2 edge probe stick part (TU 0x82294f90: stick probe only above magnitude 0.1 and as its own probe; sites 0x5d84ad / 0x5d8596), bit3 edge probe best edge (best score from -1.0, the later of equal edges wins; sites 0x5d84ad / 0x5d975c); adds section 12 and grows NumberOfSections / SizeOfImage of up.sections / ours.combat again (takes_over)",
    "origin": "TU (own translation, hooks + new section)",
-   "stage": "climb (stage 46, number to be agreed)",
+   "stage": "climb (stage 46)",
    "fixed_since": "-",
    "aliases": "work/ws/stage_climb/patch_climb.py",
    "known_since": "2026-11-08 / 2026-11-11 (fork run-time plugin: ledge corner 0.11, jump targets 0.12, edge probe 0.13; TU blocks located 2026-11-08); exe bytes 2026-12-11",
@@ -2170,7 +2170,7 @@
    "order": 59,
    "title": "three small combat parts of the TU in the section .tucmb of ours.combat (code 0x1243240, 147 B, below the code of ours.state1004; mask 0x1243000 default 0x44 -> 0x7c): bit3 = splash main target excluded from the area hit (0x6e692d call -> 0x1243240 notes the instance of handle CM+0x48 in 0x1243008; 0x69f224 loop test -> 0x1243261; TU 0x823e1220 18th argument, 0x8237af64), bit4 = no impulse 0x91 to targets with [[inst+0x10]]+4 & 0x400000 (0x7192da -> 0x1243287; TU 0x823e1870), bit5 = hit message msg+0x44 / +0x48 = (int) A+0x10 / A+0x14 (0x719169 -> 0x12432ac; TU 0x823e169c / 0x823e16ac); rewrites the section of ours.combat and ours.state1004 (takes_over)",
    "origin": "TU (own translation, hooks in an existing section)",
-   "stage": "combat2 / B298 (number to be agreed)",
+   "stage": "combat2 / B298",
    "fixed_since": "-",
    "aliases": "work/ws/stage_combat/patch_combat2.py",
    "known_since": "2026-11-07 (splash main target), 2026-11-09 (impulse gate), 2026-11-10 (hit speed), fork run-time plugin; exe bytes 2026-12-10",
@@ -2835,7 +2835,7 @@
     "ours.combat2"
    ],
    "md5": "1148411a7f5e0c3210b1e01b08bce30b",
-   "note": "upstream chain.py stage 41 combat2 on stage 40 state1004 on stage 39 fin1008 (#64) on stage 38 combat; number to be agreed"
+   "note": "upstream chain.py stage 41 combat2 on stage 40 state1004 on stage 39 fin1008 (#64) on stage 38 combat"
   },
   "b299": {
    "ids": [
@@ -2888,7 +2888,7 @@
     "ours.difmedium"
    ],
    "md5": "c0730dfb0d935923576b699aead53b61",
-   "note": "upstream chain.py stage 42 difmedium on stage 41 combat2 on stage 40 state1004 on stage 39 fin1008 (#64) on stage 38 combat; number to be agreed"
+   "note": "upstream chain.py stage 42 difmedium on stage 41 combat2 on stage 40 state1004 on stage 39 fin1008 (#64) on stage 38 combat"
   },
   "stage43": {
    "ids": [
@@ -2942,7 +2942,7 @@
     "ours.k2fix"
    ],
    "md5": "3c500b5fc9c73f88fb74c979f57bd7a5",
-   "note": "upstream chain.py stage 43 k2fix on stage 42 difmedium (b299); build number to be agreed"
+   "note": "upstream chain.py stage 43 k2fix on stage 42 difmedium (b299)"
   },
   "b301": {
    "ids": [
@@ -2997,7 +2997,7 @@
     "ours.death"
    ],
    "md5": "2b8fe4493979c6b4d555f164d9a28eb7",
-   "note": "upstream chain.py stage 44 death on stage 43 k2fix on stage 42 difmedium on stage 41 combat2 on stage 40 state1004 on stage 39 fin1008 (#64) on stage 38 combat; number to be agreed"
+   "note": "upstream chain.py stage 44 death on stage 43 k2fix on stage 42 difmedium on stage 41 combat2 on stage 40 state1004 on stage 39 fin1008 (#64) on stage 38 combat"
   },
   "b302": {
    "ids": [
@@ -3053,7 +3053,7 @@
     "ours.melee"
    ],
    "md5": "9b92cf01635594c5a9c91c39fd57b61b",
-   "note": "upstream chain.py stage 45 melee on stage 44 death on stage 43 k2fix on stage 42 difmedium on stage 41 combat2 on stage 40 state1004 on stage 39 fin1008 (#64) on stage 38 combat; number to be agreed"
+   "note": "upstream chain.py stage 45 melee on stage 44 death on stage 43 k2fix on stage 42 difmedium on stage 41 combat2 on stage 40 state1004 on stage 39 fin1008 (#64) on stage 38 combat"
   },
   "b304": {
    "ids": [
@@ -3110,7 +3110,7 @@
     "ours.climb"
    ],
    "md5": "ff579bbe84db3413b6e8e6a8b2b8bb48",
-   "note": "upstream chain.py stage 46 climb on stage 45 melee on stage 44 death on stage 43 k2fix on stage 42 difmedium on stage 41 combat2 on stage 40 state1004 on stage 39 fin1008 (#64) on stage 38 combat; number to be agreed"
+   "note": "upstream chain.py stage 46 climb on stage 45 melee on stage 44 death on stage 43 k2fix on stage 42 difmedium on stage 41 combat2 on stage 40 state1004 on stage 39 fin1008 (#64) on stage 38 combat"
   }
  },
  "candidates": [

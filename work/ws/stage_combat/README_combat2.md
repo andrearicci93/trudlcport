@@ -1,4 +1,4 @@
-# B298 (number to be agreed) / exe stage 41 `combat2`: splash main target, impulse gate, hit speed as the TU
+# B298 / exe stage 41 `combat2`: splash main target, impulse gate, hit speed as the TU
 
 Input stage 40 `state1004` (`README_state1004.md`) on stage 39 `fin1008` (upstream PR #64) on stage 38 `combat` (PR #65),
 md5 `db5b55ed1c59cabb322bc3a5a607e5f1`. Output `41_combat2.exe` md5 **`1148411a7f5e0c3210b1e01b08bce30b`** (catalogue

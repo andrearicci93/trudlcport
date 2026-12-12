@@ -17,9 +17,9 @@ STATE1004 = WS + 'stage_combat/40_state1004.exe'  # stage 40 (input: FIN1008, st
 COMBAT2 = WS + 'stage_combat/41_combat2.exe'  # stage 41 on stage 40
 DIFMEDIUM = WS + 'stage_combat/42_difmedium.exe'  # stage 42 on stage 41
 K2FIX = WS + 'stage_k2fix/43_k2fix.exe'  # stage 43 on stage 42
-DEATH = WS + 'stage_combat/44_death.exe'  # stage 44 on stage 43 (number to be agreed)
-MELEE = WS + 'stage_combat/45_melee.exe'  # stage 45 on stage 44 (number to be agreed)
-CLIMB = WS + 'stage_climb/46_climb.exe'  # stage 46 on stage 45 (number to be agreed)
+DEATH = WS + 'stage_combat/44_death.exe'  # stage 44 on stage 43
+MELEE = WS + 'stage_combat/45_melee.exe'  # stage 45 on stage 44
+CLIMB = WS + 'stage_climb/46_climb.exe'  # stage 46 on stage 45
 LOGF = WS + 'b234/tru_s8n_logf_cs.exe'; ATT = WS + 'b236/tru_s8n_att_cs.exe'; G0 = WS + 'b236/tru_s8n_g0_cs.exe'; FX = WS + 'b236/tru_s8n_fx_cs.exe'
 FX2 = WS + 'b236/tru_s8n_fx2_cs.exe'; KEEP = WS + 'b236/tru_s8n_keep_cs.exe'; GP7 = WS + 'b245_fx/tru_s8n_gp7_cs.exe'; DMG = WS + 'b245_qe/tru_s8n_dmg_cs.exe'
 B245 = WS + 'b245_all/tru_s8n_b245_cs.exe'; FIN = WS + 'b245_fin/tru_s8n_fin_cs.exe'; DTPG = WS + 'b246_crash/tru_s8n_dtpg_cs.exe'

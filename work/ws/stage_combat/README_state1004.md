@@ -1,4 +1,4 @@
-# B297 (number to be agreed) / exe stage 40 `state1004`: Lara's punch combo hits with every punch, as the TU
+# B297 / exe stage 40 `state1004`: Lara's punch combo hits with every punch, as the TU
 
 Input stage 39 `fin1008` (#64 stacked on stage 38 `combat`, B294) md5 `58129c149895a20e09cd371d8cdb1b1e`.
 Output `40_state1004.exe` md5 **`db5b55ed1c59cabb322bc3a5a607e5f1`** (catalogue entry `ours.state1004`, profile `b297`).

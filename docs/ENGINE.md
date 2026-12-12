@@ -787,6 +787,17 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | Permutation slots | pass-2 PS: Xbox 2 -> PC 8 (PC k <- Xbox k & 1); pass-0 PS: Xbox 2 -> PC 4 (PC 2 = depth permutation c78, PC 3 empty); VS 256 permutations, the PC lacks Xbox 40 - 42 / 104 - 106 / 168 - 170 / 232 - 234 and adds PSSM in 32 / 96 / 160 / 224; PC depth VS slots write z/w to TEXCOORD6. A missing permutation slot means the surface is not drawn | offline + in game (a DLC 1 water surface not drawn) |
 | Built-in exe shader libs | the PC keeps `.shad` blobs in `tru.exe` (e.g. ColorDOF `0x10d8fc0`; 13 constant tables). Xbox render device fields `rd+0xfd84` .. `+0xfdb0` (ctor `0x821afd78`): motion-blur VS lib `0x8272fc20` (4 shaders), velocity PS lib `0x82730e80`, post-fx lib `0x82710530` (22 shaders vs PC 4; slot 14 = camera motion blur, slots 12 / 13 = VSM blur). They are in no DRM: a port takes them from the exe image | offline (code) |
 
+### 17.1 DLC 1 grapple rings: base ring material as donor
+
+| Item | PC | Level |
+|---|---|---|
+| Material | material section (type 10): `+0x28 / +0x2c / +0x30 / +0x34` = ShaderLib ids (pixel shader per pass 0-2, vertex shader), each an id reference of relocation kind 9; textures are id references of kind 5 | offline |
+| DLC data | `dlc1_ei_grapple_wall` materials 21164 (far LOD) / 21093 (near LOD), `dlc1_ei_grapple_ceiling` 20345 / 20344. Their Xbox shader tuple has no PC translation (item 8 of `docs/INVESTIGATION.md`); the near LOD (8 texture registers) shows the normal map as colour with every shader tried, the far LOD renders right with the base PC shaders | offline |
+| Donor | base ring `ar_ei_grapple_wall` (PC bigfile), material 16637 with ShaderLibs 1704-1707 and its textures. Taking only the shaders is not enough: the base shaders read the texture slots in the base material's roles, so both LODs get the whole base material (data and relocations) | offline |
+| Rule ring | 4 steps per file: far LOD slots 0-3 -> 1704-1707 (ShaderLibs copied from the base file), near LOD := copy of the far LOD, both := base material 16637 (missing textures / ShaderLibs copied, vertex-shader inputs of the base material must be covered by the DLC mesh); ShaderLibs only the replaced materials used are dropped. Check: both materials and every section the base material references equal the base file's sections byte for byte (`tools/rule_owned.py` check / apply) | offline |
+| In game | rings drawn flat yellow before the rule; with the rule the DLC 1 grapple rings look like the base game's rings (tested in game 2026-10-30, our build) | in game |
+| Not covered | the switch rings of `dlc1_uo_bend_switches` (pillory) are other materials and not part of this rule | offline |
+
 ## 18. Sound
 
 ### 18.1 SoundPlex Wave leaves

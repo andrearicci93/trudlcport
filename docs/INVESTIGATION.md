@@ -36,7 +36,7 @@ The engine has 16352 bits for unique ids. DLC intro uids 29392, 29397, 29395, 29
 `FUN_005920b0` walks SoundPlex nodes `{u32 type 0..13, ptr data}`; type 0 reads a float through `data`. Some node arrives with `data == NULL`. `work/ws/giro7/soundplex_null_audit.py` found no Xbox↔PC discrepancy in DTPs that exist on both sides, but DTPs with different size (848, 20327, 20558) and DRMs without an Xbox twin are unaudited. Find which DTP produces the null node (read `last_edi` from the counters, locate the owning DTP in memory).
 
 ## 8. Remaining lit-shader surrogates and the shader oracle
-Libs 21118 / 20262 / 21164 have no donor. The direct-light path of the harness is unvalidated (direct light share < 50 % in 16/32 cases), so lit-material conclusions are weak. A better oracle (e.g. compare against a real Xbox/Xenia render of one lit surface under known lights) would unlock items 2 and 3.
+Libs 21118 / 20262 have no donor. 21164 (and 20345, the same grapple ring in `dlc1_ei_grapple_ceiling`) has one: the PC base ring material 16637 of `ar_ei_grapple_wall` (`docs/DATA_FIXES.md` D.owned.ring, `tools/rule_owned.py`). The direct-light path of the harness is unvalidated (direct light share < 50 % in 16/32 cases), so lit-material conclusions are weak. A better oracle (e.g. compare against a real Xbox/Xenia render of one lit surface under known lights) would unlock items 2 and 3.
 
 ## 9. Everything else
 * DLC2 (*Lara's Shadow*, `pack11.000`): the converter handles generic parts, nothing was tested.

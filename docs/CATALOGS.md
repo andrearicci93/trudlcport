@@ -245,7 +245,7 @@ Without `--xbox` the `DIFFERS` uses cannot be told apart, so their Scripts count
 331 ids: 123 `xbox-dlc`, 33 `xbox-base`, 32 `pc-changed`, 143 `base`. Use rows: 2 393 `structure`, 1 077
 `xbox-mapped`, 55 `converter`, 15 `candidate`. 202 ids have a proven use, 2 only candidates, 127 none
 (`unused.tsv`). Of the 123 DLC ids, 27 have a proven use (DLC 1: 4, DLC 2: 25); the father's journal, the DLC 1 area
-names, the DLC 2 PDA hint pages and the monologues have none in any converted DRM (`docs/INVESTIGATION.md` 14).
+names, the DLC 2 PDA hint pages and the monologues have none in any converted DRM (`docs/INVESTIGATION.md` 18).
 Categories: menu 156, hint 63, pda 31, diary 14, message 8, other 4, unknown 55 (188 evidence, 88 heuristic).
 Xbox check of the `structure` uses: 1 024 `ok`, 1 077 `DIFFERS` (`docs/FINDINGS.md` "DLC text ids").
 Self-check: 122 of the 123 DLC ids hold the pack11 English text (the exception, 5211, is empty in pack11).

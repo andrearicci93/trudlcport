@@ -129,7 +129,7 @@ These imports go through `_require()`: the tool stops with "X needs tools/Y.py, 
   `work/ws/stage_combat/README_combat2.md`.
 * Which enemies carry the flag 0x400000 in `[[inst+0x10]]+4` was not listed here; the TU type-27 substitute record
   `[CM+0xc8]` is not ported.
-## 14. DLC texts (text catalog, offline)
+## 18. DLC texts (text catalog, offline)
 
 Evidence: `tools/text_catalog.py` on B290 (`docs/CATALOGS.md`, FINDINGS "DLC text ids").
 * 96 of the 123 DLC text ids have no proven use in any converted DRM, among them the father's journal (5176, 5192..5200), the
@@ -146,3 +146,17 @@ Evidence: `tools/text_catalog.py` on B290 (`docs/CATALOGS.md`, FINDINGS "DLC tex
 * DLC 1: the pack1 / pack2 table holds 58 quoted DLC 1 hint lines at Xbox 1316..1375 (and more below, e.g. 1297);
   pack10 left 1316..1354 empty and the title update uses these ids for DLC 2 texts. The only DLC 1 field into
   1316..1375 is 1374 (error screen countdown, the same text in pack1, pack10 and pack11).
+
+## 19. Title-update loading screen (generalbank script 6 `uiloading`)
+**Fact (offline):** every build ships the PC script 6 (pre-title-update, 66 900 B). The Xbox TU version (75 124 B) adds the
+DLC branch: level number per DLC unit (101 / 102 / 103; the PC logs "Could not get current level num!"), the DLC story text
+on the loading screen, the backgrounds `image\loading_bg_dlc1.raw` / `loading_bg_dlc2.raw` (in the DLC packs, never shipped:
+no script on the PC asks for them) and the 101 / 102 / 103 broadcasts that start the DLC start cinematics. The port replaces
+those broadcasts with three script workarounds (CINE_NOWAIT in 20068, the cine part of dlc2_start_fix in 20089, fix259 in
+25699). The TU script also changes a few things on every base-game loading screen.
+**State:** `tools/generalbank_dlc.py` exists but its script 6 conversion is broken (array counts and prototypes left
+big-endian, Xbox virtual numbering, 68 calls to the wrong native, wrong text ids) and it starts from the PC base generalbank
+(would drop #31 and other later fixes). Details: `work/ws/analysis_uiloading/REPORT.md`. A port that starts from a script 6
+built by another tool is open as #78 (draft; its `verify` has not been run on a real install).
+**Next:** decide whether to port it (fixed converter, built on the tree's generalbank, the two images, the three workarounds
+reverted in the same build) and test it in game on a base-game load, the DLC 1 start and the DLC 2 start.

@@ -72,6 +72,11 @@
 | Area | Change | Status |
 |---|---|---|
 | Tools | `tools/tex_catalog.py` + `docs/CATALOGS.md`: catalog of every texture section and loose `.raw` image of the PC archives (`base`, with a `generalbank.drm` filter) and of the converted tree (`shared`, `dlc1`, `dlc2` from the kit manifest): id, owner DRMs, size, format, alpha, md5, a ring score, small PNG previews, and the texture ids referenced through relocations that no section of the scope provides (DLC: resolves in `shared` / `base` / nowhere). Output in `out/catalog/textures/` (never committed) | Offline: `--selftest` (synthetic DXT1 / DXT5 / `.raw`, missing id); full run on the PC archives and B290_texcount |
+## Text catalog — Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Texts | `tools/text_catalog.py` + `docs/CATALOGS.md` "Text catalog": every DLC text id (both DLCs, six languages, language inferred from content) with category and where it is used (`uitext` / `uilocalstrproperty` fields, converter words, candidates), TSV per language + one HTML page; output stays local. Found: 1 077 `uitext` text ids of DLC Scripts went through the Symbol map (FINDINGS "DLC text ids") | Offline: B290 331 ids, 202 with a proven use; Script 104 menu ids found; not a build change, nothing fixed |
 
 ## Release kit tools — Dec 2026 (no build change)
 

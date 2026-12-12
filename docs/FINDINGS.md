@@ -252,6 +252,28 @@ Detail: `docs/ENGINE.md` 12.2, `docs/EXE_PATCHES.md` `ours.fin1008`, `work/ws/b2
 * Init block +0x5c holds the content: `uibitmap` = texture section id (kind-A id relocation type 5, resolves in the
   same DRM on every instance, PC and Xbox), `uitext` = locals.bin string index, `uidebugtext` = pointer to the text.
   Position / size / rotation fields are inferred only (`docs/ENGINE.md` 7.3, `tools/ui_catalog.py`).
+## DLC text ids (offline, Dec 2026)
+Tool and levels: `tools/text_catalog.py`, `docs/CATALOGS.md` "Text catalog".
+* The text tables are `mods/local/locals.bin_NNN` (UTF-8). DLC texts: PC id = Xbox id + 3885 (PC 5169..5291 = Xbox
+  1284..1406); 5136..5168 are Xbox base-game texts the PC table lacks. 122 of the 123 DLC ids of B290 hold the
+  pack11 English text (5211 is empty in pack11).
+* Scripts hold text ids in two native types, found through the member's DataType id reference to the native Script:
+  `uitext` (u32 at +0x5c of the depth-1 init node; on the Xbox the id is the u16 in the first half of that word) and
+  `uilocalstrproperty` (+0 of the depth-1 node). Checks: generalbank Script 104 gives the DLC menu ids 450 / 451 /
+  456 / 457 / 463; 1 024 DLC fields equal the Xbox source word mapped by the text map.
+* No DTP or Data word of the converted DLC DRMs was written through the text map: Xbox x in 1284..1406 with the PC
+  word x + 3885 at the same offset occurs only in the 55 `uilocalstrproperty` Script words.
+* `uitext` text ids of the DLC Scripts went through the **Symbol** map. The walker's offset field saturates at 64, so
+  +0x5c has the label `('init', 10, 1, 64, ut)`, which the learned script table does not contain; the lookup falls
+  back to `('init', 10, 1)`, class `id16a:100` (a Symbol in the first u16), the same fallback as the uidebugtext words
+  (Golden shotgun, below). B290: 1 077 `uitext` fields in 26 DRMs differ from the mapped Xbox word
+  (`uilocalstrproperty`: none). 933 of the 1 017 inside the table equal `DlcIds.sym` of the Xbox word (replayed on our
+  `work/generic/idmap.json`), 60 hold 40000 + Xbox id (outside the table: the chapter title Script 72 copies of DLC
+  1), 84 in the DLC 2 copies of Script 72 match neither. The DLC ids among them, 148 fields in 24 DRMs: Xbox 1290 /
+  1374 (title-update error screen) -> PC 1319 / 1403 instead of 5175 / 5259, 1297 / 1316 (objective / hint revealed
+  pop-up) -> 1326 / 1345 instead of 5182 / 5201, 1286 / 1289 (unlock screen) -> 5033 / 1318 instead of 5171 / 5174,
+  1406 -> 1435 instead of 5291. The PC ids they hold are base tutorial lines or empty. Effect in game: not tested
+  (`docs/INVESTIGATION.md` 14).
 
 ## Golden shotgun (DLC 1 reward 219, Dec 2026)
 Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.

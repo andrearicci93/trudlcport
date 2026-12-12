@@ -7,6 +7,12 @@
 | Area | Change | Status |
 |---|---|---|
 | generalbank.drm | `tools/generalbank_tu_data_fix.py` rule `tailoring`: the title update's mission screen (script 134 f9, main menu -> DLC -> level -> yes) resets the player tailoring (EnemyHP, AmmoAdj, PlayerHP, SavingGrabAdj, fifth value) to Medium; PC script 104 does not, so with enemy health on Easy the DLC 2 thralls keep half their hit points. The TU block (print + five `uiexperienceadjustmentmenu` calls with 1) is translated into a block appended to PC script 104, reached from the line marker after f9's internal call; targets mapped by native name, the member's PC name read from the PC file. `proof` / `scan` / `fix` as the two other rules | Offline: proof PROVEN (14 pinned counts), B281 scan 1 / fix + re-scan 0, only script 104 changes (+1396 B), `script_ext_check` 104: 172 external relocations, 0 suspects; in game 2026-12-10: the same block on the fork's tree (main menu -> DLC -> DLC 2 -> yes sets all five fields to 1), the file written for an upstream tree not played |
+## B301_death - Dec 2026 (exe only, offline; number to be agreed)
+
+| Build | Change | Status |
+|---|---|---|
+| B301 exe | stage 43 exe (`k2fix`, on B299) + exe chain stage 44 `death` (`work/ws/stage_combat/patch_death.py`, catalogue entry `ours.death`): the title update's death chain of the DLC 2 thralls behind bits 8..13 of the `.tucmb` mask (default 0xfc -> 0x3ffc): notification 33 at the death check and in T2 (TU 0x822f6578), notification 34 after the RegenerateDeath Exit (TU 0x8235e338), finisher hit on a regenerating thrall -> death kind 7 + notification 38 (TU 0x8235e3a8 / 0x8235e998), the companion's regeneration list before the tune list (TU 0x8235ece8), Land: T2 at the landing, slot 13, the T3 Land exception (TU 0x82328aa0 / 0x82329060 / 0x822f6654), T5 (TU 0x823038d8); companion = child with data type 0x3d (TU 0x822da800); code 0x1243400 (1345 B), 6 `.text` sites + 4 vtable entries. Gates `check_death.py` 43 / 43, `emu_death.py` 195 / 195, `emu_combat2.py` 48 / 48, `emu_state1004.py` 34 / 34, `emu_difmedium.py` 34 / 34, `check_k2fix.py` 10 / 10 on the stage 44 output; output md5 `2b8fe4493979c6b4d555f164d9a28eb7` | offline |
+
 ## Stage 43 k2fix - Dec 2026 (exe only, not played; build number to be agreed)
 
 | Build | Change | Status |

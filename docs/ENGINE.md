@@ -345,6 +345,19 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Effect | EnemyHP step 0 / 1 / 2 picks float +0 / +4 / +8 of an enemy's health record (`0x6e77b0`); Easy = half the hit points of the DLC 2 thralls (tutorial thrall 250 vs 500) | every DLC start from the game is Medium | fork logs |
 | Fix | exe chain stage 42 `difmedium` (`ours.difmedium`, number to be agreed, on stage 41 `combat2`): site `0x77e8c0` (7 B) -> `0x1243380` (73 B, `.tucmb`): bit 7 of the mask `0x1243000` (default 0x7c -> 0xfc) -> push eax, `push 1 / call / add esp, 4` for the five setters in the TU's order, pop eax; then the moved `mov byte [0xfae8d9], 1` and `jmp 0x77e8c7`. Gates `check_difmedium.py` 27 / 27, `emu_difmedium.py` 34 / 34 | offline (exe not played) |
 
+### 13.12 Death chain of the DLC 2 thralls (stage 44 `death`)
+
+| Item | PC = retail | TU | Level |
+|---|---|---|---|
+| Companion | the thrall object's child list `[[inst+0x10]+0x2c]` loads 870 / 932 / 944 (data type 0x3d) into the object table `0xdb7400` (0xcc x 0x24: +8 object, +0xc id, +0xe state 2; object +0x5c data, +0x60 name); no instance | `0x822da800` builds a companion instance in the enemy init, `0x822da918` answers "is it there" + its data | fork logs (plugin, companion lookup 870) |
+| Notification 33 | death check `0x620380` calls EnterRegenerateDeath `0x682780` at `0x6203fb` | `0x822f6578`: PlayNotification(33) (`0x822f6638`) first; no switch in layer-0 state Land (`0x822f6654`) | fork logs (hint_17) |
+| Notification 34 | RegenerateDeath Exit vtable `0x85b104` = `0x67eeb0` | `0x8235e338`: same body + PlayNotification(34) (`0x8235e384`) | fork logs |
+| Finisher on a regenerating thrall | slots 10 `0x85b0fc` / `0x85b15c` = chain fin F3 wrappers (kind 7 in doppelganger mode, no 38) -> `0x682490` / `0x682680` | `0x8235e3a8` / `0x8235e998`: 0x11c, companion, type 0x10 or 1 / 1 -> `0x823258c8`(kind 7, (0, 0, 1, 0)) + PlayNotification(38) | fork logs (0.6.5 "kind 7 and notification 38") |
+| Regeneration list | ShouldRegenerate `0x67f040` (tune list only), callers `0x6203e4` / `0x6824b9` / `0x6826d3` | `0x8235ece8`: companion list (+0x40 / +0x44, 0xc entries) before the tune list | data: DLC 2 extensions 1 entry {2 Heavy, 0, 0} |
+| Land | slot 9 `0x65b174`: IsDead -> LandDeath; slot 13 `0x641d30` answers -1 for RegenerateDeath / Death | `0x82328d24..0x82328d78`: companion byte +0x18 == 0 -> 33 + RegenerateDeath with {(sd+0x30 >> 1) & 1, 1} via `0x8230c050` (PC `0x63d4a0`), return its result; `0x82329060`: 6 with a companion | offline |
+| T5 | hit reaction `0x63ad50`, `0x63ad82` = the `[data+0x64] == 1` block | `0x823038d8` (`0x8230390c..0x82303a78`): companion, LP not above the amount, ShouldRegenerate no -> death switch kind 7 with the normalised hit direction (type 0x19 crossed with (0, 0, -1)), return the amount | fork logs (0.6.6 T5 lines, ENGINE 13.4) |
+| Fix | exe chain stage 44 `death` (`ours.death`, number to be agreed, on stage 43 `k2fix`): code `0x1243400` (1345 B, `.tucmb`), data `0x1243040..0x1243080`, bits 8..13 of the mask `0x1243000` (default 0xfc -> 0x3ffc, tested in byte `0x1243001`; every entry starts with `test byte ptr [0x1243001], <bit>`): 33 / 34 / 38 / list / Land / T5 at the 10 sites above. Gates `check_death.py` 43 / 43, `emu_death.py` 195 / 195 | offline (exe not played) |
+
 ## 14. Markup, maps
 
 ### 14.1 Sonar map collision mesh (`*_map.drm`)

@@ -144,6 +144,16 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Area lights | Each area lists its lights; the game reads 16 values of each light one byte at a time, and the base game keeps them exactly as on the Xbox. In two converted DLC 2 areas (treasure room cutscene, level start) one such value of one light was turned round; the fix tool puts it back | offline | ENGINE 4.1 |
 | In game | What these values change on screen, and whether it shows, is not yet checked in game | hypothesis | ENGINE 4.1, 5.1 |
 
+## Materials and shaders
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Materials | A material names up to four small programs (shaders) for the graphics card, how it blends, and its textures. Xbox and PC shaders are different machine code, so each DLC shader must be replaced by a PC one | offline | ENGINE 17.1, 17.3 |
+| Material settings | The numbers a shader reads (colours, scales) are ordered differently on Xbox and PC for each shader family; copying them blindly gives wrong colours | in game | ENGINE 17.1 |
+| Same material twice | When two loaded files carry the same material number, the copy loaded first is used | offline | ENGINE 17.2 |
+| Terrain textures | Terrain pieces pick some textures per piece; the material only holds a fallback texture for them | offline | ENGINE 17.1 |
+| Missing shader variants | The PC needs some shader variants the Xbox does not have; if one is missing, that surface is not drawn at all | in game | ENGINE 17.3 |
+
 ## Costumes
 
 | Topic | What it means | Level | Detail |

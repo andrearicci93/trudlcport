@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 44 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 45 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`.
@@ -17,7 +17,8 @@ reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain
 | B298 (number to be agreed, played 2026-12-10): splash main target, impulse gate, hit speed in `.tucmb` | `1148411a7f5e0c3210b1e01b08bce30b` | 41 `combat2` |
 | B299 (number to be agreed, played 2026-12-10): tailoring reset to Medium in the dialog accept case 8, as the TU, in `.tucmb` | `c0730dfb0d935923576b699aead53b61` | 42 `difmedium` |
 | stage 43 (build number to be agreed, not played as a chain exe): type-22 attach drop K2 `.tuext` 0x123d9b4 = 474.075 as the TU (#77), one word | `3c500b5fc9c73f88fb74c979f57bd7a5` | 43 `k2fix` |
-| current (B301, number to be agreed, not played): the TU's death chain of the DLC 2 thralls (notifications 33 / 34 / 38, regeneration list, Land, T5) in `.tucmb` | `2b8fe4493979c6b4d555f164d9a28eb7` | 44 `death` |
+| B301 (number to be agreed, not played): the TU's death chain of the DLC 2 thralls (notifications 33 / 34 / 38, regeneration list, Land, T5) in `.tucmb` | `2b8fe4493979c6b4d555f164d9a28eb7` | 44 `death` |
+| current (B302, number to be agreed, not played): the TU's three changes to the enemy state MeleeAttack (T-M1 / T-M2 / T-M3) in `.tucmb` | `9b92cf01635594c5a9c91c39fd57b61b` | 45 `melee` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -63,6 +64,10 @@ Stage 44 `death` has a static gate `check_death.py IN43.exe NEW.exe` and a unico
 (GATES `death` / `deathemu`; `combat2emu44` / `difmediumemu44` run the stage 41 / 42 unicorn gates on the stage 44
 output, the single-exe gate `k2fix44` runs `check_k2fix.py NEW.exe`; detail: `work/ws/stage_combat/README_death.md`).
 Its script assembles with clang (`asmx.py`).
+Stage 45 `melee` has a static gate `check_melee.py IN44.exe NEW.exe` and a unicorn gate `emu_melee.py IN44.exe NEW.exe`
+(GATES `melee` / `meleeemu`; `deathemu45` runs the stage 44 unicorn gate on the stage 45 output, the single-exe gate
+`k2fix45` runs `check_k2fix.py NEW.exe`; detail: `work/ws/stage_combat/README_melee.md`). Its script assembles with clang
+(`asmx.py`).
 
 ## Stage scripts
 

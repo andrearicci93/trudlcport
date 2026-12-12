@@ -14,6 +14,7 @@ a fight on the B294 exe with the mask A / B is still open.
 | `patch_combat2.py`, `check_combat2.py`, `emu_combat2.py` | stage 41 `combat2` on stage 40 (bits 3 / 4 / 5 of the same mask): `README_combat2.md` |
 | `patch_difmedium.py`, `check_difmedium.py`, `emu_difmedium.py` | stage 42 `difmedium` on stage 41 (bit 7 of the same mask): tailoring reset to Medium in the dialog accept case 8, `README_difmedium.md` |
 | `patch_death.py`, `check_death.py`, `emu_death.py` | stage 44 `death` on stage 43 `k2fix` (bits 8..13 of the same mask): the TU's death chain of the DLC 2 thralls (notifications 33 / 34 / 38, regeneration list, Land, T5), `README_death.md` |
+| `patch_melee.py`, `check_melee.py`, `emu_melee.py` | stage 45 `melee` on stage 44 (bits 14 / 15 of the same mask): the TU's three changes to the enemy state MeleeAttack (T-M1 / T-M2 / T-M3), `README_melee.md` |
 
 Requirements: `capstone` (`requirements.txt`). Commands (repository root):
 `python -I -B work/ws/stage_combat/patch_combat.py IN.exe OUT.exe`, `python -I -B work/ws/stage_combat/check_combat.py IN.exe OUT.exe`;

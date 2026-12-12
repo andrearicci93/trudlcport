@@ -49,4 +49,5 @@ CHAIN = [
  ('difmedium', 'c0730dfb0d935923576b699aead53b61', 'ws/stage_combat/42_difmedium.exe', 'work/ws/stage_combat/patch_difmedium.py', []),
  ('k2fix',    '3c500b5fc9c73f88fb74c979f57bd7a5', 'ws/stage_k2fix/43_k2fix.exe', 'work/ws/stage_k2fix/patch_k2fix.py', []),
  ('death',    '2b8fe4493979c6b4d555f164d9a28eb7', 'ws/stage_combat/44_death.exe', 'work/ws/stage_combat/patch_death.py', []),
+ ('melee',    '9b92cf01635594c5a9c91c39fd57b61b', 'ws/stage_combat/45_melee.exe', 'work/ws/stage_combat/patch_melee.py', []),
 ]

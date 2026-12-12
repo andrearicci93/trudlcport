@@ -316,6 +316,16 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | the DLC 2 thralls shatter into chunkdolls of 8 / 13 / 14 pieces that stay 7.5 s (`docs/EXE_PATCHES.md` `ours.combat`), so a fight with 5 or more thralls can reach the limit 4 | offline / hypothesis |
 | Fix | exe chain stage 38 `combat` (`ours.combat`, B294): 0x696fa8 -> `jmp 0x1243200` + 2 x `int3`; code in the own section `.tucmb` compares with 8 while bit 2 of the mask `0x1243000` is set (default 0x04), else with 4; the kept `jl` decides, eax is not written. Gate `check_combat.py` 19 / 19 | offline (exe not played) |
 
+### 13.9 Punch combo: Lara's hit list between the punches (state 1004)
+
+| Item | PC | Level |
+|---|---|---|
+| Hit list | player +0xa4, 8 instance slots; the contact sender `0x719050` adds the target at `0x7190ad` (`call 0x6e6990`, add-if-absent: al = 0 when present / full) before the hit message 0x11c, and drops the contact when the target is listed; clear `0x6e6950` (+0xa4..+0xc0 = 0) | offline |
+| Combo chart | X X X X = records 752 > 755 > 754 > 753, Y: 760 / 762 / 759 (chart data equal on Xbox and PC) | offline |
+| State 1004 | machine 1 record 1004: TU table 0x82757948 {0x8245efc8, 0x8245efc8, 0x8245f050}; retail {0x8245ba70, 0, 0x8245baa0}; PC {0x75e020, 0, 0x75e060} (chain: record 0x1239c18 of the table copy 0x1238d00 in `.tuext`). Slot 1 = enter while the state was already active in the previous chart record (getter 0x784790, test 0x781dc0). TU 0x8245efc8: unless the bool parameter 0x415 (0x783f50 node, 0x784c20 bool) is set, clear the list, then 0x823dfc98 (= PC 0x7036c0). PC 0x75e020: clear always, print stub 0x6457a0 (`ret`), 0x7036c0; no slot 1 | offline |
+| Effect | without slot 1 the list keeps the first punch's target, so punches 2 - 4 of a combo never hit (a fork log on the chain exe, 2026-12-10: 752 hit 10 times, 755 / 754 / 753 / 759 0 times, 23 contacts dropped); the TU hits 20 / 40 / 60 (kicks 130 / 100 / 70) | log (fork) |
+| Fix | exe chain stage 40 `state1004` (`ours.state1004`, B297 number to be agreed): record 1004 slots 0 / 1 -> 0x1243300 / 0x1243312 in `.tucmb`, TU body behind bit 6 of the mask (default 0x44); bit clear = PC enter, slot 1 returns. Gates `check_state1004.py` 25 / 25, `emu_state1004.py` 34 / 34 | offline (exe not played) |
+
 ## 14. Markup, maps
 
 ### 14.1 Sonar map collision mesh (`*_map.drm`)

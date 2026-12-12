@@ -7,6 +7,12 @@
 | Area | Change | Status |
 |---|---|---|
 | generalbank.drm | `tools/generalbank_tu_data_fix.py` rule `tailoring`: the title update's mission screen (script 134 f9, main menu -> DLC -> level -> yes) resets the player tailoring (EnemyHP, AmmoAdj, PlayerHP, SavingGrabAdj, fifth value) to Medium; PC script 104 does not, so with enemy health on Easy the DLC 2 thralls keep half their hit points. The TU block (print + five `uiexperienceadjustmentmenu` calls with 1) is translated into a block appended to PC script 104, reached from the line marker after f9's internal call; targets mapped by native name, the member's PC name read from the PC file. `proof` / `scan` / `fix` as the two other rules | Offline: proof PROVEN (14 pinned counts), B281 scan 1 / fix + re-scan 0, only script 104 changes (+1396 B), `script_ext_check` 104: 172 external relocations, 0 suspects; in game 2026-12-10: the same block on the fork's tree (main menu -> DLC -> DLC 2 -> yes sets all five fields to 1), the file written for an upstream tree not played |
+## B297_state1004 - Dec 2026 (exe only, played 2026-12-10; number to be agreed)
+
+| Build | Change | Status |
+|---|---|---|
+| B297 exe | stage 39 `fin1008` (#64 on B294) + exe chain stage 40 `state1004` (`work/ws/stage_combat/patch_state1004.py`, catalogue entry `ours.state1004`): Lara's punch combo hits with every punch, as the title update. Record 1004 of Lara's state table (`.tuext` 0x1239c18) gets slot 0 and the TU-only slot 1 (re-enter) = TU 0x8245efc8: clear the player's hit list +0xa4 unless the state parameter 0x415 is set, then 0x7036c0; code 0x1243300 (115 B) in `.tucmb` behind bit 6 of the mask 0x1243000 (default 0x04 -> 0x44; bit clear = the PC enter, no slot 1), clear counter 0x124300c. Before, the list kept the first punch's target and the contact sender 0x719050 dropped punches 2 - 4. No new section, nothing in `.text` / `.tufin`; 0x1243008 and 0x1243240..0x12432ff left free for the proposed `combat2`. md5 `db5b55ed`. `tools/exe_patches.py`: `takes_over` also for a section site, unknown sites judged as `check` does | Offline: `check_state1004.py` 25 / 25, `emu_state1004.py` 34 / 34 (unicorn), second run same md5; `exe_patches.py check`: stage 40 = `b297` with no unknown entry, stage 39 = `b293`, B294 = `b294`, B289 = `b289`; `--selftest` 23 / 23. In game 2026-12-10 (exes 38 + 39 + 40, + 41 / + 42): combo X X X X chains, every punch hits, clear count at 0x124300c up once per combo record |
+
 ## B293_fin1008 — Dec 2026 (exe only, not played)
 
 | Build | Change | Status |

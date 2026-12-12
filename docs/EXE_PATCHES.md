@@ -68,6 +68,7 @@ fixes); the origin (TU, conversion, upstream) is a separate column.
 | ours_b138 (first) | `2ce1444f1a2bded1b6a7ac5ced9b3e1e` | B138 + `B274` + `ours.k13a` + `ours.k13b` + `ours.tu5e7db0` (no upstream payload), 2026-12-01 | `ours_b138_0112` |
 | ours_b138 | `a077a515b3d674faab281e8651a0d065` | the first ours_b138 + `ours.tu6fe790` (hook + cave in the `.text` zero tail, no new section); the exe the fork played on 2026-12-01 | `ours_b138` |
 | B294 | `85e9e2cce9f189462c3549a4728f26ed` | B289 + `ours.combat`: chain stage 38 `combat` (`work/ws/stage_combat/patch_combat.py`); limit tested in game on the compare, exe started, not fought with | `b294` |
+| B297 (number to be agreed) | `db5b55ed1c59cabb322bc3a5a607e5f1` | B294 + #64 `fin1008` (stage 39, `58129c14`) + `ours.state1004`: chain stage 40 `state1004` (`work/ws/stage_combat/patch_state1004.py`); played 2026-12-10 | `b297` |
 
 Every profile was rebuilt in our fork on 2026-12-01 from the Steamless output and the catalogue sites, byte for byte
 (md5 MATCH: `build_exe_sh` `f47814ff`, `b138` `5560abac`, `b270` `2b7ee74c`, `b274` `eee91f78`, `ours` `6f795ed4`,
@@ -155,6 +156,7 @@ in the fork (upstream played B270 in its VM).
 | ours.tu5e7db0 | 0x5e7e4a 16, 0x5e7e6a 3 | TU | DLC 2: type 22 -> camera mode 61, a TU climb mode of the doppelganger camera settings (DTP 21237, fork ENGINE 22); markup types 22 / 23 = DLC 2 rock veins (TU-new types; the TU changes no base-game data, fork Knowledge 13) | - | box class 0x5e7db0 (TU 0x822ac0c8): type 22 -> 0x3d (camera mode 61, caller 0x5e8295 -> camera manager +0x58); in game 2026-12-01 hanging on the vein: mode 61, without the patch 1 | JSON | tested in game 2026-12-01 (A/B) |
 | ours.tu6fe790 | 0x6fe798 8, cave 0x83dee8 22 | TU | DLC 2: type 22 vein boxes get no neighbour segment (TU 0x82400598); markup types 22 / 23 = DLC 2 rock veins (TU-new types; the TU changes no base-game data, fork Knowledge 13) | - | segment step 0x6fe790 (TU 0x82400598): -1 for flag 0x400000 **or type 22**; alternative to the segment-step part of `up.s7.wallrun` | `f7 c6 00 00 40 00 74 05` / `e8 4b f7 13 00 75 06 90` | played, not targeted (2026-12-01) |
 | ours.combat | 0x400106 1, 0x400151 2, 0x400388 40 (header, section 11), 0x696fa8 7, `.tucmb` 0x1243000 4096 | TU | DLC 2: the DLC 2 thralls shatter into chunkdolls (8 / 13 / 14 pieces, 7.5 s); with 4 alive PC 1.1 and retail refuse the next one, the TU allows 8 | combat / B294 | combat parts of the TU in one own section `.tucmb` with one mask bit each (mask 0x1243000, default 0x04): bit2 chunkdoll limit 4 -> 8 (TU 0x823766c0); bits 0 / 1 reserved; grows the section count / image size of `up.sections` again (`takes_over`); text below | JSON | offline / to test (exe) |
+| ours.state1004 | 0x1239c1c 8 (record 1004 slots 0 / 1 in `.tuext`), `.tucmb` 0x1243000 4096 | TU | DLC 2: the punch combo X X X X (records 752 > 755 > 754 > 753) hits only with its first punch on PC 1.1 and retail; the TU clears the hit list on every combo record (record 1004 slot 1) | state1004 / B297 (number to be agreed) | Lara's state 1004 slots 0 / 1 = TU 0x8245efc8 behind bit 6 of the `.tucmb` mask (default 0x44): clear the hit list +0xa4 unless parameter 0x415, then 0x7036c0; code 0x1243300 (115 B), clear counter 0x124300c; rewrites the section of `ours.combat` (`takes_over`); text below | JSON | tested in game 2026-12-10 |
 | ours.tu77bd80 | 0x77be4c 1, 0x77bfb8 4, 0x83dc60 10, 0x83dc6c 20 | TU | DLC 1: weapon kind 5 = the golden shotgun (DLC 1 reward 219); the TU function 0x8247dbc0 has a sixth case, retail 0x82478168 and PC 1.1 stop at 4; in game 2026-12-07 (fork, DLC 1) with the entry the golden shotgun shows its own HUD icon | tu77bd80 / B289 | HUD weapon icon 0x77bd80 (TU 0x8247dbc0): kind 5 -> `wp_dlc_gold_shotgun` instead of the default `wp_handgun` (the name picks the icon); compare 4 -> 5, sixth table entry in the int3 padding after the table, case + name in the `.text` zero tail; bytes below | JSON | tested in game 2026-12-07 |
 | ours.fin1008 | 0x1239c70 16, 0x1239d04 4, 0x1242020 1, 0x1242d70 518 | TU | DLC 2: finisher Y on a downed thrall misses / overshoots on PC 1.1 (issue #60: 340..660 units, up to 345 past the target); TU record 1008 = enter / empty / tick (retail and PC: slot 4 only), TU record 1015 slot 2 = ThrallFatalityEnd; the TU code has no doppelganger test, so every finisher changes | fin1008 / B293 | finisher Y as the TU: records 1008 / 1015 of the `.tuext` state table, enter / tick aim the anim channel at the targeter-7 target every frame, exit kills a target still held; code in `.tufin`; switch fin mask bit 6; text below | JSON | offline / to test (exe) |
 
@@ -229,6 +231,21 @@ over the decoded limit code for masks 0x00 / 0x03 / 0x04 / 0x07 / 0xff and count
 unknown), B289 as `b289` (`ours.combat` original); `diff` B289 -> B294: every range catalogued. Not run: `rebuild.py catena`
 (inputs of the earlier stages not present). Not in game yet.
 
+**Punch combo hit list (`ours.state1004`, B297 number to be agreed, 2026-12-10)**: chain stage 40 `state1004`
+(`work/ws/stage_combat/patch_state1004.py IN OUT`, IN = stage 39 `58129c149895a20e09cd371d8cdb1b1e` = #64 on B294, OUT
+`db5b55ed1c59cabb322bc3a5a607e5f1`, profile `b297`) writes record 1004 slots 0 / 1 of Lara's state table copy (`.tuext`
+0x1239c1c, `20e07500 00000000` -> `00332401 12332401`; slot 2 0x75e060 stays) and 115 bytes of code at 0x1243300 in `.tucmb`,
+mask 0x04 -> 0x44 (bit 6). Both entries start with `test byte ptr [0x1243000], 0x40`; bit clear: slot 0 jumps to the PC
+enter 0x75e020, slot 1 returns. Bit set = TU 0x8245efc8: parameter 0x415 through 0x783f50 / 0x784c20; not set (or no node)
+-> clear 0x6e6950 on the player and count it at 0x124300c; then `jmp 0x7036c0` as the PC enter. No header change, nothing in
+`.text` / `.tufin`; 0x1243008 and 0x1243240..0x12432ff stay free for the proposed `combat2` (bits 3 - 5). Detail, code and
+test list: `work/ws/stage_combat/README_state1004.md`. Offline proof (2026-12-10): `check_state1004.py IN39 NEW` 25 / 25,
+`emu_state1004.py IN39 NEW` 34 / 34 (unicorn), a second run gives the same md5; `exe_patches.py check`: stage 40 = `b297`
+with no unknown entry (`ours.combat`, `ours.fin1008`, `ours.state1004` patched), stage 39 `b293`, B294 `b294`, B289 `b289`;
+`--selftest` 23 / 23; `diff` stage 39 -> 40: 3 ranges, all catalogued. `takes_over` judges the unknown sites of an entry
+as `check` does (section md5 without the hex sites of later entries), so `up.sections` stays patched on stages 39 / 40.
+In game 2026-12-10 (exes 38 + 39 + 40): combo X X X X chains, every punch hits, 0x124300c up once per combo record.
+
 **HUD weapon icon 0x77bd80 (`ours.tu77bd80`, 2026-12-07)**: the function that names the weapon in Lara's hand for
 the HUD (`uigamedata`; the HUD shows no text, the name picks the weapon icon) switches on the weapon kind (byte +4 of
 the weapon data). PC 1.1 and the retail exe compare with
@@ -295,7 +312,7 @@ MATCH, `emu_fin1008.py` 18 / 18 (it now maps the image up to its end, `.tucmb` i
 python -I tools/exe_patches.py check EXE [--json OUT]                 # state per entry; exit 0 = all known
 python -I tools/exe_patches.py diff OLD_EXE NEW_EXE [--json OUT]       # changed ranges -> entry or "new (candidate)"
 python -I tools/exe_patches.py list                                    # entries, profiles, Needed for / origin counts; exit 1 = Needed for missing
-python -I tools/exe_patches.py --selftest                              # synthetic PE, 20 checks
+python -I tools/exe_patches.py --selftest                              # synthetic PE, 23 checks
 ```
 
 The tool only reads exes. A profile names the entries of one reference exe and its md5; `check` names the profile an
@@ -315,7 +332,10 @@ md5, so the section entry and the later entry are both recognised; any other cha
 section moves NumberOfSections / SizeOfImage again; `ours.combat` over `up.sections`). `check` then reads such a site of
 the earlier entry as patched while the later entry's twin site is patched, and the later entry's twin site as original
 while it holds the earlier entry's original bytes (an exe from before both). Every other byte keeps its own state, so a
-section count no entry writes still reads as `unknown`.
+section count no entry writes still reads as `unknown`. The same holds for a section site (`ours.state1004` over
+`ours.combat`: a later stage adds code to an earlier stage's section): the earlier section reads as patched while the later
+one is, the later one as original while the section is the earlier entry's patched one; a section no entry writes stays
+`unknown`.
 
 ## Run-time patches in the fork
 
@@ -359,6 +379,9 @@ Settled on 2026-12-01: the "index 6 -> 7" of fork ENGINE 14.1 (TU 0x8245fde8 / 0
   null node not named): an exe without the entry and a play test of the matching DLC would decide.
 - `ours.combat`: the limit 8 / 4 tested in game at the same compare (INVESTIGATION 14), the exe started; open: a fight on
   the B294 exe with mask 0x04 / 0x00 (hall02, 5 and more thralls), test list in `work/ws/stage_combat/README.md`.
+- `ours.state1004`: played 2026-12-10 (combo X X X X, every punch hits); the A / B run with bit 6 clear not reported
+  (INVESTIGATION 16); other users of state 1004 outside the punch combo (if any) and
+  where parameter 0x415 is set in the data were not listed.
 - `ours.tu77bd80`: tables that pick something by weapon kind without a compare (holster, model) were not searched for
   kind 5.
 - `ours.fin1008`: that the PC anim system consumes channel modes 2 / 3 during state 1008 as the Xbox does (consumer not

@@ -18,7 +18,9 @@ Every entry names `needed_for` (base game / DLC 1 / DLC 2 / DLCs / tool / unknow
 functions without evidence, not patched (listed only).
 `takes_over` (list of entry ids): a later entry rewrites header fields of an earlier entry at the same va / len (one more
 new section grows NumberOfSections / SizeOfImage again); `check` reads the earlier site as patched while the later twin is
-patched, and the later twin as original while it holds the earlier entry's original bytes.
+patched, and the later twin as original while it holds the earlier entry's original bytes. The same for a section site
+(a later stage adds code to an earlier stage's section): the later twin reads as original while the section is the
+earlier entry's patched one.
 
 Commands (from the repository root):
   python -I tools/exe_patches.py check EXE [--json OUT] [--catalog CAT]
@@ -216,8 +218,7 @@ def mark_taken_over(cat, pe, rows):
     for row in rows:
         if row['state'] != 'unknown':
             continue
-        twins = [site for site in entries[row['id']]['sites']
-                 if site.get('kind') != 'section' and site_state(pe, site) == 'unknown']
+        twins = [site for site in entries[row['id']]['sites'] if site_state(pe, site, cat) == 'unknown']
         resolved = [taken_over_state(pe, entries, row['id'], site) for site in twins]
         if len(twins) != row['sites_unknown'] or None in resolved:
             continue
@@ -227,12 +228,15 @@ def mark_taken_over(cat, pe, rows):
 
 
 def taken_over_state(pe, entries, ident, site):
-    """patched / original for an unknown header site rewritten by a takes_over pair, else None"""
+    """patched / original for an unknown site rewritten by a takes_over pair, else None. A header site of the later
+    entry is original while it holds the earlier entry's original bytes; a section site (the later entry adds code to
+    the earlier entry's section) is original while the section is the earlier entry's patched one."""
     for other in entries.values():
         if ident in other.get('takes_over', []) and twin_state(pe, other, site) == 'patched':
             return 'patched'
+    before = 'patched' if site.get('kind') == 'section' else 'original'
     for earlier in entries[ident].get('takes_over', []):
-        if earlier in entries and twin_state(pe, entries[earlier], site) == 'original':
+        if earlier in entries and twin_state(pe, entries[earlier], site) == before:
             return 'original'
     return None
 
@@ -279,6 +283,33 @@ def selftest_takes_over(base, table, expect):
     odd[0x86] = 0x05
     expect('takes_over: a count no entry writes still reads as unknown',
            {r['id']: r['state'] for r in check_exe(cat, bytes(odd))[0]}['newsec'] == 'unknown')
+    selftest_takes_over_section(cat, base, payload, out, expect)
+
+
+def selftest_takes_over_section(cat, base, payload, grown, expect):
+    """self-test only: a still later entry adds code to the section of `grow` (same va / len, other md5)"""
+    sec3 = bytearray(payload[0x1800:0x1a00])
+    sec3[0x100] ^= 0xff
+    cat['patches'].append(site_entry('more', 7, [
+        {'va': '0x404000', 'len': 0x200, 'file_off': '0x1800', 'kind': 'section', 'patched_md5': md5(bytes(sec3))}],
+        requires=['grow']))
+    cat['patches'][-1]['takes_over'] = ['grow']
+    cat['profiles']['more'] = {'ids': cat['profiles']['grow']['ids'] + ['more']}
+    prepare(cat)
+    payload3 = bytearray(payload)
+    payload3[0x1800:0x1a00] = sec3
+    rows, profile = check_exe(cat, selftest_patch(cat, base, cat['profiles']['more']['ids'], bytes(payload3)))
+    states = {r['id']: r['state'] for r in rows}
+    expect('takes_over section: code added to the section -> grow and more patched, profile more',
+           states['grow'] == 'patched' and states['more'] == 'patched' and profile == 'more' and not unknown_rows(rows))
+    rows_g, prof_g = check_exe(cat, grown)
+    expect('takes_over section: exe with grow only -> more original, profile grow',
+           {r['id']: r['state'] for r in rows_g}['more'] == 'original' and prof_g == 'grow' and not unknown_rows(rows_g))
+    odd = bytearray(payload3)
+    odd[0x1900] ^= 0x55
+    rows_o, _ = check_exe(cat, selftest_patch(cat, base, cat['profiles']['more']['ids'], bytes(odd)))
+    expect('takes_over section: a section no entry writes still reads as unknown',
+           {r['id']: r['state'] for r in rows_o}['grow'] == 'unknown')
 
 
 def unknown_rows(rows):

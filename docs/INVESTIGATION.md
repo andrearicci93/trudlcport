@@ -111,3 +111,11 @@ These imports go through `_require()`: the tool stops with "X needs tools/Y.py, 
   unknown.
 * The TU enter's debug-print arguments read `[t+0x10]` / `[t+0x58]` even when t = 0 (a latent NULL read on the Xbox);
   not ported (the print is a `blr`).
+
+## 16. Punch combo hit list, stage 40 `state1004` (B297, number to be agreed)
+
+* Played 2026-12-10 on a build with stages 38 + 39 + 40: combo X X X X chains, every punch hits, the dword 0x124300c goes
+  up once per combo record. Open from the test list (`work/ws/stage_combat/README_state1004.md`): the A / B run with mask
+  bit 6 clear (0x04: only the first punch should hit), the kick, a long fight with several thralls.
+* Where the data set parameter 0x415 (keep the list) was not listed; other states or machines that reach record 1004 were
+  not searched (machine 2 has its own table without slot 1 on the TU too).

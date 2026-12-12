@@ -139,6 +139,8 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 
 | Topic | What it means | Level | Detail |
 |---|---|---|---|
+| Sound trees | A sound is a small tree of nodes: choices, sequences, volume and pitch settings, envelopes, filters, and at the leaves the recorded sounds. Each node kind stores its values with its own widths, so a converter that turns a value round the wrong way can make a sound loop for ever, lose a filter or stay silent | offline | ENGINE 18.3 |
+| Who plays a sound | Animations start sounds through events; the sound follows a bone of the object. The title update can mirror that bone (left / right); the PC always uses the bone as stored, so a few sounds come from the other side | offline | ENGINE 18.4 |
 | Which sound plays | A sound tree names the sound it plays by a number. A wrong number does not crash the game - the sound just stays silent | offline | ENGINE 18.1 |
 | DLC 2 sound numbers | In the converted DLC 2 data 215 of these numbers were wrong (converted like other ids, or not converted at all), so these sounds stay silent: the doppelganger, the goo rooms, machines and bridges. A fix tool sets them as the base game does | offline | ENGINE 18.1 |
 | In game | That the sounds are back is not yet confirmed in game | hypothesis | ENGINE 18.1 |

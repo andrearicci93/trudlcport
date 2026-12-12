@@ -11,8 +11,9 @@ gets its own mask and marker instead of bits of the .tucmb mask (whose next free
 0x1000 (1504 B free code left); a later combat stage that needs more goes into a further section behind .tuclb.
 
 Layout: +0x000 mask dword (default 0x0f), +0x004 marker 'CLB1', +0x008 look-ahead result present (byte), +0x00c
-look-ahead result (dword), +0x010 best-edge rule latched for the running edge check (byte), +0x020.. TU constants,
-+0x100.. code. Every main entry starts with `test byte ptr [0x1244000], <bit>`; a clear bit = the stage 45 behaviour.
+look-ahead result (dword), +0x010 best-edge rule latched for the running edge check (byte), +0x014 / +0x018 / +0x01c
+diagnostics counters (ledge nudges, jump-target TU cases, stick probes; wrap; nothing reads them in the exe),
++0x020.. TU constants, +0x100.. code. Every main entry starts with `test byte ptr [0x1244000], <bit>`; a clear bit = the stage 45 behaviour.
   bit0 0x01 LC  ledge corner. Ledge function PC 0x74e5a0 = retail 0x8242bc30 = TU 0x8242ecd8, player tracker [0xfadb58]
                 +0xc94 / +0xc98 box / t, +0xeac / +0xeb0 partner box / t. TU block 0x8242eeac..0x8242ef40 (after the
                 partner-flag tests PC 0x74e7c6..0x74e80e, before the segment fetch): dir = LookAheadDirection(arg) (TU
@@ -136,6 +137,7 @@ frozen = {name: rd(a, n) for name, (a, n) in FROZEN.items()}
 
 # ---------------- data of the section ----------------
 D_MASK, D_MAGIC, D_HAVE, D_DIR, D_BEST = DATA, DATA + 4, DATA + 8, DATA + 0xc, DATA + 0x10
+N_LEDGE, N_JUMP, N_STICK = DATA + 0x14, DATA + 0x18, DATA + 0x1c   # diagnostics counters (read by the fork's plugin)
 CONST = dict(C_MINUS=(DATA + 0x20, 0x3a83126f),    # 0.001f  TU [0x82053608] (f30)
              C_PLUS=(DATA + 0x24, 0x3f8147ae),     # 1.01f   TU [0x8207ddf8]
              C_PROBE=(DATA + 0x28, 0x3dcccccd),    # 0.1f    TU [0x82051c40] (f21): magnitude and angle gate
@@ -147,7 +149,7 @@ wr(D_MASK, struct.pack('<I', MASK_DEFAULT)); wr(D_MAGIC, b'CLB1')
 for name, (va, bits) in CONST.items(): wr(va, struct.pack('<I', bits))
 BEST_START = 0xbf800000                            # -1.0f   TU [0x82052664] (f20)
 
-SYMS = dict(MB=D_MASK, D_HAVE=D_HAVE, D_DIR=D_DIR, D_BEST=D_BEST, ONE=0x841134,
+SYMS = dict(MB=D_MASK, D_HAVE=D_HAVE, D_DIR=D_DIR, D_BEST=D_BEST, N_LEDGE=N_LEDGE, N_JUMP=N_JUMP, N_STICK=N_STICK, ONE=0x841134,
             TRACKER=0xfadb58, LOOKAHEAD=0x787ef0, FLOOR=0x813510, LEDGE_BACK=0x74e81c,
             JT_NEXT=0x6fa865, JT_EXIT=0x6fa488, CLOSEST=0x46ab60, PVPOINT=0x6f96c0,
             TUNING=0xfad764, FILTERED=0xfadfb0, SETUP_PC=0x5d84b2, SETUP_NEXT=0x5d84cc, LOOP_NEXT=0x5d859b,
@@ -195,6 +197,7 @@ SAVE
   addss xmm1, dword ptr [C_PLUS]   # TU 0x8242ef38: floor + 1.01
 .Ll_store:
   movss dword ptr [esi+0xc98], xmm1
+  inc dword ptr [N_LEDGE]          # diagnostics: nudges done (wraps)
 .Ll_done:
 LOAD
   add esp, 0x80
@@ -221,6 +224,7 @@ clb_jt:                            # bit1, site 0x6fa855: st0 = dot, its two arg
   lea esp, [esp+8]
   fstp dword ptr [esp+0x18]
   je JT_NEXT                       # bit clear: the PC clamp max(t, 0) / min(t, tMax)
+  inc dword ptr [N_JUMP]           # diagnostics: title-update cases (wraps)
   movss xmm0, dword ptr [esp+0x18]
   xorps xmm1, xmm1
   comiss xmm0, xmm1                # TU +0x988: t >= 0 or |t|
@@ -337,6 +341,7 @@ SAVE
   jp .Lp_probe
   jb .Lp_skip
 .Lp_probe:
+  inc dword ptr [N_STICK]              # diagnostics: stick probes (wraps)
   mov eax, dword ptr [esp+0x18c]       # S+0xec stick direction
   mov dword ptr [esp+0xc0], eax        # S+0x20 probe angle
 LOAD
@@ -394,6 +399,7 @@ man = dict(input=os.path.basename(src), input_md5=IN_MD5, output=os.path.basenam
            sites=[(hex(a), n, o, nw) for a, n, o, nw in SITES], labels={k: hex(v) for k, v in labels.items()},
            data=dict(mask=hex(D_MASK), mask_file_offset=hex(off(D_MASK)), mask_default=hex(MASK_DEFAULT),
                      mask_bits=MASK_BITS, magic=hex(D_MAGIC), have=hex(D_HAVE), dir=hex(D_DIR), best=hex(D_BEST),
+                     counters=dict(ledge_nudges=hex(N_LEDGE), jump_tu_cases=hex(N_JUMP), stick_probes=hex(N_STICK)),
                      constants={k: [hex(v[0]), hex(v[1])] for k, v in CONST.items()}, bits={k: hex(v) for k, v in BITS.items()}),
            entries={k: dict(va=hex(labels[k]), part=v, bit=hex(BITS[v])) for k, v in ENTRIES.items()},
            code=hex(CODE), code_len=len(code), code_hex=code.hex(),

@@ -19,7 +19,7 @@ reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain
 | stage 43 (build number to be agreed, not played as a chain exe): type-22 attach drop K2 `.tuext` 0x123d9b4 = 474.075 as the TU (#77), one word | `3c500b5fc9c73f88fb74c979f57bd7a5` | 43 `k2fix` |
 | B301 (number to be agreed, not played): the TU's death chain of the DLC 2 thralls (notifications 33 / 34 / 38, regeneration list, Land, T5) in `.tucmb` | `2b8fe4493979c6b4d555f164d9a28eb7` | 44 `death` |
 | B302 (number to be agreed, not played): the TU's three changes to the enemy state MeleeAttack (T-M1 / T-M2 / T-M3) in `.tucmb` | `9b92cf01635594c5a9c91c39fd57b61b` | 45 `melee` |
-| current (B304, number to be agreed, not played): the TU's three published climbing fixes (ledge corner, jump targets on vertical segments, edge probe) in `.tuclb` | `58993a96ce2fa9dd463cd0f827188140` | 46 `climb` |
+| current (B304, number to be agreed, not played): the TU's three published climbing fixes (ledge corner, jump targets on vertical segments, edge probe) in `.tuclb` | `ff579bbe84db3413b6e8e6a8b2b8bb48` | 46 `climb` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.

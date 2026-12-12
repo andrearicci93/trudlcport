@@ -29,6 +29,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, U
 
 IB, MASK = 0x400000, 0x1244000
 D_HAVE, D_DIR, D_BEST = MASK + 8, MASK + 0xc, MASK + 0x10
+N_LEDGE, N_JUMP, N_STICK = MASK + 0x14, MASK + 0x18, MASK + 0x1c
 STACK, HEAP, SCR = 0x10000000, 0x20000000, 0x30000000
 TRACKER, TUNING, FILTERED = 0xfadb58, 0xfad764, 0xfadfb0
 LOOKAHEAD, PVPOINT, CLOSEST = 0x787ef0, 0x6f96c0, 0x46ab60
@@ -82,6 +83,7 @@ class Image:
         self.fakes = {}
         self.calls = []
         self.scr = {}
+        self.nudges = self.jcount = self.scount = 0                         # the stage's diagnostics counters
         self.uc.hook_add(UC_HOOK_CODE, self._hook)
 
     def _hook(self, uc, address, _size, _data):
@@ -180,9 +182,10 @@ def lc_run(img, mask, box, partner, t, pt, direction):
     img.w32(TRK + 0xc94, box); img.w32(TRK + 0xeac, partner)
     img.wf(TRK + 0xc98, t); img.wf(TRK + 0xeb0, pt)
     if img.stage:
-        img.uc.mem_write(D_HAVE, b'\0'); img.w32(D_DIR, 0)
+        img.uc.mem_write(D_HAVE, b'\0'); img.w32(D_DIR, 0); img.w32(N_LEDGE, 0)
     fakes = {LOOKAHEAD: ('lookahead', direction, 1)}
     base, out, xin = img.run(0x74e814, {0x74e81c}, dict(eax=TRK, ebx=ARG), fakes=fakes, eflags=0x893)
+    img.nudges = img.r32(N_LEDGE) if img.stage else 0
     return base, out, xin, img.rf(TRK + 0xc98), [c for c in img.calls if c[0] == 'lookahead']
 
 
@@ -205,7 +208,9 @@ def gate_lc(old, new):
             same_regs = all(o1[k] == o0[k] for k in REGS) and o1['eip'] == o0['eip'] == 0x74e81c
             same_x = o1['xmm'] == o0['xmm'] and (o1['xmm'][1] & 0xffffffff) == 0x3f800000
             look_ok = (len(l1) == 1 and l1[0][1] == [ARG]) if on else not l1
-            check('LC %s, %s' % (name, tag), f32(t1) == f32(want) and same_regs and same_x and o1['top'] == 0 and look_ok,
+            nudged = on and box == partner and f32(math.floor(f32(t))) == f32(math.floor(f32(pt)))
+            check('LC %s, %s' % (name, tag), f32(t1) == f32(want) and same_regs and same_x and o1['top'] == 0 and look_ok
+                  and new.nudges == (1 if nudged else 0),
                   't %.4f -> %.4f (want %.4f, stage 45 %.4f); regs %d xmm %d top %d look %d (flags dead at 0x74e81c)' % (
                       t, t1, want, t0, same_regs, same_x, o1['top'], look_ok))
             if on:
@@ -246,11 +251,14 @@ def jt_run(img, mask, dot, k, tmax, vel, org, grav, count=2):
     img.wf(PAR + 0x24, tmax)
     img.wf(SEGA, 100.0, 200.0, 0.0, 1.0); img.wf(SEGB, 100.0, 200.0, 900.0, 1.0)
     img.wf(DOTV, dot)
+    if img.stage:
+        img.w32(N_JUMP, 0)
     fakes = {PVPOINT: ('pvpoint', count, 5)}
     base, out, xin = img.run(0x6fa855, {0x6fa865, 0x6fa488}, dict(esp=S - 8, esi=PAR, edi=SEGA, ebx=SEGB),
                              prologue=b'\xd9\x05' + struct.pack('<I', DOTV), fakes=fakes)
     pos = [img.rf(S + 0x90 + 4 * i) for i in range(4)]
     pt = [img.rf(S + 0x30 + 4 * i) for i in range(4)]
+    img.jcount = img.r32(N_JUMP) if img.stage else 0
     return out, img.rf(S + 0x18), pos, pt, img.calls
 
 
@@ -267,7 +275,8 @@ def gate_jt(old, new):
             if not on:
                 check('JT %s, %s: 0x6fa865 with the PC t, esp = S, x87 empty' % (name, tag),
                       o1['eip'] == o0['eip'] == 0x6fa865 and fbits(t1) == fbits(t0) and o1['esp'] == o0['esp'] == S and
-                      o1['top'] == o0['top'] == 0 and all(o1[r] == o0[r] for r in ('ebx', 'esi', 'edi', 'ebp')) and not c1)
+                      o1['top'] == o0['top'] == 0 and all(o1[r] == o0[r] for r in ('ebx', 'esi', 'edi', 'ebp')) and not c1
+                      and new.jcount == 0)
                 continue
             mt, mp = jt_model(raw, f32(tmax), [f32(v) for v in vel], [f32(v) for v in org], [f32(v) for v in grav])
             cl = [c for c in c1 if c[0] == 'closest']
@@ -278,7 +287,7 @@ def gate_jt(old, new):
             ok_pv = len(pv) == 1 and pv[0][1] == [TOUT, PTOUT, PAR, S + 0x30, 1] and pv[0][2] == struct.pack('<4f', *q1)
             check('JT %s, %s: TU t / position / closest / ParabolaVsPoint, exit 0x6fa488 with the count' % (name, tag),
                   o1['eip'] == 0x6fa488 and o1['eax'] == 2 and o1['esp'] == S and o1['top'] == 0 and ok_t and ok_pos and
-                  ok_cl and ok_pv and all(o1[r] == o0[r] for r in ('ebx', 'esi', 'edi', 'ebp')),
+                  ok_cl and ok_pv and all(o1[r] == o0[r] for r in ('ebx', 'esi', 'edi', 'ebp')) and new.jcount == 1,
                   't %.4f (model %.4f, PC %.4f), segment point z %.2f' % (t1, mt, t0, q1[2]))
     o1, t1, p1, q1, c1 = jt_run(new, FULL, -24.0, 2.0, 30.0, vel, org, grav, count=0)
     check('JT ParabolaVsPoint without a time -> eax 0 (the TU rejects the segment)', o1['eip'] == 0x6fa488 and o1['eax'] == 0)
@@ -338,7 +347,10 @@ def loop_run(img, mode, i, first=4.5776, step=1.5708, stick=5.363):
     img.uc.mem_write(S + 0x64, bytes([mode]))
     img.w32(S + 0x68, i)
     img.wf(S + 0xa4, step); img.wf(S + 0xe8, first); img.wf(S + 0xec, stick); img.wf(S + 0x20, 99.0)
+    if img.stage:
+        img.w32(N_STICK, 0)
     base, out, xin = img.run(0x5d8596, {0x5d859b, 0x5d8660, 0x5d983b}, dict(esp=S, eax=0x13))
+    img.scount = img.r32(N_STICK) if img.stage else 0
     return out, img.rf(S + 0x20), xin
 
 
@@ -360,9 +372,9 @@ def gate_loop(old, new):
         probe = loop_model(f32(first), f32(step), f32(stick))
         o1, a1, xin = loop_run(new, 2, 0xffffffff, first, step, stick)
         if probe:
-            ok = o1['eip'] == 0x5d8660 and fbits(a1) == fbits(f32(stick)) and o1['top'] == 0
+            ok = o1['eip'] == 0x5d8660 and fbits(a1) == fbits(f32(stick)) and o1['top'] == 0 and new.scount == 1
         else:
-            ok = o1['eip'] == 0x5d983b and a1 == 99.0 and o1['top'] == 7
+            ok = o1['eip'] == 0x5d983b and a1 == 99.0 and o1['top'] == 7 and new.scount == 0
         check('loop mode 2 i -1 first %.4f step %.4f stick %.4f: %s' % (first, step, stick,
               'stick probe -> 0x5d8660' if probe else 'skipped -> 0x5d983b with one x87 value'),
               ok and o1['esp'] == S and o1['xmm'] == xin and all(o1[r] == v for r, v in

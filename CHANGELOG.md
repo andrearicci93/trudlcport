@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## Generalbank data fix: tailoring reset - Dec 2026 (tool only, no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| generalbank.drm | `tools/generalbank_tu_data_fix.py` rule `tailoring`: the title update's mission screen (script 134 f9, main menu -> DLC -> level -> yes) resets the player tailoring (EnemyHP, AmmoAdj, PlayerHP, SavingGrabAdj, fifth value) to Medium; PC script 104 does not, so with enemy health on Easy the DLC 2 thralls keep half their hit points. The TU block (print + five `uiexperienceadjustmentmenu` calls with 1) is translated into a block appended to PC script 104, reached from the line marker after f9's internal call; targets mapped by native name, the member's PC name read from the PC file. `proof` / `scan` / `fix` as the two other rules | Offline: proof PROVEN (14 pinned counts), B281 scan 1 / fix + re-scan 0, only script 104 changes (+1396 B), `script_ext_check` 104: 172 external relocations, 0 suspects; in game 2026-12-10: the same block on the fork's tree (main menu -> DLC -> DLC 2 -> yes sets all five fields to 1), the file written for an upstream tree not played |
+
 ## Release kit tools — Dec 2026 (no build change)
 
 | Area | Change | Status |

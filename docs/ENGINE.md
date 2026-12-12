@@ -324,6 +324,16 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Search | TU against retail: of the call sites of query `0x36` (TU 65, retail 68) three read byte `+4` right after it and only this one tests a kind limit; compares with 5 after that byte and changed constants 4 -> 5 / 5 -> 6 add no other weapon-kind place. Tables indexed by the kind without a compare are not ruled out | offline |
 | Fix | exe entry `ours.tu77bd80` (`docs/EXE_PATCHES.md`): compare 5, sixth table entry in the int3 padding, case + name in the `.text` zero tail | in game 2026-12-07 (fork, DLC 1): golden shotgun, pistols and shotgun each show their own icon |
 
+### 20.3 Player tailoring reset at a DLC start from the main menu (generalbank script 104)
+
+| Item | Xbox / PC | Level |
+|---|---|---|
+| Tailoring | five player adjustment values (EnemyHP, AmmoAdj, PlayerHP, SavingGrabAdj, a fifth value), each 0..2, 1 = Medium; game data PC `[0xc59264]` +0x3ef98 / 9c / a4 / a8 / ac (TU `[0x829be4a8]` +0x3efa0 / a4 / ac / b0 / b4); setters = natives f6..f10 of the native script `uiexperienceadjustmentmenu` (TU 8:120, PC 8:108; PC exe `0x6e75a0` / `0x6e75e0` / `0x6e7620` / `0x6e7660` / `0x6e76a0`, registered by `0x7aede0`) | offline |
+| TU | mission screen script 134 function 9, branch "no game in progress" (main menu -> DLC -> level -> yes), `+0x2500..+0x2578` between the internal call (op68) and the level test (op0e): `op05 'Resetting player tailoring to Medium difficulty.'; op04 1; op66 (8,228) f7` (corebase print), then five times `op03 1; op0f 692; op65 (8,120) f6..f10`. The TU's dialog accept case 8 (pause menu -> DLC) does the same in code (`0x8247f2e8..0x8247f3a0`) | offline |
+| Retail / PC | retail Xbox script 134 and PC script 104 f9 have no such calls: a lowered step survives a DLC start from the menu; EnemyHP picks float +0 / +4 / +8 of an enemy's health record (`0x6e77b0`), so on Easy the DLC 2 thralls have half their hit points (tutorial thrall 250 instead of 500) | offline / fork logs |
+| PC anchor | PC script 104 f9: `op68` at `+0x23b4`, line marker `op00 0xfc` at `+0x23bc`, level test `op0e` at `+0x23c0` (PC patch base and B281 kit: the same f9, 57 members, 16 dependencies) | offline |
+| Fix | rule `tailoring` of `tools/generalbank_tu_data_fix.py`: the marker becomes `op63` to a block appended to script 104 (the marker, the 18 TU instructions translated, `op63` back to `+0x23c0`); call targets mapped by native name (8:228 -> 8:230 corebase f7, 8:120 -> 8:108 f6..f10, same function offsets); TU member 692 (type 8:120, name 2692) -> new PC member 680 (type 8:108, name 2972, entry copied from PC 8:121 m18, which pairs with TU 8:109 m18); dependency 108 added; instance size 680 -> 684; f9 stackSize 11 -> 12; members / dependencies re-homed, root pointers +0x2c / +0x48. B281: script 104 +1396 bytes, every other section unchanged | offline; the same block in game on the fork's tree 2026-12-10 (all five fields 1 after main menu -> DLC 2) |
+
 ## 21. Input
 
 ### 21.1 Input action map (generalbank PC DTP 47 / Xbox DTP 48)

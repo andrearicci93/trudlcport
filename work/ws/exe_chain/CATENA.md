@@ -95,7 +95,8 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
 1. **Script** `patch_xxx.py IN.exe OUT.exe` modelled on `work/ws/b247_chunk/patch_chunk.py`: `assert md5(IN) == '2b7ee74c…'`; VA->offset map
    from the sections; `pat(va, old, new)` that asserts the original bytes and the same length; code in Intel syntax assembled with
    `asmx.assemble(ASM, CODE_VA, SYMS)` (clang i386); manifest `OUT.json` (sites, labels, data); name `tru_s8n_sap_cs2_<new>_cs.exe`.
-   Then add the row in `tools/chain.py` and check with `rebuild.py catena`.
+   Then add the row in `tools/chain.py` (a new script folder also into `DIRS` of `tools/rebuild.py`; it refuses to run
+   otherwise) and check with `rebuild.py catena` (exit 0 = every stage `SI`).
 2. **Where to put the code** (`freespace_2b7ee74c.txt`, runs of zeros with no absolute references and no call/jmp rel32 into them):
    - **.tufin 0x1242d0a..0x1243000 (758 B, RWX)**: right after the chunk code (0x1242c80, 138 B). Since stage 39: 0x1242d60..0x1242f76 used by
      `fin1008` (data 0x1242d60..0x1242d6b, code 0x1242d70..); free **0x1242f76..0x1243000 (138 B)**; 0x1242d0a..0x1242d60 kept free for the not

@@ -74,7 +74,17 @@ def decode(md, exe, start, end):
     return list(md.disasm(exe.rd(start, end - start), start))
 
 
+def stop(name):
+    """a FAIL line instead of a traceback when the given exe cannot be the one the next checks read"""
+    check(name, False, '(the remaining checks are skipped)')
+    print('%d / %d PASS' % (sum(results), len(results)))
+    return 1
+
+
 def main(argv):
+    if len(argv) not in (3, 4):
+        print(__doc__)
+        return 2
     a, b = Exe(argv[1]), Exe(argv[2])
     md = Cs(CS_ARCH_X86, CS_MODE_32)
     md.detail = True
@@ -84,6 +94,10 @@ def main(argv):
           b.secs[:-1] == a.secs, str(b.secs[-1]))
     check('file = old file + 0x1000', len(b.d) == len(a.d) + 0x1000 == SEC_RAW + 0x1000)
     check('SizeOfImage 0xe44000 -> 0xe45000', a.soi == 0xe44000 and b.soi == 0xe45000)
+    if not (b.n == a.n + 1 and b.secs[-1][0] == '.tuclb' and len(b.d) >= SEC_RAW + 0x1000 and len(a.d) <= len(b.d)):
+        return stop('the new exe is the input plus .tuclb (a stage 46 exe)')
+    if not all(any(x[0] == name for x in a.secs) for name in ('.tufin', '.tuext', '.tucmb')):
+        return stop('the input has .tufin, .tuext and .tucmb (a stage 45 exe)')
     hdr = a.sect0 + 40 * a.n
     allowed = set(range(a.pe + 6, a.pe + 8)) | set(range(a.pe + 24 + 56, a.pe + 24 + 60)) | set(range(hdr, hdr + 40))
     for va, (n, _k, _l) in SITES.items():

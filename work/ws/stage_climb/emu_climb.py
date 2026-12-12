@@ -403,8 +403,15 @@ def gate_best(old, new):
 
 
 def main(argv):
+    if len(argv) != 3:
+        print(__doc__)
+        return 2
     old, new = Image(argv[1]), Image(argv[2])
     check('input has no .tuclb, output has it', not old.stage and new.stage)
+    if old.stage or not new.stage:
+        print('the gate needs a stage 45 exe and a stage 46 exe; the remaining checks are skipped')
+        print('%d / %d PASS' % (sum(results), len(results)))
+        return 1
     check('mask default 0x0f, marker CLB1', new.r32(MASK) == FULL and bytes(new.uc.mem_read(MASK + 4, 4)) == b'CLB1')
     gate_lc(old, new)
     gate_jt(old, new)

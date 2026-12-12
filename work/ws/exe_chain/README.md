@@ -42,7 +42,9 @@ Inputs (your own files):
 `rebuild.py` copies the stage scripts into `work/ws/exe_chain/rebuild/src/`, replaces the `/path/to/…` placeholders there
 (the originals are not touched), runs every stage on the output of the previous one and prints one line per stage with
 the expected and the obtained MD5 (`SI` = equal). Outputs and the log go to `work/ws/exe_chain/rebuild/catena/`; they
-are game-derived files and stay out of the repository.
+are game-derived files and stay out of the repository. It exits 0 only when every stage is `SI`; a stage that is `NO`
+gives exit 1, and a stage whose script folder is missing from `DIRS` in `tools/rebuild.py` stops it before the first
+stage with exit 2.
 
 `rebuild.py solo` runs every stage on its own reference input exe; it needs the intermediate exes, which are not
 published. `tools/chain_diff.py` regenerates `PATCHES.tsv` and the per-stage deltas from the intermediate exes.

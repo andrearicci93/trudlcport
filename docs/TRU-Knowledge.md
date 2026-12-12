@@ -107,6 +107,17 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Map byte order | In most DLC map files these shapes were converted the wrong way round: in some the search tree points outside itself (the sonar hung), in others the game does not find the shape at all. A fix tool rewrites them exactly as the base game stores its own maps | offline | ENGINE 14.1 |
 | In game | The sonar hang was seen in game; that the fixed maps show every room without a hang is not yet confirmed | hypothesis | ENGINE 14.1 |
 
+## Navigation (where enemies can walk)
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Navigation mesh | Each area carries a net of walkable patches; enemies find their way on the patches of the loaded areas | offline | ENGINE 15.1, 15.2 |
+| Byte order | The navigation data is stored the same way on PC and Xbox except one count, which each platform keeps in its own order; turning that count round like the rest breaks the net | offline | ENGINE 15.1 |
+| Obstacles | Objects can block patches while the game runs; a fully blocked patch is skipped by the path search | offline | ENGINE 15.1 |
+| DLC 1 special patches | Only DLC 1 has hand-made patches, most of them facing down (ceilings) | offline | ENGINE 15.2 |
+| Flying and swimming enemies | Bats and sharks use a separate 3D net; the DLC 2 arena has none | offline | ENGINE 15.2 |
+| Debug drawing | The game still contains a drawing of the navigation net (patch edges in colours); it can be switched on in memory | in game | ENGINE 15.3 |
+
 ## Title update data in the general bank
 
 | Topic | What it means | Level | Detail |

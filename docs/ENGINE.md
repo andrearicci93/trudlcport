@@ -597,6 +597,39 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | PC stage 7 | S7d: site `0x707fc8` `jmp` -> stub `0x123f5cb` (`.tuext`); K1 `0x123d9b0` = 47.4075 (two readers, S7d / S7e), K2 `0x123d9b4` (file `0x6279b4`) read only by `subss xmm2, [0x123d9b4]` at `0x123f62d`, behind `cmp eax, 0x16` at `0x123f5d2` | offline |
 | Fix | stage 43 `k2fix` (`work/ws/stage_k2fix/patch_k2fix.py`) on stage 42: K2 `08 8d 01 40` -> `9a 09 ed 43`, nothing else; `stage7_src.py` keeps the old K2_BITS so that the md5s of stages 8..42 stay | offline |
 | Effect | PR #77, the same word on the contributor's installed exe (Steam, 2026-12-12): she grabs and hangs at the intended height, the hard goo-corridor jump before the machine room succeeded first try; the stage 43 chain exe is not played | in game (contributor) |
+## 15. Navmesh (NavPower)
+
+### 15.1 Navigation image and areas
+
+| Item | PC | Level |
+|---|---|---|
+| Data | unit Level `+0x60` -> first dword 0xffffffff, image at `+4` -> AddResource `0x42e990` (called at `0x48c42f` / `0x48c499`) | offline (code) |
+| Image | resource 1 {0, 1, size, checksum, kind 0x10000}, u32 COUNT, COUNT resources of kind 0x20000. Little-endian on both platforms **except COUNT**, which is in the native order of the platform (82 base-game Xbox / PC pairs) | offline |
+| Conversion | a conversion that swaps COUNT like the payload breaks the image: the fork's own DLC conversion had 5 187 such words in 10 DLC 2 units and fixes them with a rule (navigation words = the Xbox bytes, COUNT swapped); the B289 kit has it right: all 22 unit DRMs with a navigation image (10 DLC 1, 12 DLC 2, 315 635 words) equal the Xbox image with COUNT swapped, 0 words differ (checked 2026-12-12) | offline |
+| Area | header `+0xc` size, `+0x10` checksum, `+0x30` end, `+0x48` / `+0x54` bounding box; area `+0` centre, `+0xc` normal, `+0x18` radius, `+0x30` edge count (low 7 bits) and flags, `+0x34` flags (0x1100 in every file), edges of 0x14 bytes from `+0x38` | offline |
+| Area `+0x30` bits | 0..6 edges, 7..16 island (0x3ff = none in files), 17..21 layer, 22..24 graph, **26 custom area** (hand-made, not generated; only copied), **27 blocked by an obstacle** (run time only, set by `0x413922` in `0x4137d0` when the obstacle penalty is >= 15) | offline (code) |
+| Area `+0x34` / `+0x2c` | `+0x34` byte 0 = OR of the obstacle flags, bits 8..11 = rounded obstacle penalty multiplier 1..15 (`0x4137d0`); `+0x2c` = usage mask: when non-zero the mover mask must hit it (`0x41bd12` / `0x41c102`) | offline (code) |
+| Pathfinder skip | bit 27 and (`+0x34` byte 0 & mover obstacle mask) != 0 -> the area is skipped, unless the mover already stands in a blocked area (`0x41bd26` / `0x41c0ea`) | offline (code) |
+| Obstacles | `0x48aa30` -> `0x41b5b0` -> `0x41af30` ("ObstacleDat::m_penaltyMult") -> BoxObstacle ctor `0x413340` (vtable `0x841c00`, `+0x10` penalty, `+0x14` flags); penalty 15.0 = full block. Which game objects place obstacles was not traced | offline (code) |
+| Runtime | planner `[0x8bf310]` -> 32 layers -> 8 graphs -> area block `[g+0x1c]`, size `[[g+0x18]+8]`, stride 0x38 + 0x14 x edges | offline (code) |
+
+### 15.2 DLC data and 3D images
+
+| Item | PC | Level |
+|---|---|---|
+| DLC statistics | 21 DLC units, 3 141 areas: bit 27 in no file; `+0x34` always 0x1100; `+0x2c` 0 except in bit-26 areas; bit 26 only in DLC 1 (209 areas, all `+0x2c` = 1: `dlc_caverns` 27, `dlc_caverns_hall` 133, `dlc_dungeonhallb` 9, `dlc_water_wheel` 10, `dlc_level1_start` 30), 133 of them face downward; DLC 2 has none | offline |
+| `dlc_yggdrasil_end` | the navigation of the end room was rebuilt for the DLC: 45 of its 600 areas are identical to base `l7_yggdrasil_end` (549 areas) | offline |
+| 3D image | Level `+0x68` points into the same navigation section as `+0x60`; first dword 1 = a 3D image follows, 0 = empty. 21 of the 119 listed units have one; every unit whose object list names a volumetric creature (`bat_enemy`, `shark_blueshark`, `shark_greenland`) has one, the only other is `dlc_dungeon`. The arena units `l7_helheim03`, `l7_yggdrasil_hall02`, `dlc_yggdrasil_hall02` have none | offline |
+| Navigation is unit data | the enemy DRMs carry no navigation; an enemy paths on the graphs of the loaded units | offline |
+
+### 15.3 Debug drawing left in the exe
+
+| Item | PC | Level |
+|---|---|---|
+| Renderer bridge | vtable `0x845224` (`[0x8c0f3c]`): slot 0 -> `DRAW_DrawLines` `0x5bfcd0`, slot 1 triangles `0x5bfa40`, slot 3 text = empty stub; frame hook `0x5da141` -> `0x42f900` gated by `[[0x8c0f0c]+0x10]` | offline (code) |
+| Switches | 39 BoolSettings (vtable `0x841144`), all 0 in `.bss`: `planner_areas` `0x8bf2e5`, `planner_areas_solid` `0x8bf2e6`, `planner_connectivity` `0x8bf2e7`, `area_normals` `0x8bf2ec`, `obstacles` `0x8bf308`, `recent_navprobes` `0x8bf309`, `draw_mover3d_path` `0x8bf006` | offline (code) |
+| Layer mask | `[0x88e454]` (file value 0xffffffff), read only by the planner draw `0x418680`; nothing is drawn unless a navigation layer is in the mask | offline (code) + in game (drawn with the switches and the mask set) |
+| Edge colours | `0x40c3a0`: light blue = edge type 0x200; red = area bit 27 on either side; orange = `+0x34` bits 8..11 > 1; yellow = bits 12..15 > 1; blue = bit 26 differs; magenta = bit 26; else green. Areas are filled with alpha 0.25 | offline (code) + in game (red edges = bit 27 seen in `dlc_yggdrasil_hall02` / `dlc_yggdrasil_end`) |
 
 ## 18. Sound
 

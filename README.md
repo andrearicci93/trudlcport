@@ -99,6 +99,7 @@ Known open issues:
 - **Goo grinder / goo converter material 25165.** Black surrogate shader, not fixed.
 - **Final sequence of DLC2.** The 045 → 050 → credits chain is fixed offline in B266, and B281 neutralises 11 calls to a native `achievement` function that the PC does not have (the PC has 16 achievements, the Xbox title update 21). Not yet confirmed in game. Credits need `credits_DLC2.bik`.
 - **Golden shotgun.** Untested in our builds. B289 fixes the data of its unlock screen (offline). On PC 1.1 the HUD shows the pistols' icon while it is in hand; the B289 exe adds the title update's weapon kind 5 (entry `ours.tu77bd80` in [docs/EXE_PATCHES.md](docs/EXE_PATCHES.md), exe chain stage `tu77bd80`; seen in game on the community fork with the same bytes, not yet played with our exe).
+- **B289 kit: crash entering `dlc2_ceremony_room`** (in game, 2026-12-09): a texture-list count in `dlc_fx_cine_thrall_death` kept in Xbox byte order. Fixed in B290 (one word; played: the save resumes there, no crash), not yet in a published kit.
 - **Older open items.** Rare FMOD crash at start-up, dungeon material 23211.
 
 Per-area detail: [docs/STATUS.md](docs/STATUS.md). Changes since B138: [CHANGELOG.md](CHANGELOG.md).

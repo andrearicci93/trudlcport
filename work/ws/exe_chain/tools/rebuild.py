@@ -24,7 +24,7 @@ PLACEHOLDERS = [('/path/to/trudlcport', ROOT.rstrip('/')),
 DIRS = ['tools', 'work/ws/giro10/out_b117/exe', 'work/ws/dlc2_prot/attach', 'work/ws/dlc2_wallvein', 'work/ws/dlc2_tuport/spec_load',
         'work/ws/dlc2_tuport/exe_build', 'work/ws/dlc2_tuport/animlog', 'work/ws/b236', 'work/ws/b245_fx', 'work/ws/b245_qe', 'work/ws/b245_fin',
         'work/ws/b246_crash', 'work/ws/b247_chunk', 'work/ws/b262_hairdump', 'work/ws/b265_sap', 'work/ws/b269_crash', 'work/ws/b274_tu616',
-        'work/ws/b289_hudicon']
+        'work/ws/b289_hudicon', 'work/ws/stage_combat', 'work/ws/b293_finisher', 'work/ws/stage_k2fix', 'work/ws/stage_climb']
 TOOLS_ONLY = ['fmod_init_guard.py', 'light_tex_guard.py', 'soundplex_guard.py', 'fmod_empty_guard.py', 'camerashakes_guard.py']
 
 
@@ -45,6 +45,16 @@ def prepare():
                 return m.group(1) + (SRC + rel if rel in DIRS else p) + m.group(3)
             s = re.sub(r"(sys\.path\.insert\(0,\s*')(" + re.escape(ROOT) + r"[^']*)(')", rp, s)
             open(SRC + d + '/' + os.path.basename(f), 'w', encoding='utf-8', errors='surrogateescape', newline='').write(s)
+
+
+def missing_dirs():
+    """script folders of CHAIN that are not in DIRS (their scripts would never be copied to src/)"""
+    need = set()
+    for c in CHAIN:
+        script = c[3]
+        if not script or not script.startswith('work/ws/') or script.startswith('work/ws/exe_chain/'): continue
+        need.add(os.path.dirname(script.split(' ')[0]))
+    return sorted(need - set(DIRS))
 
 
 def run(args, log):
@@ -81,6 +91,9 @@ def stage(nm, inp, out, log):
 
 
 def main(mode):
+    miss = missing_dirs()
+    if miss:
+        print('DIRS is missing the script folders of these stages: %s' % ', '.join(miss)); return 2
     os.makedirs(BASE + mode, exist_ok=True); prepare()
     log = open(BASE + mode + '/rebuild_%s.log' % mode, 'w', encoding='utf-8')
     names = [c[0] for c in CHAIN]; res = []
@@ -120,7 +133,10 @@ def main(mode):
         f.write('stage\tmethod\tin\tout\texpected\treproduced\tlast_line\n')
         for r in res: f.write('\t'.join(r) + '\n')
     for r in res: print('\t'.join(r))
+    bad = [r[0] for r in res if r[5] != 'SI']
+    if bad: print('NOT REPRODUCED: %s' % ', '.join(bad))
+    return 1 if bad else 0
 
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else 'solo')
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else 'solo'))

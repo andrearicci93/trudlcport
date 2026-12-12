@@ -42,4 +42,13 @@ CHAIN = [
  ('cs2',      '2b7ee74c37394be208195efd0952cd5f', 'ws/b269_crash/tru_s8n_sap_cs2_cs.exe', 'work/ws/b269_crash/camerashakes_guard2.py', []),
  ('tu616',    'eee91f786b7d198a51de2b2d7c7cddab', 'ws/b274_tu616/tru_s8n_sap_cs2_tu616_cs.exe', 'work/ws/b274_tu616/patch_tu616.py', []),
  ('tu77bd80', '746e02d9da5cb2237d45f9ce26681fbd', 'ws/b289_hudicon/tru_s8n_sap_cs2_tu616_hud_cs.exe', 'work/ws/b289_hudicon/patch_tu77bd80.py', []),
+ ('combat',   '85e9e2cce9f189462c3549a4728f26ed', 'ws/stage_combat/tru_s8n_sap_cs2_tu616_hud_combat_cs.exe', 'work/ws/stage_combat/patch_combat.py', []),
+ ('fin1008',  '58129c149895a20e09cd371d8cdb1b1e', 'ws/b293_finisher/39_fin1008.exe', 'work/ws/b293_finisher/patch_fin1008.py', []),
+ ('state1004', 'db5b55ed1c59cabb322bc3a5a607e5f1', 'ws/stage_combat/40_state1004.exe', 'work/ws/stage_combat/patch_state1004.py', []),
+ ('combat2',  '1148411a7f5e0c3210b1e01b08bce30b', 'ws/stage_combat/41_combat2.exe', 'work/ws/stage_combat/patch_combat2.py', []),
+ ('difmedium', 'c0730dfb0d935923576b699aead53b61', 'ws/stage_combat/42_difmedium.exe', 'work/ws/stage_combat/patch_difmedium.py', []),
+ ('k2fix',    '3c500b5fc9c73f88fb74c979f57bd7a5', 'ws/stage_k2fix/43_k2fix.exe', 'work/ws/stage_k2fix/patch_k2fix.py', []),
+ ('death',    '2b8fe4493979c6b4d555f164d9a28eb7', 'ws/stage_combat/44_death.exe', 'work/ws/stage_combat/patch_death.py', []),
+ ('melee',    '9b92cf01635594c5a9c91c39fd57b61b', 'ws/stage_combat/45_melee.exe', 'work/ws/stage_combat/patch_melee.py', []),
+ ('climb',    'ff579bbe84db3413b6e8e6a8b2b8bb48', 'ws/stage_climb/46_climb.exe', 'work/ws/stage_climb/patch_climb.py', []),
 ]

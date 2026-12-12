@@ -10,9 +10,17 @@ stage, title-update translation, crash guard, own fix), each with one or more si
   patched   patched bytes (hex), or patched_md5 for long sites (compared by md5)
 Entries may name `requires` (other entries that must be in the same exe) and `conflicts` (alternatives; `check`
 reports the unused side as `replaced`).
+A section site (kind "section") holds the md5 of the section as its entry writes it; a later entry may write inside that
+section with its own hex sites: `check` reverts those sites to their `orig` bytes (only where they read as patched)
+before it compares the section md5.
 Every entry names `needed_for` (base game / DLC 1 / DLC 2 / DLCs / tool / unknown) with `needed_for_evidence`;
 `list` counts them and refuses (exit 1) a catalogue with a missing or unknown value. Top-level `candidates`: TU
 functions without evidence, not patched (listed only).
+`takes_over` (list of entry ids): a later entry rewrites header fields of an earlier entry at the same va / len (one more
+new section grows NumberOfSections / SizeOfImage again); `check` reads the earlier site as patched while the later twin is
+patched, and the later twin as original while it holds the earlier entry's original bytes. The same for a section site
+(a later stage adds code to an earlier stage's section): the later twin reads as original while the section is the
+earlier entry's patched one.
 
 Commands (from the repository root):
   python -I tools/exe_patches.py check EXE [--json OUT] [--catalog CAT]
@@ -124,14 +132,18 @@ def matches(have, hexval, md5val):
     return False
 
 
-def site_state(pe, site):
+def site_state(pe, site, cat=None):
     """original / patched / unknown for one site in the exe"""
     if site.get('kind') == 'section':
         have = pe.read(site['va_int'], site['len'])
         if have is None:
             return 'original'
+        if not matches(have, site.get('patched'), site.get('patched_md5')) and cat is not None:
+            have = section_without_later(pe, cat, site, have)
         return 'patched' if matches(have, site.get('patched'), site.get('patched_md5')) else 'unknown'
     have = pe.read(site['va_int'], site['len'])
+    if have is None:
+        return 'original'     # the site lies in a section this exe does not have (yet)
     if matches(have, site.get('patched'), site.get('patched_md5')):
         return 'patched'
     if matches(have, site.get('orig'), site.get('orig_md5')):
@@ -139,8 +151,22 @@ def site_state(pe, site):
     return 'unknown'
 
 
-def entry_state(pe, entry):
-    states = [site_state(pe, site) for site in entry['sites']]
+def section_without_later(pe, cat, section, have):
+    """section bytes with every patched hex site of another entry inside it put back to its orig bytes"""
+    lo, hi = section['va_int'], section['va_int'] + section['len']
+    out = bytearray(have)
+    for entry in cat['patches']:
+        for site in entry['sites']:
+            if site is section or site.get('kind') == 'section' or site.get('orig') is None:
+                continue
+            if lo <= site['va_int'] and site['va_int'] + site['len'] <= hi and site_state(pe, site) == 'patched':
+                start = site['va_int'] - lo
+                out[start:start + site['len']] = bytes.fromhex(site['orig'])
+    return bytes(out)
+
+
+def entry_state(pe, entry, cat=None):
+    states = [site_state(pe, site, cat) for site in entry['sites']]
     if not states:
         return 'original', states
     if 'unknown' in states:
@@ -156,10 +182,11 @@ def check_exe(cat, data):
     pe = Pe(data)
     rows = []
     for entry in cat['patches']:
-        state, states = entry_state(pe, entry)
+        state, states = entry_state(pe, entry, cat)
         rows.append({'id': entry['id'], 'state': state, 'sites': len(states),
                      'sites_patched': states.count('patched'), 'sites_unknown': states.count('unknown')})
     mark_replaced(cat, rows)
+    mark_taken_over(cat, pe, rows)
     patched = sorted(row['id'] for row in rows if row['state'] == 'patched')
     profile = None
     for name, prof in cat.get('profiles', {}).items():
@@ -179,6 +206,110 @@ def mark_replaced(cat, rows):
         if winners:
             row['state'] = 'replaced'
             row['by'] = winners
+
+
+def mark_taken_over(cat, pe, rows):
+    """`takes_over`: a later entry rewrites header fields of an earlier one at the same va / len (one more new section
+    moves NumberOfSections / SizeOfImage again). Such a site of the earlier entry reads as patched while the later
+    entry's twin site reads as patched; the later entry's twin site reads as original while it holds the earlier
+    entry's original bytes (an exe from before both). A row is re-judged only when every one of its unknown sites is
+    such a twin site; the state of every other site stays as check_exe counted it."""
+    entries = entry_map(cat)
+    for row in rows:
+        if row['state'] != 'unknown':
+            continue
+        twins = [site for site in entries[row['id']]['sites'] if site_state(pe, site, cat) == 'unknown']
+        resolved = [taken_over_state(pe, entries, row['id'], site) for site in twins]
+        if len(twins) != row['sites_unknown'] or None in resolved:
+            continue
+        patched = row['sites_patched'] + resolved.count('patched')
+        row['sites_patched'], row['sites_unknown'] = patched, 0
+        row['state'] = 'patched' if patched == row['sites'] else 'original' if patched == 0 else 'mixed'
+
+
+def taken_over_state(pe, entries, ident, site):
+    """patched / original for an unknown site rewritten by a takes_over pair, else None. A header site of the later
+    entry is original while it holds the earlier entry's original bytes; a section site (the later entry adds code to
+    the earlier entry's section) is original while the section is the earlier entry's patched one."""
+    for other in entries.values():
+        if ident in other.get('takes_over', []) and twin_state(pe, other, site) == 'patched':
+            return 'patched'
+    before = 'patched' if site.get('kind') == 'section' else 'original'
+    for earlier in entries[ident].get('takes_over', []):
+        if earlier in entries and twin_state(pe, entries[earlier], site) == before:
+            return 'original'
+    return None
+
+
+def twin_state(pe, entry, site):
+    """state of the site of `entry` at the same va and len as `site`, or None"""
+    for twin in entry['sites']:
+        if twin['va_int'] == site['va_int'] and twin['len'] == site['len']:
+            return site_state(pe, twin)
+    return None
+
+
+def selftest_takes_over(base, table, expect):
+    """self-test only: a later entry adds one more section and grows the section count of `newsec` again"""
+    cat, section = synth_catalog(base, table)
+    sec2 = bytes(reversed(section))
+    table2 = bytearray(40)
+    table2[0:8] = b'.new2\0\0\0'
+    struct.pack_into('<IIII', table2, 8, 0x200, 0x4000, 0x200, 0x1800)
+    cat['patches'].append(site_entry('grow', 6, [
+        {'va': '0x%x' % (0x400000 + 0x86), 'len': 2, 'file_off': '0x86', 'orig': '0300', 'patched': '0400'},
+        {'va': '0x%x' % (0x400000 + table + 120), 'len': 40, 'file_off': '0x%x' % (table + 120), 'orig': '00' * 40,
+         'patched': bytes(table2).hex()},
+        {'va': '0x404000', 'len': 0x200, 'file_off': '0x1800', 'kind': 'section', 'patched_md5': md5(sec2)}],
+        requires=['newsec']))
+    cat['patches'][-1]['takes_over'] = ['newsec']
+    cat['profiles']['grow'] = {'ids': ['laa', 'hook', 'inplace', 'newsec', 'grow']}
+    prepare(cat)
+    payload = bytearray(base) + bytearray(0x400)
+    payload[0x1600:0x1800] = section
+    payload[0x1800:0x1a00] = sec2
+    out = selftest_patch(cat, base, cat['profiles']['grow']['ids'], bytes(payload))
+    rows, profile = check_exe(cat, out)
+    states = {r['id']: r['state'] for r in rows}
+    expect('takes_over: one more section -> newsec and grow patched, profile grow',
+           states['newsec'] == 'patched' and states['grow'] == 'patched' and profile == 'grow' and not unknown_rows(rows))
+    rows_p, _ = check_exe(cat, base)
+    expect('takes_over: plain exe -> grow original (its count site holds the original of newsec)',
+           {r['id']: r['state'] for r in rows_p}['grow'] == 'original')
+    rows_a, prof_a = check_exe(cat, selftest_patch(cat, base, cat['profiles']['all']['ids'], bytes(payload)))
+    expect('takes_over: exe without grow -> profile all, grow original',
+           prof_a == 'all' and {r['id']: r['state'] for r in rows_a}['grow'] == 'original')
+    odd = bytearray(out)
+    odd[0x86] = 0x05
+    expect('takes_over: a count no entry writes still reads as unknown',
+           {r['id']: r['state'] for r in check_exe(cat, bytes(odd))[0]}['newsec'] == 'unknown')
+    selftest_takes_over_section(cat, base, payload, out, expect)
+
+
+def selftest_takes_over_section(cat, base, payload, grown, expect):
+    """self-test only: a still later entry adds code to the section of `grow` (same va / len, other md5)"""
+    sec3 = bytearray(payload[0x1800:0x1a00])
+    sec3[0x100] ^= 0xff
+    cat['patches'].append(site_entry('more', 7, [
+        {'va': '0x404000', 'len': 0x200, 'file_off': '0x1800', 'kind': 'section', 'patched_md5': md5(bytes(sec3))}],
+        requires=['grow']))
+    cat['patches'][-1]['takes_over'] = ['grow']
+    cat['profiles']['more'] = {'ids': cat['profiles']['grow']['ids'] + ['more']}
+    prepare(cat)
+    payload3 = bytearray(payload)
+    payload3[0x1800:0x1a00] = sec3
+    rows, profile = check_exe(cat, selftest_patch(cat, base, cat['profiles']['more']['ids'], bytes(payload3)))
+    states = {r['id']: r['state'] for r in rows}
+    expect('takes_over section: code added to the section -> grow and more patched, profile more',
+           states['grow'] == 'patched' and states['more'] == 'patched' and profile == 'more' and not unknown_rows(rows))
+    rows_g, prof_g = check_exe(cat, grown)
+    expect('takes_over section: exe with grow only -> more original, profile grow',
+           {r['id']: r['state'] for r in rows_g}['more'] == 'original' and prof_g == 'grow' and not unknown_rows(rows_g))
+    odd = bytearray(payload3)
+    odd[0x1900] ^= 0x55
+    rows_o, _ = check_exe(cat, selftest_patch(cat, base, cat['profiles']['more']['ids'], bytes(odd)))
+    expect('takes_over section: a section no entry writes still reads as unknown',
+           {r['id']: r['state'] for r in rows_o}['grow'] == 'unknown')
 
 
 def unknown_rows(rows):
@@ -384,8 +515,11 @@ def synth_catalog(base, table):
                                           'orig': '00' * 40, 'patched': bytes(new_table).hex()},
                                          {'va': '0x403000', 'len': 0x200, 'file_off': '0x1600', 'kind': 'section',
                                           'patched_md5': md5(section)}]),
+                site_entry('later', 6, [{'va': '0x403010', 'len': 2, 'file_off': '0x1610', 'orig': section[0x10:0x12].hex(),
+                                         'patched': 'abcd'}], requires=['newsec']),
             ],
-            'profiles': {'all': {'ids': ['laa', 'hook', 'inplace', 'newsec']}, 'small': {'ids': ['laa']}}}, section
+            'profiles': {'all': {'ids': ['laa', 'hook', 'inplace', 'newsec']}, 'small': {'ids': ['laa']},
+                         'later': {'ids': ['laa', 'hook', 'inplace', 'newsec', 'later']}}}, section
 
 
 def site_entry(ident, order, sites, requires=(), conflicts=()):
@@ -449,6 +583,15 @@ def selftest():
     broken[0x410] ^= 0xff
     rows_b, _ = check_exe(cat, bytes(broken))
     expect('check: foreign bytes read as unknown', {r['id']: r['state'] for r in rows_b}['hook'] == 'unknown')
+    out_l = selftest_patch(cat, base, cat['profiles']['later']['ids'], bytes(payload))
+    rows_l, prof_l = check_exe(cat, out_l)
+    states_l = {r['id']: r['state'] for r in rows_l}
+    expect('check: entry written inside a new section -> section and entry patched, profile later',
+           states_l['newsec'] == 'patched' and states_l['later'] == 'patched' and prof_l == 'later')
+    foreign = bytearray(out_l)
+    foreign[0x1620] ^= 0xff
+    expect('check: other bytes changed inside the section still read as unknown',
+           {r['id']: r['state'] for r in check_exe(cat, bytes(foreign))[0]}['newsec'] == 'unknown')
     half = bytearray(base)
     half[0x96:0x98] = bytes.fromhex('2301')
     rows_h, prof_h = check_exe(cat, bytes(half))
@@ -470,6 +613,7 @@ def selftest():
     cat['patches'][0]['needed_for'] = 'DLC 3'
     cat['patches'][1]['needed_for_evidence'] = ''
     expect('needed for: invalid value and empty evidence reported', len(needed_for_problems(cat)) == 2)
+    selftest_takes_over(base, table, expect)
     failed = [name for name, ok in results if not ok]
     print('selftest: %d checks, %d failed' % (len(results), len(failed)))
     return 1 if failed else 0

@@ -89,3 +89,42 @@ These imports go through `_require()`: the tool stops with "X needs tools/Y.py, 
   found. A source for that line would help.
 * Loading screen: the check list in FINDINGS "Golden shotgun" applies only once the title-update version of
   generalbank script 6 is ported; its row word `+0xed20` = 6 is the TU value and was not tested in game.
+
+## 14. Chunkdoll limit 8 (exe stage `combat`, B294)
+
+* In game (fork build, Steam PC, Dec 2026), the limit itself: the compare byte 0x696fae (the compare this stage redirects)
+  set at run time in the fork's exe, `dlc_yggdrasil_hall02`, 10 to 15 thralls killed at once: limit 8 -> 8 chunkdolls at
+  once (about 9 s), limit 4 -> 4, a probe with 12 -> 12 (173 of 405 physics bodies); no crash, frame time with 12 not worse
+  than with 4. What a creature over the limit shows instead was not traced.
+* The B294 exe itself was started with the fork's data: main menu, DLC 2 mission start, mask 0x04 + `CMB1` at 0x1243000 and
+  the jump at 0x696fa8 live, death reload as with B289. Open: a fight on the B294 exe with the mask A / B (0x04 / 0x00),
+  test list in `work/ws/stage_combat/README.md`.
+
+## 15. Finisher Y: states 1008 / 1015 (exe stage `fin1008`)
+
+* Channel modes 2 / 3: the PC writers `0x438d00` / `0x438dc0` / `0x43e480` exist and other states use them (e.g.
+  `0x75f470`), but the consumer that turns the channel into motion during state 1008 was not traced. Whether the leap
+  lands on the target with stage 39 is an in-game question (test list in `work/ws/b293_finisher/README.md`).
+* TU state 231 (`0x82464160`, code `0x824641a0`: a gameTracker handle at +0x1284 and the same busy test) is not ported.
+  A later lever could port it and then drop slot 4 of record 1008 as the TU does (deviation D1).
+* The state-1015 exit kill was never reached in the fork's 5 runs (the strike killed first); its effect in game is
+  unknown.
+* The TU enter's debug-print arguments read `[t+0x10]` / `[t+0x58]` even when t = 0 (a latent NULL read on the Xbox);
+  not ported (the print is a `blr`).
+
+## 16. Punch combo hit list, stage 40 `state1004` (B297)
+
+* Played 2026-12-10 on a build with stages 38 + 39 + 40: combo X X X X chains, every punch hits, the dword 0x124300c goes
+  up once per combo record. Open from the test list (`work/ws/stage_combat/README_state1004.md`): the A / B run with mask
+  bit 6 clear (0x04: only the first punch should hit), the kick, a long fight with several thralls.
+* Where the data set parameter 0x415 (keep the list) was not listed; other states or machines that reach record 1004 were
+  not searched (machine 2 has its own table without slot 1 on the TU too).
+
+## 17. Melee parts of stage 41 `combat2` (B298)
+
+* Played 2026-12-10 on a build with stages 38 + 39 + 40 + 41: bits 3 - 5 set = thralls stay on their feet (no impulse 0x91),
+  hits carry the attack force (msg+0x44 200 / +0x48 1); mask 0xc4 at run time = 0x91 on every punch, msg+0x44 0 / +0x48 0.
+  Open: the exe part of bit 3 (splash main target) was not hit in a group yet; test list in
+  `work/ws/stage_combat/README_combat2.md`.
+* Which enemies carry the flag 0x400000 in `[[inst+0x10]]+4` was not listed here; the TU type-27 substitute record
+  `[CM+0xc8]` is not ported.

@@ -10,7 +10,8 @@ PC patch) has the prototypes 3 / 4 at the same offsets with Xbox 2047 / 2048 and
 these two Xbox Symbols are known.
 
 Rule (`proof`): RULE below, {Xbox Symbol: (placeholder, PC Symbol)}. Every generalbank base script pair (Xbox <-> PC,
-paired by the name Symbol at +8 through DlcIds.sym) votes: a Symbol half at the same offset with the same walker label
+paired by the name Symbol at +8 through DlcIds.sym; a script whose name finds no single PC script by its section id, so
+that a Symbol map which still guesses a placeholder for a name does not drop the pair) votes: a Symbol half at the same offset with the same walker label
 (root name / +0x4c, state, prototype name, DataType userType, DataMember name) that holds the Xbox Symbol on the Xbox
 side votes for the PC half at that place. An entry is proven when it has at least one vote, all votes name the same PC
 Symbol, that Symbol is RULE's, it is below 40000 and no other Xbox Symbol of the base map has it as its PC name; the
@@ -81,18 +82,37 @@ def halves(d, rl, e):
 
 
 # ---------------------------------------------------------------- base proof
-def base_votes(I, XD, PD, want):
-    """{Xbox Symbol: Counter(PC Symbol)} for the Xbox Symbols in want, from the script pairs of one base DRM"""
-    pmap = collections.defaultdict(list)
+def base_pairs(I, XD, PD, st):
+    """[(Xbox script, PC script)] of one base DRM: paired by the name Symbol at +8 through DlcIds.sym; a script whose
+    name finds no single PC script is paired by its section id instead (the one PC script of that id that no other
+    Xbox script took by name), so a Symbol map that still guesses a placeholder for a name does not drop the pair"""
+    pmap, pid = collections.defaultdict(list), collections.defaultdict(list)
     for s in PD.sections:
-        if s.type == 8 and s.data: pmap[struct.unpack_from('<HH', s.data, 8)].append(s)
-    votes = collections.defaultdict(collections.Counter); st = collections.Counter()
-    for x in XD.sections:
-        if x.type != 8 or not x.data: continue
+        if s.type == 8 and s.data:
+            pmap[struct.unpack_from('<HH', s.data, 8)].append(s); pid[s.id].append(s)
+    xs = [x for x in XD.sections if x.type == 8 and x.data]
+    by_name = {}
+    for k, x in enumerate(xs):
         a, b = struct.unpack_from('>HH', x.data, 8)
         c = pmap.get((I.sym(a), I.sym(b)))
-        if not c or len(c) > 1: st['base scripts without one PC script of the same name'] += 1; continue
-        p = c[0]
+        if c and len(c) == 1: by_name[k] = c[0]
+    taken = {id(p) for p in by_name.values()}
+    out = []
+    for k, x in enumerate(xs):
+        if k in by_name:
+            st['base scripts paired by name'] += 1; out.append((x, by_name[k])); continue
+        st['base scripts without one PC script of the same name'] += 1
+        c = [p for p in pid.get(x.id, []) if id(p) not in taken]
+        if len(c) != 1: st['base scripts without a PC partner (name or section id)'] += 1; continue
+        st['base scripts paired by section id instead'] += 1
+        out.append((x, c[0]))
+    return out
+
+
+def base_votes(I, XD, PD, want):
+    """{Xbox Symbol: Counter(PC Symbol)} for the Xbox Symbols in want, from the script pairs of one base DRM"""
+    votes = collections.defaultdict(collections.Counter); st = collections.Counter()
+    for x, p in base_pairs(I, XD, PD, st):
         try:
             hx, hp = halves(x.data, x.reloc, 'be'), halves(p.data, p.reloc, 'le')
         except Exception:

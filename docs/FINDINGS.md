@@ -50,8 +50,9 @@ Detail: `docs/ENGINE.md` 7.1.
 Detail: `docs/ENGINE.md` 7.6; catalogue `docs/DATA_FIXES.md` D.symplace.
 * A Symbol value `40000 + Xbox` is the converter's collision placeholder; it names no PC Symbol. The copy of generalbank
   script 72 in 12 DLC 1 DRMs still holds the prototype names Xbox 2047 / 2048 as 42047 / 42048 (`+0x6a40` / `+0x6a5c`).
-  The base pair of script 72 (Xbox title update / PC patch) has PC 2108 / 2109 there; over the 142 generalbank script
-  pairs these are the only votes, 0 contradicting (`tools/symbol_placeholder_fix.py proof`). DLC 2's copies are right.
+  The base pair of script 72 (Xbox title update / PC patch) has PC 2108 / 2109 there; over the 153 generalbank script
+  pairs (142 by name, 11 by section id) these are the only votes, 0 contradicting (`tools/symbol_placeholder_fix.py
+  proof`). DLC 2's copies are right.
 * B289 (offline): 24 words in 12 DRMs; `fix` then `scan` 0. No visible change expected: the game uses the resident
   script 72 of generalbank, not the DLC copies (not re-checked in game).
 

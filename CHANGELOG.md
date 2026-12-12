@@ -96,6 +96,12 @@
 |---|---|---|
 | Symbols | `tools/dlc_generic.py` takes the DLC-new Symbol rule from `docs/data/dlc_symbol_shift.json` (Xbox max 16348, PC max 16828, shift 480, fixed pair 16348 -> 10718) instead of the learned map's maxima, so the project and the community fork write the same DLC Symbol values. Same output as before on our map | Offline: `DlcIds.sym` equal on all 65 536 values; a map without 16348 now gives the same table (before: 49 186 values one higher, plus 16348 itself; on the fork's map also one guessed base Symbol that had taken PC 10718, which now gets 40000 + Xbox id, as two Xbox Symbols must not share one PC name) |
 
+## B311, Dec 2026 (Windows; the words read in game)
+
+| Build | Change | Status |
+|---|---|---|
+| B311_modelpoint | B306_leftovers (#75; B307..B310 are taken by open pull requests #93 / #104 and the exe stages 48 / 49, so the number is provisional) + `tools/model_point_words_fix.py`: the HInfo box / target point words of model DTPs in the byte order of the 40 `model_point_fix` rules, with HB / HC arrays walked on their 16-byte stride (`model_point_fix.elements(strided=True)`; the converter hook keeps the default). 35 words in 9 DRMs: `dlc1_uo_pillory` 11 (HB `+0x30`), `dlc1_uo_sewer_gate` 1, `dlc2_uo_machine_column` 14, `dlc2_uo_goo_grinder` 3, `dlc2_uo_goo_converter_ball` 2, `dlc2_uo_piston_a` 1, `dlc2_uo_corkscrew_200cm` 1, `dlc2_uo_capsuleadren_switch` 1 and `dlc2_uo_punch_switch` 1 (target point `+0x00`) | Offline: `proof` 1 055 base model pairs, the 40 rules learned again = the fixed table, 0 against, 0 words changed on the real PC bytes; on the B289 kit `scan` 39 words in 10 DRMs, `fix` 10 files, 0 refused, re-scan 0, only the logged words differ (headers, relocations, sizes equal), the other 279 files untouched; the 4 water wheel words are the ones B306 writes (same md5 `6392717c`), after B306 the water wheel scans 0. In game on the fork's build: the pillory gap (2026-11-28) is gone there with these words; checked in game 2026-12-12: the words in memory (punch switch target point seg 0 / TYPE 1, machine column boxes); using the punch switch not checked yet. `build_chain.py check` / `replay B311_modelpoint` not run (no baselines here) |
+
 ## B306, Dec 2026 (Windows; tested in game: the three files load)
 
 | Build | Change | Status |

@@ -245,6 +245,35 @@ Detail: `docs/ENGINE.md` 12.2, `docs/EXE_PATCHES.md` `ours.fin1008`, `work/ws/b2
   twins of every TU callee; `emu_fin1008.py` 18 / 18, `check_fin1008.py` all MATCH, `rebuild.py catena` reproduced the
   B289 form.
 
+## UI widget members (generalbank screens, offline, Dec 2026)
+* A script member's type is the Script named by its DataType union (kind-B id relocation of type 8), named by that
+  Script's nativeName: PC `uibitmap` 89, `uitext` 92, `uidebugtext` 91, `uirenderimage` 86. PC generalbank has 52
+  screen scripts (all under `uiscreen` 93) with 1404 widget members.
+* Init block +0x5c holds the content: `uibitmap` = texture section id (kind-A id relocation type 5, resolves in the
+  same DRM on every instance, PC and Xbox), `uitext` = locals.bin string index, `uidebugtext` = pointer to the text.
+  Position / size / rotation fields are inferred only (`docs/ENGINE.md` 7.13, `tools/ui_catalog.py`).
+## DLC text ids (offline, Dec 2026)
+Tool and levels: `tools/text_catalog.py`, `docs/CATALOGS.md` "Text catalog".
+* The text tables are `mods/local/locals.bin_NNN` (UTF-8). DLC texts: PC id = Xbox id + 3885 (PC 5169..5291 = Xbox
+  1284..1406); 5136..5168 are Xbox base-game texts the PC table lacks. 122 of the 123 DLC ids of B290 hold the
+  pack11 English text (5211 is empty in pack11).
+* Scripts hold text ids in two native types, found through the member's DataType id reference to the native Script:
+  `uitext` (u32 at +0x5c of the depth-1 init node; on the Xbox the id is the u16 in the first half of that word) and
+  `uilocalstrproperty` (+0 of the depth-1 node). Checks: generalbank Script 104 gives the DLC menu ids 450 / 451 /
+  456 / 457 / 463; 1 024 DLC fields equal the Xbox source word mapped by the text map.
+* No DTP or Data word of the converted DLC DRMs was written through the text map: Xbox x in 1284..1406 with the PC
+  word x + 3885 at the same offset occurs only in the 55 `uilocalstrproperty` Script words.
+* `uitext` text ids of the DLC Scripts went through the **Symbol** map. The walker's offset field saturates at 64, so
+  +0x5c has the label `('init', 10, 1, 64, ut)`, which the learned script table does not contain; the lookup falls
+  back to `('init', 10, 1)`, class `id16a:100` (a Symbol in the first u16), the same fallback as the uidebugtext words
+  (Golden shotgun, below). B290: 1 077 `uitext` fields in 26 DRMs differ from the mapped Xbox word
+  (`uilocalstrproperty`: none). 933 of the 1 017 inside the table equal `DlcIds.sym` of the Xbox word (replayed on our
+  `work/generic/idmap.json`), 60 hold 40000 + Xbox id (outside the table: the chapter title Script 72 copies of DLC
+  1), 84 in the DLC 2 copies of Script 72 match neither. The DLC ids among them, 148 fields in 24 DRMs: Xbox 1290 /
+  1374 (title-update error screen) -> PC 1319 / 1403 instead of 5175 / 5259, 1297 / 1316 (objective / hint revealed
+  pop-up) -> 1326 / 1345 instead of 5182 / 5201, 1286 / 1289 (unlock screen) -> 5033 / 1318 instead of 5171 / 5174,
+  1406 -> 1435 instead of 5291. The PC ids they hold are base tutorial lines or empty. Effect in game: not tested
+  (`docs/INVESTIGATION.md` 14).
 
 ## Golden shotgun (DLC 1 reward 219, Dec 2026)
 Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.
@@ -335,3 +364,16 @@ fork as a run-time plugin.
 * Hit speed: the TU fills the hit message msg+0x44 / +0x48 with (int) A+0x10 / A+0x14 of the attack data (`0x823e169c` /
   `0x823e16ac`); PC 1.1 `0x719169` pushes 0 / 0, so hit types 21 / 26 (record s+0x30 = 0) are never knocked back.
 * Not ported: the TU's type-27 substitute attack record `[CM+0xc8]` (`0x823e160c..0x823e1674`).
+## Base-twin check of the converted DLC (offline, Dec 2026)
+Tool: `tools/base_twin_check.py TREE` (read-only).
+* Offline: on B291 and on B292 (253 DLC DRMs with an Xbox source), 31 879 sections of types 2 / 7 / 8 / 11 are base copies
+  the DLC did not change (normalised Xbox content = an Xbox base content of the same id). 31 838 equal the PC base content
+  byte for byte. The other 41 are scripts PC 213 (27 DRMs) and 66 (14 DRMs) with another size than the PC base; their
+  Xbox content matches another Xbox base version of the id (`loose`). These are version mismatches between the stores, not
+  proven conversion faults.
+* Offline: 5 294 base sections the DLC changed have one layout on all four sides (Xbox DLC, Xbox base, PC base, PC DLC).
+  In every one of them, each word the DLC left equal to the Xbox base is the PC base word. 268 sections of another size and 2 with
+  other relocations are skipped. That is the case of the DLC 1 copies of Script 72 (a re-authored UI script): their init words
+  were wrong in B291 and are covered by `tools/ui_init_fix.py` (B292), not by this check.
+* The harness was sanity-checked on a copy of `dlc_caverns`: one changed word in an unchanged base copy and one u16-swapped
+  word in a checked DLC-changed section are each reported (exit 1).

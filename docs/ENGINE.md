@@ -55,6 +55,63 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | B286: 20 record ids wrong (Symbol-map value in records 1-2 of `dlc_dungeon`, `dlc_dungeonhallb`, `dlc2_machine_room` and record 1 of `dlc_dungeonhalla`, `dlc_water_wheel`; `dlc_dungeon` records 3-14 swapped as a u32, the u16 reads 0). Fixed by rule `unitid` | offline |
 | Effect | no DLC ray id, right or wrong, is an intro or marker uid of a DLC unit, so `INSTANCE_Find` returns NULL either way: no visible change expected | offline + hypothesis (not seen in game) |
 
+### 4.3 Stream unit table and unit DRM
+
+| Item | PC | Level |
+|---|---|---|
+| Stream unit table | `StreamTracker.StreamList` `0xdbab40`, 32 entries of 0xd8 bytes: `+0` s32 unit id, `+4` u8 state (0 free, 1 loading, 2 loaded, 4 dumping), `+5` overlay, `+6` u16 flags (1 resident: parked at (32000, 32000, -32000), never connected; 8 WaitForUnit reload; 0x40 FinishLoad; 0x80 became main; 0x800 main at finish), `+8` Level pointer, `+0xc` name[128], `+0x8c` load object, `+0xa8` needed stamp, `+0xd4` overlay parent. Lookups: by id `0x5c1b50` (state 2 only, no null test), by name `0x5c1b90` | offline (code) |
+| Unit DRM | section 0 = Level. `+0` Terrain (`+8` / `+0xc` terrain groups of 0x50 bytes, `+0x10` current group); `+8` / `+0xc` classic markup list; `+0x2c` flags (0 in every DLC unit); `+0x34` render terrain list; `+0x60` NavPower image; `+0x68` 3D NavPower image; `+0x70` environment block (fog, underwater, colour tables, ambience; `+0x294` u16 default costume object; `+0x2b4` -> unit info DTP {`+0` / `+4` default gear list DTP ids, `+8` u16 default checkpoint intro index, `+0x90` u8 level byte: base 0, DLC 1 10, DLC 2 11}); `+0x74` unit DTP (intros `+0xc` / `+0x10`, 0x90 bytes each; markup `+0x2c` / `+0x30`; portal records `+0x98` / `+0x9c`, 0x40 bytes); `+0x80` origin | offline |
+| Portal record | Terrain `+2` count, `+4` array of 0x100 bytes: `+0` name, `+0x82` own id, `+0x84` destination unit, `+0x90` / `+0xa0` box, `+0xb0` .. `+0xe0` quad, `+0xf0` normal | offline |
+| Unit list | `unitlist.txt` lists 119 units (l1 .. l7 = 23 / 16 / 9 / 11 / 6 / 6 / 13, DLC 1 = 12, DLC 2 = 11, other DLC starts 4). `dlc_level1_left` / `dlc_level1_right` and `dlc_level3_start` .. `dlc_level6_start` are listed (also on the Xbox) but exist in no archive (PC bigfile / patch, Xbox layers / TU, DLC packs); generalbank script 104 adds a mission slot only when its DRM is found, so slots 3 - 6 are never shown (four unused retail DLC slots; their preview images and texts "DLC Mission 3..6" are placeholders) | offline |
+| DLC 2 portal graph | `dlc_level2_start` -> `dlc_yggdrasil_hall01` -> `dlc_yggdrasil_hall02` -> `dlc_yggdrasil_end`; the `dlc2_*` rooms form a separate ring that the game reaches by script, not through a portal of the front units | offline |
+
+### 4.4 Unit change and level load
+
+1. `SIGNAL_CollideInstanceListWithSignals` `0x5d2e50` sweeps old position (`+0xc0`) -> new position (`+0x20`); only signals of the instance's current unit (`+0xe0`) count.
+2. `SIGNAL_HandleStreamLevel` `0x5d2aa0` ("Hit stream portal in %s to %s"): target = portal `+0x84`; if the target is not loaded and the instance is the player it waits with `Sleep(5)` (for ever if the target is in no slot).
+3. The game loop (`0x5dfc88`) compares `[0xe7f148]` with player `+0xe0` -> `INSTANCE_Post(player, 0x39)` -> `STREAM_MoveIntoNewStreamUnit` `0x5c1bf0`, which tells `TRScriptUnitManager` `0xa13eec` and calls `STREAM_LevelLoadAndInit` `0x5d30d0`.
+4. LevelLoadAndInit: MarkUnitNeeded `0x5c1d20`, DumpAllUnitsNotNeeded `0x5d1a10` (no player exception), RelocateWorld `0x5cbe90` by the new origin, RelocateUnit `0x5d10d0`, LevelLoadAdjacentUnits `0x5d2940` (portal records, flag byte `+0xb` bit 0 = auto-load).
+5. `STREAM_LoadLevel` `0x5d23f0`(name, portal, flag): portal NULL = main load (sets GameTracker `+0x38`, `[0xe7f148]` = -1); no free slot -> returns entry 31 without loading.
+6. FinishLoad `0x5d1cd0` subtracts Level `+0x80` from the intro positions -> ConnectStreamToStream `0x5d13e0` (relocates only against the main unit; offset = difference of the portal `+0x90` points; `SceneLayer::HookPortal` `0x5cf070`).
+
+| Item | PC | Level |
+|---|---|---|
+| Level change request | `GAMELOOP_RequestLevelChangeByName` `0x5df8c0`(name, GameTracker, doneType): ignored while `+0xb9` is set. `0x5df760`(doneType) sets `+0xb9` = 1 and `+0xb8` = doneType; only main state 1 serves it (`0x5e0050` -> `0x5dab40`; doneType 2 -> main state 10, 4 / 5 / 6 / 7 / 9 / 10 -> state 2, 11 -> state 6); `+0xb9` = 0 only at the start of main state 2 (`0x5de864`) and in the save load `0x7743c0`. In the front end (state 10) a request is never served | offline (code) |
+| Mission start (generalbank script 104) | `uigamedata` f22 = `0x4a0f10` (byte `0xa039b8` = 1), f27 = `0x77e170`; `0x5dfb20` copies the unit name -> RequestLevelChange or main state 2 itself. With its 4th argument 1, f27 calls `0x556940(0)` (new game data), which zeroes the chosen costume words `+0x210` / `+0x20e` / `+0x20c` of the game data `[0xc59264]`; f27 puts back the tailoring fields and other blocks, not these words, so the next level load takes the unit's own default costume (a DLC 2 unit: the doppelganger player). A plain `RequestLevelChangeByName` never runs that block: the chosen costume stays | offline (code) |
+| Xbox mission start | always `MainTracker_UILoadLevel` `0x8247d818`, which also resets the chosen costume | offline (code) |
+| Load entry | `0x5dded0`(unit name, GameTracker): dumps the units (`0x5c1410`), waits for the loader, `STREAM_LevelLoadAndInit`; callers `0x5de2c1` (main state 2) and `0x5de9a0` (`uigamedata` native) | offline (code) |
+| Unit without data | `STREAM_LoadLevel` has no exists test (only `STREAM_LoadOverlayUnit` `0x5d2610`, "%s does not exist"): a missing unit DRM ends in the fatal box "Can't open file pc-w\<unit>.drm" and the game exits | offline (code) |
+| Death restart request | Lara's death state calls `0x6f55a0`: stream flags `[0xe7f0b8]` \|= 0x80000 (its only writer), player tracker `+0x968` / `+0x960` \|= 0x8000, health `+0x628` = 0. The in-game frame serves it at `0x5dfcba` (only while stream flag 0x1000 is clear): clears the bit, then `0x5d44e0` = byte `[0xe7f1f1]` != 0 and the checkpoint's unit (game data `[0xc59264]+0x10`) loaded -> `0x5de480` in place, else `0x5df760(6)` (a full load). Xbox TU twins: `0x82457700` (= `0x6f55a0`), in-game frame `0x822995a8`, in-place reload `0x82298ef0` | offline (code) |
+| Reload after death (in place) | `0x5de480`: removes the instances of every loaded unit (`0x5c1c70` + `0x5d1060`), `SAVE_RestoreGame(0)` (`0x5de537`), `STREAM_LevelLoadAndInit` (`0x5de6a8`), wait loop `0x5de6c1` .. `0x5de6f2` (at least 3000 ms and the loader idle, does not wait for unrequested objects), player spawn `0x5d40c0`. The units and their sections stay loaded; only a full load (doneType 4, 6 with the checkpoint's unit not loaded, 10 = save load) dumps every unit | offline (code) |
+| Textures follow the main unit's cell | every in-game frame `0x5e0032` calls the cell streaming set `0x5b8fc0`(main entry, player `+0x20`): the cell is looked up in the main unit's scene only; no cell -> the old stream group set stays. A player moved into the geometry of a loaded neighbour unit without crossing a portal gets no cell of that unit, so its stream groups (materials, textures) are never requested (seen in game: a DLC 2 room stayed dark until Lara walked through the door) | offline (code) + in game (fork build) |
+| Timings | portal hop about 0.04 s, `dlc_yggdrasil_hall02` load 1.15 s | in game |
+
+### 4.5 Limits of the loaded and visible set
+
+Nothing in this section was tried in game.
+
+| Item | PC | Level |
+|---|---|---|
+| Slot table | `0xdbab40` .. `0xdbc640`, 32 x 0xd8 in `.data`; every walker carries the end as an immediate. Table full -> `0x5d24fa` returns the last tested entry (31), nothing is requested, no message. Largest level 23 units, so 32 is enough for one level (overlay units also take entries) | offline (code) |
+| Dump rule | only at a main-unit change: `STREAM_LevelLoadAndInit` raises the stamp `[0xe7f0a8]`, marks every portal target of the new main unit and the unit itself, then `STREAM_DumpAllUnitsNotNeeded` dumps every entry with an old stamp and flag bit 0 clear. No distance, no zone: only the portal graph | offline (code) |
+| Kept units | a unit is moved only by `RelocateUnit` `0x5d10d0` (new main unit, and from `ConnectStreamToStream` for the neighbours of the new main unit); `RelocateWorld` moves globals only. A unit kept by force that is no neighbour of the new main unit stays in the old frame | offline (code) |
+| Connect | `ConnectStreamToStream` connects only to the main unit unless the new unit's Level `+0x2c` has bit 0x100000 (0 in all 36 units read) | offline (code) |
+| Far plane | per frame `0x5c7ca0` takes the fog values of the camera's unit (getter `0x5c1f50`), blended by the entry weights `+0xa4`: environment `+0x38` = camera far plane (`[0x8aa764]` -> projection `0x5129d0`), `+0x3c` = fog end (0 = far plane), `+0x40` = fog start; the blended fog colour is also the clear colour, so behind the far plane the picture is the fog colour (black for fog 0 0 0). FinishLoad copies the values to entry `+0x94` / `+0x98` / `+0x9c` / colour `+0xa0`; byte `+0xa3` != 0 makes the getter use the entry copy | offline (code) |
+| Far plane values | DLC 1: `dlc_caverns` 18 963, `dlc_caverns_hall` / `dlc_level1_start` 20 000, `dlc_dungeon` 25 284, `dlc_pillory` / `dlc_water_wheel` 94 817, `dlc_watertunnel` 316 056; DLC 2: `dlc_level2_start` 63 211, `dlc_yggdrasil_hall01` 47 408, `hall02` 647 914, `dlc_yggdrasil_end` 632 111; base `l7_monastery` 20 000, `l1_seatop` 316 056 | offline |
+| Stream groups | `0x5b8fc0`: on a cell change every group entry's keep byte `+8` = 0, the collect `0x5b8e80` sets it again, entries left at 0 are removed (`0x5b90c0`); load `0x5b8dc0` -> `0x5c0240` | offline (code) |
+| Fixed pools | object tracker `0xdb7400`, 204 x 0x24 ("Out of objecttracker space!"); buffered intros 0x800 (table `0xc57258`); saved unit state arena 0x140000 | offline (code) |
+| Main game heap | manager `[0xcd9cac]`, `+0x4c` = the main heap (`OSHeapWithSmallPoolAllocator`, vtable `0x851a0c`; alloc slot `+0x34` `0x597430`, aligned `+0x60` `0x5997b0`). Its state reserves **one region of 0x10000000 bytes (256 MB)** (`VirtualAlloc` MEM_RESERVE at `0x59a092`; failure: "Unable to reserve %dMB of address space.") and commits on demand. A failed allocation gives "ERROR: Out of memory requesting %d bytes ... (%d total free ...)", where "total free" also counts the uncommitted reserve and every fragment | offline (code) |
+| Out of memory in DLC 2 | two crash dumps after many unit changes in one session: the request was a `PCRenderTerrain` buffer (ctor `0x511240`, resolver `0x551f30` type 24) for the whole terrain section of a stream group: section 26684 (`dlc2_machine_room_machine_room_all`, 18 576 752 bytes) and 25113 (`dlc2_goo_room_goo_room_all`, 18 239 056 bytes; the Xbox section has the same size). Free 30.5 / 45.4 MB in 202 / 171 blocks, the largest 11.9 MB: fragmentation of the fixed 256 MB heap, not a full address space. Other DLC 2 terrain sections are at most 11.45 MB, DLC 1 / base at most 5.9 MB | offline (2 dumps, fork build) |
+| Leak or fragmentation | whether the heap grows per unit change or only fragments was not measured in game | hypothesis |
+
+### 4.6 Coordinates and scale
+
+| Item | PC | Level |
+|---|---|---|
+| Live position | data position - Level `+0x80` + P; P = 0 for the player's unit, the portal difference for a neighbour | offline (memory dump) |
+| Feet | instance `+0x20` is at Lara's feet; the trigger test point is `+0x20` + (0, 0, 200) | offline |
+| Scale | about 290 units per metre (280 .. 310; Lara's bind mesh is 511 units high); older notes with "100 = 1 m" are off by about 3x | hypothesis |
+
 ## 5. Objects and instances
 
 ### 5.1 Particle records of the object data
@@ -107,6 +164,71 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Rule | PC = {u8 index, u8 0, u16} (u8 u8 u16 of the Xbox word). Base: 77 DTP pairs, 848 run words, 848 u8 u8 u16 and no other byte order fits (`tools/record_index_word_fix.py proof`; a run = >= 3 words at step 0x50, index going down by one, second byte 0) | offline |
 | Fault (B289) | `dlc1_uo_water_wheel` DTP 20790: the records with index 0x14, 0x10, 0x0c, 0x08 (`+0x804`, `+0x944`, `+0xa84`, `+0xbc4`) hold the u16 pair (`00 14 05 00`), so the index byte reads 0 there; the other 35 run words are right | offline |
 | Visible? | what reads the index is not known; not checked in game | not checked |
+## 6. Saves, checkpoints, stickies
+
+### 6.1 What is saved and what is not
+
+| Item | PC | Level |
+|---|---|---|
+| Saved | units, instances (by save class, 6.4), the game block (unit, checkpoint, play time, chapter, costume), stickies, dead bits | offline (code) |
+| Enemy extra | 16 bytes {4, parent generator intro (enemy `+0x4c4c`; TU `+0x4c9c`), `+0x16c`, bit 23 of `+0x14`}; the generator spawn counter `+0x80` and the expected children `+0x7c` are saved too (message 0x23) | offline (code) |
+| Not saved | script members of instances: the member descriptor has no "save" flag, only `stickyint` (script 68) / `stickybool` (69) members persist (6.3). Generator OnSpawn and script OnRestore do not run on a restore. PC and TU behave the same | offline (code) |
+
+### 6.2 Save code (PC = TU)
+
+| Item | PC | TU | Level |
+|---|---|---|---|
+| Arenas | two arenas of 0x140000 bytes: live SaveInfo `[0xc59258]` (= `[0xc57250]`, every `SAVE_Instance` / dead-bit writer) and snapshot `[0xc5925c]`; game block (block 6, 0x41028 bytes) of the live arena `[0xc59264]`, of the snapshot `[0xc59268]`. `SAVE_ClearMemory` `0x556940` clears both | live `[0x8287aa78]`, snapshot `[0x8287aa7c]` | offline (code) |
+| `SAVE_GetSavedBlock` | `0x556310` (savedID < 7, head `id \| (size >> 2) << 8`); block types 1 unit, 2 instance extra, 3 instance with intro, 4 saved instance, 5 small instance, 6 game block | | offline (code) |
+| Save order | `0x5568d0`: instances `0x556680` -> units `0x5563d0` -> `SAVE_Stickies` `0x555820` | | offline (code) |
+| Instance save | classifier `SAVE_SaveableInstance` `0x556020`, dispatcher `SAVE_Instance` `0x556680`, writer "instance with intro" `0x555370`; enemy extra (query 0x17) `0x632674` -> `0x60f7a0`, restore `0x625200`; restore list `0x555640`, kind 3 `0x5bb160`, kind 4 `0x5bb640` | `0x821fd618`, `0x821fe138`, `0x821fd760`, `0x82308f74`, `0x821fdab8`, `0x82273fd0`, `0x822743f8` | offline (code) |
+| Checkpoint = copy | `SAVE_SaveGame(0)` `0x5570f0`: instances of the loaded units (`0x5568c0`), game block `0x555be0`, then `memcpy(snapshot, live, 0x140004)`. `SAVE_RestoreGame` `0x557130`: `memcpy(live, snapshot)`, 0xdeadbeef check, buffered list cleared, stickies `0x5558a0`, game block restore `0x556e90` ("MAIN checkpoint restore"); a kind-3 restore rebuilds the instance and sends message 0x23 (with the extra), then 0x2a | `SAVE_SaveGame` `0x821ff750`, `SAVE_RestoreGame` `0x821ff7a8`, game block restore `0x821ff1e0` | offline (code) |
+| One snapshot | there is one snapshot (the last `SAVE_SaveGame`), not one per reached checkpoint | same | offline (code) |
+| Dead bits | `+0x1357f8`, 0x7fc bytes (set `0x5559a0`, test `0x555a10`, mark `0x555a80`); run-time ids (>= 0x40000000: weapons, gear) have no dead bit | | offline (code) |
+| Save file I/O | open `0x6db690`: write = `CreateFileW`(GENERIC_WRITE, share 0, CREATE_ALWAYS, overlapped), read = (GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING); writer tick `0x6db810` (overlapped `WriteFile` `0x6db700`, poll `0x6db7a0`); on an error `0x6db956` closes and deletes the file. No retry, no temporary file: the slot is truncated in place | | offline (code) |
+| Autosave | every checkpoint: the handler `0x6a1a70` sets the countdown `[0xe7ee5c]` = 5 after `SAVE_SaveGame(0)`; the frame code `0x5d48e8` .. `0x5d490c` counts it down -> `0x789e40(0)` -> one file `Autosave.TRUSave`. Script autosaves (`uisavemenu` f5 / f6 = `0x77d880` / `0x77d8a0`) write the same single file | only the script calls `uisavemenu` f5 / f6 (`0x824cb058` / `0x824cb0c8`): one device file per autosave id; the checkpoint handler `0x82387328` sets no autosave | offline (code); PC file times = checkpoint + about 0.3 s (5 / 5, in game) |
+| "Continue" | never a manual save: in the same session the RAM snapshot (last checkpoint), after a restart `Autosave.TRUSave` (read once at boot, `0x789fc0`). Manual saves load only through "Load game" | `0x824916b8` takes the newest device entry whose DLC mark is 0 over all entries of the save list, so by code a newer manual save wins over the autosave | offline (code); Xbox: in game (emulator, TU) |
+| DLC mark | the PC never sets one: the only writer of game block `+0x1a4` is `0x5de01f` and it stores 0 | unit load callback `0x8229ac18`: level byte n of the unit info DTP (`+0x90`, 4.3) != 0 -> `+0x1a4` \|= 1 << (n - 1); the TU adds bit 0x10000000 for n == 11 (DLC 2). DLC 1 units have n = 10 (bit 0x200); `dlc2_treasure_room_cine` and `dlc2_costumes` have 0. "Continue" skips every save with `+0x1a4` != 0, so after the end of a DLC it loads the base game | offline (code, data); Xbox: in game (DLC 1 played to the end, 4 manual saves `+0x1a4` = 0x200, no autosave file, "Continue" loaded the base game) |
+
+| Game block field | Meaning | Level |
+|---|---|---|
+| `+0x0a` | version 0x0c2c | offline |
+| `+0x10` / `+0x90` | checkpoint record: unit name (char[128]) / checkpoint intro unique id (writer `0x555c20`, restore `0x556f38`) | offline (code) |
+| `+0x94` / `+0x114` | alternative record, used instead when word `+0x1f4` != 0 (meaning of `+0x1f4` not known) | offline (code) |
+| `+0x1a0` | play time (s) | offline |
+| `+0x1a4` | DLC mark (Xbox only, see above) | offline (code) |
+| `+0x1f2` / `+0x1f8` | chapter / autosave id (0 = manual save) | offline (code) |
+| `+0x20c` / `+0x20e` / `+0x210` | chosen costume words (cleared by the new-game block of a mission start, 4.4) | offline (code) |
+| `+0x424` + 20n | chapter table | offline |
+
+### 6.3 Sticky store
+
+| Item | PC | Level |
+|---|---|---|
+| StickyManager | impl `[0xa13f18]` (created `0x4b1440`), outer `[0xa13f1c]` | offline (code) |
+| Stores | int `[impl+0]` cap 0x200; bool `[impl+4]` cap 0x1000 (bits); float `[impl+8]` cap 0x80; overflow text "maximum number of stickies" | offline (code) |
+| Finder entry (12 bytes) | {u32 owner, u16 key Symbol, u8 kind, pad, u32 watcher}; `StickyFinder::Find` `0x4aee30` (linear, appends missing ids); CopyIDs `0x4abfd0`, restore `0x4aef10` | offline (code) |
+| Owner kinds | 0 intro unique id; 1 unit; 2 global script object (`u16 hdr+8 \| u16 hdr+0x4e << 16`, e.g. GameGlobals 0x012500ba) | offline (code) |
+| Accessors | bool get `0x4b08a0` / `0x7b35a0`, set `0x4b0900` / `0x7b3520`; int `0x4b1770` / `0x4b17c0`; float `0x4b1820` / `0x4b1870`; watchers `0x4af6d0` / `0x4af740` / `0x4af7b0` | offline (code) |
+| Key | the first word of the sticky member's init block | offline (code) |
+| `stickybool` get | script 69 f2 = `0x7b6220` -> `0x7b35a0`(member data {`+0` owner, `+4` u16 key, `+6` u8 kind, `+8` store, `+0xc` index}): the finder runs only while `+8` is 0, else it reads bit `[+0xc]` of `[[+8]+0x14]` with no check - a script that passes another member (a wrong member offset, 7.1) crashes there | offline (code + crash dump) |
+| Save tail | int ids `+0x13e9f8` / values `+0x13e1f8`; bool ids `+0x1361f4` / bits `+0x135ff4`; float ids `+0x13fbfc` / values `+0x13f9fc` | offline (code) |
+
+### 6.4 Checkpoints, restore order, inventory
+
+| Item | PC | Level |
+|---|---|---|
+| Checkpoint record | the last reached checkpoint is one 0x84-byte record {char unit[128], u32 checkpoint intro unique id} held three times: player tracker `[0xfadb58]+0x648` (player query 0x62), live game block `+0x10` and snapshot game block `+0x10` (`0x555be0` copies it from query 0x62 before the snapshot copy). The player birth takes the tracker record from the game block when `+0x90` != 0 | offline (code + memory dumps) |
+| Checkpoint set = message 0x196 | `checkpointbase` (script 3511) native f3 = `INSTANCE_Post`(own instance, 0x196, 1). Handler `0x6a1a70`: the previous record checkpoint gets 0x196(0) (switch off), record unit = the own unit's name, record id = instance `+0x58`, `SAVE_SaveGame(0)` at `0x6a1e12`, autosave countdown 5. `INSTANCE_Post` (`0x5b3750`) calls the instance's message function directly (no queue), so the save is done when the call returns. TU handler `0x82387328` does the same without the autosave | offline (code) |
+| Player placement | `0x5d40c0`(stream entry): player intro = the first intro of that unit with object `player`, else the costume object; that intro is rewritten to the costume object and id -1. Neither found -> fatal "Couldn't find a player object..". Checkpoint = the intro of this unit whose `+0x58` equals game block `+0x90` (any intro qualifies, a cinematic object too); id 0 -> the intro of object `checkpoint` / `invis_checkpoint` | offline (code) |
+| Save classes | classifier `0x556020` on the object DTP: `+4 & 2` or instance `+0x18 & 0x20000` -> never; `+4 & 0x400000` / `+8 & 0x800` -> dead bit first; player or `+0 & 0x80000000` -> full (block 3 when the current unit differs from the birth unit, the intro id is >= 0x40000000 or there is no intro record, else block 4); else block 5 (animation words only, no position) | offline (code) |
+| Block 3 / 4 fields | block 3 (`0x555370`): `+4` current unit, `+8` object, `+0xc` birth unit, `+0x10` link parent id (instance `+0x228`), `+0x14` intro id, `+0x18` / `+0x1c` flags, position / rotation, extra. Block 4 (`0x555470`): `+4` birth unit, `+0x10` link parent, `+0x14` intro id, position / rotation only if changed | offline (code) |
+| Restore order | unit load -> `0x5556d0` buffers the blocks 3 / 4 of that unit (table `0xc57258`, 0x800 slots) -> `0x555640` each pass: a block stays buffered while its object is not loaded or its link parent does not exist (`INSTANCE_Find` `0x5b3950`); unit not loaded -> slot removed (buffered again at the next load) | offline (code) |
+| Unit dump | `0x5c1c70`(unit, save): an instance whose current unit (`+0xe0`) is the unit is saved and removed; one whose birth unit (`+0xe4`) is the unit is saved and lives on, detached from its intro record. A movable object therefore disappears with the unit it currently stands in, not with its birth unit | offline (code) |
+| Birth suppression | the intro birth `0x5bcc30` skips an intro when the instance exists, a block 3 / 4 with its intro id exists (`0x555730`) or its dead bit is set: a block that never restores means the object is gone for good | offline (code) |
+| Inventory save | query 0x17 of the player (`0x709fd0`) writes the live game block: `+0x350` .. `+0x358` player fields, `+0x1a8` player unit, WeaponManager `0x6f5910`: `+0x48` 15 intro ids, `+0x84` 8 intro ids, `+0xa4` 6 u16 counts, `+0xbc` 6 floats | offline (code) |
+| Inventory restore | `0x715ef0`: each id -> `0x555f60`: the instance exists -> given now, else a waiting table `0xc592a8` (64 x 0x14; full = silently dropped) fired on every birth / restore. An item whose instance never comes back stays missing | offline (code) |
+| TU | none of these functions changes behaviour on the TU: `0x715ef0` = TU `0x823e8fd8` only shifts player-state offsets by 4 | offline (code) |
 
 ## 7. Scripts
 
@@ -183,6 +305,92 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Base pair | generalbank script 72, Xbox title update against PC patch: prototypes 3 / 4 at the same offsets, Xbox 2047 / 2048, PC 2108 / 2109. Over all 153 generalbank script pairs (142 paired by the name Symbol at `+8`, 11 by section id where the name finds no single PC script; a map that guesses the name 1974 of script 72 still pairs it by its id 72) these are the only votes for 2047 / 2048 (2 each, both in script 72), 0 contradicting; 2108 / 2109 are not the base-map name of any other Xbox Symbol | offline |
 | Rule | `tools/symbol_placeholder_fix.py`: a Symbol half (walker labels root name / `+0x4c`, state, prototype name, DataType userType, DataMember name) of a DLC script whose Xbox half is 2047 / 2048 and whose PC half is the placeholder 42047 / 42048 is set to 2108 / 2109; same script id (converter id map), same offset, same walker label, else reported and left alone | offline |
 | Visible? | not expected: the DLC copies of script 72 are not the instance the game uses (the resident script 72 of generalbank is; noted in the community fork, not re-checked here). Data parity with the base pair | offline / not checked in game |
+### 7.7 Script VM: opcodes and calls
+
+Code word = `opcode << 24 | operand`; interpreter and member operands in 7.1. Handlers read through the jump table
+`0x57e52c` (index opcode - 1).
+
+| Item | PC | Level |
+|---|---|---|
+| Stack and locals | op00 nop / line marker; op01 pop; op02 / op05 push word (op05 a relocated pointer); op03 push s24; op04 push byte; op06 / 07 / 08 / 0a push local u8 / u16 / u32; op09 address of a local | offline (code) |
+| Stores, strings, logic | op2e / op2f store byte / u32 (op2f skips address 0); op31 string assign; op3e / op3f int add / sub (`0x57d996` / `0x57d9a8`); op43 / op44 / op45 int `<` / `<=` / `==` (the first pushed value on the left, `0x57da36` / `0x57da4e` / `0x57da66`), op46 byte `==`; op4f strcmp; op50 / 51 / 52 NOT / AND / OR; op5c int -> float (`0x57dd57`) | offline (code) |
+| Flow | op63 jump, op64 jump if 0 (pops a byte): target = the word after the jump + 4 x s24 (`0x57de22`); op7b return; op7d set state and leave (`0x57e50d`); op7e cast along `[R+8]` (`0x57e720`); op80 wait N s (`0x57e27e`) | offline (code) |
+| Calls by function entry | the operand is a function entry (entry `+0` = prototype): op65 native (`0x57de34`: pops the object and the argument slots, pushes nothing, results through pointer arguments; a call through a null pointer at `0x57dea3` / `0x57deae` = an unbound native type), op66 on self (`0x57deb8` -> `CallFunction` `0x57ad10`), op69 on a popped object (`0x57df5a`, skips a null object), op71 on a popped object (`0x57dfd3`), op6b on a popped object and leave the loop (`0x57e2b0`), op6c on self and leave (`0x57e335`), op6f on a popped object and leave (`0x57e3da`) | offline (code) |
+| Calls by prototype (virtual) | u16 vtable index at prototype `+6`, looked up by `0x574990`: op68 self (`0x57df06`), op6a popped object (`0x57df7d`, vtable `[[obj+8]+0x3c]`), op6e self and leave (`0x57e3c4`), op70 popped object and leave (`0x57e419`); op67 / op6d (self) take two words: a pointer to a script root `+0x3c` (vtable size, compared with the index) and the prototype | offline (code) |
+| Calls into native types | in one converted DLC tree (PC natives from generalbank): op65 42 960, op66 10 706, op69 2 708, op6b 705, op67 43; a check that looks at op65 / op66 alone misses 3 498 of 57 164 (e.g. `g_binoculars` calls `screenshotsystem` by op69) | offline |
+| Member defaults | a member int without an init pointer keeps its default as the inline word at member entry `+0x10` (the runtime member entry shows the same word) | offline (code + memory dump) |
+| Script manager | `[0xcc4f5c]`; `ScriptObject` `+8` type, `+0xc` instance data; `CallFunction` `0x57b380` | offline (code) |
+| Code count word | the word in front of a function's code array (function entry `+0x18`, count at -4) is read by the link pass `0x57ee20` (only caller `0x54f255`), which binds the native types of the pending scripts and walks every function's code from `code` to `code + 4 x count`; the interpreter itself does not read it | offline (code) |
+
+### 7.8 Script section layout and count words
+
+| Item | PC | Level |
+|---|---|---|
+| Layout | root `+0x08` name, `+0x0c` native package, `+0x10` native name, `+0x14` self id, `+0x18` super id, `+0x20` states, `+0x2c` members, `+0x30` start function (sfi list), `+0x34` prototypes, `+0x38` functions, `+0x3c` vtable size, `+0x44` vtable. Member 20 bytes {DataType 12, u16 offset, name, init}; prototype 28 bytes {script, flags, callType, u16 vtIndex, name, args, ret}; function 28 bytes; an array's count is the word at its pointer - 4 (17 039 Xbox / PC pairs, `tools/script_conv.py`) | offline |
+| Port hazards | PC `uiscreen` (script 93) has 32 vtable slots, the Xbox 31; swapped u16 halves in counts; member init blocks; a base-class clash: a DLC rebuild of base class 8453 as 152 bytes against the resident class 12433 (3 300 bytes) crashed the unload at `0x5976a3` | offline (crash seen in game, fork build) |
+| sfi start list | stored from the last declared member to the first (Xbox and PC, compiler layout); the engine (`0x57c1e0`) builds exactly `count` entries from the front, so a short count drops the oldest members, and TU insertions push original base members to the end. "An old widget is gone / never drawn" or "a screen without a child or focus list" -> check the sfi count against the stored entries and the Xbox first | offline (code) |
+| Why count words get lost | `script_conv.Walk.root` walks the members and their init blocks before the start list, prototypes, functions and dependencies; an init block that ends right before an array swallows the array's count word (it is no pointer target) as an init word. Then (1) the converter converts that count with the class learned for the init label (an id map turned the g_pda count 13 into 12: the sonar crash), and (2) a tool that copies the PC words of an init node also copies the PC count (generalbank script 8:6: sfi 193 -> 182, plus three code counts of 8:6). Rule for every port tool: never copy or re-derive a word that is an array count in the Xbox walk - set it to the Xbox count or gate it | offline (the crash seen in game) |
+| Structural counts in a converted tree | over every same-size script pair of a whole converted DLC tree only `g_pda.drm` differed (DLC 1: 3 of 61 203 count words, DLC 2: 3 of 104 803); g_pda is rebuilt separately in the fork, so the converter leaves no wrong structural count elsewhere | offline |
+
+### 7.9 Natives
+
+| Native / type | PC | TU | Level |
+|---|---|---|---|
+| `dlc2data` (script 21239) | not in the exe | TU-only: f0 = byte GameTracker `+0x1244` (doppelganger mode), f1 = hint-box byte (only TU reader: the Guide pause listener `0x8248cea8`); the only nameless native type of the DLC scripts | offline (code) |
+| `achievement` (script 66) | binder `0x7abb80`, all 16 natives = `0x796620` (`jmp 0x6457a0`, an empty return) | 21 natives (binder `0x8249e990`); f16 .. f20 award the DLC achievements 47 / 54 / 55 / 56 / 57. Index -> achievement id (each native a 0x68-byte stub ending `li r4, id`): f0 1, f1 40, f2 41, f3 42, f4 43, f5 44, f6 45, f7 46, f8 2, f9 23, f10 24, f11 25, f12 27, f13 14, f14 17, f15 18 (retail = TU) | offline (code) |
+| `corebase` | f7 print `0x795e30`, f14 `0x795f30`; f15 and f16 = `0x79eb10` -> `0x60d630` = false | f16 = isPlatformXenon(): retail `0x82497c38` / TU `0x824c9fc8` return 1; f15 = 0 on all three. Every achievement script tests f16 | offline (code) |
+| Exe-awarded achievements | the PC keeps each function without its award block: chapter end `0x5561e0` (flags game block `+0x424` + 20k), reward pickup `0x5db6a0` (counts game block `+0x3ee90` + (kind x 16 + chapter) x 4), enemy hit `0x63aaa0`, chimney jump `0x75e350` (counter `+0x4ec`) | chapter end `0x821ff9b8`, rewards `0x8229fc08` (TU) | offline (code) |
+| `dlcsystem` | f0 = `0x54dc20` (always false); f1 -> `0x776cd0` -> file system `0x472b50` method `+8` (file exists); f1 decides which DLC mission slots and outfits are offered | | offline (code) |
+| `uigamedata` f34 | `0x7a0e10` (binder `0x7af0c0`): unit name | | offline (code) |
+| `larabase` | binder `0x7b5490`, 70 natives (0 .. 0x45); f36 = `0x79a290` -> `0x777dc0` reads GameTracker `+0x1244` | adds f70 .. f73 | offline (code) |
+| `instanceref` | `InstanceRef::Birth` `0x4ac0d0` | | offline (code) |
+| Music stop | `0x4aa490` (`push 0` -> `0x594320`) | `0x824ae8c8`, the same | offline (code) |
+| Group fade | native `0x79c6b0` -> `0x4aa7b0` -> `0x587770` | | offline (code) |
+| DLC native offsets | DLC scripts call natives at function-table offsets `+0x214` .. `+0x284`, past the end of the PC table | | offline |
+
+### 7.10 Script unit manager, events, notifications
+
+| Item | PC | TU | Level |
+|---|---|---|---|
+| `TRScriptUnitManager` | `0xa13eec`, vtable `0x860160`, unit list `[0xa13ef0]` | | offline (code) |
+| Instance event sender | `0x799390` (vtIndex in `[0x105b864]`); only caller `0x4b0850`: the instance, then every script unit | | offline (code) |
+| Who sends the death event (vt31) | Death Enter `0x66c500` (via `0x66c310`), LandDeath `0x66ccf0`, DrownDeath `0x66d890`, DeferredInstantDie `0x652630`, `0x624c60`, `0x6d3080`; not Despawn `0x61cda0`, ReallyRemoveInstance `0x5bc4e0`, RegenerateDeath | | offline (code) |
+| `PlayNotification` | `0x77a540` (`ret 4`, this `[0xfae880]`): loops the stream table (state 2), unit event vt23 via `[0x105b8e0]`, sender `0x79d650`. Script message 0x20 -> `0x768a20` (the only native PC caller) | `0x8247b0f0`, this `[0x829ca684]`; `0x82473928` drops a repeat of the last id, the PC does not | offline (code) |
+| Instance message switch | `0x5b6ba0` (needs instance `+0x280`): index message - 3 (3 .. 0x23), byte map `0x5b6d98`, targets `0x5b6d74` | | offline (code) |
+
+| Notification | Sent by (TU) | Effect in `dlc_yggdrasil_hall02` (level script 23101 f3 "OnNotification") | Level |
+|---|---|---|---|
+| 33 | enemy state Land slot 9 / the death check: a lethal hit on a regenerating enemy | shows the finisher hint `hint_17` once | offline (code) + in game (fork build, translated) |
+| 34 | RegenerateDeath Exit (slot 12, TU `0x8235e338`) on every exit | closes `hint_17` | offline (code) |
+| 38 | RegenerateDeath / Regenerate slot 10 (TU `0x8235e3a8` / `0x8235e998`): a type 16 (or type 1 sub 1) hit on a lying thrall with a companion -> death kind 7 | closes `hint_17` | offline (code) |
+| Rule | the PC sends none of the three; 33, 34 and 38 must come together: 33 alone leaves `hint_17` open and blocks the next tutorial hint | | in game (fork build) |
+
+### 7.11 State-chart VM (second VM)
+
+| Item | PC | Level |
+|---|---|---|
+| VM | a separate small VM for state-chart programs: interpreter `0x432b20` (byte map `0x432e48`, jump table `0x432df8`); native table `0x8ac128` (namespace 0: 7 natives, namespace 1: 102); context 0x2c bytes (ctor `0x437020`: `+0` code, `+4` top, `+8` pc, `+0xc` base, `+0x10` stack 0x200, `+0x14` frames, `+0x1c` owner); opcodes 0x47 .. 0x52 arithmetic / logic, 0x63 jump, 0x64 jump if false, 0x65 native, 0x7b return | offline (code) |
+| Converter faults | literal halves swapped and code words left unswapped, found only in `doppelganger_casual.drm` | offline |
+
+### 7.12 Log channels
+
+| Item | PC | Level |
+|---|---|---|
+| ScriptDebugger | only a log channel (`0x598760`, table `0xcda0d0`); all channel output goes to the `ret` stub `0x6457a0`. Port 9264 is the FMOD profiler (init flags 0x200080 at `0x586f67` / `0x586f91`), not a developer channel; no script debugger server exists in the exe | offline (code) |
+### 7.13 UI widget members and their init blocks (generalbank screens)
+
+Catalog and per-field evidence: `tools/ui_catalog.py`, `docs/CATALOGS.md` "UI script catalog". Offsets are from the
+init block (DataMember +16 -> word -> block). Same offsets on PC and Xbox TU (every check below passes on both).
+
+| Item | PC | Level |
+|---|---|---|
+| Member type | DataMember +8 (DataType union) is a kind-B id relocation of type 8 = the type's Script; the type name is that Script's nativeName (root +0x10). PC: `uibitmap` 89 (userType 320), `uitext` 92 (301), `uidebugtext` 91 (331), `uimeter` 204 (1343), `uidynamicbitmap` 245 (2703), `uirenderimage` 86 (306). Every screen script has super `uiscreen` (93) or a script derived from it | offline |
+| Common header | `uibitmap`, `uitext`, `uidebugtext`, `uimeter`, `uidynamicbitmap` share one header: +0x18 / +0x1c / +0x20 x, y, z (f32, UI units, centre 0, +y down, z = layer), +0x24..+0x2c a second vec3 (meaning unknown), +0x34 / +0x38 width, height (UI units), +0x40..+0x48 rotation in degrees, +0x4c colour ARGB | inferred (value ranges, texture aspect ratios, ring symmetry; not read from code) |
+| uibitmap +0x5c | texture section id: kind-A id relocation of type 5, names a texture section of the same DRM on every instance (PC 488, Xbox 324) | offline |
+| uitext +0x5c | locals.bin string index (all 534 valid; strings fit the screen) | offline |
+| uidebugtext +0x5c | internal pointer to the literal text | offline |
+| uirenderimage | own layout: +0x08 / +0x0c x, y and +0x14 / +0x18 width, height as screen fractions, +0x10 depth, +0x20 colour; +0x24 / +0x28 / +0x2c pointers to C strings, +0x28 = image name (`dlc_outfit_costume_a`..) | fractions and image name inferred; string pointers offline |
+| Negative control | with every offset moved by +4 or -4 all eight layout checks fail (`--selftest`) | offline |
 
 ## 9. Uber objects (state graph in a DTP)
 
@@ -258,6 +466,79 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 
 ## 13. Enemies
 
+### 13.1 Instance -> brain
+
+| Item | PC | TU | Level |
+|---|---|---|---|
+| Brain pointer | `[[inst+0x2d0]]+0x2ec` (0 = no brain); stored by the enemy init `0x63c190` at `0x63c215` | | offline (code) |
+| Brain | ctor `0x634020`, 0x5040 bytes | 0x50a0 bytes | offline (code) |
+| Has a brain | enemy data `[inst+0x50]` magic 0xdaf00018 with byte `+0x18` (tune count) > 0 (`0x63c1b5` .. `0x63c1d3`) | | offline (code) |
+| Function table | `0x8abbb8`: init `0x63c530`, process `0x638d40`, message `0x627a80` -> `0x6254b0` -> default handler `brain+0x1c44` = `0x63b330`; query `brain+0x1c48` = `0x632200` | | offline (code) |
+| Behaviour tree byte | `0x63c2e2`: 1 Creature, 2 CreatureVolumetric, 3 Thrall, else Soldier (tree vtables `0x857964` / `6c` / `74` / `7c`) | | offline (code) |
+| Intro data optional | the enemy init reads the intro data `inst+0x104` only behind NULL tests: tune select `0x637730` (no intro data -> tune id = object data `+0x10`, else intro data `+0x84` / `+0x68`) and the spawn setup `0x625200`. A spawned enemy without intro data gets brain, tune, senses and behaviour tree, but no patrol / spawn behaviour | | offline (code) |
+| Health at birth | init: brain ctor LP 1.0, tune `0x637730`, then the first tune record with a health record `+0x3c` -> `0x620cc0` -> LP `+0x2c64` / `+0x2c6c` by the EnemyHP step of the player tailoring (`[[0xc59264]+0x3ef98]`: easy / medium / hard value of the record); no record = LP 1.0. A spawned `viking_thrall` had LP 350 like the placed ones | | offline (code) + in game (fork build) |
+| Enemy objects | 26 objects carry enemy data: base 21 (`shark_blueshark`, `merc`, `merc_deux`, `bat_enemy`, `tiger`, `naga_green`, `naga_red`, `small_albino_spider`, `small_brown_spider`, `small_brown_spider_no_jump`, `panther_thrall`, `cat_panther`, `poacher`, `poacher_long_range`, `mayan_thrall`, `viking_thrall`, `giant_albino_tarantula`, `giant_albino_tarantula_blind`, `yeti_thrall`, `yeti_thrall_yggdrasil`, `shark_greenland`), DLC 1 `knight_thrall`, DLC 2 `viking_thrall_dlc2_`, `yeti_thrall_dlc2_`, `yeti_thrall_armored_dlc2_`, `viking_thrall_tutorial_dlc2_`; none in `jellyfish_a`, `amanda`, `natla_end`, `natla_thrall` | | offline |
+
+| Brain field | Meaning | Level |
+|---|---|---|
+| `+0x08` | AI gate bits (bit 0x800: the damage function returns at once) | offline (code) |
+| `+0x0c` | bit 0 melee flag, bit 1 "skip death check" | offline (code) |
+| `+0x168` / `+0x16c` | current tune / tune id | offline (code) |
+| `+0x170` / `+0x1a0` | EnemySensesControl / 12 sense slots of 0xe0 bytes | offline (code) |
+| `+0x11a0` | bits 1 / 2: get-up decision (13.2, state Land) | offline (code) |
+| `+0x11e0` / `+0x1254` | behaviour tree / state machine | offline (code) |
+| `+0x125c` / `+0x1260` | current state object, layer 0 / 1 | offline (code) |
+| `+0x18f8` / `+0x18fc` | requested state | offline (code) |
+| `+0x1c44` / `+0x1c48` | message / query handler | offline (code) |
+| `+0x2c60` | health component (`+0x2c64` LP, `+0x2c6c` health from the tune) | offline (code) |
+| `+0x2c84` | EnemyHP step the LP was computed for | offline (code) |
+| `+0x4e10` | EnemyTargeting | offline (code) |
+| TU block | TU only: `+0x2c7c`, `+0x5080` Vaulted clock start (ms), `+0x5084` saved time multiplier, `+0x5090` / `+0x5094` companion handle. The TU block sits before the brain's tail: TU `+0x5088` = PC `+0x5030` (shift 0x58), so the TU fields from about `+0x5030` on have no room in the PC brain | offline (code) |
+
+Tune (enemy data `+0x1c` array, count `+0x18`, default `+0x20`; names from the 69 retail getters
+`EnemyObjectDataControl::get_*`): `+0x1c` parent tune, `+0x30` senses, `+0x3c` health, `+0x58` wrestle, `+0x64`
+directionalDeath (regeneration data), `+0x68` .. `+0x70` rangedAttack1..3, `+0x80` .. `+0xac` meleeAttack1..12 (13.5),
+`+0x11c` spawn, `+0x13c` meleeController.
+
+### 13.2 Enemy state machine (not Lara's chart)
+
+State objects are static (name `(char*)[obj+8]`, name tree `[0xecfb4c]`, 79 names); `IsInState` `0x6711f0`. State
+data `(brain+0x1273 + (slot + 2 x layer) x 0x19c) & ~0xf`, data `+0x198` = state object (same on PC, retail and TU).
+Helpers: switch `0x671d30`, by object `0x63d4a0` (TU `0x8230bf78`), typed data `0x63d6e0`, refusing path `0x671080`.
+Vtable slots (18): 7 Enter, 8 / 9 per frame, 10 message, 11 query, 12 Exit, 13 interruption (Xbox the same).
+
+| State | PC object | Vtable / slots | TU | Level |
+|---|---|---|---|---|
+| Land | `0x8ae808` | `0x858c5c`; slot 9 `0x65afe0` (LP <= 0 -> LandDeath at `0x65b1aa`; LP > 0 and brain `+0x11a0` bit 1 and not bit 2 -> Getup) | slot 9 `0x82328aa0`, TU-only slot 13 `0x82329060` | offline (code) |
+| Getup | `0x8ae82c` | | `0x82779b20` | offline (code) |
+| Vaulted | `0x8ae8bc` | `0x858e14`; Enter `0x64fcf0`, anim end `0x64ff30` (calls the death check), message `0x64ffe0` | TU-only Enter `0x8232b630`, message case 0xbe `0x8232be54`, slot 11 `0x8232c068`, Exit `0x8232b930` | offline (code) |
+| Death | `0x8ae904` | `0x858edc`; slot 7 `0x66c500` (death event 31 via `0x66c310`); slot 8 `0x66c950` builds the chunkdoll | `0x8232cd50` | offline (code) |
+| LandDeath | `0x8ae928` | slot 7 `0x66ccf0` | `0x82779c1c` | offline (code) |
+| DrownDeath | | `0x66da90` | | offline (code) |
+| Attack / FinishAttack | `0x8ae970` / `0x8aeb20` | FinishAttack via `0x65c660` | | offline (code) |
+| MeleeAttack | `0x8aea00` | `0x85912c` (13.5) | `0x82779cf4` | offline (code) |
+| Fall | `0x8ae79c` | `0x858b34`, slot 9 `0x65adb0` (damage type 8) | | offline (code) |
+| RegenerateDeath | `0x8afa4c` | `0x85b0d4`; slot 7 Enter `0x67ed20`; slot 9 `0x67ee20` (clock >= wake -> Regenerate); slot 10 `0x682490` (only message 0x11c); slot 11 `0x682510`; slot 12 Exit `0x67eeb0` | vtable `0x8206ea40`, Enter `0x8235dff8`, slot 10 `0x8235e3a8` (TU-only), slot 12 `0x8235e338` | offline (code) |
+| Regenerate | `0x8afa70` | `0x85b134`; slot 7 Enter `0x67eef0`; slot 10 `0x682680` (message 0x11c: brain `+0xfe8` set and ShouldRegenerate `0x67f040` -> `0x614ee0`, else `0x65ac80`); slot 11 `0x67efe0`; slot 12 Exit `0x67ef80` | slot 10 `0x8235e998` | offline (code) |
+
+| Item | PC | TU | Level |
+|---|---|---|---|
+| In a death state | `IsInDeathState` `0x640e90` (Death, LandDeath, DeferredInstantDie, DrownDeath, Fade) | `0x82324700` | offline (code) |
+| Death switch | `0x641650` (cdecl, 7 arguments, `EnemyDeathSwitchData` 0x20 bytes, `+0x14` kind; kind from `0x613b40`: type 4 -> 7, 0xe -> 0, else 5). Its end `0x64170b` calls `0x63d6e0`(inst, Death, &data, 0) -> `0x671d30` (files the request; unless the current state refuses, the machine switches at once through `0x671c10`) | `0x823258c8`: inlines the same call with the same callee and arguments - no port needed | offline (code) |
+
+### 13.3 Damage
+
+| Item | PC | TU | Level |
+|---|---|---|---|
+| Damage function | `0x637590` cdecl, 7 arguments (inst, vector, f amount, reset, type `[esp+0x14]`, subtype, flags*: bit 0 death check, bit 1 stamina); brain `+8` bit 0x800 returns at once | `0x822f60e0` | offline (code) |
+| Type switch | `cmp esi, 0x10` at `0x637619`, byte table `0x6376c4`, jump table `0x6376b8`: A damage + death check `0x637630`, B stamina `0x637685`, C nothing `0x6376b1` | bound 0x1b, 28 entries: 17 -> nothing, 18..27 -> A. On PC 1.1 the DLC 2 types 18..27 do nothing (thralls never die); the exe chain stage `dmg` (`up.dmg` in `docs/EXE_PATCHES.md`) widens the switch as the TU | offline (code) + in game (thralls die with the stage) |
+| Type names | 0 Light, 1 Medium, 2 Heavy, 4 Explosion, 6 RigidBody, 8 Falling, 10 Fire, 11 Stamina (B); C: 3, 5, 7, 9, 12, 15 | Lara in DLC 2 (`doppelganger_casual` DTP 20212): combo 18..25, shadow moves 26 / 27, shadow step 17, finisher 1 / 4 | offline (code, data) |
+| Health component | `0x62e370`: a mask bit `+0x1c + (type >> 5) x 4` absorbs; else LP (`+4`) -= amount, `+8` += amount; then `0x62e180`; stamina `0x620ea0`. The one-hit-kill cheat byte `0xe91ffd` makes `0x62e39f` store LP 0 whatever the amount | `0x822f90b8` | offline (code) |
+| Hit message 0x11c | `0x63aaa0` (from `0x63ad50`): type = message `+0x50`, subtype `+0x64`, argument `+0x6e`; builder `0x63c9b0` (0x80 bytes, 22 arguments); Lara's senders `0x6e6840`, `0x71917d`, `0x71d871`, `0x75519e` | | offline (code) |
+| Kill | `0x6376e0` (amount = LP, flags 3; from `0x63831c`, type 6) | | offline (code) |
+| Damage to Lara | LP `[[0xfadb58]+0x628]`. `0x6f5030`(f amount, int type, source): returns in cheat / god mode; type 8 unscaled, types 8 and 5 skip the hit cooldown `+0x638`; then `0x6f4f70` (LP -= amount x the difficulty factor `[[0xe7ee50]+0x24]` entry `+0xc` unless raw), `+0x63c` = type (the last damage type, the only cause field; there is no "last attacker" field). Call sites by cause: `0x71f7b1` hit records, `0x741378` type 6 crush kill, `0x755397` type 3 drowning, `0x75d176` type 8 fall landing, `0x79412b` / `0x794284` type 8 script natives, `0x6ab89f` type 1 an object. Player message 0xd(n) -> `0x6f5140` = untyped damage | | offline (code) |
+| Instant death | `0x6f55a0`: stream flags \|= 0x80000, player tracker `+0x968` / `+0x960` \|= 0x8000, LP = 0, no type written; its only callers are the two slots of `DeathState` (scripted / volume deaths); the in-game frame serves the restart request at `0x5dfcba` | | offline (code) |
+
 ### 13.4 Chunkdoll owner id (thrall pieces)
 
 | Item | PC | Level |
@@ -269,6 +550,17 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Tree-wide | B281, every paired type-7 section of the 294 DRMs: aligned u16 words outside relocations that hold a DLC object id (822 .. 1045) on the Xbox and Xbox + 5 on the PC: 4 words in 4 DRMs - this one and the three extension owners `+0x08` of 13.7 | offline |
 | Source of the + 5 | the four B281 owner words with Xbox + 5 equal the converter's symbol id map (`dlc_generic.DlcIds.sym`, type 100) of the Xbox ids: 927 -> 932, 931 -> 936, 943 -> 948 (with our copy of `work/generic/idmap.json`); the object id remap (type 11) gives 927 / 931 / 943. A replay of the class choice of `generic_type0.lookup` with our copy of the type-7 table gives class `s16` (Xbox id kept) for all 7 DLC owner words (4 chunkdolls, 3 extensions; same key, shape `0H`), so which conversion path chose the symbol map was not traced. The base-id owners (yeti chunkdolls, 363) are right in B281 | hypothesis |
 | Effect | what the wrong owner id does in game is not known (no reader) | hypothesis |
+
+### 13.4.1 Chunkdoll piece records
+
+| Item | PC | Level |
+|---|---|---|
+| Readers | create chunkdoll `0x696f90` (retail `0x823769a0`, TU `0x823766c0`): D = `[[object]+0xc8]`, `D+0x18` s32 piece count N, `D+0x1c` -> N records of 0x14 bytes; spawn piece `0x696b90` (retail `0x823761d0`, TU `0x82375ea0`) reads per record `+0x00` u8 model index (-> birth `0x5bd270`, body create `0x497270`), `+0x01` u8, `+0x02` s16 bone A, `+0x04` s16 bone B, `+0x06` s16, `+0x08` f32 lerp A -> B, `+0x0c` pointer (relocated on both platforms), `+0x10` u32 flags (bit 0) | offline (code) |
+| PC bytes | each field little-endian: word `+0x0` {u8, u8, s16} -> Xbox bytes x0 x1 x3 x2; word `+0x4` {s16, s16} -> x1 x0 x3 x2; words `+0x8` / `+0x10` -> x3 x2 x1 x0. Base proof: `viking_thrall_chunkdoll` and `yeti_thrall_chunkdoll` (Xbox TU / layers vs PC patch / bigfile), 27 records, 108 words, 0 contradicting (`tools/chunkdoll_record_fix.py proof`) | offline |
+| Cause | the DLC 2 chunkdoll DTPs have no base twin of the same size (other piece counts), so they take the converter's generic `convert` route; for a record word `+0x0` of shape `HH` (e.g. `02 00 00 16`) several keys of the learned type-7 table hold a u16 pair, so model and the byte after it are swapped (`00 02 16 00` = model 0). Words of another shape get the right class, hence only some records (`tools/chunkdoll_record_fix.py explain`) | offline |
+| DLC data | the fork's own conversion: `viking_thrall_chunkdoll_dlc2_` DTP 24559 records 0 and 2, `yeti_thrall_armored_chunkdoll_dlc_2_` DTP 26190 record 0; `knight_thrall_chunkdoll` (DLC 1) DTP 20951 has the same class (set by `tools/analog_word_fix.py`). B281 was not counted; `tools/chunkdoll_record_fix.py scan` reports it | offline |
+| Rule | every word of every piece record := the typed PC bytes above, only where the PC word is another byte order of the Xbox word; a PC word that is no byte order of it stops the tool (UNEXPECTED). Header words of D and relocated words are never touched | offline |
+| Effect | a piece with model 0 is spawned with the wrong model; what that looks like in game was not recorded | hypothesis |
 
 ### 13.5 Melee attack records
 
@@ -368,6 +660,26 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | T-M2 Enter | slot 7 `0x65c7b0`: `0x65c9da` record+8 bit 24 -> `0x6224c0` (brain+8 \|= 0x800000), then `0x65c9ea` record+0x1f8 -> `0x618ee0` | `0x8232fb48`: plus `0x8232fd6c..0x8232fd8c` record+8 bit 2 clear -> brain+0xc \|= 1 (the bit of message 0xcb, PC `0x66670e`) | fork logs (plugin 0.6.4) |
 | T-M3 interruption | slot 13 `0x642f40`: record+8 bit 2, death states, Fall / Land / FinishAttack -> `0x670400`, else -1 | `0x82330830`: also Vaulted and, with the companion (`0x822da918`), RegenerateDeath -> `next ? [next+4] : 0` | fork logs (plugin 0.6.5 H5) |
 | Fix | exe chain stage 45 `melee` (`ours.melee`, on stage 44 `death`): code `0x1243960` (192 B, `.tucmb`), bits 14 / 15 of the mask `0x1243000` (default 0x3ffc -> 0xfffc, tested in byte `0x1243001`): jump table entries 0 / 5 -> `0x1243960` / `0x1243979`, `0x65c9ea` -> `0x1243997`, vtable `0x859160` -> `0x12439bf` (companion = stage 44 `0x12438b9`). Gates `check_melee.py` 35 / 35, `emu_melee.py` 71 / 71 | offline (exe not played) |
+### 13.14 Difficulty: player tailoring and the fixed legacy table
+
+What each difficulty value changes, read on the unpatched PC exe and the TU image; values from the data. The resets
+of the tailoring at a DLC start (TU) are described where they are ported (dialog accept case 8, generalbank script
+104).
+
+| Item | PC | TU | Level |
+|---|---|---|---|
+| Fields | game block `[0xc59264]` (save block 6, so saved with every save and in the checkpoint snapshot): `+0x3ef98` EnemyHP, `+0x3ef9c` AmmoAdj, `+0x3efa0` applied AmmoAdj (copy), `+0x3efa4` PlayerHP, `+0x3efa8` SavingGrabAdj, `+0x3efac` fifth value (no name string, no metric), byte `+0x3efb0` MetaIcon, byte `+0x3efb1` TrainingText, `+0x3ef94` (written by the new game, read only by native f18). Init `0x6e7500` (all 1 = Medium) from the new-game block; the mission start f27 `0x77e170` keeps `+0x3ef98` .. `+0x3efb1` over it | `[0x829be4a8]` `+0x3efa0` .. `+0x3efb9` (shift +8), `+0x3ef9c`; init inline in `0x821fe9a8` | offline (code) |
+| Natives | class `uiexperienceadjustmentmenu` (PC script 8:108 = TU 8:120, binder `0x7aede0`): f4 set TrainingText `0x6e7560`, f5 set MetaIcon `0x715e50`, f6 .. f10 set the five values `0x6e75a0` / `5e0` / `620` / `660` / `6a0` (0 .. 2 only), f11 / f12 get the two bytes, f13 .. f17 get the five values `0x6e7710` .. `0x6e7750`, f18 get `+0x3ef94` `0x6e76e0` | same function numbers | offline (code) |
+| EnemyHP | `0x620cc0`: enemy max LP = health record (tune `+0x3c`) float `+0` / `+4` / `+8` by the step (`0x6e77b0`; <= 0 -> `+4`; no record -> 1.0). The brain ctor `0x634020` stores the step at brain `+0x2c84`; the brain update `0x638d40`: step changed -> LP x= newMax / oldMax and `+0x2c84` = step, so a change applies to living enemies too | `0x822f8c18` (step test inline), `0x822d50a0`, `0x822db190` | offline (code) |
+| AmmoAdj | `0x6e7760`(object data) -> s16 `+0xe6` / `+0xe4` / `+0xe2` (step 0 / 1 / 2) = ammo cap of that weapon / ammo object; users `0x6cb11a`, `0x6ce134`, `0x6e808a` (clamp to the cap), `0x6e8186`, `0x6f5fde` .. `0x6f6008` (pickup: add s16 `+0xe8` up to the cap), `0x7161cc`. `0x6ee930`(weapon 0..5) reads the applied copy: Lara's tuning s16 `+0x848` + 2w (easy) / `+0x85c` + 2w (medium) / `+0x852` + 2w (hard), weapon 5 always `+0x866` | `0x823e8a60` = `0x6ee930` (a field shift in the tune only) | offline (code); the cap values were not read |
+| PlayerHP | Lara's max health = `[[0xe7ee50]+0x24]` entry [PlayerHP] `+8` (1.3 / 1.0 / 0.8) x tune `+0x44`; `0x6e7990` also x (1 + `[P+0x3ef10]` / `[0xe7ba38]`), a progress bonus of the save. A step change rescales the health (`0x6f529a`: old step `[0xfadf64]`, x newMax / oldMax) | `0x823e8408` (= `0x6e7990`) leaves the progress bonus out while the doppelganger flag (tracker `[0x829892b0]` `+0x1244`, DLC 2) is set; the PC always adds it (not ported) | offline (code) |
+| SavingGrabAdj | `0x75e5c0` (player state handler, tracker `+0xee8` == 1): button prompt `0x70cc50` with the time `[[0xe7ee50]+0x24]` entry [SavingGrabAdj] `+0x14` (90 / 50 / 15) + `[[0xfad764]+0x2e0]`; `0x70cc50` adds nothing while MetaIcon is 0 | `0x82460d10` the same | offline (code); the unit of the time is not known |
+| Fifth value `+0x3efac` | no exe reader, only native f17; the only script caller of f17 is the Croft Manor script PC 12059 = TU 16422 (`l3_main_bedroom`, `l3_chamberrockhall`) | `+0x3efb4` the same | offline (code) |
+| No other reader | the readers above are all exe readers of the fields (displacement scan) and of the getters (call scan): nothing for hints, auto-aim, checkpoints or spawns; the generator code reads none of them. Script callers of the class: generalbank PC 8:39 = TU 8:40 (the tailoring menu), PC 8:121 = TU 8:109, PC-only 8:262, TU 8:134 (main-menu DLC start reset, f9); f11 (TrainingText) also from PC 8:9 / TU 8:10 and DLC scripts 20089, 21240, 23101, 23118, 24540, 25393 | same | offline (code) |
+| Legacy difficulty index | `0x5d9e50` = int(option 0x22 `[0x8ab648]`), 3 -> 1. Option 0x22 is written only by the new game (1.0) and the profile load (from the player profile); no script native sets it, so it is **always 1 (Medium)**. Users of the same table `[[0xe7ee50]+0x24]`: `+0` (`0x63fc00`, `0x641438`), `+4` (`0x64dbc1` / `0x641458`), `+0xc` = damage to Lara (`0x6f4fac` in `0x6f4f70`, not with its no-scale flag) and the lethal-fall test (`0x6e7840` / `0x72fe20`), `+0x10` (`0x613d40`: a random 0 .. 99 against a value x the factor) | TU `0x823e8158` (= `0x6f4f70`) reads option 0x22 from the option table `0x8275a968` `+0x110`, 3 -> 1: the same | offline (code); the meaning of `+0` / `+4` / `+0x10` is not known |
+| Table `[[0xe7ee50]+0x24]` | GlobalInfo `+0x24` (generalbank DTP 2), entries `+0` .. `+0x14`: Easy 2 / 0.5 / 1.3 / 0.5 / 4.2 / 90; Medium 1 / 1 / 1 / 1 / 3.6 / 50; Hard 0.6 / 1.3 / 0.8 / 1.3 / 2.2 / 15 | equal | offline (data) |
+| Enemy health records | tune `+0x3c`, easy / medium / hard (Xbox = PC): `viking_thrall` 350 / 500 / 575, `yeti_thrall` 770 / 1100 / 1320, `merc` 320 / 450 / 540, `knight_thrall` (DLC 1) 350 / 500 / 575, `viking_thrall_dlc2_` and `viking_thrall_tutorial_dlc2_` 250 / 500 / 750, `yeti_thrall_dlc2_` 500 / 750 / 1000, `yeti_thrall_armored_dlc2_` 750 / 1000 / 1500 | | offline (data) |
+| Live check | 2026-12-11, fork build, `dlc_yggdrasil_hall02` started directly from the main menu (not through the dialog accept case 8, so no reset to Medium), fields read only: EnemyHP / AmmoAdj / PlayerHP / SavingGrabAdj / `[P+0x3ef10]` = 0 / 0 / 0 / 0 / 0, `[0xe7ba38]` = 6, option 0x22 = 1.0, doppelganger flag 1: Lara's max health 2600 = 1.3 x 2000 is the Easy PlayerHP step, not the progress bonus (an Xbox run in an emulator showed 2000) | - | in game (fork build) |
 
 ## 14. Markup, maps
 
@@ -402,6 +714,78 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | PC stage 7 | S7d: site `0x707fc8` `jmp` -> stub `0x123f5cb` (`.tuext`); K1 `0x123d9b0` = 47.4075 (two readers, S7d / S7e), K2 `0x123d9b4` (file `0x6279b4`) read only by `subss xmm2, [0x123d9b4]` at `0x123f62d`, behind `cmp eax, 0x16` at `0x123f5d2` | offline |
 | Fix | stage 43 `k2fix` (`work/ws/stage_k2fix/patch_k2fix.py`) on stage 42: K2 `08 8d 01 40` -> `9a 09 ed 43`, nothing else; `stage7_src.py` keeps the old K2_BITS so that the md5s of stages 8..42 stay | offline |
 | Effect | PR #77, the same word on the contributor's installed exe (Steam, 2026-12-12): she grabs and hangs at the intended height, the hard goo-corridor jump before the machine room succeeded first try; the stage 43 chain exe is not played | in game (contributor) |
+## 15. Navmesh (NavPower)
+
+### 15.1 Navigation image and areas
+
+| Item | PC | Level |
+|---|---|---|
+| Data | unit Level `+0x60` -> first dword 0xffffffff, image at `+4` -> AddResource `0x42e990` (called at `0x48c42f` / `0x48c499`) | offline (code) |
+| Image | resource 1 {0, 1, size, checksum, kind 0x10000}, u32 COUNT, COUNT resources of kind 0x20000. Little-endian on both platforms **except COUNT**, which is in the native order of the platform (82 base-game Xbox / PC pairs) | offline |
+| Conversion | a conversion that swaps COUNT like the payload breaks the image: the fork's own DLC conversion had 5 187 such words in 10 DLC 2 units and fixes them with a rule (navigation words = the Xbox bytes, COUNT swapped); the B289 kit has it right: all 22 unit DRMs with a navigation image (10 DLC 1, 12 DLC 2, 315 635 words) equal the Xbox image with COUNT swapped, 0 words differ (checked 2026-12-12) | offline |
+| Area | header `+0xc` size, `+0x10` checksum, `+0x30` end, `+0x48` / `+0x54` bounding box; area `+0` centre, `+0xc` normal, `+0x18` radius, `+0x30` edge count (low 7 bits) and flags, `+0x34` flags (0x1100 in every file), edges of 0x14 bytes from `+0x38` | offline |
+| Area `+0x30` bits | 0..6 edges, 7..16 island (0x3ff = none in files), 17..21 layer, 22..24 graph, **26 custom area** (hand-made, not generated; only copied), **27 blocked by an obstacle** (run time only, set by `0x413922` in `0x4137d0` when the obstacle penalty is >= 15) | offline (code) |
+| Area `+0x34` / `+0x2c` | `+0x34` byte 0 = OR of the obstacle flags, bits 8..11 = rounded obstacle penalty multiplier 1..15 (`0x4137d0`); `+0x2c` = usage mask: when non-zero the mover mask must hit it (`0x41bd12` / `0x41c102`) | offline (code) |
+| Pathfinder skip | bit 27 and (`+0x34` byte 0 & mover obstacle mask) != 0 -> the area is skipped, unless the mover already stands in a blocked area (`0x41bd26` / `0x41c0ea`) | offline (code) |
+| Obstacles | `0x48aa30` -> `0x41b5b0` -> `0x41af30` ("ObstacleDat::m_penaltyMult") -> BoxObstacle ctor `0x413340` (vtable `0x841c00`, `+0x10` penalty, `+0x14` flags); penalty 15.0 = full block. Which game objects place obstacles was not traced | offline (code) |
+| Runtime | planner `[0x8bf310]` -> 32 layers -> 8 graphs -> area block `[g+0x1c]`, size `[[g+0x18]+8]`, stride 0x38 + 0x14 x edges | offline (code) |
+
+### 15.2 DLC data and 3D images
+
+| Item | PC | Level |
+|---|---|---|
+| DLC statistics | 21 DLC units, 3 141 areas: bit 27 in no file; `+0x34` always 0x1100; `+0x2c` 0 except in bit-26 areas; bit 26 only in DLC 1 (209 areas, all `+0x2c` = 1: `dlc_caverns` 27, `dlc_caverns_hall` 133, `dlc_dungeonhallb` 9, `dlc_water_wheel` 10, `dlc_level1_start` 30), 133 of them face downward; DLC 2 has none | offline |
+| `dlc_yggdrasil_end` | the navigation of the end room was rebuilt for the DLC: 45 of its 600 areas are identical to base `l7_yggdrasil_end` (549 areas) | offline |
+| 3D image | Level `+0x68` points into the same navigation section as `+0x60`; first dword 1 = a 3D image follows, 0 = empty. 21 of the 119 listed units have one; every unit whose object list names a volumetric creature (`bat_enemy`, `shark_blueshark`, `shark_greenland`) has one, the only other is `dlc_dungeon`. The arena units `l7_helheim03`, `l7_yggdrasil_hall02`, `dlc_yggdrasil_hall02` have none | offline |
+| Navigation is unit data | the enemy DRMs carry no navigation; an enemy paths on the graphs of the loaded units | offline |
+
+### 15.3 Debug drawing left in the exe
+
+| Item | PC | Level |
+|---|---|---|
+| Renderer bridge | vtable `0x845224` (`[0x8c0f3c]`): slot 0 -> `DRAW_DrawLines` `0x5bfcd0`, slot 1 triangles `0x5bfa40`, slot 3 text = empty stub; frame hook `0x5da141` -> `0x42f900` gated by `[[0x8c0f0c]+0x10]` | offline (code) |
+| Switches | 39 BoolSettings (vtable `0x841144`), all 0 in `.bss`: `planner_areas` `0x8bf2e5`, `planner_areas_solid` `0x8bf2e6`, `planner_connectivity` `0x8bf2e7`, `area_normals` `0x8bf2ec`, `obstacles` `0x8bf308`, `recent_navprobes` `0x8bf309`, `draw_mover3d_path` `0x8bf006` | offline (code) |
+| Layer mask | `[0x88e454]` (file value 0xffffffff), read only by the planner draw `0x418680`; nothing is drawn unless a navigation layer is in the mask | offline (code) + in game (drawn with the switches and the mask set) |
+| Edge colours | `0x40c3a0`: light blue = edge type 0x200; red = area bit 27 on either side; orange = `+0x34` bits 8..11 > 1; yellow = bits 12..15 > 1; blue = bit 26 differs; magenta = bit 26; else green. Areas are filled with alpha 0.25 | offline (code) + in game (red edges = bit 27 seen in `dlc_yggdrasil_hall02` / `dlc_yggdrasil_end`) |
+## 17. Materials and shaders
+
+### 17.1 Material section (type 10)
+
+| Offset | Content | Level |
+|---|---|---|
+| `+0x28` / `+0x2c` / `+0x30` / `+0x34` | 4 shader lib ids (data) / `PCShaderLib*` (run time): PS pass 0 (depth / alpha test), PS pass 1, PS pass 2 (colour, lit), VS; 0 = empty | offline |
+| `+0x38` | blend type (5 additive SRCALPHA / ONE, 6 reverse subtract, 2 - 4 / 7 - 9 others; `0x527a80`) | offline (code) |
+| `+0x40` | bits 0x88 = translucent sort class only | offline (code) |
+| `+0x44` bit 1 | back-buffer users (153 / 153 such materials): render key 0x400 at `0x50fa54` -> list `+0x648` instead of `+0x628` (`0x503367`, terrain `0x5116f8`) | offline (code, data) |
+| `+0x4c` .. `+0x53` | per-pass bytes: `+0x51` ordinary texture records, `+0x52` all records; records [`+0x52`, `+0x52` + byte `+0x50`) are per-instance textures | offline |
+| `+0x58` / `+0x5c` | PS MaterialParams count / pointer -> PS c100 (`0x505acf`) | offline (code) |
+| `+0x68` / `+0x6c` | VS MaterialParams count / pointer -> VS c25 (`0x505c2a`); `+0x3c` is not a VS count | offline (code) |
+| Texture record | {u32 id, f32, u32 type, u8 kind, u8 slot, u16 filter}; kind 9 = back buffer, 10 = depth buffer (texture from `[[renderer+0xfa50]+0x46c+kind*4]`); a sampler without a record keeps the previous draw's texture. Set-up `0x505ad4` .. `0x505bb2`, bind `0x5076e0` (mip bias via `0x527840`) | offline (code) |
+| Per-instance records | kind 1 / 2 / 3 (terrain: three per-chunk atlases fetched at texcoord0.zw); the record holds a default id (PC 121 / 255 / 719, Xbox 119 / 288 / 147), the real texture comes from the terrain Y record's i32 x4 = indices into the terrain texture list. The terrain init `0x510780` resolves them into a 0x24-byte entry per Y record at `[obj+0x38]`; the draw (`0x510dd0` -> `0x505a90`, loop `0x505b80`) samples `entry[kind - 1]`, 0 -> the record default. Record word `+8` ("type") is not read by the bind loops | offline (code, data) |
+| Per-instance defaults | the id word `+0` is an id reference (type 5) like in the ordinary records; default ids pair Xbox 119 -> PC 121 (kind 1, 731 / 731 pairs), 288 -> 255 (kind 2, 265), 147 -> 719 (kind 3, 625); f32 / filter / type equal in all 1 736 paired per-instance records. The converter re-slots them like ordinary records, so a shader translation must map them too | offline (data) |
+| MaterialParams | the layouts differ between Xbox and PC per shader family (a per-lib-pair permutation / compaction); blind scaling gives wrong colours (green planks, red tints). When a PS is replaced by a translation, its MaterialParams become the Xbox values (missing vec4s appended, the block grows, relocations behind it shift) | offline + in game (the wrong colours) |
+
+### 17.2 Runtime objects
+
+| Item | PC | Level |
+|---|---|---|
+| MaterialSection | vtable `0x84c8d4`, hash {buckets `0x8a6ebc`, nodes `0x8a6ec4`}, bucket = id % buckets; node {next, id, PCMaterial*, data, refcount, size}; resolve `0x550ae0` / `0x550b20`; node write `0x551e84`; the **first loaded copy of a material id wins** (`0x551ec9`) | offline (code) |
+| PCMaterial | 0x1c bytes, vtable `0x849018`, ctor `0x505cf0` (RenderDevice `+0xa0` = `0x507180`); slot 0 `0x505980` clears all 4 libs if any lib has no D3D shader | offline (code) |
+| ShaderLibSection | vtable `0x84c874`, {`0x8a6ef0`, `0x8a6ef8`}; PCShaderLib vtable `0x849a78` (RenderDevice `+0xa8` = `0x5071f0`) | offline (code) |
+| Current material | `[0xa14188]` (written by `0x506b80` / `0x5066e0`) | offline (code) |
+| Loaded stream groups | vector {count `0x8aa5cc`, capacity `0x8aa5d0`, entries `0x8aa5d4`} (12 bytes: record (`+0xc` name), u32, u8 keep); load `0x5b8dc0`, streaming set `0x5b8fc0` | offline (code) |
+| Stream group content | stream groups hold only materials, shader libs, textures, terrain and tiny DTPs | offline (data) |
+
+### 17.3 Shader lib container (type 9) and registers
+
+| Item | Xbox / PC | Level |
+|---|---|---|
+| Entry | Xbox: `0xbaadf00d`, size, 8-byte hash, Xenos container (0x102a1100 PS / 0x102a1101 VS), constant table, microcode. PC: u32 word0, u32 size, hash, D3D9 tokens; **PC size word = (16 + code bytes) \| (dcl_cube sampler mask << 16)** (6 139 / 6 139 base libs) | offline |
+| Samplers | a declaration at s16 or above broke the driver at start-up: stay in s0 .. s15. s15 = fog / attenuation lookup `texld (v4.w, c54.z)` (the Xbox shaders read their `AttenuationSampler` s15 the same way); final colour `lerp(color, c0, fog)`. Xbox `p_Lights` uses 13 registers per light | offline + in game (the start-up failure) |
+| PS registers Xbox -> PC | MaterialParams c100 -> c100; MaterialOpacity c1 -> c98; TimeVector c33 -> c53; CameraPosition c35 -> c1; AlphaThreshold c4 -> c2; ScreenExtents c16 -> c51; DepthToW c36 -> c77; GlobalParams[7] c147; InstanceParams c132 | offline |
+| VS registers Xbox -> PC | MaterialParams c100 -> c25; TimeVector c98 -> c23; TexcoordScale c161 -> c254; CameraPos c16 -> c24; fogScaleAndOffset c96 -> c22; World / WVP / VP stay c4 / c0 / c12; the PC adds NormalScaleOffset c21, WorldToPSSM0 c81, SkinMatrices c85 + 168 | offline |
+| Permutation slots | pass-2 PS: Xbox 2 -> PC 8 (PC k <- Xbox k & 1); pass-0 PS: Xbox 2 -> PC 4 (PC 2 = depth permutation c78, PC 3 empty); VS 256 permutations, the PC lacks Xbox 40 - 42 / 104 - 106 / 168 - 170 / 232 - 234 and adds PSSM in 32 / 96 / 160 / 224; PC depth VS slots write z/w to TEXCOORD6. A missing permutation slot means the surface is not drawn | offline + in game (a DLC 1 water surface not drawn) |
+| Built-in exe shader libs | the PC keeps `.shad` blobs in `tru.exe` (e.g. ColorDOF `0x10d8fc0`; 13 constant tables). Xbox render device fields `rd+0xfd84` .. `+0xfdb0` (ctor `0x821afd78`): motion-blur VS lib `0x8272fc20` (4 shaders), velocity PS lib `0x82730e80`, post-fx lib `0x82710530` (22 shaders vs PC 4; slot 14 = camera motion blur, slots 12 / 13 = VSM blur). They are in no DRM: a port takes them from the exe image | offline (code) |
 
 ## 18. Sound
 
@@ -423,6 +807,35 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | Rule | the whole word `+0xc` raw (= the Xbox bytes). Base: 90 pairs, 172 nodes, 71 words raw only, 23 raw or u8u8u16, 78 uninformative, 0 against (`tools/soundplex_sequence_fix.py proof`) | offline |
 | DLC data (B289) | `dlc1_uo_crushers` DTP 20247 `+0x18c` / `+0x3bc`: Xbox `06 00 01 00`, PC `06 00 00 01` (u8 u8 u16); the repeat byte the engine reads is 6 on both, only `+0xe` / `+0xf` differ (no known reader). DLC 2: 0 | offline |
 | Visible? | not expected (the repeat byte is right); data parity, and the step's gate passes on the kit | offline |
+### 18.3 SoundPlex node types
+
+| Node | PC handler / layout | Level |
+|---|---|---|
+| Walker | `0x5920b0`, jump table `0x5923cc`, 14 types; node {u32 type, ptr data}. Null data on type 0 -> access violation at `0x592218`; a u16-swapped type word (e.g. 0xb0000) falls to the default and returns NULL without harm (seen in costume DTPs, `knight_thrall`, `adren_trap`) | offline (code) |
+| 0 TimeIn | walker case `0x5921f9`: allocates 0x1c bytes, reads only the f32 at data `+0`, ctor `0x583bf0` | offline (code) |
+| 1 Indirect | data -> DTP id of another tree | offline |
+| 2 Wave (leaf) | `0x591220`, see 18.1. Group table `[0x8a80d8]` indexed by params `+0x14`; the bounds check `0x591281` only logs, so a raw group value is an access violation. `+4` u8 = FMOD priority (getDefaults / setDefaults with priority 255 - byte); a u32-swapped `+4` word turns the byte into 0 and `+6` non-zero, which runs an extra channel-mode branch | offline (code) |
+| 4 Assign | `0x590970`, 0x48 bytes: `+0` child, `+4` .. `+0x3c` s32 / f32, `+0x40` s32 sound group (0 / -1 = inherit), `+0x44` {u8 max instances, u8 counter, u16} | offline (code) |
+| 5 Envelope | `0x590ce0`: data {`+0` child, `+4` u32 track count, `+8` -> track pointers, `+0xc` ptr}; allocates 16 x count (a raw count gave a 256 MB out-of-memory). Track {u16 parameter index, u16, ptr curve}; curve {s32 loop / hold start, s32 loop / hold end (-1 = none), u32 point count, points of 12 bytes {f32, f32 value, flags}}; flag bit 1 -> curve `+0` = point index, bit 2 -> curve `+4` | offline (code) |
+| 8 | data word is an id (surface variant) | offline |
+| 9 Modulation (name not confirmed) | walker case `0x592335` -> ctor `0x590f30`, update `0x592640`: data {`+0` child, `+4` byte bit 0, `+5` u8 record count, `+8` -> records of 0x1c bytes}; record {`+0` u16 selector (low byte 0xff = random `+0xc` .. `+0x10`; low nibble = input parameter; bits 8 - 11 = output slot; `& 0xf00 == 0x100` = add, else multiply; bits 12 - 13 mode), `+2` byte bit 0 = record off, `+4` .. `+0x10` f32, `+0x14` u32, `+0x18` ptr}. Xbox -> PC: data `+4` s32, record `+0` u16 swap (the type 9 rule of 2.2), `+0x14` s32 | offline (code, base pairs) |
+| 10 Sequence | ctor `0x58e070` (vtable `0x85127c`), update `0x593720`; data {u32 count, children, ptr, s8 repeat + 3 bytes}: repeat 0 = play the children for ever (18.2) | offline (code) |
+| 12 DSP | {child, u16 DSP kind, u16 0, params, 0}; chain `0x59219f` -> `0x58def0` -> `0x58dad0` -> `0x587620` (kinds 1 .. 11, table `0x5876fc`) -> FMOD createDSPByType; kind 7 -> FMOD type 5 = highpass (params `0x582ec0`: cutoff 2200 Hz, resonance 1.3334); an out-of-range kind gives no DSP and no crash. The DSP kind is a u16: `dlc_caverns_hall` DTP 23469 `+0x74` kept raw (0x0700) in the fork's own conversion gave no highpass | offline (code) |
+| Envelope flags (DLC 2) | `player_tru_dlc2_extension.drm` (shadow power loop sound): the envelope flags word must be the u16 pair (Xbox `00 03 00 00` -> PC `03 00 00 00`); u32-swapped there is no hold point | offline |
+
+### 18.4 Emitters and object sound slots
+
+| Item | PC | TU | Level |
+|---|---|---|---|
+| Anim event kind 0 | `0x5b99c0`: payload byte 0 = 0 -> emitter through `0x5935d0` (sound manager `[0x8a8100]`); the emitter joins the instance sound list `[inst+0x248]` only if payload byte 1 bit 0 is set, otherwise the handle is freed at once (a looping tree then never ends). Byte 0 = 1 -> `0x5953e0` (sound by section id; lookup `0x54df80` = `[0xc36f28 + id x 4]`) | `0x8226d900` with one more argument | offline (code) |
+| Sound by section id | `0x594fb0` / `0x594ff0` (AI attack sound) / `0x595050` pass the lookup result unchecked to `0x594ea0`, which uses it only as a hash key and as the data of the emitter `0x5935d0`; `0x5935d0` tests the data for 0. So "not found" (0) is safe on these paths; an id >= 0x8000 reads beyond the lookup table and faults | | offline (code + crash dump) |
+| Emitter | 0xb0 bytes, ctor `0x590860` (vtable `0x851240`, `+0x14` params block); `0x5935d0` sets `+0xc` = the SoundPlex section id and starts the walker `0x5920b0(data, &emitter+0x14, &emitter+0x50, emitter)` | | offline (code) |
+| Voice -> emitter | the wave node ctor `0x591220` keeps its 4th argument (the emitter) at node `+0x10` and plays the voice itself (`call 0x58bfc0` VoicePool::Play at `0x591351`, one stack argument = wave table entry `+4`, the sample object); before Play the node's params are replaced by a new 0x90-byte params object (ctor `0x5906e0`, the node's params kept at `+0x74`). Wave table: manager vtable `+0x64` = `0x584300`, entry = manager `+8` + id x 0x18, entry `+0` != 0 = loaded | | offline (code) |
+| Owning object | the instance whose sound list `[inst+0x248]` (`+0xc` slot table of 0xc bytes, slot = handle, `[handle]` = emitter; `+0x10` dynamic list, end node `[0xcd3bb8]`) holds the emitter; an emitter in no list was released at once by its starter | | offline (code) |
+| Anim event kind 2 | `0x5b9fd8` -> `0x5b69c0` (type table `0x5b6b30`) -> slot object `0x593d50`(slot, mode, p3, p4); instance sound object `0x58d6a0`: count `[obj+0xa8]`, table `[obj+0xac]` (8 bytes per slot) | `0x8226de00` with a 5th argument | offline (code) |
+| The TU's extra argument | kind 0 (arg 8) and kind 2 (arg 5): a segment (bone) remap only: when set and no matrix is given, the payload segment goes through `0x821cc2c8`(model, seg) - a table at model `+0x4c` of 3-byte entries {u8 a, u8 b, u8 n} swaps the bone ranges [a, a+n) and [b, b+n) (left / right pairs). The PC passes the segment unchanged: the emitter starts at / follows the other side's bone; volume, group and wave are the same | (TU) | offline (code) |
+| Embedded trees | the root of an anim event-list tree is the target of a kind-0 record's payload `+4` (internal relocation) with payload byte 0 = 0. Base Xbox: 2 398 event lists, 1 624 with sound roots (15 061 kind-0 sound records, 14 899 point at an Assign); their trees reach waves almost only through Indirect nodes, only 4 Wave leaves sit in an embedded tree (`tools/soundplex_wave_id_fix.py proof --embedded`) | | offline (data) |
+| Doppelganger anim sounds | the DLC 2 player's anim-event trees are not quieter than Lara's: tree volume (product of the Assign volumes) and first group of the started trees in the same ranges as `lara_casual` / `lara_jungle_a` (4 213 starts traced in game) | | offline (data) + in game (trace) |
 
 ## 19. Costumes
 

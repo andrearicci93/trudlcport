@@ -12,6 +12,7 @@ Moved out of the README. Player instructions: [INSTALL.md](INSTALL.md). Paths be
 | `docs/PIPELINE.md` | How the build is produced, layer by layer, and which script does what |
 | `docs/FINDINGS.md` | Verified technical knowledge about the file formats and the engine |
 | `docs/LINEAGE.md` | History of the build steps (B1 → B90) |
+| `docs/CATALOGS.md` | Offline catalogs built from your own game data (texture catalog: ids, owners, formats, previews, unresolved texture ids) |
 | `docs/AGENT_GUIDE.md` | A ready-made brief for a coding agent (Claude Code, Codex, …) to run or continue the project |
 | `tools/` | Converters (Xbox → PC), DRM reader/writer, shader translator pieces, exe patch tools, gates, VM helper scripts |
 | `work/ws/` | Workstream scripts (shader translation, cutscene fixes, giro5/6/7 layers, code-first reverse engineering helpers) |

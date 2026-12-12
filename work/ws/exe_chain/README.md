@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 37 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 46 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`.
@@ -10,7 +10,16 @@ reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain
 | Steamless output (input) | `56d1ce2dffa62f16354063da2df44d5a` | - |
 | B270 kit exe | `2b7ee74c37394be208195efd0952cd5f` | 35 `cs2` |
 | B274 | `eee91f786b7d198a51de2b2d7c7cddab` | 36 `tu616` |
-| current (B289) | `746e02d9da5cb2237d45f9ce26681fbd` | 37 `tu77bd80` |
+| B289 | `746e02d9da5cb2237d45f9ce26681fbd` | 37 `tu77bd80` |
+| B294 (limit tested in game, exe started): chunkdoll limit 8 in `.tucmb` | `85e9e2cce9f189462c3549a4728f26ed` | 38 `combat` |
+| B293 = #64 on B294 (not played): finisher Y states 1008 / 1015 in `.tufin` | `58129c149895a20e09cd371d8cdb1b1e` | 39 `fin1008` |
+| B297 (played 2026-12-10): Lara's state 1004 slot 1 (punch combo hit list) in `.tucmb` | `db5b55ed1c59cabb322bc3a5a607e5f1` | 40 `state1004` |
+| B298 (played 2026-12-10): splash main target, impulse gate, hit speed in `.tucmb` | `1148411a7f5e0c3210b1e01b08bce30b` | 41 `combat2` |
+| B299 (played 2026-12-10): tailoring reset to Medium in the dialog accept case 8, as the TU, in `.tucmb` | `c0730dfb0d935923576b699aead53b61` | 42 `difmedium` |
+| stage 43 (build, not played as a chain exe): type-22 attach drop K2 `.tuext` 0x123d9b4 = 474.075 as the TU (#77), one word | `3c500b5fc9c73f88fb74c979f57bd7a5` | 43 `k2fix` |
+| B301 (not played): the TU's death chain of the DLC 2 thralls (notifications 33 / 34 / 38, regeneration list, Land, T5) in `.tucmb` | `2b8fe4493979c6b4d555f164d9a28eb7` | 44 `death` |
+| B302 (not played): the TU's three changes to the enemy state MeleeAttack (T-M1 / T-M2 / T-M3) in `.tucmb` | `9b92cf01635594c5a9c91c39fd57b61b` | 45 `melee` |
+| current (B304, not played): the TU's three published climbing fixes (ledge corner, jump targets on vertical segments, edge probe) in `.tuclb` | `ff579bbe84db3413b6e8e6a8b2b8bb48` | 46 `climb` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -33,11 +42,39 @@ Inputs (your own files):
 `rebuild.py` copies the stage scripts into `work/ws/exe_chain/rebuild/src/`, replaces the `/path/to/…` placeholders there
 (the originals are not touched), runs every stage on the output of the previous one and prints one line per stage with
 the expected and the obtained MD5 (`SI` = equal). Outputs and the log go to `work/ws/exe_chain/rebuild/catena/`; they
-are game-derived files and stay out of the repository.
+are game-derived files and stay out of the repository. It exits 0 only when every stage is `SI`; a stage that is `NO`
+gives exit 1, and a stage whose script folder is missing from `DIRS` in `tools/rebuild.py` stops it before the first
+stage with exit 2.
 
 `rebuild.py solo` runs every stage on its own reference input exe; it needs the intermediate exes, which are not
 published. `tools/chain_diff.py` regenerates `PATCHES.tsv` and the per-stage deltas from the intermediate exes.
 `tools/run_gates.py` (emulator gates) needs crash dumps and helper scripts that are not in the repository.
+Stage 38 `combat` (B294) has its own gate with capstone only: `python -I -B work/ws/stage_combat/check_combat.py B289.exe NEW.exe`
+(it reads `NEW.json`, the manifest the stage script writes next to the output); `run_gates.py` lists it as the static
+single-exe gate `combat` (detail: `work/ws/stage_combat/README.md`). Stage 40 `state1004` has a static gate
+`check_state1004.py IN39.exe NEW.exe` and a unicorn gate `emu_state1004.py IN39.exe NEW.exe` (GATES `state1004` /
+`state1004emu`; detail: `work/ws/stage_combat/README_state1004.md`). Stage 41 `combat2` has a static gate
+`check_combat2.py IN40.exe NEW.exe` and a unicorn gate `emu_combat2.py IN40.exe NEW.exe` (GATES `combat2` / `combat2emu`;
+`state1004emu41` runs the stage 40 unicorn gate on the stage 41 output; detail: `work/ws/stage_combat/README_combat2.md`).
+Stage 42 `difmedium` has a static gate `check_difmedium.py IN41.exe NEW.exe` and a unicorn gate `emu_difmedium.py
+IN41.exe NEW.exe` (GATES `difmedium` / `difmediumemu`; `combat2emu42` runs the stage 41 unicorn gate on the stage 42
+output; detail: `work/ws/stage_combat/README_difmedium.md`).
+Stage 43 `k2fix` has a static gate `check_k2fix.py IN42.exe NEW.exe [--tu TU_IMAGE]` (only the 4 bytes of K2 changed,
+K2 = 474.075, one consumer: the S7d `subss` behind `cmp eax, 0x16`; with the flat TU image also the TU `lfs -0x1a54(r9)`
+proof; GATES `k2fix`, and `difmediumemu43` runs the stage 42 unicorn gate on the stage 43 output). On the stage 42 exe the
+gate fails on K2 (sanity case).
+Stage 44 `death` has a static gate `check_death.py IN43.exe NEW.exe` and a unicorn gate `emu_death.py IN43.exe NEW.exe`
+(GATES `death` / `deathemu`; `combat2emu44` / `difmediumemu44` run the stage 41 / 42 unicorn gates on the stage 44
+output, the single-exe gate `k2fix44` runs `check_k2fix.py NEW.exe`; detail: `work/ws/stage_combat/README_death.md`).
+Its script assembles with clang (`asmx.py`).
+Stage 45 `melee` has a static gate `check_melee.py IN44.exe NEW.exe` and a unicorn gate `emu_melee.py IN44.exe NEW.exe`
+(GATES `melee` / `meleeemu`; `deathemu45` runs the stage 44 unicorn gate on the stage 45 output, the single-exe gate
+`k2fix45` runs `check_k2fix.py NEW.exe`; detail: `work/ws/stage_combat/README_melee.md`). Its script assembles with clang
+(`asmx.py`).
+Stage 46 `climb` has a static gate `check_climb.py IN45.exe NEW.exe [NEW.json]` and a unicorn gate `emu_climb.py IN45.exe
+NEW.exe` (GATES `climb` / `climbemu`; `meleeemu46` runs the stage 45 unicorn gate on the stage 46 output, the single-exe
+gate `k2fix46` runs `check_k2fix.py NEW.exe`; detail: `work/ws/stage_climb/README_climb.md`). Its script assembles with
+clang (`asmx.py`).
 
 ## Stage scripts
 

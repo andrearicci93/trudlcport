@@ -1,11 +1,11 @@
-"""Generalbank title-update data: two additions of the Xbox title update (TU) to `generalbank.drm` that the PC
+"""Generalbank title-update data: three additions of the Xbox title update (TU) to `generalbank.drm` that the PC
 generalbank lacks. generalbank.drm is a base-game file, but the port rewrites it (the DLC needs TU content in it), so
-the TU values belong into the file the game loads. Both rules read their values from the player's own Xbox archives
+the TU values belong into the file the game loads. Every rule reads its values from the player's own Xbox archives
 at run time (TitleUpdate.000 minus the retail layer); nothing is typed in. Each rule is proven on the base game
 (`proof`, pinned counts) and every write is proven (only the planned section changes, only in the planned way,
 re-plan 0).
 
-Rules (applied in this order by `fix`, both only on generalbank.drm):
+Rules (applied in this order by `fix`, all only on generalbank.drm):
   inputmap    input action map (Xbox DTP 48, PC DTP 47): {u32 binding count, u32 -> bindings, u32 source count,
               u32 -> sources}; a binding is 4 bytes {action, set, source A, source B (0xff = none)}, a source a
               0x18-byte record {u8, u8, u16 code, 5 x u32}. The TU's DTP 48 = the retail DTP 48 + 6 bindings, all in
@@ -23,6 +23,24 @@ Rules (applied in this order by `fix`, both only on generalbank.drm):
               The old block stays as unused bytes, so no other pointer and no external relocation into DTP 2 changes.
               Refused when the PC list is not the retail list, the TU list does not start with it, or a TU-only id
               names another object in the PC object list (DLC ids >= 822 keep their Xbox id, tools/objlists.py).
+  tailoring   mission screen script (TU script 134 = PC script 104, function 9, branch "no game in progress": main
+              menu -> DLC -> level -> yes): the TU prints 'Resetting player tailoring to Medium difficulty.' (corebase
+              f7) and calls the five player adjustment setters (native script uiexperienceadjustmentmenu f6..f10, PC
+              exe 0x6e75a0 .. 0x6e76a0: EnemyHP, AmmoAdj, PlayerHP, SavingGrabAdj, fifth value) with 1 between the
+              internal call (op68) and the level test (op0e); the retail Xbox and the PC script have no such calls, so
+              a lowered step survives a DLC start from the menu (enemy health on Easy = half the DLC 2 thralls' hit
+              points). Fix: the TU block (op00 line markers dropped) is translated word by word into a block appended
+              to PC script 104, reached from the line marker right after f9's only op68 (now an op63; the marker is
+              the block's first word) and jumping on to the level test. Call targets are mapped by their native name
+              (TU and PC script with the same native, same function offset); the TU's member of the native type (no
+              init) becomes a new PC member at the next free instance offset, its entry copied from the PC member
+              that pairs with the TU member of another TU script (same type, TU name, member index, instance offset),
+              so the PC name comes from the PC file; members and dependencies are re-homed (appended copies, root
+              pointers +0x2c / +0x48 follow), the dependency list gets the native type as the TU's does, the
+              instance size grows by the member, f9's stackSize = max(PC, TU). Refused when the TU block is not
+              exactly print + five calls between op68 and op0e, the PC f9 has not exactly one op68 followed by a line
+              marker and the level test, a target has no unique PC native, the member pair is not unique, or the PC
+              script already holds part of it.
 
 Inputs (all produced by the repository's own tools):
   Xbox generalbank  tools/locals.py SRC 'tu' (TitleUpdate.000) and 'xbase' / 'xbase2' (retail), read with
@@ -48,7 +66,7 @@ sys.path.insert(0, HERE)
 import drm_reloc as R, drm_write as DW
 import objlists as OL
 
-RULES = ('inputmap', 'playerlist')
+RULES = ('inputmap', 'playerlist', 'tailoring')
 GB = 'generalbank.drm'
 MAP_XBOX, MAP_PC = 48, 47                   # input action map DTP: Xbox / PC id
 GI = 0xf0                                   # GlobalInfo in DTP 2
@@ -66,6 +84,14 @@ PROOF_EXPECT = {
     # so tools/objlists.py keeps its id)
     'playerlist': {'contra': 0, 'TU ids': 29, 'retail ids': 28, 'TU starts with retail': 1, 'TU only': 1,
                    'TU only named': 1, 'TU only kept by objlists': 1, 'PC base ids': 28, 'PC base = retail': 1},
+    # TU script 134 f9: print + 5 native calls (18 instructions without markers) between op68 and op0e; the retail
+    # Xbox script 134 has neither the text nor a call into the native; the PC base script 104 f9 has the anchor and
+    # none of it; the two call scripts (corebase, uiexperienceadjustmentmenu) and the member type map to unique PC
+    # natives, the member pair is unique; the TU f9 needs a larger stack than the PC f9
+    'tailoring': {'contra': 0, 'TU block instructions': 18, 'TU block prints': 1, 'TU block native calls': 5,
+                  'retail script 134': 1, 'retail text prints': 0, 'retail native calls': 0,
+                  'PC anchor (op68, marker, op0e)': 1, 'PC native calls': 0, 'PC text': 0, 'TU call scripts': 2,
+                  'TU call scripts mapped': 2, 'member pairs': 1, 'TU stackSize > PC': 1},
 }
 
 
@@ -109,7 +135,7 @@ def xbox_inputs():
         tl, e1 = player_list(T, 'be', GI)
         rl, e2 = player_list(Rt, 'be', GI)
         if e1 or e2: raise OSError('Xbox list not readable: TU %s, retail %s' % (e1, e2))
-        _X.update(tu_b=tu_b, tu_s=tu_s, rt_b=rt_b, rt_s=rt_s, tu_list=tl[2], rt_list=rl[2])
+        _X.update(tu_b=tu_b, tu_s=tu_s, rt_b=rt_b, rt_s=rt_s, tu_list=tl[2], rt_list=rl[2], T=T, Rt=Rt)
     return _X
 
 
@@ -310,6 +336,317 @@ def prove(raw, out, info, q2):
     return len(diff), len(bd) - len(ad)
 
 
+# ------------------------------------------------------------------------------------------------ tailoring
+TAIL = dict(pc='8:104', tu='8:134', func=9, native='uiexperienceadjustmentmenu',
+            text='Resetting player tailoring to Medium difficulty.', calls=5)
+PH_WORD = 0xBEEBBEEB                        # operand word of a relocated reference in a PC script
+BLOCK_OPS = (0x03, 0x04, 0x05, 0x0f, 0x65, 0x66)
+_EXTRA = None
+
+
+def key(s):
+    return '%d:%d' % (s.type, s.id)
+
+
+def _op(o, n=0):
+    return ((o & 0xff) << 24) | (n & 0xffffff)
+
+
+def _s24(v):
+    v &= 0xffffff
+    return v - (1 << 24) if v & 0x800000 else v
+
+
+def _cstr(d, a):
+    return bytes(d[a:d.index(b'\0', a)]).decode('latin-1')
+
+
+class Scr:
+    """one script section of a Drm (endian e): words, relocations, arrays, members, code ranges, instructions"""
+    def __init__(self, D, k, e):
+        global _EXTRA
+        import script_conv as SC
+        if _EXTRA is None: _EXTRA = dict(SC.Walk.EXTRA); _EXTRA[0x02] = 1      # op02 float literal
+        self.D, self.e, self.E = D, e, ('>' if e == 'be' else '<')
+        self.keys = [key(x) for x in D.sections]
+        if k not in self.keys: raise Refused('no script %s in the file' % k)
+        self.k = self.keys.index(k)
+        s = D.sections[self.k]
+        self.d, self.rel = bytes(s.data), R.parse(bytes(s.reloc), e)
+        self.it = dict(self.rel.internal)
+        self.ext = {so: (si, do) for si, so, do in self.rel.external}
+        self.ids = self.rel.id_offsets()
+        self.arr = {n: (t, c, sz) for n, t, c, sz in SC.Walk(self.d, self.rel, e).run().arrays}
+
+    def w(self, a): return struct.unpack_from(self.E + 'I', self.d, a)[0]
+    def h(self, a): return struct.unpack_from(self.E + 'H', self.d, a)[0]
+
+    def func(self, j):
+        t, n, sz = self.arr['funcs']
+        if j >= n: raise Refused('script has %d functions, no f%d' % (n, j))
+        return t + sz * j
+
+    def code_range(self, j):
+        ct = self.it.get(self.func(j) + 0x18)
+        if ct is None: raise Refused('f%d has no code' % j)
+        return ct, ct + 4 * self.w(ct - 4)
+
+    def instrs(self, lo, hi):
+        o = lo
+        while o < hi:
+            x = self.w(o); n = _EXTRA.get(x >> 24, 0)
+            yield o, x >> 24, x, [o + 4 * (q + 1) for q in range(n)]
+            o += 4 * (1 + n)
+
+    def members(self):
+        t, n, sz = self.arr['members']
+        return [dict(i=j, a=t + sz * j, tag=self.w(t + sz * j), ty=self.w(t + sz * j + 8), tyref=self.ids.get(t + sz * j + 8),
+                     off=self.h(t + sz * j + 12), name=self.h(t + sz * j + 14), init=self.it.get(t + sz * j + 16))
+                for j in range(n)]
+
+    def target(self, a):
+        si, do = self.ext[a]
+        return self.keys[si], do
+
+
+def natives(D, e):
+    """{section key: native name} of every native script type (root +0x10 -> name string)"""
+    out = {}
+    for s in D.sections:
+        if s.type != 8 or not s.data: continue
+        it = dict(R.parse(bytes(s.reloc), e).internal)
+        if 0x10 in it: out[key(s)] = _cstr(s.data, it[0x10])
+    return out
+
+
+def func_index(S, off):
+    t, n, sz = S.arr['funcs']
+    return (off - t) // sz if t <= off < t + n * sz and (off - t) % sz == 0 else None
+
+
+def tu_block(T):
+    """the TU block of script 134 f9: (Scr, instructions without op00 markers, member, (lo, hi), stackSize)"""
+    tu = Scr(T, TAIL['tu'], 'be'); tnat = natives(T, 'be')
+    lo, hi = tu.code_range(TAIL['func'])
+    ins = [x for x in tu.instrs(lo, hi) if x[1] != 0x00]
+    at = [j for j, x in enumerate(ins) if x[1] == 0x05 and x[3][0] in tu.it and _cstr(tu.d, tu.it[x[3][0]]) == TAIL['text']]
+    if len(at) != 1: raise Refused('TU script 134 f9: %d prints of the tailoring text (expected 1)' % len(at))
+    j0 = j = at[0]; calls = 0
+    while calls < TAIL['calls']:
+        j += 1
+        if j >= len(ins): raise Refused('TU script 134 f9: block runs past the function')
+        if ins[j][1] == 0x65:
+            if tnat.get(tu.target(ins[j][3][0])[0]) != TAIL['native']: raise Refused('TU +0x%x: call not into %s' % (ins[j][0], TAIL['native']))
+            calls += 1
+    block = ins[j0:j + 1]
+    if ins[j0 - 1][1] != 0x68 or ins[j + 1][1] != 0x0e:
+        raise Refused('TU block not between op68 and the level test (op%02x / op%02x)' % (ins[j0 - 1][1], ins[j + 1][1]))
+    bad = [x for x in block if x[1] not in BLOCK_OPS]
+    if bad: raise Refused('TU block: opcode %02x at +0x%x not handled' % (bad[0][1], bad[0][0]))
+    used = sorted({x[2] & 0xffffff for x in block if x[1] == 0x0f})
+    if len(used) != 1: raise Refused('TU block uses %d members (expected 1)' % len(used))
+    xm = {m['off']: m for m in tu.members()}[used[0]]
+    if xm['tyref'] != 8 or xm['init'] is not None or tnat.get('8:%d' % xm['ty']) != TAIL['native']:
+        raise Refused('TU member %d: not a %s member without init' % (xm['off'], TAIL['native']))
+    return tu, block, xm, (block[0][0], block[-1][0] + 4 * (1 + len(block[-1][3]))), tu.h(tu.func(TAIL['func']) + 10)
+
+
+def pc_site(pc):
+    """f9's only op68 in PC script 104 -> (site = the line marker after it, the level test after the marker)"""
+    lo, hi = pc.code_range(TAIL['func'])
+    p68 = [x for x in pc.instrs(lo, hi) if x[1] == 0x68]
+    if len(p68) != 1: raise Refused('PC script 104 f9: %d op68 (expected 1)' % len(p68))
+    site = p68[0][0] + 8
+    return site, pc.w(site), pc.w(site + 4)
+
+
+def native_map(T, P):
+    """{TU native script key: PC script key} for every native name both files hold exactly once"""
+    tn, pn = natives(T, 'be'), natives(P, 'le')
+    tc, pcn = collections.Counter(tn.values()), collections.Counter(pn.values())
+    pk = {v: k for k, v in pn.items()}
+    return {k: pk[v] for k, v in tn.items() if tc[v] == 1 and pcn[v] == 1}
+
+
+def member_template(T, P, xm, pty):
+    """the PC member that pairs with the TU member: (TU script, PC script, index, offset, PC member) list"""
+    pmem = []
+    for q in P.sections:
+        if q.type != 8 or not q.data: continue
+        ps = Scr(P, key(q), 'le')
+        if 'members' in ps.arr: pmem += [(key(q), x) for x in ps.members() if x['tyref'] == 8 and x['ty'] == pty]
+    pairs = []
+    for s in T.sections:
+        if s.type != 8 or not s.data or key(s) == TAIL['tu']: continue
+        ts = Scr(T, key(s), 'be')
+        if 'members' not in ts.arr: continue
+        for m in ts.members():
+            if m['tyref'] == 8 and m['ty'] == xm['ty'] and m['name'] == xm['name']:
+                pairs += [(key(s), qk, m['i'], m['off'], x) for qk, x in pmem if x['i'] == m['i'] and x['off'] == m['off']]
+    return pairs
+
+
+def plan_tailoring(D, X):
+    T = X['T']
+    tu, block, xm, (tlo, thi), tst = tu_block(T)
+    pc = Scr(D, TAIL['pc'], 'le')
+    nmap = native_map(T, D)
+    pnat = natives(D, 'le')
+    k108 = [k for k, v in pnat.items() if v == TAIL['native']]
+    if len(k108) != 1: raise Refused('PC: %d scripts of native %s' % (len(k108), TAIL['native']))
+    k108 = k108[0]; pty = int(k108.split(':')[1])
+    calls = sum(1 for si, so, do in pc.rel.external if pc.keys[si] == k108)
+    has_text = TAIL['text'].encode('latin-1') + b'\0' in pc.d
+    has_member = any(m['tyref'] == 8 and m['ty'] == pty for m in pc.members())
+    lines = ['TU script 134 f9 block +0x%x..+0x%x: %d instructions (op00 markers dropped), between op68 and op0e'
+             % (tlo, thi, len(block))]
+    if calls == TAIL['calls'] and has_text and has_member:
+        lines.append('PC script 104 already calls %s %d times, has the text and the member' % (TAIL['native'], calls))
+        return dict(status='done', added=[], lines=lines)
+    if calls or has_text or has_member:
+        raise Refused('PC script 104 holds part of the block (calls %d, text %s, member %s)' % (calls, has_text, has_member))
+    site, sw, nw = pc_site(pc)
+    if sw >> 24 != 0x00 or nw >> 24 != 0x0e:
+        raise Refused('PC script 104 +0x%x: %08x %08x, not a line marker and the level test after the op68' % (site, sw, nw))
+    mapped = []
+    for o, opc, x, ex in block:
+        if opc not in (0x65, 0x66): continue
+        tk, to = tu.target(ex[0])
+        pk = nmap.get(tk)
+        if pk is None: raise Refused('TU call target %s: no unique PC script of the same native' % tk)
+        fj = func_index(tu if tk == TAIL['tu'] else Scr(T, tk, 'be'), to)
+        if fj is None or func_index(Scr(D, pk, 'le'), to) != fj:
+            raise Refused('TU %s +0x%x: no function entry at the same PC offset in %s' % (tk, to, pk))
+        mapped.append((o, pk, to, '%s f%d -> PC %s f%d' % (tk, fj, pk, fj)))
+    if nmap.get('8:%d' % xm['ty']) != k108: raise Refused('TU member type 8:%d does not map to %s' % (xm['ty'], k108))
+    pairs = member_template(T, D, xm, pty)
+    if len(pairs) != 1: raise Refused('member name: %d TU / PC script pairs (expected 1)' % len(pairs))
+    tk_, pk_, mi, moff, tmpl = pairs[0]
+    if tmpl['tag'] != xm['tag'] or tmpl['init'] is not None: raise Refused('template member %s m%d differs' % (pk_, mi))
+    size, align = pc.h(0x1c), pc.h(0x1e)
+    new_off = (size + align - 1) // align * align if align else size
+    f9 = pc.func(TAIL['func']); pst = pc.h(f9 + 10)
+    lines += ['call %s' % m[3] for m in mapped]
+    lines.append('member TU %d (type 8:%d, name %d) -> new PC %d (type %s, name %d: TU %s m%d = PC %s m%d, offset %d); '
+                 'instance size %d -> %d' % (xm['off'], xm['ty'], xm['name'], new_off, k108, tmpl['name'], tk_, mi, pk_, mi,
+                                            moff, size, new_off + 4))
+    lines.append('site +0x%x (line marker %08x after f9\'s op68) -> op63 to the block; the block jumps on to the level '
+                 'test +0x%x; f9 stackSize %d -> %d' % (site, sw, site + 4, pst, max(pst, tst)))
+    return dict(status='todo', added=['tailoring block'], lines=lines, block=[(o, opc, x, ex) for o, opc, x, ex in block],
+                mapped={m[0]: (m[1], m[2]) for m in mapped}, site=site, site_word=sw, k108=k108, pty=pty, tmpl_script=pk_,
+                tmpl_a=tmpl['a'], tmpl_name=tmpl['name'], new_off=new_off, size=size, pst=pst, tst=tst,
+                section=pc.k)
+
+
+def apply_tailoring(raw, info):
+    D = DW.read(raw, 'le')
+    pc = Scr(D, TAIL['pc'], 'le'); tsrc = Scr(D, info['tmpl_script'], 'le')
+    d = bytearray(pc.d); r = R.parse(bytes(D.sections[pc.k].reloc), 'le')
+    old_len = len(d)
+
+    def pad():
+        while len(d) % 4: d.append(0)
+
+    def dup(lo, hi, delta):
+        r.internal += [(a + delta, t) for a, t in list(r.internal) if lo <= a < hi]
+        r.external += [(si, a + delta, dd) for si, a, dd in list(r.external) if lo <= a < hi]
+        r.idref += [(t, a + delta) for t, a in list(r.idref) if lo <= a < hi]
+        r.idref_a += [(t, a + delta) for t, a in list(r.idref_a) if lo <= a < hi]
+
+    def retarget(a, t):
+        n0 = len(r.internal)
+        r.internal = [(x, y) for x, y in r.internal if x != a]
+        assert len(r.internal) == n0 - 1, 'no internal pointer at +0x%x' % a
+        r.internal.append((a, t))
+
+    pad()
+    stro = len(d); d += TAIL['text'].encode('latin-1') + b'\0'; pad()
+    mt, mn, msz = pc.arr['members']
+    assert msz == 20, 'member entry size %d' % msz
+    d += struct.pack('<I', mn + 1); nmt = len(d)
+    d += pc.d[mt:mt + msz * mn]; dup(mt, mt + msz * mn, nmt - mt)
+    na = len(d); d += tsrc.d[info['tmpl_a']:info['tmpl_a'] + 12] + struct.pack('<HHI', info['new_off'], info['tmpl_name'], 0)
+    r.idref.append((8, na + 8))
+    retarget(0x2c, nmt)
+    dt, dn, _ = pc.arr['deps']
+    d += struct.pack('<I', dn + 1); ndt = len(d)
+    d += pc.d[dt:dt + 4 * dn]; dup(dt, dt + 4 * dn, ndt - dt)
+    d += struct.pack('<I', info['pty']); r.idref.append((8, ndt + 4 * dn))
+    retarget(0x48, ndt)
+    code = [(info['site_word'], None)]                       # the moved line marker
+    for o, opc, x, ex in info['block']:
+        if opc in (0x03, 0x04): code.append((x, None))
+        elif opc == 0x05: code.append((x, None)); code.append((PH_WORD, ('int', stro)))
+        elif opc == 0x0f: code.append((_op(0x0f, info['new_off']), None))
+        else:
+            pk, po = info['mapped'][o]
+            code.append((x, None)); code.append((PH_WORD, ('ext', pc.keys.index(pk), po)))
+    blk = len(d)
+    back = info['site'] + 4
+    code.append((_op(0x63, (back - (blk + 4 * len(code) + 4)) // 4), None))
+    for j, (x, rel) in enumerate(code):
+        a = blk + 4 * j
+        d += struct.pack('<I', x)
+        if rel and rel[0] == 'int': r.internal.append((a, rel[1]))
+        elif rel and rel[0] == 'ext': r.external.append((rel[1], a, rel[2]))
+    struct.pack_into('<I', d, info['site'], _op(0x63, (blk - (info['site'] + 4)) // 4))
+    struct.pack_into('<H', d, 0x1c, info['new_off'] + 4)
+    f9 = pc.func(TAIL['func'])
+    if info['tst'] > info['pst']: struct.pack_into('<H', d, f9 + 10, info['tst'])
+    D.sections[pc.k].data = bytes(d); D.sections[pc.k].reloc = R.write(r, 'le')
+    info.update(old_len=old_len, block_at=blk, words=len(code), string_at=stro, members_at=nmt, deps_at=ndt)
+    out = D.write('le')
+    if raw[:4] == b'CDRM': out = DW.cdrm_encode(out, 'le')
+    return out
+
+
+def prove_tailoring(raw, out, info, X):
+    """every other section unchanged; in script 104 only the planned old words / root pointers changed, everything
+    else appended; the appended block decoded from the file = the TU block (opcodes, operands, call targets)"""
+    A, B = DW.read(raw, 'le'), DW.read(out, 'le')
+    assert len(A.sections) == len(B.sections) and A.names == B.names and A.pad == B.pad, 'file layout changed'
+    k = info['section']
+    for j, (a, b) in enumerate(zip(A.sections, B.sections)):
+        if j == k: continue
+        assert (a.type, a.id, a.flags, a.ver, a.spec, a.pad, bytes(a.reloc), bytes(a.data)) == \
+               (b.type, b.id, b.flags, b.ver, b.spec, b.pad, bytes(b.reloc), bytes(b.data)), 'section %d changed' % j
+    a, b = A.sections[k], B.sections[k]
+    assert (a.type, a.id, a.flags, a.ver, a.spec, a.pad) == (b.type, b.id, b.flags, b.ver, b.spec, b.pad), 'header changed'
+    ad, bd = bytes(a.data), bytes(b.data)
+    pa, pb = Scr(A, TAIL['pc'], 'le'), Scr(B, TAIL['pc'], 'le')
+    f9 = pa.func(TAIL['func'])
+    allowed = {info['site'], 0x1c} | ({f9 + 8} if info['tst'] > info['pst'] else set())
+    diff = sorted({i // 4 * 4 for i in range(len(ad)) if ad[i] != bd[i]})
+    assert set(diff) <= allowed, 'script 104 old words changed outside the plan: %s' % [hex(x) for x in diff if x not in allowed]
+    ra, rb = R.parse(bytes(a.reloc), 'le'), R.parse(bytes(b.reloc), 'le')
+    ia, ib = dict(ra.internal), dict(rb.internal)
+    assert all(ib.get(o) == ia[o] for o in ia if o not in (0x2c, 0x48)), 'old internal pointers changed'
+    assert ib[0x2c] == info['members_at'] and ib[0x48] == info['deps_at'], 'root pointers'
+    assert set(ra.external) <= set(rb.external) and set(ra.idref) <= set(rb.idref), 'old relocations lost'
+    assert all(o >= len(ad) for o in set(ib) - set(ia)), 'new internal pointer inside the old data'
+    assert all(so >= len(ad) for si, so, do in set(rb.external) - set(ra.external)), 'new external pointer inside the old data'
+    # the block, decoded from the written file
+    site = info['site']; sw = pb.w(site)
+    assert sw >> 24 == 0x63 and site + 4 + 4 * _s24(sw) == info['block_at'], 'site does not jump to the block'
+    got = list(pb.instrs(info['block_at'], info['block_at'] + 4 * info['words']))
+    assert got[0][2] == info['site_word'], 'moved line marker'
+    tail = got[-1]
+    assert tail[1] == 0x63 and tail[0] + 4 + 4 * _s24(tail[2]) == site + 4 and pb.w(site + 4) >> 24 == 0x0e, 'way back'
+    tu = Scr(X['T'], TAIL['tu'], 'be')
+    body = got[1:-1]
+    assert len(body) == len(info['block']), 'block length %d / TU %d' % (len(body), len(info['block']))
+    for (o, opc, x, ex), (to_, topc, tx, tex) in zip(body, info['block']):
+        assert opc == topc, '+0x%x op%02x / TU op%02x' % (o, opc, topc)
+        if opc == 0x0f: assert x & 0xffffff == info['new_off'], 'member operand'
+        else: assert x == tx, '+0x%x word %08x / TU %08x' % (o, x, tx)
+        if opc == 0x05: assert _cstr(bd, pb.it[ex[0]]) == _cstr(tu.d, tu.it[tex[0]]), 'text'
+        if opc in (0x65, 0x66): assert pb.target(ex[0]) == info['mapped'][to_], 'call target'
+    m = [x for x in pb.members() if x['off'] == info['new_off']]
+    assert len(m) == 1 and m[0]['tyref'] == 8 and m[0]['ty'] == info['pty'] and m[0]['name'] == info['tmpl_name'], 'member'
+    assert pb.h(0x1c) == info['new_off'] + 4 and pb.h(pb.func(TAIL['func']) + 10) == max(info['pst'], info['tst']), 'sizes'
+    return len(bd) - len(ad)
+
+
 # ------------------------------------------------------------------------------------------------ proof
 def proof_counts(rule):
     """base counts of one rule; 'contra' = base cases against the rule (must be 0)"""
@@ -358,7 +695,47 @@ def proof_counts(rule):
         got['PC base ids'] = len(ids); got['PC base = retail'] = int(ids == rt)
         if ids != rt: got['contra'] += 1
         return dict(got)
+    if rule == 'tailoring':
+        return tailoring_counts(X, P, got)
     raise SystemExit('rule? %s' % rule)
+
+
+def tailoring_counts(X, P, got):
+    """TU block found (print + 5 calls between op68 and op0e), the retail Xbox script has no print of the text and no
+    call into the native, the PC base f9 has the anchor, no call / member / text yet, the call targets and the member
+    type map to unique PC natives, the member pair is unique"""
+    T, Rt = X['T'], X['Rt']
+    try:
+        tu, block, xm, _, tst = tu_block(T)
+    except Refused:
+        got['contra'] += 1; return dict(got)
+    got['TU block instructions'] = len(block)
+    got['TU block prints'] = sum(1 for x in block if x[1] == 0x05)
+    got['TU block native calls'] = sum(1 for x in block if x[1] == 0x65)
+    rn = natives(Rt, 'be')
+    try:
+        rs = Scr(Rt, TAIL['tu'], 'be')
+        got['retail script 134'] = 1
+        got['retail text prints'] = int(TAIL['text'].encode('latin-1') + b'\0' in rs.d)
+        got['retail native calls'] = sum(1 for si, so, do in rs.rel.external if rn.get(rs.keys[si]) == TAIL['native'])
+    except Refused:
+        got['retail script 134'] = 0; got['retail text prints'] = 0; got['retail native calls'] = 0
+    got['contra'] += got['retail text prints'] + got['retail native calls']
+    pc = Scr(P, TAIL['pc'], 'le'); pn = natives(P, 'le')
+    site, sw, nw = pc_site(pc)
+    got['PC anchor (op68, marker, op0e)'] = int(sw >> 24 == 0x00 and nw >> 24 == 0x0e)
+    got['PC native calls'] = sum(1 for si, so, do in pc.rel.external if pn.get(pc.keys[si]) == TAIL['native'])
+    got['PC text'] = int(TAIL['text'].encode('latin-1') + b'\0' in pc.d)
+    nmap = native_map(T, P)
+    targets = {tu.target(x[3][0])[0] for x in block if x[1] in (0x65, 0x66)}
+    got['TU call scripts'] = len(targets)
+    got['TU call scripts mapped'] = sum(1 for t in targets if t in nmap)
+    pty = [k for k, v in pn.items() if v == TAIL['native']]
+    got['member pairs'] = len(member_template(T, P, xm, int(pty[0].split(':')[1]))) if len(pty) == 1 else 0
+    got['TU stackSize > PC'] = int(tst > pc.h(pc.func(TAIL['func']) + 10))
+    got['contra'] += (1 - got['PC anchor (op68, marker, op0e)']) + got['PC native calls'] + got['PC text'] + \
+        (got['TU call scripts'] - got['TU call scripts mapped']) + int(got['member pairs'] != 1)
+    return dict(got)
 
 
 def proof(rules=None, strict=True, report=None):
@@ -395,6 +772,7 @@ def proven(rule):
 def plan(rule, D, X, po):
     if rule == 'inputmap': return plan_inputmap(D, X)
     if rule == 'playerlist': return plan_playerlist(D, X, po, objlist(TU_LIST))
+    if rule == 'tailoring': return plan_tailoring(D, X)
     raise SystemExit('rule? %s' % rule)
 
 
@@ -412,6 +790,9 @@ def fix_drm(rule, raw, X, po):
     if rule == 'inputmap':
         out = apply_inputmap(raw, info)
         info['grow'] = prove_inputmap(raw, out, info)
+    elif rule == 'tailoring':
+        out = apply_tailoring(raw, info)
+        info['grow'] = prove_tailoring(raw, out, info, X)
     else:
         out, q2, old_word = apply(raw, info)
         info['diff'], info['grow'] = prove(raw, out, info, q2)

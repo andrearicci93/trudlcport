@@ -40,11 +40,13 @@ in generalbank stays byte for byte.
 | Steam build | - | not tested |
 | `tools/generalbank_tu_loadscreen.py` build and verify on a real install | - | **not yet run** |
 
+The analysis of the title-update script and the defects of the older tool is in `docs/INVESTIGATION.md`, section 19.
+
 ## Source of the script
 
 The 8:6 script is a port made by Lukas Kurth in a separate project (MIT licence), from the title-update data.
 This repository's loader needs that project's generalbank build as its input (argument `FORK01`). Upstream does not
-build that input yet. Deriving it inside this repository is an open question (see `docs/INVESTIGATION.md`, section 14).
+build that input yet. Deriving it inside this repository is an open question (see `docs/INVESTIGATION.md`, section 20).
 
 ## Loader usage
 
@@ -56,5 +58,5 @@ other than 8:6 would change. `verify` re-reads the output and repeats these chec
 
 ## Not part of this change
 
-- The DLC 1 start cinematic may play twice (open question, see INVESTIGATION section 14).
+- The DLC 1 start cinematic may play twice (open question, see INVESTIGATION section 20).
 - Whether the DLC 2 intro and the ceremony-room load work with the new script is not yet checked in game.

@@ -62,6 +62,11 @@
 | Build | Change | Status |
 |---|---|---|
 | B294 exe | B289 exe + exe chain stage 38 `combat` (`work/ws/stage_combat/patch_combat.py`, catalogue entry `ours.combat`): chunkdoll limit 4 -> 8 as the title update (0x696fa8, TU 0x823766c0 `cmpwi r11, 8`), code in the new section `.tucmb` behind bit 2 of the mask 0x1243000 (default 0x04, 0 = B289). Nothing in `.tufin` / `.tuext`; #64 `fin1008` follows as stage 39 with only a new input md5. md5 `85e9e2cc`. `tools/exe_patches.py`: `takes_over` lets a later entry grow the section count / image size of `up.sections` again | Offline: `check_combat.py` 19 / 19, second run same md5; `exe_patches.py check` = profile `b294` (no unknown), `--selftest` 18 / 18. In game (fork build, Steam PC): the limit at the same compare (byte 0x696fae set at run time in the fork's exe) - 8 chunkdolls at once with 8, 4 with 4, no crash; the B294 exe itself starts with the fork's data, mask + `CMB1` and the jump are live, death reload as B289. A fight on the B294 exe (mask A / B) not done |
+## UI script catalog — Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `tools/ui_catalog.py`: per generalbank screen script the widget members (bitmap / text / render image ...) with picture id, size, position, text, base PC copy vs our tree (optional Xbox); TSV + one HTML page in `out/catalog/ui/` (local only); field levels in `docs/CATALOGS.md`, `docs/ENGINE.md` 7.3 | Offline: 52 screens / 1404 members on PC; 8 / 8 layout checks pass on base, B290 and Xbox TU, all fail with offsets moved by ±4; B290 vs base: 28 field differences (scripts 72, 104, 105) |
 
 ## Release kit tools — Dec 2026 (no build change)
 

@@ -245,6 +245,13 @@ Detail: `docs/ENGINE.md` 12.2, `docs/EXE_PATCHES.md` `ours.fin1008`, `work/ws/b2
   twins of every TU callee; `emu_fin1008.py` 18 / 18, `check_fin1008.py` all MATCH, `rebuild.py catena` reproduced the
   B289 form.
 
+## UI widget members (generalbank screens, offline, Dec 2026)
+* A script member's type is the Script named by its DataType union (kind-B id relocation of type 8), named by that
+  Script's nativeName: PC `uibitmap` 89, `uitext` 92, `uidebugtext` 91, `uirenderimage` 86. PC generalbank has 52
+  screen scripts (all under `uiscreen` 93) with 1404 widget members.
+* Init block +0x5c holds the content: `uibitmap` = texture section id (kind-A id relocation type 5, resolves in the
+  same DRM on every instance, PC and Xbox), `uitext` = locals.bin string index, `uidebugtext` = pointer to the text.
+  Position / size / rotation fields are inferred only (`docs/ENGINE.md` 7.3, `tools/ui_catalog.py`).
 
 ## Golden shotgun (DLC 1 reward 219, Dec 2026)
 Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.

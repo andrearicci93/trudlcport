@@ -377,6 +377,20 @@ Code word = `opcode << 24 | operand`; interpreter and member operands in 7.1. Ha
 | Item | PC | Level |
 |---|---|---|
 | ScriptDebugger | only a log channel (`0x598760`, table `0xcda0d0`); all channel output goes to the `ret` stub `0x6457a0`. Port 9264 is the FMOD profiler (init flags 0x200080 at `0x586f67` / `0x586f91`), not a developer channel; no script debugger server exists in the exe | offline (code) |
+### 7.3 UI widget members and their init blocks (generalbank screens)
+
+Catalog and per-field evidence: `tools/ui_catalog.py`, `docs/CATALOGS.md` "UI script catalog". Offsets are from the
+init block (DataMember +16 -> word -> block). Same offsets on PC and Xbox TU (every check below passes on both).
+
+| Item | PC | Level |
+|---|---|---|
+| Member type | DataMember +8 (DataType union) is a kind-B id relocation of type 8 = the type's Script; the type name is that Script's nativeName (root +0x10). PC: `uibitmap` 89 (userType 320), `uitext` 92 (301), `uidebugtext` 91 (331), `uimeter` 204 (1343), `uidynamicbitmap` 245 (2703), `uirenderimage` 86 (306). Every screen script has super `uiscreen` (93) or a script derived from it | offline |
+| Common header | `uibitmap`, `uitext`, `uidebugtext`, `uimeter`, `uidynamicbitmap` share one header: +0x18 / +0x1c / +0x20 x, y, z (f32, UI units, centre 0, +y down, z = layer), +0x24..+0x2c a second vec3 (meaning unknown), +0x34 / +0x38 width, height (UI units), +0x40..+0x48 rotation in degrees, +0x4c colour ARGB | inferred (value ranges, texture aspect ratios, ring symmetry; not read from code) |
+| uibitmap +0x5c | texture section id: kind-A id relocation of type 5, names a texture section of the same DRM on every instance (PC 488, Xbox 324) | offline |
+| uitext +0x5c | locals.bin string index (all 534 valid; strings fit the screen) | offline |
+| uidebugtext +0x5c | internal pointer to the literal text | offline |
+| uirenderimage | own layout: +0x08 / +0x0c x, y and +0x14 / +0x18 width, height as screen fractions, +0x10 depth, +0x20 colour; +0x24 / +0x28 / +0x2c pointers to C strings, +0x28 = image name (`dlc_outfit_costume_a`..) | fractions and image name inferred; string pointers offline |
+| Negative control | with every offset moved by +4 or -4 all eight layout checks fail (`--selftest`) | offline |
 
 ## 9. Uber objects (state graph in a DTP)
 

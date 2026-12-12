@@ -12,6 +12,7 @@ a fight on the B294 exe with the mask A / B is still open.
 | `check_combat.py` | read-only static gate (capstone only, no emulator): `check_combat.py B289.exe NEW.exe`; reads `NEW.json`; exit 0 = 19 / 19 PASS (`run_gates.py` GATES entry `combat`) |
 | `patch_state1004.py`, `check_state1004.py`, `emu_state1004.py` | stage 40 `state1004` (bit 6 of the same mask): `README_state1004.md` |
 | `patch_combat2.py`, `check_combat2.py`, `emu_combat2.py` | stage 41 `combat2` on stage 40 (bits 3 / 4 / 5 of the same mask): `README_combat2.md` |
+| `patch_difmedium.py`, `check_difmedium.py`, `emu_difmedium.py` | stage 42 `difmedium` on stage 41 (bit 7 of the same mask): tailoring reset to Medium in the dialog accept case 8, `README_difmedium.md` |
 
 Requirements: `capstone` (`requirements.txt`). Commands (repository root):
 `python -I -B work/ws/stage_combat/patch_combat.py IN.exe OUT.exe`, `python -I -B work/ws/stage_combat/check_combat.py IN.exe OUT.exe`;

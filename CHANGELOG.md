@@ -7,6 +7,12 @@
 | Area | Change | Status |
 |---|---|---|
 | generalbank.drm | `tools/generalbank_tu_data_fix.py` rule `tailoring`: the title update's mission screen (script 134 f9, main menu -> DLC -> level -> yes) resets the player tailoring (EnemyHP, AmmoAdj, PlayerHP, SavingGrabAdj, fifth value) to Medium; PC script 104 does not, so with enemy health on Easy the DLC 2 thralls keep half their hit points. The TU block (print + five `uiexperienceadjustmentmenu` calls with 1) is translated into a block appended to PC script 104, reached from the line marker after f9's internal call; targets mapped by native name, the member's PC name read from the PC file. `proof` / `scan` / `fix` as the two other rules | Offline: proof PROVEN (14 pinned counts), B281 scan 1 / fix + re-scan 0, only script 104 changes (+1396 B), `script_ext_check` 104: 172 external relocations, 0 suspects; in game 2026-12-10: the same block on the fork's tree (main menu -> DLC -> DLC 2 -> yes sets all five fields to 1), the file written for an upstream tree not played |
+## B299_difmedium - Dec 2026 (exe only, played 2026-12-10; number to be agreed)
+
+| Build | Change | Status |
+|---|---|---|
+| B299 exe | B298 exe (stage 41 `combat2`) + exe chain stage 42 `difmedium` (`work/ws/stage_combat/patch_difmedium.py`, catalogue entry `ours.difmedium`): the title update's "Resetting player tailoring to Medium difficulty." in the dialog accept case 8 (pause menu -> DLC -> mission screen -> yes, TU 0x8247f2e8..0x8247f3a0) behind bit 7 of the `.tucmb` mask (default 0x7c -> 0xfc): site 0x77e8c0 -> code 0x1243380 (73 B) calls the five tailoring setters 0x6e75a0 / 0x6e75e0 / 0x6e7620 / 0x6e7660 / 0x6e76a0 with 1; PC 1.1 keeps a lowered step (EnemyHP Easy = half the DLC 2 thralls' hit points). Gates `check_difmedium.py` 27 / 27, `emu_difmedium.py` 34 / 34, `emu_combat2.py` 48 / 48 and `emu_state1004.py` 34 / 34 on the stage 42 output; output md5 `c0730dfb0d935923576b699aead53b61` | offline; in game 2026-12-10: DLC 1 -> pause menu -> DLC -> DLC 2 -> yes sets EnemyHP 0 -> 1, tutorial thrall 500 / yeti 750 hit points |
+
 ## B298_combat2 - Dec 2026 (exe only, played 2026-12-10; number to be agreed)
 
 | Build | Change | Status |

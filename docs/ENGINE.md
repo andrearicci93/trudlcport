@@ -336,6 +336,15 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Type 27 substitute | - | `0x823e160c..0x823e1674`: for attack type 0x1b the TU copies 10 words of `[CM+0xc8]` over its copy of A when the handle at gameTracker+0x1284 resolves to an instance other than the hit one | offline, not ported |
 | Fix | exe chain stage 41 `combat2` (`ours.combat2`, B298 number to be agreed, on stage 40 `state1004`): code at `0x1243240` (147 B) in `.tucmb`, below the stage 40 code `0x1243300`, bits 3 / 4 / 5 of the mask `0x1243000` (default 0x44 -> 0x7c); 0x6e692d call -> notes the main target in `0x1243008`, 0x69f224 -> self test + main target test only for a call that returns to `0x6e6932`; 0x7192da -> TU flag test; 0x719169 -> `cvttss2si` of A+0x14 / A+0x10. Gates `check_combat2.py` 28 / 28, `emu_combat2.py` 48 / 48 | offline (exe not played) |
 
+### 13.11 Player tailoring reset in the dialog accept case 8 (stage 42 `difmedium`)
+
+| Item | PC = retail | TU | Level |
+|---|---|---|---|
+| Case 8 | `RegisterAcceptChanges` `0x77e790` (retail `0x824796a0`), jump table `0x77e97c` entry 7 = `0x77e8a9`: `cmp ebp, ebx / je 0x77e94a` (ebp = name, ebx = 0), `[0xfae914] = [esp+0x10]`, `eax = [0xc59268]`, then the inlined `UILoadLevel(name, 1, 0, 0)` `0x77e8c0..0x77e8e3`; no reset | `0x8247f0c0`, case 8 `0x8247f2c8`: name test (`0x8247f2d0`), store, print "Resetting player tailoring to Medium difficulty." (`0x8247f2e4`), then `0x8247f2e8..0x8247f3a0` = the bodies of the setters `0x824be628` / 680 / 6d8 / 730 / 788 with 1 | offline |
+| Setters | natives f6..f10 of the class registered by `0x7aede0`: `0x6e75a0` EnemyHP +0x3ef98, `0x6e75e0` AmmoAdj +0x3ef9c, `0x6e7620` PlayerHP +0x3efa4, `0x6e7660` SavingGrabAdj +0x3efa8 (each `v <= 2 ? (0x6457a0(name, old, v), [[0xc59264]+off] = v)`), `0x6e76a0` +0x3efac (no metric); `0x6457a0` = `ret` | `0x822a2b50` = GameMetrics SendSettingChangedMetric; game data `[0x829be4a8]` +0x3efa0 / a4 / ac / b0 / b4 | offline |
+| Effect | EnemyHP step 0 / 1 / 2 picks float +0 / +4 / +8 of an enemy's health record (`0x6e77b0`); Easy = half the hit points of the DLC 2 thralls (tutorial thrall 250 vs 500) | every DLC start from the game is Medium | fork logs |
+| Fix | exe chain stage 42 `difmedium` (`ours.difmedium`, number to be agreed, on stage 41 `combat2`): site `0x77e8c0` (7 B) -> `0x1243380` (73 B, `.tucmb`): bit 7 of the mask `0x1243000` (default 0x7c -> 0xfc) -> push eax, `push 1 / call / add esp, 4` for the five setters in the TU's order, pop eax; then the moved `mov byte [0xfae8d9], 1` and `jmp 0x77e8c7`. Gates `check_difmedium.py` 27 / 27, `emu_difmedium.py` 34 / 34 | offline (exe not played) |
+
 ## 14. Markup, maps
 
 ### 14.1 Sonar map collision mesh (`*_map.drm`)

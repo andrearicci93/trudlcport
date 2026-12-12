@@ -15,6 +15,7 @@ FINAL = WS + 'b269_crash/tru_s8n_sap_cs2_cs.exe'
 B289 = WS + 'b289_hudicon/tru_s8n_sap_cs2_tu616_hud_cs.exe'; COMBAT = WS + 'stage_combat/tru_s8n_sap_cs2_tu616_hud_combat_cs.exe'  # stage 37 / 38 (B294)
 STATE1004 = WS + 'stage_combat/40_state1004.exe'  # stage 40 (input: FIN1008, stage 39 = #64 on 38)
 COMBAT2 = WS + 'stage_combat/41_combat2.exe'  # stage 41 on stage 40
+DIFMEDIUM = WS + 'stage_combat/42_difmedium.exe'  # stage 42 on stage 41
 LOGF = WS + 'b234/tru_s8n_logf_cs.exe'; ATT = WS + 'b236/tru_s8n_att_cs.exe'; G0 = WS + 'b236/tru_s8n_g0_cs.exe'; FX = WS + 'b236/tru_s8n_fx_cs.exe'
 FX2 = WS + 'b236/tru_s8n_fx2_cs.exe'; KEEP = WS + 'b236/tru_s8n_keep_cs.exe'; GP7 = WS + 'b245_fx/tru_s8n_gp7_cs.exe'; DMG = WS + 'b245_qe/tru_s8n_dmg_cs.exe'
 B245 = WS + 'b245_all/tru_s8n_b245_cs.exe'; FIN = WS + 'b245_fin/tru_s8n_fin_cs.exe'; DTPG = WS + 'b246_crash/tru_s8n_dtpg_cs.exe'
@@ -39,6 +40,9 @@ GATES = [
  ('combat2', 'stage_combat/check_combat2.py', STATE1004, COMBAT2, WS + 'stage_combat/41_combat2.json', []),  # static (capstone); input = stage 40
  ('combat2emu', 'stage_combat/emu_combat2.py', STATE1004, COMBAT2, None, []),  # unicorn: the four sites on stage 40 and 41, masks on / off (bit 6 too)
  ('state1004emu41', 'stage_combat/emu_state1004.py', FIN1008, COMBAT2, None, []),  # unicorn: record 1004 slots still as stage 40 on stage 41
+ ('difmedium', 'stage_combat/check_difmedium.py', COMBAT2, DIFMEDIUM, WS + 'stage_combat/42_difmedium.json', []),  # static (capstone); input = stage 41
+ ('difmediumemu', 'stage_combat/emu_difmedium.py', COMBAT2, DIFMEDIUM, None, []),  # unicorn: case 8 on stage 41 and 42, the five fields, mask bit 7 on / off
+ ('combat2emu42', 'stage_combat/emu_combat2.py', STATE1004, DIFMEDIUM, None, []),  # unicorn: the stage 41 sites still as stage 41 on stage 42
 ]
 SINGLE = [  # single-exe gates (patched exe)
  ('sap',  'b265_sap/emu_sapctor.py', SAP),

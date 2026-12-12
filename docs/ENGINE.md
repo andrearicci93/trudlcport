@@ -367,6 +367,18 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | `dlc2_uo_gooconverter` DTP 22645, poly line of markup 2207 (the upper goo ring, 25 points): our conversion had `+0x938` (point 24 z, 3273.258) as a u16 pair (= -0.0), so the last ring point lay below the ring. B281 has this word right: 0 wrong words in 288 DRMs with an Xbox original (29 object DTPs, 83 poly lines, 2 288 words) - in B281 the tool is a guard | offline |
 | In game | upper goo ring in our build before the fix (2026-11-30): the ledge ended at the seam, Lara hung on the last slanted piece 253 units lower and the camera tilted. After the fix (2026-12-01, two visits): Lara climbed all the way round; second visit 106 of 114 hang log lines at the same height, camera mode 11 throughout, jump-off with a target set (our build, Steam) | in game |
 
+### 14.3 Markup type 22: TNode attach drop K2 (rock veins)
+
+Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
+
+| Item | PC | Level |
+|---|---|---|
+| TU site | `0x823fddc4` `lis r9,-0x7df8` (`3d20 8208`), `0x823fddc8` `lfs f0,-0x1a54(r9)` (`c009 e5ac`); `0x823fde04` `fsubs f12,f13,f0`, `0x823fde08` `stfs f12,0xa8(r1)`: the attach z of a type-22 TNode is lowered by this constant | offline |
+| Value | signed displacement: `0x8207e5ac` = `0x43ed099a` = 474.075. Unsigned (the stage-7 source): `0x8208e5ac`, inside `.pdata`, `0x40018d08` = 2.024233 | offline |
+| PC stage 7 | S7d: site `0x707fc8` `jmp` -> stub `0x123f5cb` (`.tuext`); K1 `0x123d9b0` = 47.4075 (two readers, S7d / S7e), K2 `0x123d9b4` (file `0x6279b4`) read only by `subss xmm2, [0x123d9b4]` at `0x123f62d`, behind `cmp eax, 0x16` at `0x123f5d2` | offline |
+| Fix | stage 43 `k2fix` (`work/ws/stage_k2fix/patch_k2fix.py`) on stage 42: K2 `08 8d 01 40` -> `9a 09 ed 43`, nothing else; `stage7_src.py` keeps the old K2_BITS so that the md5s of stages 8..42 stay | offline |
+| Effect | PR #77, the same word on the contributor's installed exe (Steam, 2026-12-12): she grabs and hangs at the intended height, the hard goo-corridor jump before the machine room succeeded first try; the stage 43 chain exe is not played | in game (contributor) |
+
 ## 18. Sound
 
 ### 18.1 SoundPlex Wave leaves

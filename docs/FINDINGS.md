@@ -101,7 +101,7 @@ Detail: `docs/ENGINE.md` 13.7; catalogue `docs/DATA_FIXES.md`.
 * Two value faults: the anim id at `+0x3c` of the viking extension went through the object id remap (Xbox 108 = `co_recorder` -> PC 124); the owner id at `+0x08` holds Xbox + 5 in B281 (932 / 936 / 948 instead of 927 / 931 / 943), ids of other objects in the build's own object list. `objlists.build_remap` keeps DLC ids, so the PC value is the Xbox id (offline).
 
 ## Jump records of the DLC 2 player (issue #68, goo room)
-Detail: `docs/ENGINE.md` 12.2; catalogue `docs/DATA_FIXES.md` D.jumpflags.
+Detail: `docs/ENGINE.md` 12.3; catalogue `docs/DATA_FIXES.md` D.jumpflags.
 * The flag word `+0x2c` of a jump record decides at `0x771c96` whether the target search may pick the box Lara hangs
   on (bit `0x10`) or excludes the whole box (bit `0x20`). In `doppelganger_casual` the converter sent it through the DTP
   id map (Xbox DTP 1056 -> PC DTP 857): `0x420` -> `0x359` in 17 jump kinds, among them the hang kinds 86 / 87. At the

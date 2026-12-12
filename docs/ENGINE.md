@@ -160,7 +160,7 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Effect of the order 8 / 9 | slot 8 (-> record 90) needs condition 610 == 1 NOT to hold, slot 9 (-> record 618) needs 610 == 1, neither has kinds; so in one check at most one of them holds and both orders take the same transition - no change in game expected (offline from the data, assuming condition 610, the markup test `0x782810`, gives one value per check) | offline / hypothesis |
 | Costume clone | `dlc_doppel_costume_a` is built from `doppelganger_casual` (19.1) and carries the same DTP 20212: in B281 the same 6 words; `tools/doppel_costume_clone.py build` on the fixed file gives the clone the fixed words | offline |
 
-### 12.2 Jump records of the player block (flag word `+0x2c`)
+### 12.3 Jump records of the player block (flag word `+0x2c`)
 
 | Item | PC | Level |
 |---|---|---|

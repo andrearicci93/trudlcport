@@ -364,7 +364,7 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | Search | TU against retail: of the call sites of query `0x36` (TU 65, retail 68) three read byte `+4` right after it and only this one tests a kind limit; compares with 5 after that byte and changed constants 4 -> 5 / 5 -> 6 add no other weapon-kind place. Tables indexed by the kind without a compare are not ruled out | offline |
 | Fix | exe entry `ours.tu77bd80` (`docs/EXE_PATCHES.md`): compare 5, sixth table entry in the int3 padding, case + name in the `.text` zero tail | in game 2026-12-07 (fork, DLC 1): golden shotgun, pistols and shotgun each show their own icon |
 
-### 20.3 Climbing: the title update's three published fixes (stage 46 `climb`)
+### 20.4 Climbing: the title update's three published fixes (stage 46 `climb`)
 
 The TU's published fix list (Eidos, March 2009) names "Lara getting stuck on ledge corners", "improved jump targeting
 for pillar jumps" and "ledge detection"; the three blocks below are where the TU code differs from retail there (that

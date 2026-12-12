@@ -251,7 +251,7 @@ Detail: `docs/ENGINE.md` 12.2, `docs/EXE_PATCHES.md` `ours.fin1008`, `work/ws/b2
   screen scripts (all under `uiscreen` 93) with 1404 widget members.
 * Init block +0x5c holds the content: `uibitmap` = texture section id (kind-A id relocation type 5, resolves in the
   same DRM on every instance, PC and Xbox), `uitext` = locals.bin string index, `uidebugtext` = pointer to the text.
-  Position / size / rotation fields are inferred only (`docs/ENGINE.md` 7.3, `tools/ui_catalog.py`).
+  Position / size / rotation fields are inferred only (`docs/ENGINE.md` 7.13, `tools/ui_catalog.py`).
 ## DLC text ids (offline, Dec 2026)
 Tool and levels: `tools/text_catalog.py`, `docs/CATALOGS.md` "Text catalog".
 * The text tables are `mods/local/locals.bin_NNN` (UTF-8). DLC texts: PC id = Xbox id + 3885 (PC 5169..5291 = Xbox

@@ -377,7 +377,7 @@ Code word = `opcode << 24 | operand`; interpreter and member operands in 7.1. Ha
 | Item | PC | Level |
 |---|---|---|
 | ScriptDebugger | only a log channel (`0x598760`, table `0xcda0d0`); all channel output goes to the `ret` stub `0x6457a0`. Port 9264 is the FMOD profiler (init flags 0x200080 at `0x586f67` / `0x586f91`), not a developer channel; no script debugger server exists in the exe | offline (code) |
-### 7.3 UI widget members and their init blocks (generalbank screens)
+### 7.13 UI widget members and their init blocks (generalbank screens)
 
 Catalog and per-field evidence: `tools/ui_catalog.py`, `docs/CATALOGS.md` "UI script catalog". Offsets are from the
 init block (DataMember +16 -> word -> block). Same offsets on PC and Xbox TU (every check below passes on both).

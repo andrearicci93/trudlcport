@@ -155,10 +155,6 @@ The summary table on the page counts the references that resolve inside the scop
 - `base` takes one record per DRM name (spec `0xffffffff`, else the first); `.raw` images with language variants
   get one row per variant (`[spec ...]` in the name). Files without a name in the PC name list are skipped.
 - A reference resolving by id does not prove the engine has that DRM loaded at that moment.
-# Catalogs
-
-Read-only inventories of the DLC data. Their outputs hold game data and stay local (`out/` is ignored by git).
-
 ## Text catalog
 
 `tools/text_catalog.py` lists the DLC texts of both DLCs in every language, with the id, a category and every place

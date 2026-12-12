@@ -76,6 +76,7 @@ Libs 21118 / 20262 / 21164 have no donor. The direct-light path of the harness i
 These imports go through `_require()`: the tool stops with "X needs tools/Y.py, which is not in this repository yet" instead of a bare `ModuleNotFoundError`, and the audit lists them as OPTIONAL. The only remaining MISSING import is `minidump` in `tools/dump_info.py`, the PyPI package (`minidump.minidumpfile`), which is not in `requirements.txt`.
 **Why it was missed:** the test runs of the wave-id step read cached base references from the contributor's checkout, so `base_refs()` never reached its import of `bigfile_extract` (now read through `archive.py`). A run that reuses cached inputs does not reach every import; the audit reads every import of every function instead.
 **Next:** the helper modules come with the contributions of those steps; run the audit on every checkout before a PR (`AGENTS.md`).
+**Update (Dec 2026):** the helper modules of the table are in the repository now (`tools/obj_eventlist_fix.py`, `animlist_check.py`, `fxnode_id_fix.py`, `statevm_check.py`, `statechart_corpus.py`, `state_actlist_fix.py`, `chart_idvalue_fix.py`, `objdata_texlist_check.py`, and what they import: `state_translist_fix.py`, `pe_callers.py`, `profile_last_source.py`). `tools/import_audit.py` lists 0 OPTIONAL imports; `converter_faults_fix.py proof` on the base pair (`lara.drm` Xbox / PC): all six steps PROVEN, exit 0 (offline). The `_require()` guards stay. Not run yet: `converter_faults_fix.py check` on B289.
 
 ## 13. Golden shotgun (DLC 1 reward 219)
 

@@ -132,3 +132,10 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Rock-vein jumps (K13a) | DLC 2 adds new climbing types (rock veins). PC 1.1 does not know their jump settings, so a jump from a ledge aimed at the wrong place; with the title-update rule it aims at the vein | in game | EXE_PATCHES ours.k13a |
 | Camera on a vein | While Lara hangs on a vein the title update switches the camera to a climbing mode; PC 1.1 keeps the normal mode | in game | EXE_PATCHES ours.tu5e7db0 |
 | Golden shotgun in the HUD | The title update taught the HUD one more weapon kind, the golden shotgun; PC 1.1 shows the pistols' icon while it is in hand. A small exe change adds the sixth kind as the title update has it; with it each weapon shows its own icon | in game | EXE_PATCHES ours.tu77bd80, ENGINE 20.2 |
+
+## Loading screens
+
+The loading screen of each level comes from one script in the general bank (section 8:6). The title update adds a DLC
+branch to it: the DLC's picture, its title ring and its description. The PC never received that branch, so DLC loads
+showed the base background. The same script also has a start-list count that must be 193, not 182, or six base
+backgrounds stay black. Full details: `docs/LOADING_SCREENS.md`.

@@ -89,3 +89,13 @@ These imports go through `_require()`: the tool stops with "X needs tools/Y.py, 
   found. A source for that line would help.
 * Loading screen: the check list in FINDINGS "Golden shotgun" applies only once the title-update version of
   generalbank script 6 is ported; its row word `+0xed20` = 6 is the TU value and was not tested in game.
+
+## 14. DLC loading screens: open items
+
+- **Input generalbank.** `tools/generalbank_tu_loadscreen.py` takes the 8:6 script from a generalbank built by another project's tool. Open: derive it inside this repository from the title update and the PC files, or accept that dependency. Maintainer decision.
+- **Gates not yet run.** `verify` has not run on a real install. Expected: only 8:6 changes, and 8:6 differs from the input only at `+0x11b20`.
+- **Three code counts in 8:6** differ from the title update (`+0x07920` 117 vs 120, `+0x08550` 1044 vs 1115, `+0x02460` 269 vs 284). Effect not known.
+- **DLC 1 start cinematic** may play twice (script broadcast plus the workaround). Not tested in game.
+- **DLC 2 intro and ceremony-room load** after the new script: not tested in game.
+- **Other languages** (aliases for six language bits): only English and the owner's test machine are checked.
+- **Steam build**: not tested.

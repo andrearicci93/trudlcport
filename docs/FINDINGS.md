@@ -223,3 +223,9 @@ conversion wrote):
 The first three are in the fork's tree and were seen in game. `+0xed20` = 6 is the TU value and was **not tested in
 game** (the fork still has 5). The words matter only with the TU script 6; the fork's build steps for that port can
 follow as a separate PR.
+
+## DLC loading screens (in game, Dec 2026)
+
+* In game (GOG, owner, Dec 11, 2026): the DLC 1 and DLC 2 loading screens show the DLC picture, the title ring and the description once the title-update loading script (generalbank 8:6) and its dependency 8:20082 are installed. Details and the remaining checks: `docs/LOADING_SCREENS.md`.
+* In game (GOG, owner, Dec 11, 2026): the start-list count of 8:6 at `+0x11b20` must be 193, not 182; with 182 six base-game backgrounds (Mediterranean among them) are black.
+* Offline: only 8:6 and 8:20082 differ from the base generalbank in the built file; the external targets of 8:6 are identical in the base.

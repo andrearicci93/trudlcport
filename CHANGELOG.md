@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## DLC loading screens — Dec 2026 (draft PR; no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| DLC loading screens | `tools/generalbank_tu_loadscreen.py`: title-update loading script (generalbank 8:6), its dependency 8:20082, start-list count 182 to 193 (six base backgrounds were black), DLC pictures and language aliases. Details in `docs/LOADING_SCREENS.md` | In game (GOG, owner, Dec 11, 2026): DLC 1 and DLC 2 loading screens, base Mediterranean background. Offline: the loader is not yet run on a real install; its input is a generalbank built by another project (open, `docs/INVESTIGATION.md` section 14) |
+
 ## Release kit tools — Dec 2026 (no build change)
 
 | Area | Change | Status |

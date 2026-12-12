@@ -1,4 +1,4 @@
-"""The build order B270 -> B295 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
+"""The build order B270 -> B300 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
 
 Every baseline after B270 is its parent plus the files one step changed (tools/baseline_derive.py). STEPS below is that
 chain: parent, the commands (run from the repository root, in order), and the number of files the step changed.
@@ -97,6 +97,9 @@ STEPS = [
     dict(build='B295_rottarget', parent='B292_uiinit', files=16,
          what='camera orientation records (rotationtarget, gamebase f54) of DLC scripts: 49 flag words in Xbox order, 7 yaw targets from the Xbox original',
          run=[['tools/rottarget_fix.py', 'fix', '{cur}', '{o}']]),
+    dict(build='B300_jumpflags', parent='B289_uidebug', files=2,
+         what='jump record flag word +0x2c of the DLC 2 player and its costume clone from the Xbox original: 34 words (issue #68)',
+         run=[['tools/jump_flags_fix.py', 'fix', '{cur}', '{o}']]),
 ]
 BY = {s['build']: s for s in STEPS}
 

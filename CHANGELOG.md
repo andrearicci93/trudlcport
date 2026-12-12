@@ -67,6 +67,11 @@
 | Area | Change | Status |
 |---|---|---|
 | Tools | `tools/ui_catalog.py`: per generalbank screen script the widget members (bitmap / text / render image ...) with picture id, size, position, text, base PC copy vs our tree (optional Xbox); TSV + one HTML page in `out/catalog/ui/` (local only); field levels in `docs/CATALOGS.md`, `docs/ENGINE.md` 7.3 | Offline: 52 screens / 1404 members on PC; 8 / 8 layout checks pass on base, B290 and Xbox TU, all fail with offsets moved by ±4; B290 vs base: 28 field differences (scripts 72, 104, 105) |
+## Texture catalog — Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `tools/tex_catalog.py` + `docs/CATALOGS.md`: catalog of every texture section and loose `.raw` image of the PC archives (`base`, with a `generalbank.drm` filter) and of the converted tree (`shared`, `dlc1`, `dlc2` from the kit manifest): id, owner DRMs, size, format, alpha, md5, a ring score, small PNG previews, and the texture ids referenced through relocations that no section of the scope provides (DLC: resolves in `shared` / `base` / nowhere). Output in `out/catalog/textures/` (never committed) | Offline: `--selftest` (synthetic DXT1 / DXT5 / `.raw`, missing id); full run on the PC archives and B290_texcount |
 
 ## Release kit tools — Dec 2026 (no build change)
 

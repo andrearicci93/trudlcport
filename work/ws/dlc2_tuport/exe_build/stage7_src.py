@@ -14,6 +14,10 @@ Patch (.text):
   S7i 0x770dce (5 B)  dispatcher per-frame 0x770ba0 : tipo(game+0xc94)==22 trattato come flags&0x10 (-> 0x753d30)
   S7j 0x759b74 (5 B)  0x759a90 : tipi 22/23 aggiunti all'elenco che ritorna obj+0x214
 K1 = 47.407501f (0x423da148), K2 = 2.024233f (0x40018d08): float TU @0x82051bc0 / @0x8208e5ac (in .tuext, sec_k1/sec_k2).
+Note (2026-12-12, PR #77 by @joeyxo-rgb): K2 is wrong. The TU reads it with lis r9,-0x7df8 / lfs f0,-0x1a54(r9) (0x823fddc4):
+the displacement 0xe5ac is signed, so the TU word is 0x8207e5ac = 0x43ed099a = 474.075; 0x8208e5ac is .pdata. K2_BITS is
+kept here so that the md5s of stages 8..42 stay; exe chain stage 43 `k2fix` (work/ws/stage_k2fix/patch_k2fix.py) writes
+474.075 into .tuext 0x123d9b4.
 GetMarkupParams 0x5d5930 : gia' fatto dallo stadio 6 (S6f, equivalente alla cave della spec con in piu' guardie null): nessun doppione.
 """
 STAGE7_SRC = r'''
@@ -197,7 +201,7 @@ s7_radius:                        # S7j: sostituisce 'cmp eax,0xf; jne 0x759b9e'
 '''
 import struct
 K1_BITS = 0x423da148
-K2_BITS = 0x40018d08
+K2_BITS = 0x40018d08   # wrong (unsigned misread, see the docstring); corrected to 0x43ed099a by exe chain stage 43 k2fix
 K_OFF = 0x2b0       # sec_k1 = +0x2b0, sec_k2 = +0x2b4 (dopo i dati dello stadio 5, che finiscono a +0x2a0)
 
 

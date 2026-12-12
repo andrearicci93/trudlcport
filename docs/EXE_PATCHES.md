@@ -71,6 +71,7 @@ fixes); the origin (TU, conversion, upstream) is a separate column.
 | B297 (number to be agreed) | `db5b55ed1c59cabb322bc3a5a607e5f1` | B294 + #64 `fin1008` (stage 39, `58129c14`) + `ours.state1004`: chain stage 40 `state1004` (`work/ws/stage_combat/patch_state1004.py`); played 2026-12-10 | `b297` |
 | B298 (number to be agreed) | `1148411a7f5e0c3210b1e01b08bce30b` | B297 + `ours.combat2`: chain stage 41 `combat2` (`work/ws/stage_combat/patch_combat2.py`); played 2026-12-10 | `b298` |
 | B299 (number to be agreed) | `c0730dfb0d935923576b699aead53b61` | B298 + `ours.difmedium`: chain stage 42 `difmedium` (`work/ws/stage_combat/patch_difmedium.py`); played 2026-12-10 | `b299` |
+| stage 43 (build number to be agreed) | `3c500b5fc9c73f88fb74c979f57bd7a5` | B299 + `ours.k2fix`: chain stage 43 `k2fix` (`work/ws/stage_k2fix/patch_k2fix.py`); not played as a chain exe | `stage43` |
 
 Every profile was rebuilt in our fork on 2026-12-01 from the Steamless output and the catalogue sites, byte for byte
 (md5 MATCH: `build_exe_sh` `f47814ff`, `b138` `5560abac`, `b270` `2b7ee74c`, `b274` `eee91f78`, `ours` `6f795ed4`,
@@ -161,6 +162,7 @@ in the fork (upstream played B270 in its VM).
 | ours.state1004 | 0x1239c1c 8 (record 1004 slots 0 / 1 in `.tuext`), `.tucmb` 0x1243000 4096 | TU | DLC 2: the punch combo X X X X (records 752 > 755 > 754 > 753) hits only with its first punch on PC 1.1 and retail; the TU clears the hit list on every combo record (record 1004 slot 1) | state1004 / B297 (number to be agreed) | Lara's state 1004 slots 0 / 1 = TU 0x8245efc8 behind bit 6 of the `.tucmb` mask (default 0x44): clear the hit list +0xa4 unless parameter 0x415, then 0x7036c0; code 0x1243300 (115 B), clear counter 0x124300c; rewrites the section of `ours.combat` (`takes_over`); text below | JSON | tested in game 2026-12-10 |
 | ours.combat2 | 0x69f224 8, 0x6e692d 5, 0x719169 6, 0x7192da 5, `.tucmb` 0x1243000 4096 | TU | base game: Lara's melee contact hit and the melee splash (the TU code has no DLC test) | combat2 / B298 (number to be agreed) | three melee parts of the TU behind bits 3 / 4 / 5 of the `.tucmb` mask (default 0x44 -> 0x7c): splash main target excluded from the area hit, impulse 0x91 gate for flag 0x400000, hit message msg+0x44 / +0x48 from the attack data; code 0x1243240 (147 B); rewrites the section of `ours.combat` and `ours.state1004` (`takes_over`); text below | JSON | tested in game 2026-12-10 (bit 3 open) |
 | ours.difmedium | 0x77e8c0 7, `.tucmb` 0x1243000 4096 | TU | DLCs: a level started from the DLC mission screen (dialog accept case 8) | difmedium / B299 (number to be agreed) | the TU's tailoring reset to Medium in case 8 behind bit 7 of the `.tucmb` mask (default 0x7c -> 0xfc): the five setters 0x6e75a0 / 5e0 / 620 / 660 / 6a0 with 1 before the level start (TU 0x8247f2e8..0x8247f3a0); code 0x1243380 (73 B); rewrites the section of `ours.combat`, `ours.state1004`, `ours.combat2` (`takes_over`); detail `work/ws/stage_combat/README_difmedium.md` | JSON | tested in game 2026-12-10 (EnemyHP 0 -> 1; mask test not run) |
+| ours.k2fix | 0x123d9b4 4 (`.tuext`, file 0x6279b4) | TU | DLC 2: type-22 TNode (rock vein) attach height; PR #77 (contributor, Steam, 2026-12-12): with the word patched Lara grabs and hangs at the intended height | k2fix / stage 43 (build number to be agreed) | stage-7 attach drop K2 2.024233 -> 474.075 as the TU (0x8207e5ac, signed `lfs -0x1a54(r9)`); read only by the S7d `subss xmm2, [0x123d9b4]` behind `cmp eax, 0x16`; text below | `08 8d 01 40` / `9a 09 ed 43` | offline / to test (exe) |
 | ours.tu77bd80 | 0x77be4c 1, 0x77bfb8 4, 0x83dc60 10, 0x83dc6c 20 | TU | DLC 1: weapon kind 5 = the golden shotgun (DLC 1 reward 219); the TU function 0x8247dbc0 has a sixth case, retail 0x82478168 and PC 1.1 stop at 4; in game 2026-12-07 (fork, DLC 1) with the entry the golden shotgun shows its own HUD icon | tu77bd80 / B289 | HUD weapon icon 0x77bd80 (TU 0x8247dbc0): kind 5 -> `wp_dlc_gold_shotgun` instead of the default `wp_handgun` (the name picks the icon); compare 4 -> 5, sixth table entry in the int3 padding after the table, case + name in the `.text` zero tail; bytes below | JSON | tested in game 2026-12-07 |
 | ours.fin1008 | 0x1239c70 16, 0x1239d04 4, 0x1242020 1, 0x1242d70 518 | TU | DLC 2: finisher Y on a downed thrall misses / overshoots on PC 1.1 (issue #60: 340..660 units, up to 345 past the target); TU record 1008 = enter / empty / tick (retail and PC: slot 4 only), TU record 1015 slot 2 = ThrallFatalityEnd; the TU code has no doppelganger test, so every finisher changes | fin1008 / B293 | finisher Y as the TU: records 1008 / 1015 of the `.tuext` state table, enter / tick aim the anim channel at the targeter-7 target every frame, exit kills a target still held; code in `.tufin`; switch fin mask bit 6; text below | JSON | offline / to test (exe) |
 
@@ -340,6 +342,21 @@ MATCH, `emu_fin1008.py` 18 / 18 (it now maps the image up to its end, `.tucmb` i
 `b293` with no unknown entry, `diff` B294 -> B293 = the 4 sites of the entry. The fork's run-time translation of the same handlers (issue
 #60, PR #61) landed and killed 5 / 5 finishers in game on B289; the exe form is not played. Detail and test list:
 `work/ws/b293_finisher/README.md`.
+
+**Type-22 attach drop K2 (`ours.k2fix`, stage 43, 2026-12-12)**: found by @joeyxo-rgb (upstream PR #77). Stage 7 (S7d,
+site 0x707fc8 -> stub 0x123f5cb in `.tuext`) lowers the attach z of a type-22 TNode by K2 (`subss xmm2, [0x123d9b4]`, only in
+the `cmp eax, 0x16` branch; K2 has no other reference). The TU reads that constant with `lis r9,-0x7df8; lfs f0,-0x1a54(r9)`
+(0x823fddc4 / 8) and subtracts it at 0x823fde04 (`fsubs f12,f13,f0`): the displacement 0xe5ac is signed, so the TU word is
+0x8207e5ac = 0x43ed099a = 474.075. `stage7_src.py` read it unsigned (0x8208e5ac, inside `.pdata`, 0x40018d08 = 2.024233).
+Chain stage 43 `k2fix` (`work/ws/stage_k2fix/patch_k2fix.py IN OUT`, IN = stage 42 `c0730dfb0d935923576b699aead53b61`, OUT
+`3c500b5fc9c73f88fb74c979f57bd7a5`, profile `stage43`) writes that one word (file 0x6279b4, `08 8d 01 40` -> `9a 09 ed 43`)
+and nothing else; stage 7 is left as it is so that the md5s and input asserts of stages 8..42 stay. No mask bit (a constant
+cannot be switched without code). Offline proof (2026-12-12): `check_k2fix.py IN42 NEW --tu tru_patched.bin` 18 / 18 (only
+the 4 bytes changed, K2 = 474.075, K1 unchanged, the stub decodes, one K2 read behind the type-22 test, one reference in
+the file, the TU proof); on the stage 42 exe 16 / 18 (K2 value and changed bytes FAIL, as expected); two mutated copies (a
+second K2 reference, the subss pointed at K1) fail. `exe_patches.py check`: stage 43 = `stage43` with no unknown entry,
+`ours.k2fix` original on stage 42 (`b299`); `diff` stage 42 -> 43: 1 range, catalogued. In game: PR #77 reports the same
+word played on the contributor's installed exe (Steam, 2026-12-12); the chain exe of stage 43 is not played.
 
 ## Profiles and the tool
 

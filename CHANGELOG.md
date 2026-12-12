@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## Stage 43 k2fix - Dec 2026 (exe only, not played; build number to be agreed)
+
+| Build | Change | Status |
+|---|---|---|
+| stage 43 exe | B299 exe (stage 42 `difmedium`) + exe chain stage 43 `k2fix` (`work/ws/stage_k2fix/patch_k2fix.py`, catalogue entry `ours.k2fix`): the type-22 TNode attach drop K2 of stage 7 (`.tuext` 0x123d9b4, file 0x6279b4) is 474.075 as the title update, not 2.024233. The TU reads it with `lis r9,-0x7df8; lfs f0,-0x1a54(r9)` (0x823fddc4) - a signed displacement, word 0x8207e5ac = 0x43ed099a; `stage7_src.py` had read it unsigned (0x8208e5ac in `.pdata`). One word (`08 8d 01 40` -> `9a 09 ed 43`), nothing else; stage 7 is left as it is so that the md5s of stages 8..42 stay. Found by @joeyxo-rgb (PR #77). Output md5 `3c500b5fc9c73f88fb74c979f57bd7a5`. Gate `work/ws/stage_k2fix/check_k2fix.py` | offline: `rebuild.py catena` 56d1ce2d -> stage 43 all stages SI; `check_k2fix.py` 18 / 18 (stage 42 exe: 16 / 18, K2 FAIL as expected); stage 39..42 unicorn / static gates PASS on the stage 43 exe; `exe_patches.py check` profile `stage43`. Not played (PR #77 reports the same word in game on the contributor's exe) |
+
 ## B299_difmedium - Dec 2026 (exe only, played 2026-12-10; number to be agreed)
 
 | Build | Change | Status |

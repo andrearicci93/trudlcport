@@ -24,7 +24,7 @@ PLACEHOLDERS = [('/path/to/trudlcport', ROOT.rstrip('/')),
 DIRS = ['tools', 'work/ws/giro10/out_b117/exe', 'work/ws/dlc2_prot/attach', 'work/ws/dlc2_wallvein', 'work/ws/dlc2_tuport/spec_load',
         'work/ws/dlc2_tuport/exe_build', 'work/ws/dlc2_tuport/animlog', 'work/ws/b236', 'work/ws/b245_fx', 'work/ws/b245_qe', 'work/ws/b245_fin',
         'work/ws/b246_crash', 'work/ws/b247_chunk', 'work/ws/b262_hairdump', 'work/ws/b265_sap', 'work/ws/b269_crash', 'work/ws/b274_tu616',
-        'work/ws/b289_hudicon', 'work/ws/stage_combat', 'work/ws/b293_finisher']
+        'work/ws/b289_hudicon', 'work/ws/stage_combat', 'work/ws/b293_finisher', 'work/ws/stage_k2fix']
 TOOLS_ONLY = ['fmod_init_guard.py', 'light_tex_guard.py', 'soundplex_guard.py', 'fmod_empty_guard.py', 'camerashakes_guard.py']
 
 

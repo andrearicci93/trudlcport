@@ -16,6 +16,7 @@ B289 = WS + 'b289_hudicon/tru_s8n_sap_cs2_tu616_hud_cs.exe'; COMBAT = WS + 'stag
 STATE1004 = WS + 'stage_combat/40_state1004.exe'  # stage 40 (input: FIN1008, stage 39 = #64 on 38)
 COMBAT2 = WS + 'stage_combat/41_combat2.exe'  # stage 41 on stage 40
 DIFMEDIUM = WS + 'stage_combat/42_difmedium.exe'  # stage 42 on stage 41
+K2FIX = WS + 'stage_k2fix/43_k2fix.exe'  # stage 43 on stage 42
 LOGF = WS + 'b234/tru_s8n_logf_cs.exe'; ATT = WS + 'b236/tru_s8n_att_cs.exe'; G0 = WS + 'b236/tru_s8n_g0_cs.exe'; FX = WS + 'b236/tru_s8n_fx_cs.exe'
 FX2 = WS + 'b236/tru_s8n_fx2_cs.exe'; KEEP = WS + 'b236/tru_s8n_keep_cs.exe'; GP7 = WS + 'b245_fx/tru_s8n_gp7_cs.exe'; DMG = WS + 'b245_qe/tru_s8n_dmg_cs.exe'
 B245 = WS + 'b245_all/tru_s8n_b245_cs.exe'; FIN = WS + 'b245_fin/tru_s8n_fin_cs.exe'; DTPG = WS + 'b246_crash/tru_s8n_dtpg_cs.exe'
@@ -43,6 +44,8 @@ GATES = [
  ('difmedium', 'stage_combat/check_difmedium.py', COMBAT2, DIFMEDIUM, WS + 'stage_combat/42_difmedium.json', []),  # static (capstone); input = stage 41
  ('difmediumemu', 'stage_combat/emu_difmedium.py', COMBAT2, DIFMEDIUM, None, []),  # unicorn: case 8 on stage 41 and 42, the five fields, mask bit 7 on / off
  ('combat2emu42', 'stage_combat/emu_combat2.py', STATE1004, DIFMEDIUM, None, []),  # unicorn: the stage 41 sites still as stage 41 on stage 42
+ ('k2fix', 'stage_k2fix/check_k2fix.py', DIFMEDIUM, K2FIX, WS + 'stage_k2fix/43_k2fix.json', []),  # static (capstone): only K2 changed, 474.075, one consumer (S7d type 22); TU image if present
+ ('difmediumemu43', 'stage_combat/emu_difmedium.py', COMBAT2, K2FIX, None, []),  # unicorn: case 8 still as stage 42 on stage 43
 ]
 SINGLE = [  # single-exe gates (patched exe)
  ('sap',  'b265_sap/emu_sapctor.py', SAP),

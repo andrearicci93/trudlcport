@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 42 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 43 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`.
@@ -15,7 +15,8 @@ reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain
 | B293 = #64 on B294 (not played): finisher Y states 1008 / 1015 in `.tufin` | `58129c149895a20e09cd371d8cdb1b1e` | 39 `fin1008` |
 | B297 (number to be agreed, played 2026-12-10): Lara's state 1004 slot 1 (punch combo hit list) in `.tucmb` | `db5b55ed1c59cabb322bc3a5a607e5f1` | 40 `state1004` |
 | B298 (number to be agreed, played 2026-12-10): splash main target, impulse gate, hit speed in `.tucmb` | `1148411a7f5e0c3210b1e01b08bce30b` | 41 `combat2` |
-| current (B299, number to be agreed, played 2026-12-10): tailoring reset to Medium in the dialog accept case 8, as the TU, in `.tucmb` | `c0730dfb0d935923576b699aead53b61` | 42 `difmedium` |
+| B299 (number to be agreed, played 2026-12-10): tailoring reset to Medium in the dialog accept case 8, as the TU, in `.tucmb` | `c0730dfb0d935923576b699aead53b61` | 42 `difmedium` |
+| current (build number to be agreed, not played as a chain exe): type-22 attach drop K2 `.tuext` 0x123d9b4 = 474.075 as the TU (#77), one word | `3c500b5fc9c73f88fb74c979f57bd7a5` | 43 `k2fix` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -53,6 +54,10 @@ single-exe gate `combat` (detail: `work/ws/stage_combat/README.md`). Stage 40 `s
 Stage 42 `difmedium` has a static gate `check_difmedium.py IN41.exe NEW.exe` and a unicorn gate `emu_difmedium.py
 IN41.exe NEW.exe` (GATES `difmedium` / `difmediumemu`; `combat2emu42` runs the stage 41 unicorn gate on the stage 42
 output; detail: `work/ws/stage_combat/README_difmedium.md`).
+Stage 43 `k2fix` has a static gate `check_k2fix.py IN42.exe NEW.exe [--tu TU_IMAGE]` (only the 4 bytes of K2 changed,
+K2 = 474.075, one consumer: the S7d `subss` behind `cmp eax, 0x16`; with the flat TU image also the TU `lfs -0x1a54(r9)`
+proof; GATES `k2fix`, and `difmediumemu43` runs the stage 42 unicorn gate on the stage 43 output). On the stage 42 exe the
+gate fails on K2 (sanity case).
 
 ## Stage scripts
 

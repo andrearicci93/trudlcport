@@ -13,6 +13,7 @@ import capstone
 from capstone import x86
 
 CODE, END, DATA = 0x1242d70, 0x1242f76, 0x1242d60
+CAVE_HI = 0x1242f80   # end of this stage's part of .tufin: from 0x1242f80 on the bytes belong to stage 47 padshadow (ps_held)
 EMPTY, ENTER, TICK, STEER, EXIT = 0x1242d70, 0x1242d71, 0x1242dcb, 0x1242e06, 0x1242f09
 TABLE, PUSH = 0x1238d00, 0x768b99
 R1008, R1015 = TABLE + 28 * 141, TABLE + 28 * 146
@@ -92,7 +93,7 @@ def main(argv):
     m = e.read(0x1242020, 1)[0]
     rep(m == 0x7f, 'fin mask', 0x1242020, '0x%02x (bit 6 = fin1008, bits 0-5 as stage chunk)' % m)
     rep(e.read(DATA, 16) == bytes(16), 'data area zero', DATA)
-    rep(e.read(END, 0x1243000 - END) == bytes(0x1243000 - END), 'cave tail zero', END)
+    rep(e.read(END, CAVE_HI - END) == bytes(CAVE_HI - END), 'cave tail zero', END)
     print('-- C. inserted code')
     code = e.read(CODE, END - CODE)
     md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32); md.detail = True
@@ -114,11 +115,11 @@ def main(argv):
     rep(not inner_bad, 'internal branches on starts', CODE, ' '.join(inner_bad))
     rep(out == CALLEES, 'external targets', CODE, ' '.join('0x%x' % t for t in sorted(out)))
     rep(absr == ABS, 'absolute operands', CODE, ' '.join('0x%x' % t for t in sorted(absr)))
-    # references into [DATA, 0x1243000): only the five table words and the code's own data operands
+    # references into [DATA, CAVE_HI): only the five table words and the code's own data operands
     B = e.d; refs = []
     for o in range(len(B) - 3):
         v = B[o] | B[o + 1] << 8 | B[o + 2] << 16 | B[o + 3] << 24
-        if DATA <= v < 0x1243000: refs.append(o)
+        if DATA <= v < CAVE_HI: refs.append(o)
     allowed = {e.off(R1008 + 4), e.off(R1008 + 12), e.off(R1008 + 16), e.off(R1015 + 12)}   # the 4 table words
     co, ce = e.off(CODE), e.off(END)
     stray = [hex(o) for o in refs if o not in allowed and not co <= o < ce]
@@ -129,7 +130,7 @@ def main(argv):
         for o in range(ro, ro + rs - 5):
             if B[o] in (0xe8, 0xe9) and not co <= o < ce:
                 t = e.ib + vaa + (o - ro) + 5 + struct.unpack_from('<i', B, o + 1)[0]
-                if DATA <= t < 0x1243000: rel.append(hex(e.ib + vaa + o - ro))
+                if DATA <= t < CAVE_HI: rel.append(hex(e.ib + vaa + o - ro))
     rep(not rel, 'rel32 into the cave from outside', DATA, ' '.join(rel[:8]))
     print('RESULT: %s' % ('all match' if not bad else '%d mismatch(es)' % bad))
     return 1 if bad else 0

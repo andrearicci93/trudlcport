@@ -787,7 +787,7 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | Permutation slots | pass-2 PS: Xbox 2 -> PC 8 (PC k <- Xbox k & 1); pass-0 PS: Xbox 2 -> PC 4 (PC 2 = depth permutation c78, PC 3 empty); VS 256 permutations, the PC lacks Xbox 40 - 42 / 104 - 106 / 168 - 170 / 232 - 234 and adds PSSM in 32 / 96 / 160 / 224; PC depth VS slots write z/w to TEXCOORD6. A missing permutation slot means the surface is not drawn | offline + in game (a DLC 1 water surface not drawn) |
 | Built-in exe shader libs | the PC keeps `.shad` blobs in `tru.exe` (e.g. ColorDOF `0x10d8fc0`; 13 constant tables). Xbox render device fields `rd+0xfd84` .. `+0xfdb0` (ctor `0x821afd78`): motion-blur VS lib `0x8272fc20` (4 shaders), velocity PS lib `0x82730e80`, post-fx lib `0x82710530` (22 shaders vs PC 4; slot 14 = camera motion blur, slots 12 / 13 = VSM blur). They are in no DRM: a port takes them from the exe image | offline (code) |
 
-### 17.1 DLC 1 grapple rings: base ring material as donor
+### 17.4 DLC 1 grapple rings: base ring material as donor
 
 | Item | PC | Level |
 |---|---|---|

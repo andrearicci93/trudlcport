@@ -107,7 +107,7 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 |---|---|---|---|
 | Ledge lines | Objects carry their own ledge lines (edges and rings Lara can hang from) as a list of points. Each number of a point is one 32-bit value, in the base game without exception | offline | ENGINE 14.2 |
 | Goo ring | In our conversion the last point of the upper goo ring in DLC 2 had its height converted as two half-numbers (0 instead of the ring height): the ledge ended at the seam and Lara hung lower on a slanted last piece. Fixed, she climbs all the way round. In B281 this point is already right | in game | ENGINE 14.2 |
-| Yellow grapple rings | The grapple rings of DLC 1 are copies of the base game's ring, but their Xbox look had no PC translation, so they were drawn flat yellow. A rule gives them the base game's PC ring look whole (its shaders and textures); with it they look like the base game's rings | in game | ENGINE 17.1 |
+| Yellow grapple rings | The grapple rings of DLC 1 are copies of the base game's ring, but their Xbox look had no PC translation, so they were drawn flat yellow. A rule gives them the base game's PC ring look whole (its shaders and textures); with it they look like the base game's rings | in game | ENGINE 17.4 |
 
 ## Maps
 

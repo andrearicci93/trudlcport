@@ -5,7 +5,7 @@ fix that applies the rule again on top.
 Why: the DLC 1 grapple ring materials are Xbox copies of the base ring, but the DLC Xbox shader tuple has no PC
 translation (docs/INVESTIGATION.md item 8 listed 21164 / 20345 without a donor); the converted rings are drawn flat
 yellow. The PC base ring material 16637 is the donor: with it (and its ShaderLibs and textures) the rings are drawn
-like the base game's rings (docs/ENGINE.md 17.1).
+like the base game's rings (docs/ENGINE.md 17.4).
 
 Rules (OWNED):
   ring   dlc1_ei_grapple_wall.drm materials 21164 (far) / 21093 (near), dlc1_ei_grapple_ceiling.drm 20345 / 20344

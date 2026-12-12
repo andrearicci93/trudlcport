@@ -19,6 +19,7 @@ DIFMEDIUM = WS + 'stage_combat/42_difmedium.exe'  # stage 42 on stage 41
 K2FIX = WS + 'stage_k2fix/43_k2fix.exe'  # stage 43 on stage 42
 DEATH = WS + 'stage_combat/44_death.exe'  # stage 44 on stage 43 (number to be agreed)
 MELEE = WS + 'stage_combat/45_melee.exe'  # stage 45 on stage 44 (number to be agreed)
+CLIMB = WS + 'stage_climb/46_climb.exe'  # stage 46 on stage 45 (number to be agreed)
 LOGF = WS + 'b234/tru_s8n_logf_cs.exe'; ATT = WS + 'b236/tru_s8n_att_cs.exe'; G0 = WS + 'b236/tru_s8n_g0_cs.exe'; FX = WS + 'b236/tru_s8n_fx_cs.exe'
 FX2 = WS + 'b236/tru_s8n_fx2_cs.exe'; KEEP = WS + 'b236/tru_s8n_keep_cs.exe'; GP7 = WS + 'b245_fx/tru_s8n_gp7_cs.exe'; DMG = WS + 'b245_qe/tru_s8n_dmg_cs.exe'
 B245 = WS + 'b245_all/tru_s8n_b245_cs.exe'; FIN = WS + 'b245_fin/tru_s8n_fin_cs.exe'; DTPG = WS + 'b246_crash/tru_s8n_dtpg_cs.exe'
@@ -55,6 +56,9 @@ GATES = [
  ('melee', 'stage_combat/check_melee.py', DEATH, MELEE, WS + 'stage_combat/45_melee.json', []),  # static (capstone); input = stage 44
  ('meleeemu', 'stage_combat/emu_melee.py', DEATH, MELEE, None, []),  # unicorn: T-M1 / T-M2 / T-M3 on stage 44 and 45, bits 14 / 15 on / off
  ('deathemu45', 'stage_combat/emu_death.py', K2FIX, MELEE, None, []),  # unicorn: the stage 44 sites still as stage 44 on stage 45
+ ('climb', 'stage_climb/check_climb.py', MELEE, CLIMB, WS + 'stage_climb/46_climb.json', []),  # static (capstone); input = stage 45
+ ('climbemu', 'stage_climb/emu_climb.py', MELEE, CLIMB, None, []),  # unicorn: the six sites on stage 45 and 46, bits 0..3 on / off
+ ('meleeemu46', 'stage_combat/emu_melee.py', DEATH, CLIMB, None, []),  # unicorn: the stage 45 sites still as stage 45 on stage 46
 ]
 SINGLE = [  # single-exe gates (patched exe)
  ('sap',  'b265_sap/emu_sapctor.py', SAP),
@@ -63,6 +67,7 @@ SINGLE = [  # single-exe gates (patched exe)
  ('fin1008s', 'b293_finisher/check_fin1008.py', FIN1008),
  ('k2fix44', 'stage_k2fix/check_k2fix.py', DEATH),  # static (capstone), NEW only: K2 still 474.075 with its one consumer on stage 44
  ('k2fix45', 'stage_k2fix/check_k2fix.py', MELEE),  # static (capstone), NEW only: the same on stage 45
+ ('k2fix46', 'stage_k2fix/check_k2fix.py', CLIMB),  # static (capstone), NEW only: K2 still 474.075 with its one consumer on stage 46
 ]
 
 

@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B304_climb - Dec 2026 (exe only, offline; number to be agreed)
+
+| Build | Change | Status |
+|---|---|---|
+| B304 exe | B302 exe (stage 45 `melee`) + exe chain stage 46 `climb` (`work/ws/stage_climb/patch_climb.py`, catalogue entry `ours.climb`): the title update's three published climbing fixes for the whole game in the new section `.tuclb` (VA 0x1244000, mask default 0x0f, marker CLB1, code 0x1244100, 989 B), one bit each: bit0 ledge corner - same box and same segment as the corner partner -> t = floor - 0.001 / floor + 1.01, the look-ahead called once (site 0x74e814 + the call 0x74eaed; TU 0x8242eeac), bit1 jump targets on vertical segments - \|t\|, clamp, ParabolaVsPoint on the segment point (site 0x6fa855; TU 0x823f6b08 +0x96c), bit2 edge probe - the stick direction only above magnitude 0.1 and as its own probe (sites 0x5d84ad / 0x5d8596), bit3 best edge from -1.0, the later of equal edges wins (sites 0x5d84ad / 0x5d975c; TU 0x82294f90). A clear bit = the PC code. Gates `check_climb.py` 25 / 25, `emu_climb.py` 165 / 165, `check_k2fix.py` 10 / 10, `emu_melee.py` 71 / 71, `emu_death.py` 195 / 195, `emu_combat2.py` 48 / 48, `emu_state1004.py` 34 / 34, `emu_difmedium.py` 34 / 34, `emu_fin1008.py` 18 / 18 on the stage 46 output; output md5 `58993a96ce2fa9dd463cd0f827188140` | offline |
+
 ## B302_melee - Dec 2026 (exe only, offline; number to be agreed)
 
 | Build | Change | Status |

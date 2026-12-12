@@ -221,6 +221,16 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | `dlc2_uo_gooconverter` DTP 22645, poly line of markup 2207 (the upper goo ring, 25 points): our conversion had `+0x938` (point 24 z, 3273.258) as a u16 pair (= -0.0), so the last ring point lay below the ring. B281 has this word right: 0 wrong words in 288 DRMs with an Xbox original (29 object DTPs, 83 poly lines, 2 288 words) - in B281 the tool is a guard | offline |
 | In game | upper goo ring in our build before the fix (2026-11-30): the ledge ended at the seam, Lara hung on the last slanted piece 253 units lower and the camera tilted. After the fix (2026-12-01, two visits): Lara climbed all the way round; second visit 106 of 114 hang log lines at the same height, camera mode 11 throughout, jump-off with a target set (our build, Steam) | in game |
 
+### 14.3 Markup type 22: TNode attach constant (rock veins, wall-run)
+
+| Item | PC | Level |
+|---|---|---|
+| TU site | `0x823fddc4` `lis r9,-0x7df8`, `0x823fddc8` `lfs f0,-0x1a54(r9)`; `0x823fde04` `fsubs f12,f13,f0`, `0x823fde08` `stfs f12,0xa8(r1)`: the attach z of a type-22 TNode is lowered by this constant before the hang | offline |
+| Value | `0x8207e5ac` = `0x43ed099a` = 474.075 (~1.63 m at 290 units/m). `0xE5AC` is the signed displacement `-0x1a54`; read unsigned it points into `.pdata` at `0x8208e5ac` = `0x40018d08` = 2.024233, the value the port carried before 2026-12-12 | offline |
+| PC stage 7 | S7d replaces `0x707fc8` with a jump into `.tuext`; the stub applies K1 `0x123d9b0` = 47.4075 and subtracts K2 `0x123d9b4` in its `cmp eax,0x16` (type 22) branch only. K2 has one consumer, `subss xmm2,[0x123d9b4]`; K1 has two (S7d / S7e). Source `work/ws/dlc2_tuport/exe_build/stage7_src.py` | offline |
+| Effect | with 2.024233 the veins hung too high and the hard goo-corridor jump before the machine room failed; with 474.075 (one word at file `0x6279b4`: `08 8d 01 40` -> `9a 09 ed 43`) the veins hang at the normal height and that jump succeeded on the first try (Steam, 2026-12-12) | in game |
+| Check | `tools/stage7_k2_check.py`: exe K1 / K2 / S7d stub / references, the TU proof and the `stage7_src.py` constant; 0 failures on the patched exe, the pre-patch backup fails the K2 check | offline |
+
 ## 18. Sound
 
 ### 18.1 SoundPlex Wave leaves

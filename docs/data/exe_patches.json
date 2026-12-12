@@ -1779,6 +1779,66 @@
    "needed_for_evidence": "type 22 vein boxes get no neighbour segment (TU 0x82400598); markup types 22 / 23 = DLC 2 rock veins (TU-new types; the TU changes no base-game data, fork Knowledge 13)"
   },
   {
+   "id": "ours.combat",
+   "order": 56,
+   "title": "combat parts of the TU in one own section .tucmb (VA 0x1243000, 0x1000, RWX; mask dword 0x1243000, marker CMB1, default 0x04): bit2 = chunkdoll limit 4 -> 8 as the TU (0x696fa8 cmp [0xecfc70], 4 -> jmp 0x1243200; TU 0x82376700 cmpwi r11, 8); bits 0 / 1 reserved; adds section 11 and grows NumberOfSections / SizeOfImage of up.sections again (takes_over)",
+   "origin": "TU (own translation, hook + new section)",
+   "stage": "combat / B294",
+   "fixed_since": "-",
+   "aliases": "work/ws/stage_combat/patch_combat.py",
+   "known_since": "2026-12-10 (chunkdoll limit: retail 0x823769a0 compares with 4, TU 0x823766c0 with 8); exe bytes 2026-12-10",
+   "where": "upstream chain stage 38 combat (work/ws/exe_chain/tools/chain.py), B294 exe (not played)",
+   "in_game": "not played. Offline: check_combat.py 19 / 19 (capstone; walk of the decoded code for masks 0x00 / 0x03 / 0x04 / 0x07 / 0xff and count 0..9: count < 8 with bit2, count < 4 without, B289 count < 4)",
+   "status": "offline / to test (exe)",
+   "stage_evidence": "VA named in CATENA.md / chain.py stage",
+   "requires": [
+    "up.sections"
+   ],
+   "conflicts": [],
+   "takes_over": [
+    "up.sections"
+   ],
+   "sites": [
+    {
+     "va": "0x400106",
+     "len": 1,
+     "file_off": "0x106",
+     "orig": "0a",
+     "patched": "0b"
+    },
+    {
+     "va": "0x400151",
+     "len": 2,
+     "file_off": "0x151",
+     "orig": "30e4",
+     "patched": "40e4"
+    },
+    {
+     "va": "0x400388",
+     "len": 40,
+     "file_off": "0x388",
+     "orig": "00000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "patched": "2e7475636d620000001000000030e4000010000000d06200000000000000000000000000600000e0"
+    },
+    {
+     "va": "0x696fa8",
+     "len": 7,
+     "file_off": "0x296fa8",
+     "orig": "833d70fcec0004",
+     "patched": "e953c2ba00cccc"
+    },
+    {
+     "va": "0x1243000",
+     "len": 4096,
+     "file_off": "0x62d000",
+     "kind": "section",
+     "patched_md5": "2cd322d98cf927ee092eae69db32a225"
+    }
+   ],
+   "needed_for": "DLC 2",
+   "needed_for_evidence": "the DLC 2 thralls shatter into chunkdolls (8 / 13 / 14 pieces, 7.5 s); with 4 chunkdolls alive PC 1.1 (0x696f90, compare at 0x696fa8) and the retail Xbox (0x823769a0) refuse the next one, the TU (0x823766c0, 0x82376700 cmpwi r11, 8) allows 8; the global count [0xecfc70] has no array behind it (only inc 0x6970b8 / dec 0x696e5c)"
+  },
+  {
    "id": "ours.tu77bd80",
    "order": 55,
    "title": "HUD weapon icon 0x77bd80 (TU 0x8247dbc0): weapon kind 5 (golden shotgun) -> the name wp_dlc_gold_shotgun that picks the icon, as in the TU; compare 4 -> 5, sixth jump-table entry in the int3 padding after the table, case code + name in the .text zero tail 0x83dc60 (no new section)",
@@ -2073,6 +2133,55 @@
    ],
    "md5": "a077a515b3d674faab281e8651a0d065",
    "note": "B138 kit exe + B274 + K13 in place + TU 0x5e7db0 + TU 0x6fe790 (cave 0x83dee8) (no upstream payload; plugin sites untouched)"
+  },
+  "b294": {
+   "ids": [
+    "up.laa",
+    "up.fmodinit",
+    "up.lighttex",
+    "up.soundplex",
+    "up.reticle",
+    "up.nullret",
+    "up.dlc2data",
+    "up.sections",
+    "up.tuload",
+    "up.s1.tables",
+    "up.s2.frame",
+    "up.s2.pred",
+    "up.s4.tm10",
+    "up.s4.slot7",
+    "up.k13a",
+    "up.k13b",
+    "up.s6.markup",
+    "up.s7.wallrun",
+    "up.s8.nullkey",
+    "up.fmodempty",
+    "up.cs",
+    "up.s8n",
+    "up.log",
+    "up.btnmap",
+    "up.logf",
+    "up.att608",
+    "up.g0",
+    "up.fx.cm",
+    "up.fx.null",
+    "up.fx2",
+    "up.keep",
+    "up.gp7",
+    "up.dmg",
+    "up.splash",
+    "up.fin",
+    "up.dtpg",
+    "up.chunk",
+    "up.hairdt",
+    "up.sap",
+    "up.cs2",
+    "B274",
+    "ours.tu77bd80",
+    "ours.combat"
+   ],
+   "md5": "85e9e2cce9f189462c3549a4728f26ed",
+   "note": "upstream chain.py stage 38 combat (B294 exe, not played)"
   }
  },
  "candidates": [

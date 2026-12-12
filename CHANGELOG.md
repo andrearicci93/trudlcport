@@ -7,6 +7,11 @@
 | Area | Change | Status |
 |---|---|---|
 | generalbank.drm | `tools/generalbank_tu_data_fix.py` rule `tailoring`: the title update's mission screen (script 134 f9, main menu -> DLC -> level -> yes) resets the player tailoring (EnemyHP, AmmoAdj, PlayerHP, SavingGrabAdj, fifth value) to Medium; PC script 104 does not, so with enemy health on Easy the DLC 2 thralls keep half their hit points. The TU block (print + five `uiexperienceadjustmentmenu` calls with 1) is translated into a block appended to PC script 104, reached from the line marker after f9's internal call; targets mapped by native name, the member's PC name read from the PC file. `proof` / `scan` / `fix` as the two other rules | Offline: proof PROVEN (14 pinned counts), B281 scan 1 / fix + re-scan 0, only script 104 changes (+1396 B), `script_ext_check` 104: 172 external relocations, 0 suspects; in game 2026-12-10: the same block on the fork's tree (main menu -> DLC -> DLC 2 -> yes sets all five fields to 1), the file written for an upstream tree not played |
+## B294_combat - Dec 2026 (exe only; the limit tested in game, the stage exe started but not fought with)
+
+| Build | Change | Status |
+|---|---|---|
+| B294 exe | B289 exe + exe chain stage 38 `combat` (`work/ws/stage_combat/patch_combat.py`, catalogue entry `ours.combat`): chunkdoll limit 4 -> 8 as the title update (0x696fa8, TU 0x823766c0 `cmpwi r11, 8`), code in the new section `.tucmb` behind bit 2 of the mask 0x1243000 (default 0x04, 0 = B289). Nothing in `.tufin` / `.tuext`; #64 `fin1008` follows as stage 39 with only a new input md5. md5 `85e9e2cc`. `tools/exe_patches.py`: `takes_over` lets a later entry grow the section count / image size of `up.sections` again | Offline: `check_combat.py` 19 / 19, second run same md5; `exe_patches.py check` = profile `b294` (no unknown), `--selftest` 18 / 18. In game (fork build, Steam PC): the limit at the same compare (byte 0x696fae set at run time in the fork's exe) - 8 chunkdolls at once with 8, 4 with 4, no crash; the B294 exe itself starts with the fork's data, mask + `CMB1` and the jump are live, death reload as B289. A fight on the B294 exe (mask A / B) not done |
 
 ## Release kit tools — Dec 2026 (no build change)
 

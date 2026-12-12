@@ -13,6 +13,9 @@ reports the unused side as `replaced`).
 Every entry names `needed_for` (base game / DLC 1 / DLC 2 / DLCs / tool / unknown) with `needed_for_evidence`;
 `list` counts them and refuses (exit 1) a catalogue with a missing or unknown value. Top-level `candidates`: TU
 functions without evidence, not patched (listed only).
+`takes_over` (list of entry ids): a later entry rewrites header fields of an earlier entry at the same va / len (one more
+new section grows NumberOfSections / SizeOfImage again); `check` reads the earlier site as patched while the later twin is
+patched, and the later twin as original while it holds the earlier entry's original bytes.
 
 Commands (from the repository root):
   python -I tools/exe_patches.py check EXE [--json OUT] [--catalog CAT]
@@ -160,6 +163,7 @@ def check_exe(cat, data):
         rows.append({'id': entry['id'], 'state': state, 'sites': len(states),
                      'sites_patched': states.count('patched'), 'sites_unknown': states.count('unknown')})
     mark_replaced(cat, rows)
+    mark_taken_over(cat, pe, rows)
     patched = sorted(row['id'] for row in rows if row['state'] == 'patched')
     profile = None
     for name, prof in cat.get('profiles', {}).items():
@@ -179,6 +183,81 @@ def mark_replaced(cat, rows):
         if winners:
             row['state'] = 'replaced'
             row['by'] = winners
+
+
+def mark_taken_over(cat, pe, rows):
+    """`takes_over`: a later entry rewrites header fields of an earlier one at the same va / len (one more new section
+    moves NumberOfSections / SizeOfImage again). Such a site of the earlier entry reads as patched while the later
+    entry's twin site reads as patched; the later entry's twin site reads as original while it holds the earlier
+    entry's original bytes (an exe from before both). A row is re-judged only when every one of its unknown sites is
+    such a twin site; the state of every other site stays as check_exe counted it."""
+    entries = entry_map(cat)
+    for row in rows:
+        if row['state'] != 'unknown':
+            continue
+        twins = [site for site in entries[row['id']]['sites']
+                 if site.get('kind') != 'section' and site_state(pe, site) == 'unknown']
+        resolved = [taken_over_state(pe, entries, row['id'], site) for site in twins]
+        if len(twins) != row['sites_unknown'] or None in resolved:
+            continue
+        patched = row['sites_patched'] + resolved.count('patched')
+        row['sites_patched'], row['sites_unknown'] = patched, 0
+        row['state'] = 'patched' if patched == row['sites'] else 'original' if patched == 0 else 'mixed'
+
+
+def taken_over_state(pe, entries, ident, site):
+    """patched / original for an unknown header site rewritten by a takes_over pair, else None"""
+    for other in entries.values():
+        if ident in other.get('takes_over', []) and twin_state(pe, other, site) == 'patched':
+            return 'patched'
+    for earlier in entries[ident].get('takes_over', []):
+        if earlier in entries and twin_state(pe, entries[earlier], site) == 'original':
+            return 'original'
+    return None
+
+
+def twin_state(pe, entry, site):
+    """state of the site of `entry` at the same va and len as `site`, or None"""
+    for twin in entry['sites']:
+        if twin['va_int'] == site['va_int'] and twin['len'] == site['len']:
+            return site_state(pe, twin)
+    return None
+
+
+def selftest_takes_over(base, table, expect):
+    """self-test only: a later entry adds one more section and grows the section count of `newsec` again"""
+    cat, section = synth_catalog(base, table)
+    sec2 = bytes(reversed(section))
+    table2 = bytearray(40)
+    table2[0:8] = b'.new2\0\0\0'
+    struct.pack_into('<IIII', table2, 8, 0x200, 0x4000, 0x200, 0x1800)
+    cat['patches'].append(site_entry('grow', 6, [
+        {'va': '0x%x' % (0x400000 + 0x86), 'len': 2, 'file_off': '0x86', 'orig': '0300', 'patched': '0400'},
+        {'va': '0x%x' % (0x400000 + table + 120), 'len': 40, 'file_off': '0x%x' % (table + 120), 'orig': '00' * 40,
+         'patched': bytes(table2).hex()},
+        {'va': '0x404000', 'len': 0x200, 'file_off': '0x1800', 'kind': 'section', 'patched_md5': md5(sec2)}],
+        requires=['newsec']))
+    cat['patches'][-1]['takes_over'] = ['newsec']
+    cat['profiles']['grow'] = {'ids': ['laa', 'hook', 'inplace', 'newsec', 'grow']}
+    prepare(cat)
+    payload = bytearray(base) + bytearray(0x400)
+    payload[0x1600:0x1800] = section
+    payload[0x1800:0x1a00] = sec2
+    out = selftest_patch(cat, base, cat['profiles']['grow']['ids'], bytes(payload))
+    rows, profile = check_exe(cat, out)
+    states = {r['id']: r['state'] for r in rows}
+    expect('takes_over: one more section -> newsec and grow patched, profile grow',
+           states['newsec'] == 'patched' and states['grow'] == 'patched' and profile == 'grow' and not unknown_rows(rows))
+    rows_p, _ = check_exe(cat, base)
+    expect('takes_over: plain exe -> grow original (its count site holds the original of newsec)',
+           {r['id']: r['state'] for r in rows_p}['grow'] == 'original')
+    rows_a, prof_a = check_exe(cat, selftest_patch(cat, base, cat['profiles']['all']['ids'], bytes(payload)))
+    expect('takes_over: exe without grow -> profile all, grow original',
+           prof_a == 'all' and {r['id']: r['state'] for r in rows_a}['grow'] == 'original')
+    odd = bytearray(out)
+    odd[0x86] = 0x05
+    expect('takes_over: a count no entry writes still reads as unknown',
+           {r['id']: r['state'] for r in check_exe(cat, bytes(odd))[0]}['newsec'] == 'unknown')
 
 
 def unknown_rows(rows):
@@ -470,6 +549,7 @@ def selftest():
     cat['patches'][0]['needed_for'] = 'DLC 3'
     cat['patches'][1]['needed_for_evidence'] = ''
     expect('needed for: invalid value and empty evidence reported', len(needed_for_problems(cat)) == 2)
+    selftest_takes_over(base, table, expect)
     failed = [name for name, ok in results if not ok]
     print('selftest: %d checks, %d failed' % (len(results), len(failed)))
     return 1 if failed else 0

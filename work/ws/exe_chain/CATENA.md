@@ -56,7 +56,8 @@ Variants `tuload_cs`, `s1_cs`, `s2_cs`, `s4_cs`, `s1n_log*`, `s2*`, `s4n`, `s8nh
 | 34 | sap | work/ws/b265_sap/patch_sap3000.py | d114a34e | 981ea0b3 | SweepAndPrune 1000/200 -> 3000/500 as in the TU (0x5be3a7/ac/c4) | yes |
 | 35 | cs2 | work/ws/b269_crash/camerashakes_guard2.py | 981ea0b3 | **2b7ee74c** | second camerashakes guard 0x5ee9bc, cave 0x83dfa8 | yes |
 | 36 | tu616 | work/ws/b274_tu616/patch_tu616.py | 2b7ee74c | eee91f78 | ledge floor limit 0x85e4ac -628.94 -> -616.30 as the TU (B274) | yes |
-| 37 | tu77bd80 | work/ws/b289_hudicon/patch_tu77bd80.py | eee91f78 | **746e02d9** | HUD weapon icon: kind 5 = golden shotgun as the TU (0x77be4c, 0x77bfb8, 0x83dc60..0x83dc7f; B289) | yes |
+| 37 | tu77bd80 | work/ws/b289_hudicon/patch_tu77bd80.py | eee91f78 | 746e02d9 | HUD weapon icon: kind 5 = golden shotgun as the TU (0x77be4c, 0x77bfb8, 0x83dc60..0x83dc7f; B289) | yes |
+| 38 | combat | work/ws/stage_combat/patch_combat.py | 746e02d9 | **85e9e2cc** | combat parts of the TU in one new section `.tucmb` 0x1243000 with its own mask (0x1243000, file 0x62d000, default 0x04): bit2 chunkdoll limit 4 -> 8 (TU 0x823766c0, compare 0x696fa8); bits 0 / 1 reserved; nothing in `.tufin` / `.tuext`; gate `check_combat.py` (B294) | stage only (offline, script run on the B289 kit exe; not in game) |
 
 Machine results: `rebuild/catena/esito_catena.tsv`, `rebuild/solo/esito_solo.tsv`, full logs `rebuild/*/rebuild_*.log`.
 The side-branch exes (nullret_cs/gold B231, b157_wall_nat, tuload_flag11, s8nh, logb/c/d...) are NOT in the chain.
@@ -98,8 +99,26 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
    - .shad 0x10d9e0e..0x10d9f00 (242 B, RX, before the g0 cave): not writable, code only.
    - Clean alternative: a **new section** like fin/fx (`patch_fin.py` lines 36-47): there is room in the header (10 sections, the table ends at
      0x388, zeros up to 0x1000); new VA 0x1243000, raw 0x62d000 (= end of file), update NumberOfSections and SizeOfImage.
+     Stage 38 `combat` takes this section as `.tucmb` (0x1243000..0x1244000) for combat parts of the TU; it uses nothing in `.tufin`
+     (no fin mask bit, no cave there), so the `.tufin` tail stays for the stage `fin1008` of #64 (0x1242d60..0x1242f76, fin mask
+     bit 6), planned as stage 39 on top. Layout:
+
+     | `.tucmb` offset | use |
+     |---|---|
+     | 0x000 | mask dword (file offset 0x62d000), one bit per part, default 0x04 |
+     | 0x004 | marker `CMB1` |
+     | 0x008..0x1ff | free data for later combat parts |
+     | 0x200..0x220 | code: chunkdoll limit part (33 B) |
+     | 0x221..0xfff | free code for later combat parts (3551 B) |
+
+     Mask bits: bit0 / bit1 reserved (clear; a first draft held states 1008 / 1015 there, which `fin1008` now does), bit2 chunkdoll
+     limit 8 (on), bit3..31 free. A later combat part
+     appends its code after the last part, takes the next free bit and keeps the addresses of the parts before it (the gate
+     `check_combat.py` checks every declared part). The section is the last one of the file, so it can grow (SizeOfImage) while no
+     stage adds a section after it; a further new section would start at VA 0x1244000, raw 0x62e000.
 3. **Switches**: the recent guards are conditioned on bits of the fin mask at 0x1242020 (today 0x3f: bit0-4 fin F1-F5, bit5 chunk):
-   a new stage can use bit6 (0x40) so that it can be switched off at run time. To hook into the player's frame, chain onto `hook_lara`
+   a new stage can use bit6 (0x40) so that it can be switched off at run time (#64 `fin1008` takes bit6). Stage 38 `combat` has its own mask cell at the start
+   of its section (0x1243000, file offset 0x62d000; marker `CMB1` at +4), so the fin mask keeps its free bits. To hook into the player's frame, chain onto `hook_lara`
    (0x123e044 -> gp7 0x1241800 -> fx2 -> fx -> shadow_update 0x123df0c), never replace it.
 4. **Emulation gate** (model: `b269_crash/emu_guard2.py`, `b265_sap/emu_sapctor.py` for the simple ones; `b247_chunk/emu_chunk.py`,
    `b246_crash/emu_dtpg.py` for the complete ones): unicorn `UC_MODE_32`, map 0x400000 and copy `.text` (or all the sections) from the file

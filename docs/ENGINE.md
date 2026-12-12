@@ -296,6 +296,15 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | B281, 3 DRMs: ext 196 words (viking 58, armored yeti 63, yeti 75; 195 byte orders + the anim id), ownerid 3, move 33 (armored yeti 12, yeti 21); 4 more move words of the yeti (record `+0x1b4` / `+0x1b8`, two records) stay UNJUDGED, the base table allows several orders there. `fix` changes only these words, `scan` then passes | offline |
 | Effect | which of these words change behaviour in game was not compared; the effect of the wrong `+0x08` id is unknown (no reader) | hypothesis |
 
+### 13.8 Chunkdoll limit (how many thralls can lie in pieces at once)
+
+| Item | PC | Level |
+|---|---|---|
+| Limit | "Create chunkdoll" `0x696f90` refuses while the global count `[0xecfc70]` is at the limit: `0x696fa8` `cmp dword ptr [0xecfc70], 4` (`83 3d 70 fc ec 00 04`), `jl 0x696fc5`; at the limit no chunkdoll is created (what the creature shows instead was not traced). Retail Xbox `0x823769a0` compares with 4, the TU `0x823766c0` with 8 (`0x82376700` `cmpwi r11, 8`) | offline |
+| Count | `[0xecfc70]` is only incremented (`0x6970b8`) and decremented (`0x696e5c`); no array or pool is sized by it, so 8 needs no other change. The pieces are physics bodies: 8 chunkdolls x 14 pieces = 112 bodies at most of the 405 in the physics pool | offline |
+| DLC data | the DLC 2 thralls shatter into chunkdolls of 8 / 13 / 14 pieces that stay 7.5 s (`docs/EXE_PATCHES.md` `ours.combat`), so a fight with 5 or more thralls can reach the limit 4 | offline / hypothesis |
+| Fix | exe chain stage 38 `combat` (`ours.combat`, B294): 0x696fa8 -> `jmp 0x1243200` + 2 x `int3`; code in the own section `.tucmb` compares with 8 while bit 2 of the mask `0x1243000` is set (default 0x04), else with 4; the kept `jl` decides, eax is not written. Gate `check_combat.py` 19 / 19 | offline (exe not played) |
+
 ## 14. Markup, maps
 
 ### 14.1 Sonar map collision mesh (`*_map.drm`)

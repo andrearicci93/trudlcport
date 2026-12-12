@@ -89,3 +89,13 @@ These imports go through `_require()`: the tool stops with "X needs tools/Y.py, 
   found. A source for that line would help.
 * Loading screen: the check list in FINDINGS "Golden shotgun" applies only once the title-update version of
   generalbank script 6 is ported; its row word `+0xed20` = 6 is the TU value and was not tested in game.
+
+## 14. Chunkdoll limit 8 (exe stage `combat`, B294)
+
+* In game (fork build, Steam PC, Dec 2026), the limit itself: the compare byte 0x696fae (the compare this stage redirects)
+  set at run time in the fork's exe, `dlc_yggdrasil_hall02`, 10 to 15 thralls killed at once: limit 8 -> 8 chunkdolls at
+  once (about 9 s), limit 4 -> 4, a probe with 12 -> 12 (173 of 405 physics bodies); no crash, frame time with 12 not worse
+  than with 4. What a creature over the limit shows instead was not traced.
+* The B294 exe itself was started with the fork's data: main menu, DLC 2 mission start, mask 0x04 + `CMB1` at 0x1243000 and
+  the jump at 0x696fa8 live, death reload as with B289. Open: a fight on the B294 exe with the mask A / B (0x04 / 0x00),
+  test list in `work/ws/stage_combat/README.md`.

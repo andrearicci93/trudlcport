@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 37 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 38 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`.
@@ -10,7 +10,8 @@ reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain
 | Steamless output (input) | `56d1ce2dffa62f16354063da2df44d5a` | - |
 | B270 kit exe | `2b7ee74c37394be208195efd0952cd5f` | 35 `cs2` |
 | B274 | `eee91f786b7d198a51de2b2d7c7cddab` | 36 `tu616` |
-| current (B289) | `746e02d9da5cb2237d45f9ce26681fbd` | 37 `tu77bd80` |
+| B289 | `746e02d9da5cb2237d45f9ce26681fbd` | 37 `tu77bd80` |
+| current (B294, limit tested in game, exe started): chunkdoll limit 8 in `.tucmb` | `85e9e2cce9f189462c3549a4728f26ed` | 38 `combat` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -38,6 +39,9 @@ are game-derived files and stay out of the repository.
 `rebuild.py solo` runs every stage on its own reference input exe; it needs the intermediate exes, which are not
 published. `tools/chain_diff.py` regenerates `PATCHES.tsv` and the per-stage deltas from the intermediate exes.
 `tools/run_gates.py` (emulator gates) needs crash dumps and helper scripts that are not in the repository.
+Stage 38 `combat` (B294) has its own gate with capstone only: `python -I -B work/ws/stage_combat/check_combat.py B289.exe NEW.exe`
+(it reads `NEW.json`, the manifest the stage script writes next to the output); `run_gates.py` lists it as the static
+single-exe gate `combat` (detail: `work/ws/stage_combat/README.md`).
 
 ## Stage scripts
 

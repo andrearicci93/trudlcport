@@ -103,6 +103,10 @@ STEPS = [
     dict(build='B305_symplace', parent='B289_uidebug', files=12,
          what='Symbol placeholders 42047 / 42048 in the DLC 1 copies of script 72 -> PC Symbols 2108 / 2109: 24 words',
          run=[['tools/symbol_placeholder_fix.py', 'fix', '{cur}', '{o}']]),
+    dict(build='B306_leftovers', parent='B289_uidebug', files=3,
+         what='small leftovers: dlc_fx_bloom record list 0x24 -> 0x28, water wheel index words (4), crushers Sequence words (2)',
+         run=[['tools/model_reclist_stride_fix.py', 'fix', '{cur}', '{o}'], ['tools/record_index_word_fix.py', 'fix', '{cur}', '{o}'],
+              ['tools/soundplex_sequence_fix.py', 'fix', '{cur}', '{o}']]),
 ]
 BY = {s['build']: s for s in STEPS}
 

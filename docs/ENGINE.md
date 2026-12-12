@@ -89,6 +89,25 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | B281: object lists 0 words - the six sub `0x32` id words (`doppelganger_casual` DTP 20172 `+0xc58` / `+0xc68`, the four DLC 2 thralls `+0x39c`) already hold the u32. Anim lists 2 words in `doppelganger_casual`: DTP 22271 `+0x1c` (kind 2, event type 14: Xbox `000e0009`, PC `000e0900`) and DTP 24382 `+0x12c` (type 13: Xbox `000d0008`, PC `08000d00`); base class u16 pair (242 / 241 base words). `fix` sets a word only when its PC bytes are another order of the wanted bytes | offline |
 | Effect | the u16-halves form of a sub `0x32` id faulted in `0x54df80` in an older build of ours; what the two kind-2 events of type 13 / 14 do, and whether their wrong order shows in game, was not checked | in game (the fault, our build) / hypothesis (the two events) |
 
+### 5.3 Record lists `+0x34` / `+0x38` (record length 0x24 -> 0x28)
+
+| Item | PC | Level |
+|---|---|---|
+| Layout | DTP head `+0x34` u16 count, `+0x36` u16 0, `+0x38` internal pointer -> count records; the next block starts at the next 16-byte boundary after the list. Xbox record 0x24 bytes, PC record 0x28 bytes (one u32 0 appended) | offline |
+| Record words | PC = {`+0x00` u16 u16, `+0x04` u32, `+0x08` u8 u8 u16, `+0x0c` u16 u16, `+0x10` u16 u16, `+0x14` u32 DTP id through the id map, `+0x18..+0x23` 0, `+0x24` 0} (the B278 rule). Base (generic store, base id map): 27 lists with Xbox length 0x24, all 0x28 on the PC; 806 records with Xbox `+0x18..+0x23` = 0, 806 = rule; 35 records of model lists with a second id at `+0x1c` follow other rules and are not touched (`tools/model_reclist_stride_fix.py proof`) | offline |
+| Fault | a list kept at 0x24: the PC reads record k at `+0x28 * k`, i.e. from record 1 on shifted by 4 * k bytes, and the last records run into the next block. B278 re-spaced six DLC 2 FX lists in place; `dlc_fx_bloom` DTP 26699 (4 records at `+0xa0`, next block `+0x130`) needs 0xa0 bytes and the section has to grow | offline |
+| Step | `tools/model_reclist_stride_fix.py`: re-space to 0x28, next block `+0x130` -> `+0x140`, section 1 064 -> 1 080 bytes, every internal / id / external slot and target after the list moved by 0x10 (external pointers of other sections into it too). In B289 two of the four records also carry three words as u32 where the rule (and the base) has u16 u16 / u8 u8 u16 (record 0 `+0x00`, record 1 `+0x00` / `+0x08` / `+0x0c`); the step writes the rule's record. Result = the DTP of the community fork's tree byte for byte | offline |
+| Visible? | not checked in game (what reads this list in `dlc_fx_bloom` is not traced) | not checked |
+
+### 5.4 Descending record index word (records of 0x50 bytes)
+
+| Item | PC | Level |
+|---|---|---|
+| Where | object DTPs with records of 0x50 bytes whose word at one offset counts the records down: Xbox `27 00 00 05`, `26 00 00 05` .. `01 00 00 05` (low u16 5 or `0x0a`); e.g. base Xbox DTP 4589 / PC 4951, DLC 1 `dlc1_uo_water_wheel` DTP 20790 (+0x214 .. +0xdf4, 39 records) | offline |
+| Rule | PC = {u8 index, u8 0, u16} (u8 u8 u16 of the Xbox word). Base: 77 DTP pairs, 848 run words, 848 u8 u8 u16 and no other byte order fits (`tools/record_index_word_fix.py proof`; a run = >= 3 words at step 0x50, index going down by one, second byte 0) | offline |
+| Fault (B289) | `dlc1_uo_water_wheel` DTP 20790: the records with index 0x14, 0x10, 0x0c, 0x08 (`+0x804`, `+0x944`, `+0xa84`, `+0xbc4`) hold the u16 pair (`00 14 05 00`), so the index byte reads 0 there; the other 35 run words are right | offline |
+| Visible? | what reads the index is not known; not checked in game | not checked |
+
 ## 7. Scripts
 
 ### 7.1 Script VM: member operands
@@ -310,6 +329,15 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Proof | base game DTP pairs (same size, same internal relocations): 750 pairs, 4 718 leaves, `+0` = mapped id in all (4 655 changed, 62 identity), `+4` u8u8u16 in all, 0 against; the same rule on the 4 leaves of trees embedded in anim event lists (`tools/soundplex_wave_id_fix.py proof [--embedded]`) | offline |
 | DLC data | the learned type-7 table gave the wave id word the DTP-id class or no class: in B281 215 wave ids in 22 DLC 2 DRMs are wrong (156 converted as DTP ids, 59 not mapped). `fix` rewrites only these words; `scan` then exit 0 (1 930 leaf words ok) | offline |
 | Effect | those leaves play no sound (doppelganger, goo rooms, machines, bridges); not yet confirmed in game | hypothesis |
+
+### 18.2 SoundPlex Sequence repeat word (`data+0xc`)
+
+| Item | PC | Level |
+|---|---|---|
+| Reader | Sequence node (type 10) data {`+0` u32 count, `+4` / `+8` pointers, `+0xc` s8 repeat + 3 bytes}; the PC reads the BYTE `+0xc` (`0x5920b0` case 10, update `0x593720`), the Xbox the first byte of the big-endian word; repeat 0 = endless (details in `tools/soundplex_sequence_fix.py`) | offline (code) |
+| Rule | the whole word `+0xc` raw (= the Xbox bytes). Base: 90 pairs, 172 nodes, 71 words raw only, 23 raw or u8u8u16, 78 uninformative, 0 against (`tools/soundplex_sequence_fix.py proof`) | offline |
+| DLC data (B289) | `dlc1_uo_crushers` DTP 20247 `+0x18c` / `+0x3bc`: Xbox `06 00 01 00`, PC `06 00 00 01` (u8 u8 u16); the repeat byte the engine reads is 6 on both, only `+0xe` / `+0xf` differ (no known reader). DLC 2: 0 | offline |
+| Visible? | not expected (the repeat byte is right); data parity, and the step's gate passes on the kit | offline |
 
 ## 19. Costumes
 

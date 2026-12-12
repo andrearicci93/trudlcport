@@ -29,6 +29,18 @@ Detail: `docs/ENGINE.md` 4.1 and 5.1.
   `dlc_fx_cine_thrall_death`, in game 2026-12-09). Rule and tool: `docs/ENGINE.md` 5.1.1, `tools/texlist_count_fix.py`.
 * Unit light records (0xe0 B, Level `+0x74` -> unit DTP): the light build reads 16 words only as bytes, and the base game keeps the Xbox bytes in all 9 168 such words of 573 records but one re-authored word (offline, same tool). B281: `+0xa8` swapped as u32 in `dlc2_treasure_room_cine` and `dlc_level2_start` (2 words); `fix` then `scan` exit 0 (offline). The effect of both in game is not checked.
 
+## Small data leftovers in the B289 kit (record list, index word, Sequence repeat)
+Detail: `docs/ENGINE.md` 5.3, 5.4, 18.2; catalogue `docs/DATA_FIXES.md` D.reclist, D.indexword, D.seqrepeat.
+* Record lists `+0x34` / `+0x38`: Xbox records 0x24 B, PC 0x28 B (27 base lists, 806 / 806 records = the B278 rule).
+  `dlc_fx_bloom` DTP 26699 still has 0x24 (the list B278 left out because the section must grow): re-spaced, section
+  1 064 -> 1 080 bytes, pointers after the list moved; the result equals the community fork's DTP byte for byte.
+* Descending record index word of 0x50-byte records ({u8 index, u8 0, u16}): 77 base DTP pairs, 848 / 848 words
+  u8 u8 u16. `dlc1_uo_water_wheel` DTP 20790 has the u16 pair in the 4 records with index 0x14 / 0x10 / 0x0c / 0x08.
+* SoundPlex Sequence `+0xc`: `dlc1_uo_crushers` DTP 20247, 2 words u8 u8 u16 instead of raw; the repeat byte (6) is
+  right, so no change in sound is expected. The tool was merged without a build step; the step makes its gate pass.
+* Tested in game (2026-12-11): the three fixed files load in their units (machine room, water wheel, dungeon halls),
+  no crash; no visible or audible change was seen.
+
 ## Shaders
 * Xbox pixel shaders are lit with a light model different from PC's; "transplant" copies the PC light block into the translated Xbox shader using numerically matched inputs/outputs (oracle: base-game pairs, 300/300 self-test).
 * PC stock lit lib 242 has 8 slots (which slot the engine selects for a given draw was not established); the final colour is `lerp(color, c0, fog)` with `fog = tex(s15, (v4.w, c54.z)).x` (the Xbox shaders do the same with their `AttenuationSampler`/s15 read); a harness must return 0 for that fog read.

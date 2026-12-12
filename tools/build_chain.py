@@ -100,6 +100,9 @@ STEPS = [
     dict(build='B300_jumpflags', parent='B289_uidebug', files=2,
          what='jump record flag word +0x2c of the DLC 2 player and its costume clone from the Xbox original: 34 words (issue #68)',
          run=[['tools/jump_flags_fix.py', 'fix', '{cur}', '{o}']]),
+    dict(build='B305_symplace', parent='B289_uidebug', files=12,
+         what='Symbol placeholders 42047 / 42048 in the DLC 1 copies of script 72 -> PC Symbols 2108 / 2109: 24 words',
+         run=[['tools/symbol_placeholder_fix.py', 'fix', '{cur}', '{o}']]),
 ]
 BY = {s['build']: s for s in STEPS}
 

@@ -18,6 +18,10 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 - **B271..B289** and **B300** each apply one step to the previous build. All of them are checked offline (gates
   green), none was played as a whole yet; the two files of B300 were played on their own (2026-12-10, goo room). B290..B299 are taken by steps and exe stages of other open pull requests; B300
   follows B289 here and takes the last of them as its parent once they are merged.
+- **B271..B289** each apply one step to the previous build. All of them are checked offline only (gates green), none
+  was played as a whole yet.
+- **B305_symplace** follows B289 here (offline only); B290..B304 are taken by steps and exe stages of other open pull
+  requests, so its parent becomes the last of them once they are merged (number to be agreed).
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
   The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`).
 
@@ -48,6 +52,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 21 | B292_uiinit | B291 | 24 | `tools/ui_init_fix.py fix`: 2387 UI element init words in 31 DLC scripts (D.uiinit) |
 | 22 | B295_rottarget | B292 | 16 | `tools/rottarget_fix.py fix`: 49 camera orientation records (`rotationtarget`) in 16 DLC scripts, flag bytes in Xbox order, 7 yaw targets (D.rottarget) |
 | 19 | B300_jumpflags | B289 | 2 | `tools/jump_flags_fix.py fix`: 34 jump record flag words `+0x2c` in `doppelganger_casual` and `dlc_doppel_costume_a` (D.jumpflags, #68) |
+| 19 | B305_symplace | B289 | 12 | `tools/symbol_placeholder_fix.py fix`: 24 Symbol words (placeholders 42047 / 42048 -> 2108 / 2109) in the DLC 1 copies of script 72 (D.symplace) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 

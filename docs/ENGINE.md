@@ -111,7 +111,7 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data (B281) | 415 wrong words in 46 members of 24 unit DRMs (19 script ids): the golden shotgun's unlock screen (`dlc_dungeon` script 23339, member 2: 10 words) and 45 copies of the countdown digit of a "title update missing" error screen (9 words each, e.g. script 22902 +0x1054 flag 1, +0x1088 / +0x108c 0.1). Converted with the rule exactly these 415 words change, each to the Xbox value in PC order; no word outside these leaves changes (`uidebug_words` on the Xbox originals of the 24 DRMs, compared with B281 and with a build of the fork that has the same fix) | offline |
 | Visible? | the error screen opens only where the profile menu's title-update query (`uiprofilemenu` native 18) answers "not found"; on PC 1.1 that native returns the constant 2 (`0x798580`), so the screen is never built. Script 23339 has no opener in the DLC data on either platform. The rule restores Xbox values; nothing changes on screen in the shipped game | offline |
 
-### 7.6 Script VM: opcodes and calls
+### 7.7 Script VM: opcodes and calls
 
 Code word = `opcode << 24 | operand`; interpreter and member operands in 7.1. Handlers read through the jump table
 `0x57e52c` (index opcode - 1).
@@ -128,7 +128,7 @@ Code word = `opcode << 24 | operand`; interpreter and member operands in 7.1. Ha
 | Script manager | `[0xcc4f5c]`; `ScriptObject` `+8` type, `+0xc` instance data; `CallFunction` `0x57b380` | offline (code) |
 | Code count word | the word in front of a function's code array (function entry `+0x18`, count at -4) is read by the link pass `0x57ee20` (only caller `0x54f255`), which binds the native types of the pending scripts and walks every function's code from `code` to `code + 4 x count`; the interpreter itself does not read it | offline (code) |
 
-### 7.7 Script section layout and count words
+### 7.8 Script section layout and count words
 
 | Item | PC | Level |
 |---|---|---|
@@ -138,7 +138,7 @@ Code word = `opcode << 24 | operand`; interpreter and member operands in 7.1. Ha
 | Why count words get lost | `script_conv.Walk.root` walks the members and their init blocks before the start list, prototypes, functions and dependencies; an init block that ends right before an array swallows the array's count word (it is no pointer target) as an init word. Then (1) the converter converts that count with the class learned for the init label (an id map turned the g_pda count 13 into 12: the sonar crash), and (2) a tool that copies the PC words of an init node also copies the PC count (generalbank script 8:6: sfi 193 -> 182, plus three code counts of 8:6). Rule for every port tool: never copy or re-derive a word that is an array count in the Xbox walk - set it to the Xbox count or gate it | offline (the crash seen in game) |
 | Structural counts in a converted tree | over every same-size script pair of a whole converted DLC tree only `g_pda.drm` differed (DLC 1: 3 of 61 203 count words, DLC 2: 3 of 104 803); g_pda is rebuilt separately in the fork, so the converter leaves no wrong structural count elsewhere | offline |
 
-### 7.8 Natives
+### 7.9 Natives
 
 | Native / type | PC | TU | Level |
 |---|---|---|---|
@@ -154,7 +154,7 @@ Code word = `opcode << 24 | operand`; interpreter and member operands in 7.1. Ha
 | Group fade | native `0x79c6b0` -> `0x4aa7b0` -> `0x587770` | | offline (code) |
 | DLC native offsets | DLC scripts call natives at function-table offsets `+0x214` .. `+0x284`, past the end of the PC table | | offline |
 
-### 7.9 Script unit manager, events, notifications
+### 7.10 Script unit manager, events, notifications
 
 | Item | PC | TU | Level |
 |---|---|---|---|
@@ -171,14 +171,14 @@ Code word = `opcode << 24 | operand`; interpreter and member operands in 7.1. Ha
 | 38 | RegenerateDeath / Regenerate slot 10 (TU `0x8235e3a8` / `0x8235e998`): a type 16 (or type 1 sub 1) hit on a lying thrall with a companion -> death kind 7 | closes `hint_17` | offline (code) |
 | Rule | the PC sends none of the three; 33, 34 and 38 must come together: 33 alone leaves `hint_17` open and blocks the next tutorial hint | | in game (fork build) |
 
-### 7.10 State-chart VM (second VM)
+### 7.11 State-chart VM (second VM)
 
 | Item | PC | Level |
 |---|---|---|
 | VM | a separate small VM for state-chart programs: interpreter `0x432b20` (byte map `0x432e48`, jump table `0x432df8`); native table `0x8ac128` (namespace 0: 7 natives, namespace 1: 102); context 0x2c bytes (ctor `0x437020`: `+0` code, `+4` top, `+8` pc, `+0xc` base, `+0x10` stack 0x200, `+0x14` frames, `+0x1c` owner); opcodes 0x47 .. 0x52 arithmetic / logic, 0x63 jump, 0x64 jump if false, 0x65 native, 0x7b return | offline (code) |
 | Converter faults | literal halves swapped and code words left unswapped, found only in `doppelganger_casual.drm` | offline |
 
-### 7.11 Log channels
+### 7.12 Log channels
 
 | Item | PC | Level |
 |---|---|---|

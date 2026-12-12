@@ -72,7 +72,7 @@ point, uid checks) and a per-area audit Xbox vs PC: same number of meshes/animat
 files, all scripts parse, no silent audio, all 29 DLC1 treasures in the reward table.
 
 That no-silent-audio result is for B132 only. B270–B282 still had silence stubs in the DLC 2 player/handgun waves (#18).
-Rules #18/#20 were verified in game on Dec 10, 2026, on a separate GOG-exe B270-based DLC 2 tree; the B283–B289 kit
+Both rules are in the build chain since B283 (step 12 of `tools/build_chain.py`). Rules #18/#20 were verified in game on Dec 10, 2026, on a separate GOG-exe B270-based DLC 2 tree; the B283–B289 kit
 itself remains offline-only.
 
 ## Lineage

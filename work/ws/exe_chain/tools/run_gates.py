@@ -17,6 +17,7 @@ LOGF = WS + 'b234/tru_s8n_logf_cs.exe'; ATT = WS + 'b236/tru_s8n_att_cs.exe'; G0
 FX2 = WS + 'b236/tru_s8n_fx2_cs.exe'; KEEP = WS + 'b236/tru_s8n_keep_cs.exe'; GP7 = WS + 'b245_fx/tru_s8n_gp7_cs.exe'; DMG = WS + 'b245_qe/tru_s8n_dmg_cs.exe'
 B245 = WS + 'b245_all/tru_s8n_b245_cs.exe'; FIN = WS + 'b245_fin/tru_s8n_fin_cs.exe'; DTPG = WS + 'b246_crash/tru_s8n_dtpg_cs.exe'
 CHUNK = WS + 'b247_chunk/tru_s8n_chunk_cs.exe'; HAIR = WS + 'b262_hairdump/out/tru_s8n_hairdt_cs.exe'; SAP = WS + 'b265_sap/tru_s8n_sap_cs.exe'
+FIN1008 = WS + 'b293_finisher/39_fin1008.exe'  # stage 39 (#64 on stage 38)
 # (name, gate, ORIG, natural PAT, json of the natural PAT or None, required dumps)
 GATES = [
  ('att',  'b236/emu_att.py', LOGF, ATT, None, []),
@@ -35,6 +36,8 @@ GATES = [
 SINGLE = [  # single-exe gates (patched exe)
  ('sap',  'b265_sap/emu_sapctor.py', SAP),
  ('cs2',  'b269_crash/emu_guard2.py', FINAL),
+ ('fin1008', 'b293_finisher/emu_fin1008.py', FIN1008),
+ ('fin1008s', 'b293_finisher/check_fin1008.py', FIN1008),
 ]
 
 
@@ -55,7 +58,7 @@ def prepare():
             if os.path.exists(SRC + rel) or rel.startswith('work/ws/b250_verifica/tmp'): return SRC + rel
             return p
         s = s.replace("[sys.executable, '-I',", "[sys.executable, '-I', '-B',")   # the gates re-run the scripts with -I: without -B they would write __pycache__ in the originals
-        s = re.sub(re.escape(ROOT) + r"(?:work/ws/(?:b236|b245_fx|b245_qe|b245_fin|b246_crash|b247_chunk|b250_verifica|b262_hairdump|b265_sap|b269_crash|dlc2_tuport/exe_build|dlc2_wallvein)|tools)(?:/[A-Za-z0-9_.]+)*", rp, s)
+        s = re.sub(re.escape(ROOT) + r"(?:work/ws/(?:b236|b245_fx|b245_qe|b245_fin|b246_crash|b247_chunk|b250_verifica|b262_hairdump|b265_sap|b269_crash|b293_finisher|dlc2_tuport/exe_build|dlc2_wallvein)|tools)(?:/[A-Za-z0-9_.]+)*", rp, s)
         if s != s0: open(f, 'w', encoding='utf-8', errors='surrogateescape', newline='').write(s)
 
 

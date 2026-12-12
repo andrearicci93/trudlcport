@@ -7,6 +7,12 @@
 | Area | Change | Status |
 |---|---|---|
 | generalbank.drm | `tools/generalbank_tu_data_fix.py` rule `tailoring`: the title update's mission screen (script 134 f9, main menu -> DLC -> level -> yes) resets the player tailoring (EnemyHP, AmmoAdj, PlayerHP, SavingGrabAdj, fifth value) to Medium; PC script 104 does not, so with enemy health on Easy the DLC 2 thralls keep half their hit points. The TU block (print + five `uiexperienceadjustmentmenu` calls with 1) is translated into a block appended to PC script 104, reached from the line marker after f9's internal call; targets mapped by native name, the member's PC name read from the PC file. `proof` / `scan` / `fix` as the two other rules | Offline: proof PROVEN (14 pinned counts), B281 scan 1 / fix + re-scan 0, only script 104 changes (+1396 B), `script_ext_check` 104: 172 external relocations, 0 suspects; in game 2026-12-10: the same block on the fork's tree (main menu -> DLC -> DLC 2 -> yes sets all five fields to 1), the file written for an upstream tree not played |
+## B293_fin1008 — Dec 2026 (exe only, not played)
+
+| Build | Change | Status |
+|---|---|---|
+| B293 exe | B294 exe (stage 38 `combat`) + exe chain stage 39 `fin1008` (`work/ws/b293_finisher/patch_fin1008.py`, catalogue entry `ours.fin1008`): finisher Y as in the title update. Record 1008 of the state table gets the TU enter / empty / tick handlers (aim the leap at the targeter-7 target every frame), record 1015 slot 2 the TU exit (kills a target the strike left alive), code in `.tufin`, switch = fin mask bit 6 (0x3f -> 0x7f). Slot 4 of 1008 keeps the retail handler (deviation D1, `docs/ENGINE.md` 12.2). Applies to every finisher (no doppelganger test in the TU code). md5 `58129c14` (on B289 the same script gave `97de9ef2`; renumbered 38 -> 39, only the input md5 changed). `tools/exe_patches.py`: a section md5 now ignores the hex sites of later entries inside that section | Offline: on B289 `rebuild.py catena` reproduced `97de9ef2`; on B294 `emu_fin1008.py` 18 / 18 (image mapped up to its end, `.tucmb` included), `check_fin1008.py` all MATCH; `exe_patches.py check` = profile `b293` (no unknown entry), `diff` 38 -> 39 = the 4 sites of the entry, `--selftest` 20 / 20. Not played; the fork's run-time translation of the same handlers landed 5 / 5 (issue #60) |
+
 ## B294_combat - Dec 2026 (exe only; the limit tested in game, the stage exe started but not fought with)
 
 | Build | Change | Status |

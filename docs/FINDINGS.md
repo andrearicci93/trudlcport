@@ -228,6 +228,23 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
   the kit bytes by default (md5 gate) and writes the base-rule form with `--tu-form`. Offline; not heard in game.
 
 
+## Finisher Y (player states 1008 / 1015, Dec 2026)
+Detail: `docs/ENGINE.md` 12.2, `docs/EXE_PATCHES.md` `ours.fin1008`, `work/ws/b293_finisher/README.md`. All offline
+(code reading of the TU, retail and PC images, byte compare, emulation); the exe form is not played.
+* PC 1.1 and the retail Xbox give state 1008 (finisher Y) only slot 4 (`0x76d9a0`: facing / target point into
+  gameTracker +0x1270 / +0x1260); the TU record adds enter / empty / tick handlers that aim the anim channel of the
+  machine's section at the targeter-7 target every frame, and gives state 1015 an exit (ThrallFatalityEnd) that kills a
+  target still held in CM+0x48.
+* PC state slots are cdecl with the state machine as the only argument; slot numbering equals the Xbox (enter slot 0,
+  exit slot 2, per frame slot 3, second enter slot 4).
+* The TU inserted 0x10 bytes in the state machine (PC +0x4f0..+0x4fc = TU +0x500..+0x50c; TU +0x4f4 / +0x4f8 have no PC
+  field) and 4 bytes in the gameTracker before +0x540 (TU +0x544); the other fields the handlers use have the same
+  offsets on PC, retail and TU.
+* Exe chain stage 39 `fin1008` (B293 exe `58129c14` on B294; on B289 `97de9ef2`) ports the three handlers with the PC
+  twins of every TU callee; `emu_fin1008.py` 18 / 18, `check_fin1008.py` all MATCH, `rebuild.py catena` reproduced the
+  B289 form.
+
+
 ## Golden shotgun (DLC 1 reward 219, Dec 2026)
 Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.
 * HUD icon: `0x77bd80` names the weapon in hand by its kind, and the name picks the HUD icon; PC 1.1 knows kinds 0..4,

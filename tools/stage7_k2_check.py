@@ -18,11 +18,11 @@ Usage:
   python -I tools/stage7_k2_check.py EXE [TU_IMAGE] [--src PATH]
     EXE       patched PC tru.exe to check
     TU_IMAGE  flat Xbox title-update image (base 0x82000000), optional; adds the TU-side checks
-    --src     stage7_src.py whose K2_BITS must be 0x43ed099a
+    --src     stage7_src.py whose K2_BITS and assembled stage7_data() payload must carry 0x43ed099a
               (default: the repository's work/ws/dlc2_tuport/exe_build/stage7_src.py, if present)
 Exit: 0 every check passes, 1 a check fails, 2 usage or format error.
 """
-import argparse, os, re, struct, sys
+import argparse, os, re, runpy, struct, sys
 
 K1_VA, K2_VA = 0x123d9b0, 0x123d9b4
 K1_BITS, K2_BITS = 0x423da148, 0x43ed099a
@@ -109,6 +109,27 @@ def check_src(res, path):
         res.bad("%s: K2_BITS = %s, must be 0x%08x (474.075)" % (path, m.group(1), K2_BITS))
     else:
         res.ok("stage7_src.py K2_BITS = 0x%08x" % K2_BITS)
+
+    # The literal above is not enough: prove the payload a rebuild actually gets from stage7_data().
+    if "def stage7_data" not in text:
+        res.skip("stage7_src.py has no stage7_data() (assembled payload not checked)")
+        return
+    try:
+        ns = runpy.run_path(path)
+        payload = ns["stage7_data"]()
+    except Exception as exc:
+        res.bad("%s: stage7_data() failed: %s" % (path, exc))
+        return
+    k_off = ns.get("K_OFF")
+    if not isinstance(k_off, int):
+        k_off = 0x2b0
+    blob = payload.get(k_off) if isinstance(payload, dict) else None
+    want = struct.pack("<II", K1_BITS, K2_BITS)
+    if isinstance(blob, (bytes, bytearray)) and bytes(blob) == want:
+        res.ok("stage7_data() at +0x%x emits %s" % (k_off, want.hex(" ")))
+    else:
+        shown = bytes(blob).hex(" ") if isinstance(blob, (bytes, bytearray)) else repr(blob)
+        res.bad("stage7_data() at +0x%x = %s, expected %s" % (k_off, shown, want.hex(" ")))
 
 
 def check_exe(res, data):
@@ -243,7 +264,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Check the stage-7 K1/K2 attach constants of the ported tru.exe.")
     ap.add_argument("exe", help="patched PC tru.exe")
     ap.add_argument("tu", nargs="?", help="flat Xbox title-update image (base 0x82000000), optional")
-    ap.add_argument("--src", help="stage7_src.py whose K2_BITS must be 0x43ed099a")
+    ap.add_argument("--src", help="stage7_src.py whose K2_BITS and stage7_data() payload must carry 0x43ed099a")
     args = ap.parse_args(argv)
 
     try:

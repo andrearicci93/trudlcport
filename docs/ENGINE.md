@@ -229,7 +229,7 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | Value | `0x8207e5ac` = `0x43ed099a` = 474.075 (~1.63 m at 290 units/m). `0xE5AC` is the signed displacement `-0x1a54`; read unsigned it points into `.pdata` at `0x8208e5ac` = `0x40018d08` = 2.024233, the value the port carried before 2026-12-12 | offline |
 | PC stage 7 | S7d replaces `0x707fc8` with a jump into `.tuext`; the stub applies K1 `0x123d9b0` = 47.4075 and subtracts K2 `0x123d9b4` in its `cmp eax,0x16` (type 22) branch only. K2 has one consumer, `subss xmm2,[0x123d9b4]`; K1 has two (S7d / S7e). Source `work/ws/dlc2_tuport/exe_build/stage7_src.py` | offline |
 | Effect | with 2.024233 the veins hung too high and the hard goo-corridor jump before the machine room failed; with 474.075 (one word at file `0x6279b4`: `08 8d 01 40` -> `9a 09 ed 43`) the veins hang at the normal height and that jump succeeded on the first try (Steam, 2026-12-12) | in game |
-| Check | `tools/stage7_k2_check.py`: exe K1 / K2 / S7d stub / references, the TU proof and the `stage7_src.py` constant; 0 failures on the patched exe, the pre-patch backup fails the K2 check | offline |
+| Check | `tools/stage7_k2_check.py`: exe K1 / K2 / S7d stub / references, the TU proof and the `stage7_src.py` constant / assembled `stage7_data()` payload; 0 failures on the patched exe, the pre-patch backup fails the K2 check | offline |
 
 ## 18. Sound
 

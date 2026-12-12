@@ -45,4 +45,5 @@ CHAIN = [
  ('combat',   '85e9e2cce9f189462c3549a4728f26ed', 'ws/stage_combat/tru_s8n_sap_cs2_tu616_hud_combat_cs.exe', 'work/ws/stage_combat/patch_combat.py', []),
  ('fin1008',  '58129c149895a20e09cd371d8cdb1b1e', 'ws/b293_finisher/39_fin1008.exe', 'work/ws/b293_finisher/patch_fin1008.py', []),
  ('state1004', 'db5b55ed1c59cabb322bc3a5a607e5f1', 'ws/stage_combat/40_state1004.exe', 'work/ws/stage_combat/patch_state1004.py', []),
+ ('combat2',  '1148411a7f5e0c3210b1e01b08bce30b', 'ws/stage_combat/41_combat2.exe', 'work/ws/stage_combat/patch_combat2.py', []),
 ]

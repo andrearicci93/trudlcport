@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B309_hit - Dec 2026 (exe only; the same code played as stage 47)
+
+| Build | Change | Status |
+|---|---|---|
+| B309 exe | B308 exe (stage 47 `padshadow`) + exe chain stage 48 `hit` (`work/ws/stage_combat/patch_hit.py`, catalogue entry `ours.hit`): the title update's hit structures (K-1) and knockback force from the companion hit records of the DLC 2 thralls behind bits 16 / 17 / 18 of the `.tucmb` mask (default 0xfffc -> 0x7fffc, tested in byte 0x1243002), code 0x1243a20 (408 B), diagnostics counters 0x1243080 / 0x1243084 / 0x1243088: bit16 the three selector calls 0x623429 / 0x63b157 / 0x64f338 pass the instance and take the record of the damage type (record + 0xc) before the PC table when msg+0x6e is 0 (TU 0x82301dc0; stage 44 companion lookup), bit17 knockback factor = record +0x40 instead of 3.0 / -3.0 (0x620940 / 0x620971; TU 0x822f77e4 / 0x822f7894), bit18 argument 3 of the knockback's second call = the flag byte of ENEMY_PickAdjustAnimation instead of 1 (0x620983; TU 0x822f7890). A clear bit = the stage 47 code. First built as stage 47 on stage 46 (`6b81833c`); on `padshadow` only the input md5 changed (padshadow writes `.tufin` 0x1242f80..0x1242fc3 and the call 0x123df5c, this stage `.tucmb` and six `.text` sites: stage 48 = stage 46 + both byte sets, which are disjoint). Gates `check_hit.py` 58 / 58, `emu_hit.py` 313 / 313, `emu_climb.py` 165 / 165, `emu_melee.py` 71 / 71, `emu_death.py` 195 / 195, `emu_difmedium.py` 34 / 34, `emu_combat2.py` 48 / 48, `emu_state1004.py` 34 / 34, `emu_fin1008.py` 18 / 18, `check_fin1008.py` all MATCH, `check_k2fix.py` 10 / 10 on the stage 48 output; `exe_patches.py check` profile `b309`; output md5 `dbea1eb7016484c6507cd391919dd7e1` | played 2026-12-12 as stage 47 on stage 46 (exe `7f088e9d` with the mission stage): thralls fall at the end of a combo, a kick throws them far, with the bits off they do not; the stage 48 exe not played |
+
 ## Release candidate RC1 - Dec 2026 (data B306 + exe B304; test build, played briefly)
 
 | Part | Content | Status |

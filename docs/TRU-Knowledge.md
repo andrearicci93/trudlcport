@@ -200,3 +200,10 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Thrall melee attack | The title update changed how an enemy's melee attack ends and what may break it: the attack no longer ends on every hit message, only on those without extra data; entering it sets one more flag; and a vault or (for the DLC 2 thralls) the knock-down into regeneration may now interrupt it. PC 1.1 has none of these. Exe stage 45 adds them, switchable at run time | offline (exe not played; the fork's run-time plugin played) | EXE_PATCHES ours.melee, ENGINE 13.13 |
 | Golden shotgun in the HUD | The title update taught the HUD one more weapon kind, the golden shotgun; PC 1.1 shows the pistols' icon while it is in hand. A small exe change adds the sixth kind as the title update has it; with it each weapon shows its own icon | in game | EXE_PATCHES ours.tu77bd80, ENGINE 20.2 |
 | Finisher Y leap | On PC 1.1 the finisher's leap onto a downed thrall follows only the animation, so it can fall short or fly past. The title update steers the leap at the thrall every frame and, when the strike leaves the thrall alive, kills it as the move ends. Exe stage 39 does the same in the PC exe | offline (the fork's run-time version: in game, 5 / 5) | EXE_PATCHES ours.fin1008 |
+
+## Loading screens
+
+The loading screen of each level comes from one script in the general bank (section 8:6). The title update adds a DLC
+branch to it: the DLC's picture, its title ring and its description. The PC never received that branch, so DLC loads
+showed the base background. The same script also has a start-list count that must be 193, not 182, or six base
+backgrounds stay black. Full details: `docs/LOADING_SCREENS.md`.

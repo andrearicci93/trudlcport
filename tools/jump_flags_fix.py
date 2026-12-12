@@ -21,7 +21,9 @@ paired by their jump id; a DRM is only touched where both sides have a player bl
 record count and the same ids. Words already right are counted, not written; no other word is touched.
 dlc_doppel_costume_a.drm has no Xbox DRM (tools/doppel_costume_clone.py builds it from the converted doppelganger_casual,
 only the object id differs) and carries the same 17 words; it is paired with the doppelganger_casual Xbox original
-(ALIASES), so both files get the same words and the clone still equals its source but for the recipe.
+(ALIASES), so both files get the same words and the clone still equals its source but for the recipe. fix / apply
+write such a clone after every other file (after its source), because the clone gate of doppel_costume_clone.py check
+requires the clone to be newer than its source.
 
 Usage (from the repository root; read-only except fix / apply):
   python -I tools/jump_flags_fix.py proof [--report R.json]
@@ -114,9 +116,13 @@ def plan_pair(XD, PD, st):
 
 
 def drms(tree):
+    """the DRMs of the tree; the clones of ALIASES last, so that fix / apply write a clone after its source
+    (doppel_costume_clone.py check: 'source is newer than the clone')"""
+    found = []
     for r, _, fs in os.walk(tree):
         for f in sorted(fs):
-            if f.lower().endswith('.drm'): yield os.path.join(r, f)
+            if f.lower().endswith('.drm'): found.append(os.path.join(r, f))
+    return sorted(found, key=lambda p: os.path.basename(p).lower() in ALIASES)
 
 
 def xbox(path, tree, st=None):

@@ -7,6 +7,12 @@
 | Area | Change | Status |
 |---|---|---|
 | generalbank.drm | `tools/generalbank_tu_data_fix.py` rule `tailoring`: the title update's mission screen (script 134 f9, main menu -> DLC -> level -> yes) resets the player tailoring (EnemyHP, AmmoAdj, PlayerHP, SavingGrabAdj, fifth value) to Medium; PC script 104 does not, so with enemy health on Easy the DLC 2 thralls keep half their hit points. The TU block (print + five `uiexperienceadjustmentmenu` calls with 1) is translated into a block appended to PC script 104, reached from the line marker after f9's internal call; targets mapped by native name, the member's PC name read from the PC file. `proof` / `scan` / `fix` as the two other rules | Offline: proof PROVEN (14 pinned counts), B281 scan 1 / fix + re-scan 0, only script 104 changes (+1396 B), `script_ext_check` 104: 172 external relocations, 0 suspects; in game 2026-12-10: the same block on the fork's tree (main menu -> DLC -> DLC 2 -> yes sets all five fields to 1), the file written for an upstream tree not played |
+## B302_melee - Dec 2026 (exe only, offline; number to be agreed)
+
+| Build | Change | Status |
+|---|---|---|
+| B302 exe | B301 exe (stage 44 `death`) + exe chain stage 45 `melee` (`work/ws/stage_combat/patch_melee.py`, catalogue entry `ours.melee`): the title update's three changes to the enemy state MeleeAttack behind bits 14 / 15 of the `.tucmb` mask (default 0x3ffc -> 0xfffc): T-M1 messages 0x15 / 0x8a / 0xbe end the attack only without a data pointer (jump table 0x66672c entries 0 / 5; TU 0x82330d40), T-M2 MeleeAttack Enter sets brain+0xc bit 0 when record+8 bit 2 is clear (0x65c9ea; TU 0x8232fb48), T-M3 slot 13 lets Vaulted and, with a companion, RegenerateDeath interrupt (vtable 0x859160; TU 0x82330830); code 0x1243960 (192 B). Gates `check_melee.py` 35 / 35, `emu_melee.py` 71 / 71, `emu_death.py` 195 / 195, `emu_combat2.py` 48 / 48, `emu_state1004.py` 34 / 34, `emu_difmedium.py` 34 / 34, `check_k2fix.py` 10 / 10 on the stage 45 output; output md5 `9b92cf01635594c5a9c91c39fd57b61b` | offline |
+
 ## B301_death - Dec 2026 (exe only, offline; number to be agreed)
 
 | Build | Change | Status |

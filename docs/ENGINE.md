@@ -55,6 +55,63 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | B286: 20 record ids wrong (Symbol-map value in records 1-2 of `dlc_dungeon`, `dlc_dungeonhallb`, `dlc2_machine_room` and record 1 of `dlc_dungeonhalla`, `dlc_water_wheel`; `dlc_dungeon` records 3-14 swapped as a u32, the u16 reads 0). Fixed by rule `unitid` | offline |
 | Effect | no DLC ray id, right or wrong, is an intro or marker uid of a DLC unit, so `INSTANCE_Find` returns NULL either way: no visible change expected | offline + hypothesis (not seen in game) |
 
+### 4.3 Stream unit table and unit DRM
+
+| Item | PC | Level |
+|---|---|---|
+| Stream unit table | `StreamTracker.StreamList` `0xdbab40`, 32 entries of 0xd8 bytes: `+0` s32 unit id, `+4` u8 state (0 free, 1 loading, 2 loaded, 4 dumping), `+5` overlay, `+6` u16 flags (1 resident: parked at (32000, 32000, -32000), never connected; 8 WaitForUnit reload; 0x40 FinishLoad; 0x80 became main; 0x800 main at finish), `+8` Level pointer, `+0xc` name[128], `+0x8c` load object, `+0xa8` needed stamp, `+0xd4` overlay parent. Lookups: by id `0x5c1b50` (state 2 only, no null test), by name `0x5c1b90` | offline (code) |
+| Unit DRM | section 0 = Level. `+0` Terrain (`+8` / `+0xc` terrain groups of 0x50 bytes, `+0x10` current group); `+8` / `+0xc` classic markup list; `+0x2c` flags (0 in every DLC unit); `+0x34` render terrain list; `+0x60` NavPower image; `+0x68` 3D NavPower image; `+0x70` environment block (fog, underwater, colour tables, ambience; `+0x294` u16 default costume object; `+0x2b4` -> unit info DTP {`+0` / `+4` default gear list DTP ids, `+8` u16 default checkpoint intro index, `+0x90` u8 level byte: base 0, DLC 1 10, DLC 2 11}); `+0x74` unit DTP (intros `+0xc` / `+0x10`, 0x90 bytes each; markup `+0x2c` / `+0x30`; portal records `+0x98` / `+0x9c`, 0x40 bytes); `+0x80` origin | offline |
+| Portal record | Terrain `+2` count, `+4` array of 0x100 bytes: `+0` name, `+0x82` own id, `+0x84` destination unit, `+0x90` / `+0xa0` box, `+0xb0` .. `+0xe0` quad, `+0xf0` normal | offline |
+| Unit list | `unitlist.txt` lists 119 units (l1 .. l7 = 23 / 16 / 9 / 11 / 6 / 6 / 13, DLC 1 = 12, DLC 2 = 11, other DLC starts 4). `dlc_level1_left` / `dlc_level1_right` and `dlc_level3_start` .. `dlc_level6_start` are listed (also on the Xbox) but exist in no archive (PC bigfile / patch, Xbox layers / TU, DLC packs); generalbank script 104 adds a mission slot only when its DRM is found, so slots 3 - 6 are never shown (four unused retail DLC slots; their preview images and texts "DLC Mission 3..6" are placeholders) | offline |
+| DLC 2 portal graph | `dlc_level2_start` -> `dlc_yggdrasil_hall01` -> `dlc_yggdrasil_hall02` -> `dlc_yggdrasil_end`; the `dlc2_*` rooms form a separate ring that the game reaches by script, not through a portal of the front units | offline |
+
+### 4.4 Unit change and level load
+
+1. `SIGNAL_CollideInstanceListWithSignals` `0x5d2e50` sweeps old position (`+0xc0`) -> new position (`+0x20`); only signals of the instance's current unit (`+0xe0`) count.
+2. `SIGNAL_HandleStreamLevel` `0x5d2aa0` ("Hit stream portal in %s to %s"): target = portal `+0x84`; if the target is not loaded and the instance is the player it waits with `Sleep(5)` (for ever if the target is in no slot).
+3. The game loop (`0x5dfc88`) compares `[0xe7f148]` with player `+0xe0` -> `INSTANCE_Post(player, 0x39)` -> `STREAM_MoveIntoNewStreamUnit` `0x5c1bf0`, which tells `TRScriptUnitManager` `0xa13eec` and calls `STREAM_LevelLoadAndInit` `0x5d30d0`.
+4. LevelLoadAndInit: MarkUnitNeeded `0x5c1d20`, DumpAllUnitsNotNeeded `0x5d1a10` (no player exception), RelocateWorld `0x5cbe90` by the new origin, RelocateUnit `0x5d10d0`, LevelLoadAdjacentUnits `0x5d2940` (portal records, flag byte `+0xb` bit 0 = auto-load).
+5. `STREAM_LoadLevel` `0x5d23f0`(name, portal, flag): portal NULL = main load (sets GameTracker `+0x38`, `[0xe7f148]` = -1); no free slot -> returns entry 31 without loading.
+6. FinishLoad `0x5d1cd0` subtracts Level `+0x80` from the intro positions -> ConnectStreamToStream `0x5d13e0` (relocates only against the main unit; offset = difference of the portal `+0x90` points; `SceneLayer::HookPortal` `0x5cf070`).
+
+| Item | PC | Level |
+|---|---|---|
+| Level change request | `GAMELOOP_RequestLevelChangeByName` `0x5df8c0`(name, GameTracker, doneType): ignored while `+0xb9` is set. `0x5df760`(doneType) sets `+0xb9` = 1 and `+0xb8` = doneType; only main state 1 serves it (`0x5e0050` -> `0x5dab40`; doneType 2 -> main state 10, 4 / 5 / 6 / 7 / 9 / 10 -> state 2, 11 -> state 6); `+0xb9` = 0 only at the start of main state 2 (`0x5de864`) and in the save load `0x7743c0`. In the front end (state 10) a request is never served | offline (code) |
+| Mission start (generalbank script 104) | `uigamedata` f22 = `0x4a0f10` (byte `0xa039b8` = 1), f27 = `0x77e170`; `0x5dfb20` copies the unit name -> RequestLevelChange or main state 2 itself. With its 4th argument 1, f27 calls `0x556940(0)` (new game data), which zeroes the chosen costume words `+0x210` / `+0x20e` / `+0x20c` of the game data `[0xc59264]`; f27 puts back the tailoring fields and other blocks, not these words, so the next level load takes the unit's own default costume (a DLC 2 unit: the doppelganger player). A plain `RequestLevelChangeByName` never runs that block: the chosen costume stays | offline (code) |
+| Xbox mission start | always `MainTracker_UILoadLevel` `0x8247d818`, which also resets the chosen costume | offline (code) |
+| Load entry | `0x5dded0`(unit name, GameTracker): dumps the units (`0x5c1410`), waits for the loader, `STREAM_LevelLoadAndInit`; callers `0x5de2c1` (main state 2) and `0x5de9a0` (`uigamedata` native) | offline (code) |
+| Unit without data | `STREAM_LoadLevel` has no exists test (only `STREAM_LoadOverlayUnit` `0x5d2610`, "%s does not exist"): a missing unit DRM ends in the fatal box "Can't open file pc-w\<unit>.drm" and the game exits | offline (code) |
+| Death restart request | Lara's death state calls `0x6f55a0`: stream flags `[0xe7f0b8]` \|= 0x80000 (its only writer), player tracker `+0x968` / `+0x960` \|= 0x8000, health `+0x628` = 0. The in-game frame serves it at `0x5dfcba` (only while stream flag 0x1000 is clear): clears the bit, then `0x5d44e0` = byte `[0xe7f1f1]` != 0 and the checkpoint's unit (game data `[0xc59264]+0x10`) loaded -> `0x5de480` in place, else `0x5df760(6)` (a full load). Xbox TU twins: `0x82457700` (= `0x6f55a0`), in-game frame `0x822995a8`, in-place reload `0x82298ef0` | offline (code) |
+| Reload after death (in place) | `0x5de480`: removes the instances of every loaded unit (`0x5c1c70` + `0x5d1060`), `SAVE_RestoreGame(0)` (`0x5de537`), `STREAM_LevelLoadAndInit` (`0x5de6a8`), wait loop `0x5de6c1` .. `0x5de6f2` (at least 3000 ms and the loader idle, does not wait for unrequested objects), player spawn `0x5d40c0`. The units and their sections stay loaded; only a full load (doneType 4, 6 with the checkpoint's unit not loaded, 10 = save load) dumps every unit | offline (code) |
+| Textures follow the main unit's cell | every in-game frame `0x5e0032` calls the cell streaming set `0x5b8fc0`(main entry, player `+0x20`): the cell is looked up in the main unit's scene only; no cell -> the old stream group set stays. A player moved into the geometry of a loaded neighbour unit without crossing a portal gets no cell of that unit, so its stream groups (materials, textures) are never requested (seen in game: a DLC 2 room stayed dark until Lara walked through the door) | offline (code) + in game (fork build) |
+| Timings | portal hop about 0.04 s, `dlc_yggdrasil_hall02` load 1.15 s | in game |
+
+### 4.5 Limits of the loaded and visible set
+
+Nothing in this section was tried in game.
+
+| Item | PC | Level |
+|---|---|---|
+| Slot table | `0xdbab40` .. `0xdbc640`, 32 x 0xd8 in `.data`; every walker carries the end as an immediate. Table full -> `0x5d24fa` returns the last tested entry (31), nothing is requested, no message. Largest level 23 units, so 32 is enough for one level (overlay units also take entries) | offline (code) |
+| Dump rule | only at a main-unit change: `STREAM_LevelLoadAndInit` raises the stamp `[0xe7f0a8]`, marks every portal target of the new main unit and the unit itself, then `STREAM_DumpAllUnitsNotNeeded` dumps every entry with an old stamp and flag bit 0 clear. No distance, no zone: only the portal graph | offline (code) |
+| Kept units | a unit is moved only by `RelocateUnit` `0x5d10d0` (new main unit, and from `ConnectStreamToStream` for the neighbours of the new main unit); `RelocateWorld` moves globals only. A unit kept by force that is no neighbour of the new main unit stays in the old frame | offline (code) |
+| Connect | `ConnectStreamToStream` connects only to the main unit unless the new unit's Level `+0x2c` has bit 0x100000 (0 in all 36 units read) | offline (code) |
+| Far plane | per frame `0x5c7ca0` takes the fog values of the camera's unit (getter `0x5c1f50`), blended by the entry weights `+0xa4`: environment `+0x38` = camera far plane (`[0x8aa764]` -> projection `0x5129d0`), `+0x3c` = fog end (0 = far plane), `+0x40` = fog start; the blended fog colour is also the clear colour, so behind the far plane the picture is the fog colour (black for fog 0 0 0). FinishLoad copies the values to entry `+0x94` / `+0x98` / `+0x9c` / colour `+0xa0`; byte `+0xa3` != 0 makes the getter use the entry copy | offline (code) |
+| Far plane values | DLC 1: `dlc_caverns` 18 963, `dlc_caverns_hall` / `dlc_level1_start` 20 000, `dlc_dungeon` 25 284, `dlc_pillory` / `dlc_water_wheel` 94 817, `dlc_watertunnel` 316 056; DLC 2: `dlc_level2_start` 63 211, `dlc_yggdrasil_hall01` 47 408, `hall02` 647 914, `dlc_yggdrasil_end` 632 111; base `l7_monastery` 20 000, `l1_seatop` 316 056 | offline |
+| Stream groups | `0x5b8fc0`: on a cell change every group entry's keep byte `+8` = 0, the collect `0x5b8e80` sets it again, entries left at 0 are removed (`0x5b90c0`); load `0x5b8dc0` -> `0x5c0240` | offline (code) |
+| Fixed pools | object tracker `0xdb7400`, 204 x 0x24 ("Out of objecttracker space!"); buffered intros 0x800 (table `0xc57258`); saved unit state arena 0x140000 | offline (code) |
+| Main game heap | manager `[0xcd9cac]`, `+0x4c` = the main heap (`OSHeapWithSmallPoolAllocator`, vtable `0x851a0c`; alloc slot `+0x34` `0x597430`, aligned `+0x60` `0x5997b0`). Its state reserves **one region of 0x10000000 bytes (256 MB)** (`VirtualAlloc` MEM_RESERVE at `0x59a092`; failure: "Unable to reserve %dMB of address space.") and commits on demand. A failed allocation gives "ERROR: Out of memory requesting %d bytes ... (%d total free ...)", where "total free" also counts the uncommitted reserve and every fragment | offline (code) |
+| Out of memory in DLC 2 | two crash dumps after many unit changes in one session: the request was a `PCRenderTerrain` buffer (ctor `0x511240`, resolver `0x551f30` type 24) for the whole terrain section of a stream group: section 26684 (`dlc2_machine_room_machine_room_all`, 18 576 752 bytes) and 25113 (`dlc2_goo_room_goo_room_all`, 18 239 056 bytes; the Xbox section has the same size). Free 30.5 / 45.4 MB in 202 / 171 blocks, the largest 11.9 MB: fragmentation of the fixed 256 MB heap, not a full address space. Other DLC 2 terrain sections are at most 11.45 MB, DLC 1 / base at most 5.9 MB | offline (2 dumps, fork build) |
+| Leak or fragmentation | whether the heap grows per unit change or only fragments was not measured in game | hypothesis |
+
+### 4.6 Coordinates and scale
+
+| Item | PC | Level |
+|---|---|---|
+| Live position | data position - Level `+0x80` + P; P = 0 for the player's unit, the portal difference for a neighbour | offline (memory dump) |
+| Feet | instance `+0x20` is at Lara's feet; the trigger test point is `+0x20` + (0, 0, 200) | offline |
+| Scale | about 290 units per metre (280 .. 310; Lara's bind mesh is 511 units high); older notes with "100 = 1 m" are off by about 3x | hypothesis |
+
 ## 5. Objects and instances
 
 ### 5.1 Particle records of the object data

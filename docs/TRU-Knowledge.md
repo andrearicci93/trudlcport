@@ -14,6 +14,19 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Switches and machines | One action value of the DLC 2 adrenaline capsule switch and three sound-switch values of the DLC 1 dragon slider were turned round as well | offline | ENGINE 2.2 |
 | In game | What each single value changes was not measured in game | hypothesis | ENGINE 2.2 |
 
+## Areas and loading
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Areas | A level is a chain of areas (units) joined by doors (portals). The game holds at most 32 areas at once; the largest level has 23 | offline | ENGINE 4.3, 4.5 |
+| Unused DLC slots | The game lists six DLC mission slots, but only DLC 1 and DLC 2 have files; slots 3 to 6 are never shown | offline | ENGINE 4.3 |
+| Walking through a door | When Lara crosses a door, the area behind it becomes the main area; its neighbours are loaded and every area that is no neighbour any more is dropped. Distance plays no part, only the door graph | offline | ENGINE 4.4, 4.5 |
+| Costume at a DLC start | Starting a DLC mission from the menu clears the chosen costume, so the area's own costume is used (in DLC 2 the doppelganger). Loading a level any other way keeps the chosen costume | offline | ENGINE 4.4 |
+| Reload after a death | When the checkpoint's area is still loaded the game reloads in place: the areas stay, only their objects are rebuilt | offline | ENGINE 4.4 |
+| Textures of a neighbour area | Textures are requested for the area Lara stands in as the main area. Moved into a neighbour without crossing its door, that area stays dark | in game | ENGINE 4.4 |
+| View distance | How far the camera sees is a value of each area (fog end); beyond it the picture shows the fog colour, black for example in the DLC 1 start area | offline | ENGINE 4.5 |
+| Out of memory in DLC 2 | The game keeps one fixed memory block of 256 MB. Two DLC 2 crashes "Out of memory" came after many area changes, when an 18 MB terrain block of the machine room or goo room no longer found a free piece large enough | offline | ENGINE 4.5 |
+
 ## Puzzle machines
 
 | Topic | What it means | Level | Detail |

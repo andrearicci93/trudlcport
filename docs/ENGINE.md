@@ -906,6 +906,17 @@ these blocks are exactly the listed fixes is inferred). None of them has a DLC t
 | Fix (data) | rule `inputmap`: the TU-only bindings (TU minus retail, TU order) appended after the PC's last binding, sources moved up, pointer `+0xc` and count follow. B281: 6 bindings | offline |
 | Exe alternative (upstream chain stage `loge`) | hook at `0x7820e0` (chart condition check): in doppelganger mode the state bits of set 1 actions 22 / 12 / 11 / 21 are copied into 141..147 (table `0x1240f60`), 141 also from the Shift key. With the data fix these records already read the same sources, in every mode as on the TU | offline (code read) / hypothesis (same bits) |
 
+### 21.2 Shadow power button: pad and keyboard (stage 47 `padshadow`)
+
+| Item | Xbox TU / PC | Level |
+|---|---|---|
+| TU test | S_Update `0x823d7a10`, `0x823d7b6c..0x823d7b98`: controller-0 record table `[[[0x8286dd90]+0x18]]` (stride 0x30), record 141 (+0x1a70) bit 4 held, else record 145 (+0x1b30) bit 4 held -> power on; no focus, input-enabled or null test | offline (TU code) |
+| TU binding | generalbank DTP 48, set 17: 141 <- source 32, 145 <- source 33; sources 32 / 33 = pad codes 7 / 6; pad decoder tables PC `0x844e40` / `0x844e78` = TU `0x82056b88` / `0x82056bc0`: XInput 0x0200 RIGHT_SHOULDER -> 7, 0x0100 LEFT_SHOULDER -> 6. So the TU power = RB or LB held (`work/ws/stage_padshadow/inputmap_evidence.py`) | offline (data, code) |
+| PC records | the same sources (same descriptors) feed only the set-1 actions 22 (RB) / 21 (LB) of PC DTP 47 = records 22 (+0x420) / 21 (+0x3f0) of `[[[0xa02b68]+0x18]]`; no keyboard source on them | offline (data) |
+| PC pad read | `0x484b70` calls XInputGetState (`[0xa02b8c]`, resolved at `0x4824f0`) per pad with no focus test; GetForegroundWindow is not imported, only the shadow module's `sh_held` resolves it | offline (code) |
+| Port before | shadow_update (stage s2, `.tuext`) asks `sh_held` `0x123dc2d`: `[0x8ab4e6]` (input enabled, Xbox `0x8275422a`) != 0, own process window in front, GetAsyncKeyState(VK_SHIFT) bit 15; nothing reads the pad | offline (code) |
+| Fix | stage 47 `padshadow` (`ours.padshadow`): call `0x123df5c` -> `ps_held` `.tufin` `0x1242f80` (67 B) = `sh_held` OR (`[0x8ab4e6]` != 0, three non-null levels, record 22 or 21 bit 4); the focus test stays on the Shift path only; gates `check_padshadow.py` 25 / 25, `emu_padshadow.py` 25 / 25 | offline (exe); the fork plays the same logic on the chain (review of #47) |
+
 ## How to keep this file current
 
 - Add to the chapter the topic belongs to (or add the chapter); keep the current state, not the history of how it

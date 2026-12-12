@@ -2386,6 +2386,43 @@
    ],
    "needed_for": "DLC 2",
    "needed_for_evidence": "finisher Y on a downed thrall (issue #60, in game 2026-11-10 on PC 1.1: 340..660 units, up to 345 past the target): PC 1.1 / retail record 1008 = {1008, 0, 0, 0, 0, 0x76d9a0, 0} (the leap is root motion only and misses / overshoots), TU 0x82758940 record 1008 = {0x3f0, 0x8245f7b0, 0, 0x82455a38, 0x8245fa40, 0, 0} and record 1015 slot 2 0x8245fe58 (ThrallFatalityEnd); the TU code has no doppelganger test, so the entry changes every finisher (DLC 1 knights and the base game too)"
+  },
+  {
+   "id": "ours.padshadow",
+   "order": 65,
+   "title": "DLC 2 shadow power also held with the pad (RB or LB) as in the TU: the call to sh_held in shadow_update (0x123df5c) goes to ps_held in .tufin 0x1242f80 (67 B, behind the stage 39 fin1008 code) = sh_held (Left Shift with its focus test, unchanged) OR, while input is enabled ([0x8ab4e6]), PC input record 22 (RB, +0x420) or 21 (LB, +0x3f0) of [[[0xa02b68]+0x18]] held (bit 4); no focus test on the pad path (TU 0x823d7b6c has none); no mask bit",
+   "origin": "TU (own translation, call redirect + code in an existing section)",
+   "stage": "padshadow (stage 47, B308)",
+   "fixed_since": "-",
+   "aliases": "work/ws/stage_padshadow/patch_padshadow.py; supersedes the draft stage 37 of PR #47 (on stage 36, code at 0x1242d10, focus test on the pad path)",
+   "known_since": "2026-12-05 (player report: the DLC 2 shadow power cannot be used with a controller; PR #47 draft); review of #47 2026-12-10 (focus test, code place); exe chain stage 47 2026-12-12",
+   "where": "upstream chain stage 47 padshadow (on stage 46 climb), not played",
+   "in_game": "exe not played. Offline: check_padshadow.py 25 / 25 (capstone: only the call-site rel32 and the own block changed, the block zero and unreferenced in stage 46, no access to the sh_held API block); emu_padshadow.py 25 / 25 (unicorn, the call 0x123df5c on stage 46 and 47: RB / LB held -> 1 with and without the own window in front, Shift -> 1 only with it, nothing held / input disabled / null table -> 0, GetForegroundWindow calls equal); on the stage 46 exe 2 / 4 and 15 / 25 (FAIL as expected); inputmap_evidence.py 4 / 4 (TU 141 / 145 <- pad sources 32 / 33 = PC actions 22 / 21 only). The fork plays the same logic (pad without focus test, Shift with it) on the chain (review of #47, 2026-12-10)",
+   "status": "offline / to test (exe)",
+   "stage_evidence": "VA named in CATENA.md / chain.py stage",
+   "requires": [
+    "up.sections",
+    "up.s2.frame"
+   ],
+   "conflicts": [],
+   "sites": [
+    {
+     "va": "0x123df5c",
+     "len": 5,
+     "file_off": "0x627f5c",
+     "orig": "e8ccfcffff",
+     "patched": "e81f500000"
+    },
+    {
+     "va": "0x1242f80",
+     "len": 67,
+     "file_off": "0x62cf80",
+     "orig": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "patched": "e8a8acffff84c07531803de6b48a0000742ea1682ba00085c074258b401885c0741e8b0085c07418f68020040000047509f680f0030000047406b801000000c331c0c3"
+    }
+   ],
+   "needed_for": "DLC 2",
+   "needed_for_evidence": "the TU shadow update S_Update 0x823d7a10 turns the power on while input record 141 or 145 is held (0x823d7b6c..0x823d7b98: [[[0x8286dd90]+0x18]] +0x1a70 / +0x1b30, bit 4; no focus or input test); TU generalbank DTP 48 binds 141 / 145 to pad sources 32 / 33 = pad codes 7 / 6 = XInput RIGHT / LEFT_SHOULDER (decoder tables PC 0x844e40 / 0x844e78 = TU 0x82056b88 / 0x82056bc0); PC 1.1 has no shadow power and the port's sh_held reads only GetAsyncKeyState(VK_SHIFT), so a controller cannot use it (player report, PR #47)"
   }
  ],
  "profiles": {
@@ -3111,6 +3148,64 @@
    ],
    "md5": "ff579bbe84db3413b6e8e6a8b2b8bb48",
    "note": "upstream chain.py stage 46 climb on stage 45 melee on stage 44 death on stage 43 k2fix on stage 42 difmedium on stage 41 combat2 on stage 40 state1004 on stage 39 fin1008 (#64) on stage 38 combat"
+  },
+  "b308": {
+   "ids": [
+    "up.laa",
+    "up.fmodinit",
+    "up.lighttex",
+    "up.soundplex",
+    "up.reticle",
+    "up.nullret",
+    "up.dlc2data",
+    "up.sections",
+    "up.tuload",
+    "up.s1.tables",
+    "up.s2.frame",
+    "up.s2.pred",
+    "up.s4.tm10",
+    "up.s4.slot7",
+    "up.k13a",
+    "up.k13b",
+    "up.s6.markup",
+    "up.s7.wallrun",
+    "up.s8.nullkey",
+    "up.fmodempty",
+    "up.cs",
+    "up.s8n",
+    "up.log",
+    "up.btnmap",
+    "up.logf",
+    "up.att608",
+    "up.g0",
+    "up.fx.cm",
+    "up.fx.null",
+    "up.fx2",
+    "up.keep",
+    "up.gp7",
+    "up.dmg",
+    "up.splash",
+    "up.fin",
+    "up.dtpg",
+    "up.chunk",
+    "up.hairdt",
+    "up.sap",
+    "up.cs2",
+    "B274",
+    "ours.tu77bd80",
+    "ours.combat",
+    "ours.fin1008",
+    "ours.state1004",
+    "ours.combat2",
+    "ours.difmedium",
+    "ours.k2fix",
+    "ours.death",
+    "ours.melee",
+    "ours.climb",
+    "ours.padshadow"
+   ],
+   "md5": "7c2b414cb52a98e2d877d8efebc1b4e0",
+   "note": "upstream chain.py stage 47 padshadow on stage 46 climb (B304); B308_padshadow"
   }
  },
  "candidates": [

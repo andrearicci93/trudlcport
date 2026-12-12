@@ -51,4 +51,5 @@ CHAIN = [
  ('death',    '2b8fe4493979c6b4d555f164d9a28eb7', 'ws/stage_combat/44_death.exe', 'work/ws/stage_combat/patch_death.py', []),
  ('melee',    '9b92cf01635594c5a9c91c39fd57b61b', 'ws/stage_combat/45_melee.exe', 'work/ws/stage_combat/patch_melee.py', []),
  ('climb',    'ff579bbe84db3413b6e8e6a8b2b8bb48', 'ws/stage_climb/46_climb.exe', 'work/ws/stage_climb/patch_climb.py', []),
+ ('padshadow', '7c2b414cb52a98e2d877d8efebc1b4e0', 'ws/stage_padshadow/47_padshadow.exe', 'work/ws/stage_padshadow/patch_padshadow.py', []),
 ]

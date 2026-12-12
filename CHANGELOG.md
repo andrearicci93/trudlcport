@@ -156,6 +156,8 @@ Each build applies the merged check / fix tools to the previous one, in sequence
 | B289 exe | B274 exe + exe chain stage 37 `tu77bd80` (`work/ws/b289_hudicon/patch_tu77bd80.py`, catalogue entry `ours.tu77bd80`): weapon kind 5 = the golden shotgun gets its own HUD icon, as in the title update (PC 1.1 shows the pistols' icon). md5 `746e02d9` | Offline: `rebuild.py catena` from the Steamless output reproduces every stage; `exe_patches.py diff` = the 3 ranges of the entry, profile `b289`; same bytes the community fork played on 2026-12-07 (icon seen in game there), not played with our exe |
 | B289 kit | `build_release_kit.py`: shader gate (0 ABS_CONST / SINCOS_SAME, 0 of 2547 PS with two constant registers), 483 of 484 files patched from the player's own files (only `MD5.txt` carried as written), 38.1% literal, manifest `docs/data/B289_uidebug.kit_manifest.json` | Offline: install test into a scratch game folder = B289 + exe by MD5 (484 files + `tru.exe`), `--verify` 485 OK |
 
+The B283–B289 kit has not been played as a whole. #18 and #20 have been in the build chain since B283 (step 12 `B283_lukasfix` of `tools/build_chain.py`). Separately, they were verified in game on Dec 10, 2026, on a GOG-exe B270-based DLC 2 tree: the shadow-power swish and DLC handgun firing sound were audible after both rules. See `docs/FINDINGS.md`.
+
 ## Installer — Dec 2026 (not in a published kit yet)
 
 | Area | Change | Status |

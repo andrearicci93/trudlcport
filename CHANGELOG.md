@@ -20,6 +20,12 @@
 |---|---|---|
 | Symbols | `tools/dlc_generic.py` takes the DLC-new Symbol rule from `docs/data/dlc_symbol_shift.json` (Xbox max 16348, PC max 16828, shift 480, fixed pair 16348 -> 10718) instead of the learned map's maxima, so the project and the community fork write the same DLC Symbol values. Same output as before on our map | Offline: `DlcIds.sym` equal on all 65 536 values; a map without 16348 now gives the same table (before: 49 186 values one higher, plus 16348 itself; on the fork's map also one guessed base Symbol that had taken PC 10718, which now gets 40000 + Xbox id, as two Xbox Symbols must not share one PC name) |
 
+## B290 — Dec 2026 (Windows; crash fix, played)
+
+| Build | Change | Status |
+|---|---|---|
+| B290_texcount | B289 + `tools/texlist_count_fix.py`: the texture-list group count 4 of DTP 20369 in `dlc_fx_cine_thrall_death` (the pack11 copy taken in B288 had it in Xbox byte order, `0x04000000`). `0x52b360` walked past the section after the object load and crashed at `0x52b4a0` | Crash seen in game 2026-12-09 on the B289 kit (entering `dlc2_ceremony_room`, and again on resuming there with the plugins off). Played 2026-12-09 with the fixed file (B289 exe): the save resumes and `dlc2_ceremony_room` loads, no crash. Offline: 20 gates exit 0, 1 word in 1 file, `build_chain.py replay B290_texcount` = B290 (488 files). The B289 kit has the fault |
+
 ## B283–B289 — Dec 2026 (Windows; offline only, not played yet; B289 kit published as a test pre-release)
 
 Each build applies the merged check / fix tools to the previous one, in sequence; on the final tree every scan / check of those tools exits 0, the base-game proofs pass (Xbox base layers available) and `libgate` passes at derive time.

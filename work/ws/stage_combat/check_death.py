@@ -208,10 +208,24 @@ def gate_sites(po, pn, man):
         check('G7 no branch in .text into 0x%x..0x%x (%d hits)' % (lo, hi, len(hits)), not hits, str(hits[:4]))
 
 
+def manifest_ok(man):
+    """the manifest of a stage 44 build: the gate reads its code range, sites and entry labels"""
+    return all(k in man for k in ('md5', 'code', 'code_len', 'sites', 'labels')) and all(k in man['labels'] for k in ENTRY_BITS)
+
+
 def main(argv):
+    if len(argv) != 3:
+        print(__doc__)
+        return 2
     a = open(argv[1], 'rb').read()
     b = open(argv[2], 'rb').read()
-    man = json.load(open(os.path.splitext(argv[2])[0] + '.json'))
+    path = os.path.splitext(argv[2])[0] + '.json'
+    man = json.load(open(path)) if os.path.exists(path) else {}
+    if not manifest_ok(man):
+        check('G0 %s is the manifest of a stage 44 build (md5, code, sites, the 8 entry labels)' % os.path.basename(path), False,
+              '(the remaining checks are skipped)')
+        print('RESULT: %d / %d PASS' % (sum(results), len(results)))
+        return 1
     po, pn = Pe(a), Pe(b)
     gate_layout(a, b, po, pn, man)
     gate_code(b, pn, man)

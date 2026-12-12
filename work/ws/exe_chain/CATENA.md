@@ -65,6 +65,7 @@ Variants `tuload_cs`, `s1_cs`, `s2_cs`, `s4_cs`, `s1n_log*`, `s2*`, `s4n`, `s8nh
 | 43 | k2fix | work/ws/stage_k2fix/patch_k2fix.py | c0730dfb | **3c500b5f** | type-22 TNode attach drop K2 of stage 7 (`.tuext` 0x123d9b4, file 0x6279b4, `08 8d 01 40` -> `9a 09 ed 43`): 2.024233 -> 474.075 as the TU. TU 0x823fddc4 / 8 `lis r9,-0x7df8; lfs f0,-0x1a54(r9)` = 0x8207e5ac = 0x43ed099a; stage 7 read the displacement 0xe5ac unsigned (0x8208e5ac, `.pdata`, 0x40018d08). One word, no code, no mask bit; its only consumer is the S7d `subss xmm2, [0x123d9b4]` behind `cmp eax, 0x16` (stub 0x123f5cb). Stage 7 (`stage7_src.py` K2_BITS) is left as it is so that the md5s of stages 8..42 stay. Found by @joeyxo-rgb (PR #77); gate `check_k2fix.py` | stage only (script run on stage 42 built offline; not played as a chain exe; #77 reports the same word played on its own exe 2026-12-12) |
 | 44 | death | work/ws/stage_combat/patch_death.py | 3c500b5f | **2b8fe449** | the TU's death chain of the DLC 2 thralls behind bits 8..13 of the `.tucmb` mask (default 0xfc -> 0x3ffc), code 0x1243400 (1345 B, clang via asmx.py), data 0x1243040..0x1243080: companion = child of the thrall object with data type 0x3d (TU 0x822da800 / 0x822da918); bit8 notification 33 at the death check (call 0x6203fb; TU 0x822f6578) and in T2; bit9 notification 34 after the RegenerateDeath Exit (vtable 0x85b104; TU 0x8235e338); bit10 finisher hit with a companion -> death switch kind 7 + notification 38 (vtables 0x85b0fc / 0x85b15c, before the stage 30 fin F3 wrappers; TU 0x8235e3a8 / 0x8235e998); bit11 regeneration list before the tune list (calls 0x6203e4 / 0x6824b9 / 0x6826d3; TU 0x8235ece8); bit12 Land: T2 at 0x65b181, slot 13 vtable 0x858c90, T3 Land exception (TU 0x82328aa0 / 0x82329060 / 0x822f6654); bit13 T5 at 0x63ad82 (TU 0x823038d8); gates `check_death.py`, `emu_death.py` (number to be agreed) | stage only (script run on stage 43 built offline; not in game) |
 | 45 | melee | work/ws/stage_combat/patch_melee.py | 2b8fe449 | **9b92cf01** | the TU's three changes to the enemy state MeleeAttack behind bits 14 / 15 of the `.tucmb` mask (default 0x3ffc -> 0xfffc), code 0x1243960 (192 B, clang via asmx.py): bit14 T-M1 messages 0x15 / 0x8a / 0xbe end the attack only without a data pointer (jump table 0x66672c entries 0 / 5; TU 0x82330d40) and T-M2 Enter sets brain+0xc bit 0 when record+8 bit 2 is clear (0x65c9ea; TU 0x8232fb48); bit15 T-M3 slot 13 (vtable 0x859160) lets Vaulted and, with a companion (stage 44 lookup 0x12438b9), RegenerateDeath interrupt (TU 0x82330830); gates `check_melee.py`, `emu_melee.py` (number to be agreed) | stage only (script run on stage 44 built offline; not in game) |
+| 46 | climb | work/ws/stage_climb/patch_climb.py | 9b92cf01 | **ff579bbe** | the TU's three published climbing fixes (whole game) in the new section `.tuclb` (VA 0x1244000, raw 0x62e000, mask 0x1244000 default 0x0f, marker `CLB1`, code 0x1244100, 1007 B, clang via asmx.py): bit0 ledge corner (site 0x74e814 + the look-ahead call 0x74eaed; TU 0x8242eeac), bit1 jump targets on vertical segments (site 0x6fa855; TU 0x823f6b08 +0x96c), bit2 edge probe stick part (sites 0x5d84ad / 0x5d8596), bit3 edge probe best edge (sites 0x5d84ad / 0x5d975c; TU 0x82294f90); gates `check_climb.py`, `emu_climb.py` (number to be agreed) | stage only (script run on stage 45 built offline; not in game) |
 
 Machine results: `rebuild/catena/esito_catena.tsv`, `rebuild/solo/esito_solo.tsv`, full logs `rebuild/*/rebuild_*.log`.
 The side-branch exes (nullret_cs/gold B231, b157_wall_nat, tuload_flag11, s8nh, logb/c/d...) are NOT in the chain.
@@ -94,7 +95,8 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
 1. **Script** `patch_xxx.py IN.exe OUT.exe` modelled on `work/ws/b247_chunk/patch_chunk.py`: `assert md5(IN) == '2b7ee74c…'`; VA->offset map
    from the sections; `pat(va, old, new)` that asserts the original bytes and the same length; code in Intel syntax assembled with
    `asmx.assemble(ASM, CODE_VA, SYMS)` (clang i386); manifest `OUT.json` (sites, labels, data); name `tru_s8n_sap_cs2_<new>_cs.exe`.
-   Then add the row in `tools/chain.py` and check with `rebuild.py catena`.
+   Then add the row in `tools/chain.py` (a new script folder also into `DIRS` of `tools/rebuild.py`; it refuses to run
+   otherwise) and check with `rebuild.py catena` (exit 0 = every stage `SI`).
 2. **Where to put the code** (`freespace_2b7ee74c.txt`, runs of zeros with no absolute references and no call/jmp rel32 into them):
    - **.tufin 0x1242d0a..0x1243000 (758 B, RWX)**: right after the chunk code (0x1242c80, 138 B). Since stage 39: 0x1242d60..0x1242f76 used by
      `fin1008` (data 0x1242d60..0x1242d6b, code 0x1242d70..); free **0x1242f76..0x1243000 (138 B)**; 0x1242d0a..0x1242d60 kept free for the not
@@ -142,6 +144,26 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
      addresses of the parts before it (the gates `check_combat.py` / `check_state1004.py` / `check_combat2.py` check every
      declared part). The section is the last one of the file, so it can grow (SizeOfImage) while no
      stage adds a section after it; a further new section would start at VA 0x1244000, raw 0x62e000.
+     Since stage 46 `climb` that further section exists (`.tuclb`, below): `.tucmb` stays at 0x1000 (1504 B free code);
+     a combat part that needs more goes into a new section behind `.tuclb` (VA 0x1245000, raw 0x62f000).
+   - Stage 46 `climb` adds section 12 `.tuclb` (VA 0x1244000..0x1245000, raw 0x62e000, RWX) for the TU's climbing fixes
+     (own topic, own mask and marker, so the combat mask bits 16.. stay free for combat). Layout:
+
+     | `.tuclb` offset | use |
+     |---|---|
+     | 0x000 | mask dword (file offset 0x62e000), default 0x0f: bit0 ledge corner, bit1 jump targets on vertical segments, bit2 edge probe stick part, bit3 edge probe best edge; bit4..31 free |
+     | 0x004 | marker `CLB1` |
+     | 0x008 | byte: look-ahead result of this ledge pass present (set at 0x74e814, taken at 0x74eaed) |
+     | 0x00c | dword: that look-ahead result |
+     | 0x010 | byte: best-edge rule latched by the edge check setup (0x5d84ad) for the best test (0x5d975c) |
+     | 0x014 / 0x018 / 0x01c | diagnostics counters (wrap, nothing in the exe reads them): ledge nudges, jump-target TU cases, stick probes |
+     | 0x020..0x03b | TU constants: 0.001, 1.01, 0.1, 1/2pi, 2pi, 0.5, sign bit |
+     | 0x03c..0x0ff | free data |
+     | 0x100..0x4ee | code: stage 46 `climb` (1007 B: ledge 0x1244100, look-ahead 0x1244215, jump target 0x1244230, edge setup 0x124430d, edge loop 0x1244389, best edge 0x12444ca) |
+     | 0x4ef..0xfff | free code (2833 B) |
+
+     The main entries start with `test byte ptr [0x1244000], <bit>`; the look-ahead, loop and best entries follow the
+     cells / pass mode their partner entry wrote, so a bit change in the middle of one call cannot mix the two forms.
 3. **Switches**: the recent guards are conditioned on bits of the fin mask at 0x1242020 (0x7f since stage 39: bit0-4 fin F1-F5, bit5 chunk,
    bit6 (0x40) fin1008): a new stage can use bit7 (0x80) so that it can be switched off at run time. A gate that compares the mask with 0x3f on a later exe
    needs the new value: the local `b247_chunk/emu_chunk.py` (not in the repository) does so in `fin` mode, so on stage 39 or later that one

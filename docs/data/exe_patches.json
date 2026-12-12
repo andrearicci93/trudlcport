@@ -2069,6 +2069,103 @@
    "needed_for_evidence": "every enemy in MeleeAttack (the TU code has no DLC test; the RegenerateDeath clause of T-M3 only for the DLC 2 thralls with a companion): the TU changed the enemy state MeleeAttack (vtable TU 0x8206d450 vs retail 0x8206d160): message slot 10 0x82330d40 ends the attack on 0x15 / 0x8a / 0xbe only without a data pointer, Enter 0x8232fb48 sets brain+0xc bit 0 when record+8 bit 2 is clear (the bit message 0xcb sets), slot 13 0x82330830 lets Vaulted and RegenerateDeath (with the companion of the DLC 2 thralls) interrupt; retail and PC 1.1 have none of it (fork run-time plugin 0.6.4 / 0.6.5 logs since 2026-11-07)"
   },
   {
+   "id": "ours.climb",
+   "order": 64,
+   "title": "three published TU fixes of Lara's climbing in one own section .tuclb (VA 0x1244000, 0x1000, RWX; mask dword 0x1244000, marker CLB1, default 0x0f; code 0x1244100, 1007 B; diagnostics counters at +0x14 / +0x18 / +0x1c): bit0 ledge corner (TU 0x8242eeac: same box + same segment as the corner partner -> t = floor - 0.001 / floor + 1.01; site 0x74e814 + look-ahead reuse at the call 0x74eaed), bit1 jump targets on vertical segments (TU 0x823f6b08 +0x96c: |t|, clamp, ParabolaVsPoint on the segment point; site 0x6fa855), bit2 edge probe stick part (TU 0x82294f90: stick probe only above magnitude 0.1 and as its own probe; sites 0x5d84ad / 0x5d8596), bit3 edge probe best edge (best score from -1.0, the later of equal edges wins; sites 0x5d84ad / 0x5d975c); adds section 12 and grows NumberOfSections / SizeOfImage of up.sections / ours.combat again (takes_over)",
+   "origin": "TU (own translation, hooks + new section)",
+   "stage": "climb (stage 46, number to be agreed)",
+   "fixed_since": "-",
+   "aliases": "work/ws/stage_climb/patch_climb.py",
+   "known_since": "2026-11-08 / 2026-11-11 (fork run-time plugin: ledge corner 0.11, jump targets 0.12, edge probe 0.13; TU blocks located 2026-11-08); exe bytes 2026-12-11",
+   "where": "upstream chain stage 46 climb (on stage 45 melee), not played",
+   "in_game": "exe not played. Offline: check_climb.py 25 / 25 (capstone), emu_climb.py 165 / 165 (unicorn: the six sites on stage 45 and 46 against a float32 model of the TU, each bit on / off). The same parts run as the fork's run-time plugin, loaded since 2026-11-13; plugin log lines of all three parts firing (first ledge-corner nudge 2026-11-19, first vertical-segment case and stick probe 2026-11-13)",
+   "status": "offline / to test (exe)",
+   "stage_evidence": "VA named in CATENA.md / chain.py stage",
+   "requires": [
+    "up.sections",
+    "ours.combat"
+   ],
+   "conflicts": [],
+   "takes_over": [
+    "up.sections",
+    "ours.combat"
+   ],
+   "sites": [
+    {
+     "va": "0x400106",
+     "len": 1,
+     "file_off": "0x106",
+     "orig": "0b",
+     "patched": "0c"
+    },
+    {
+     "va": "0x400151",
+     "len": 2,
+     "file_off": "0x151",
+     "orig": "40e4",
+     "patched": "50e4"
+    },
+    {
+     "va": "0x4003b0",
+     "len": 40,
+     "file_off": "0x3b0",
+     "orig": "00000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "patched": "2e7475636c620000001000000040e4000010000000e06200000000000000000000000000600000e0"
+    },
+    {
+     "va": "0x5d84ad",
+     "len": 5,
+     "file_off": "0x1d84ad",
+     "orig": "a164d7fa00",
+     "patched": "e95bbec600"
+    },
+    {
+     "va": "0x5d8596",
+     "len": 5,
+     "file_off": "0x1d8596",
+     "orig": "807c246400",
+     "patched": "e9eebdc600"
+    },
+    {
+     "va": "0x5d975c",
+     "len": 9,
+     "file_off": "0x1d975c",
+     "orig": "f6c4050f8ad4000000",
+     "patched": "e969adc600cccccccc"
+    },
+    {
+     "va": "0x6fa855",
+     "len": 16,
+     "file_off": "0x2fa855",
+     "orig": "d9e0d8b424a800000083c408d95c2418",
+     "patched": "e9d699b400cccccccccccccccccccccc"
+    },
+    {
+     "va": "0x74e814",
+     "len": 8,
+     "file_off": "0x34e814",
+     "orig": "f30f100d34118400",
+     "patched": "e9e758af00cccccc"
+    },
+    {
+     "va": "0x74eaed",
+     "len": 5,
+     "file_off": "0x34eaed",
+     "orig": "e8fe930300",
+     "patched": "e82357af00"
+    },
+    {
+     "va": "0x1244000",
+     "len": 4096,
+     "file_off": "0x62e000",
+     "kind": "section",
+     "patched_md5": "b136ac37e8e3a93b73a2a4ec735f6a04"
+    }
+   ],
+   "needed_for": "base game",
+   "needed_for_evidence": "published TU fixes for the whole game (the TU code has no DLC test): ledge function PC 0x74e5a0 / retail 0x8242bc30 / TU 0x8242ecd8 (block 0x8242eeac..0x8242ef40, the corner nudge), ParabolaVsSegment PC 0x6f9940 / retail 0x823f43d8 / TU 0x823f6b08 (general case +0x96c: |t| and ParabolaVsPoint), PhysicsCheckEdgesAndWalls PC 0x5d7fa0 / retail 0x82298780 / TU 0x82294f90 (stick probe +0x4cc / +0x5a4, best edge +0xc0 / +0x14bc); retail and PC 1.1 have none of it; fork run-time plugin logs since 2026-11-13 show all three firing"
+  },
+  {
    "id": "ours.combat2",
    "order": 59,
    "title": "three small combat parts of the TU in the section .tucmb of ours.combat (code 0x1243240, 147 B, below the code of ours.state1004; mask 0x1243000 default 0x44 -> 0x7c): bit3 = splash main target excluded from the area hit (0x6e692d call -> 0x1243240 notes the instance of handle CM+0x48 in 0x1243008; 0x69f224 loop test -> 0x1243261; TU 0x823e1220 18th argument, 0x8237af64), bit4 = no impulse 0x91 to targets with [[inst+0x10]]+4 & 0x400000 (0x7192da -> 0x1243287; TU 0x823e1870), bit5 = hit message msg+0x44 / +0x48 = (int) A+0x10 / A+0x14 (0x719169 -> 0x12432ac; TU 0x823e169c / 0x823e16ac); rewrites the section of ours.combat and ours.state1004 (takes_over)",
@@ -2957,6 +3054,63 @@
    ],
    "md5": "9b92cf01635594c5a9c91c39fd57b61b",
    "note": "upstream chain.py stage 45 melee on stage 44 death on stage 43 k2fix on stage 42 difmedium on stage 41 combat2 on stage 40 state1004 on stage 39 fin1008 (#64) on stage 38 combat; number to be agreed"
+  },
+  "b304": {
+   "ids": [
+    "up.laa",
+    "up.fmodinit",
+    "up.lighttex",
+    "up.soundplex",
+    "up.reticle",
+    "up.nullret",
+    "up.dlc2data",
+    "up.sections",
+    "up.tuload",
+    "up.s1.tables",
+    "up.s2.frame",
+    "up.s2.pred",
+    "up.s4.tm10",
+    "up.s4.slot7",
+    "up.k13a",
+    "up.k13b",
+    "up.s6.markup",
+    "up.s7.wallrun",
+    "up.s8.nullkey",
+    "up.fmodempty",
+    "up.cs",
+    "up.s8n",
+    "up.log",
+    "up.btnmap",
+    "up.logf",
+    "up.att608",
+    "up.g0",
+    "up.fx.cm",
+    "up.fx.null",
+    "up.fx2",
+    "up.keep",
+    "up.gp7",
+    "up.dmg",
+    "up.splash",
+    "up.fin",
+    "up.dtpg",
+    "up.chunk",
+    "up.hairdt",
+    "up.sap",
+    "up.cs2",
+    "B274",
+    "ours.tu77bd80",
+    "ours.combat",
+    "ours.fin1008",
+    "ours.state1004",
+    "ours.combat2",
+    "ours.difmedium",
+    "ours.k2fix",
+    "ours.death",
+    "ours.melee",
+    "ours.climb"
+   ],
+   "md5": "ff579bbe84db3413b6e8e6a8b2b8bb48",
+   "note": "upstream chain.py stage 46 climb on stage 45 melee on stage 44 death on stage 43 k2fix on stage 42 difmedium on stage 41 combat2 on stage 40 state1004 on stage 39 fin1008 (#64) on stage 38 combat; number to be agreed"
   }
  },
  "candidates": [

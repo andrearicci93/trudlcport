@@ -1,4 +1,4 @@
-# Build order (B270 -> B306)
+# Build order (B270 -> B312)
 
 How the current builds are made, step by step. The chain is data in `tools/build_chain.py` (`STEPS`): parent, exact
 commands, number of files changed. This page explains it; `docs/LINEAGE.md` covers the history up to B90.
@@ -16,6 +16,10 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
   offline (gates green); B290 was played, the changed files of B292, B295, B300 and B306 were played on their own, and
   B306 with the stage 46 exe was started and played briefly as a whole (2026-12-12). The numbers in between (B293, B294,
   B297..B299, B301..B304) are exe chain stages, which change no `mods/` file.
+- **B312_gpda** follows B306 here (number provisional: B307..B311 are taken by open pull requests, the ring rule #93, the
+  exe stages 47..49 and the model point words; a data step merged before it becomes its `parent`). It is the first step
+  that **adds** a file: `g_pda.drm`, the PDA, ported from pack11 by `tools/gpda_port.py` (the trees up to B306 have none,
+  the game loads the PC `g_pda` of `patch.000`). `tools/uidebugtext_fix.py` never plans `g_pda.drm`.
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
   The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`),
   the RC1 test build (B306) the B304 exe (stage 46 `climb`, `ff579bbe`).
@@ -50,6 +54,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 24 | B300_jumpflags | B296 | 2 | `tools/jump_flags_fix.py fix`: 34 jump record flag words `+0x2c` in `doppelganger_casual` and `dlc_doppel_costume_a` (D.jumpflags, #68) |
 | 25 | B305_symplace | B300 | 12 | `tools/symbol_placeholder_fix.py fix`: 24 Symbol words (placeholders 42047 / 42048 -> 2108 / 2109) in the DLC 1 copies of script 72 (D.symplace) |
 | 26 | B306_leftovers | B305 | 3 | `tools/model_reclist_stride_fix.py fix` (`dlc_fx_bloom` record list 0x24 -> 0x28), `tools/record_index_word_fix.py fix` (4 water wheel index words), `tools/soundplex_sequence_fix.py fix` (2 crushers Sequence words) |
+| 27 | B312_gpda | B306 | 1 (new) | step `GPDA`: pack11 `g_pda.drm` converted (`work/ws/pack_priority/conv.py 11`), `tools/ui_init_fix.py fix`, `tools/gpda_port.py build` (30 gate lines, exit 1 = nothing written) (D.gpda) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 

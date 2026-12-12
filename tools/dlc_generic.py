@@ -5,7 +5,8 @@ DlcIds(t, xid) -> PC id      (one deterministic table for every agent: work/gene
   t == 100 (Symbols u16): base map (generic_symbols) ; else consistent-span interpolation ; else
                           Xbox ids above the Xbox base maximum are shifted by (PC max - Xbox max), fixed
                           numbers from docs/data/dlc_symbol_shift.json (16348 / 16828 / 480) ;
-                          remaining unmapped base-range symbols use the nearest lower neighbour's offset
+                          remaining unmapped base-range symbols use the nearest lower neighbour's offset ;
+                          opt-in TRUDLC_SYM_TWINS=FILE (step GPDA only): exact twins after the base map
   other types           : base id map (generic_ids, Xbox<->PC pairs incl. patch.000/TitleUpdate) ;
                           DLC-new ids keep their Xbox value unless it collides with any PC section id of
                           that type (or a mapped PC id), in which case they get max(...)+1, +2, ...
@@ -81,6 +82,18 @@ class DlcIds:
         self.xs_max = fx['xbox_max']; self.ps_max = fx['pc_max']
         self.sym_info = dict(mapped=len(m), xbox_max=self.xs_max, pc_max=self.ps_max, shift=self.ps_max - self.xs_max,
                              collision_base=40000)
+        # opt-in, off unless TRUDLC_SYM_TWINS names a file (only the GPDA step of tools/build_chain.py sets it, to
+        # docs/data/symbol_twins.json): Symbols whose PC name the declaration-order twins of the base script pairs
+        # prove - exact entries after the learned map, before every guess; their PC Symbols join the collision set,
+        # so a guess never takes one (-> 40000 + Xbox). tools/gpda_port.py's knowledge was learned with this map.
+        self.sym_twins = {}
+        tw = os.environ.get('TRUDLC_SYM_TWINS')
+        if tw:
+            if not os.path.isfile(tw): raise SystemExit('symbol twins not found: TRUDLC_SYM_TWINS=%s' % tw)
+            with open(tw, encoding='utf-8') as f: d = json.load(f)
+            self.sym_twins = {int(a): b for a, b in d.get('symbols', d).items() if int(a) not in m}
+            self.sused |= set(self.sym_twins.values())
+            self.sym_info.update(twin_entries=len(self.sym_twins))
         self.sym_stats = collections.Counter()
 
     def sym(self, xs):
@@ -89,6 +102,7 @@ class DlcIds:
         guessed from the lower neighbour's offset; a guess that would hit an existing PC symbol -> 40000+xs."""
         m = self.base[SYM]
         if xs in m: self.sym_stats['mapped'] += 1; return m[xs]
+        if xs in self.sym_twins: self.sym_stats['twin'] += 1; return self.sym_twins[xs]
         if xs == 0 or xs == 0xffff: self.sym_stats['null'] += 1; return xs
         if xs > self.xs_max: self.sym_stats['dlc_new_shift'] += 1; return xs + self.ps_max - self.xs_max
         k = bisect.bisect_left(self.sks, xs)

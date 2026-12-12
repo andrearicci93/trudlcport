@@ -212,7 +212,7 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data | B281, 3 DRMs: ext 196 words (viking 58, armored yeti 63, yeti 75; 195 byte orders + the anim id), ownerid 3, move 33 (armored yeti 12, yeti 21); 4 more move words of the yeti (record `+0x1b4` / `+0x1b8`, two records) stay UNJUDGED, the base table allows several orders there. `fix` changes only these words, `scan` then passes | offline |
 | Effect | which of these words change behaviour in game was not compared; the effect of the wrong `+0x08` id is unknown (no reader) | hypothesis |
 
-### 13.12 Difficulty: player tailoring and the fixed legacy table
+### 13.14 Difficulty: player tailoring and the fixed legacy table
 
 What each difficulty value changes, read on the unpatched PC exe and the TU image; values from the data. The resets
 of the tailoring at a DLC start (TU) are described where they are ported (dialog accept case 8, generalbank script

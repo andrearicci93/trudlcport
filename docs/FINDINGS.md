@@ -47,7 +47,7 @@ Detail: `docs/ENGINE.md` 7.1.
 * DLC 2 machine room crash at `0x7b35de` after "Machine power turned off" (in game, 2026-11-30): room script 25417 reads the stickybool of switch class 25894 at Xbox +108 instead of PC +120 and the sticky getter `0x7b35a0` takes another member as sticky data. B281: this one word in 10 DLC 2 DRMs; `fix` then `check` 0 wrong (offline). With the same rule on our tree the line passed, the checkpoint was saved and DLC 2 was played to the credits (in game, 2026-12-01, Steam).
 
 ## Symbol placeholders in DLC script copies (script 72)
-Detail: `docs/ENGINE.md` 7.3; catalogue `docs/DATA_FIXES.md` D.symplace.
+Detail: `docs/ENGINE.md` 7.6; catalogue `docs/DATA_FIXES.md` D.symplace.
 * A Symbol value `40000 + Xbox` is the converter's collision placeholder; it names no PC Symbol. The copy of generalbank
   script 72 in 12 DLC 1 DRMs still holds the prototype names Xbox 2047 / 2048 as 42047 / 42048 (`+0x6a40` / `+0x6a5c`).
   The base pair of script 72 (Xbox title update / PC patch) has PC 2108 / 2109 there; over the 142 generalbank script

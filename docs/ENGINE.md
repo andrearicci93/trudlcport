@@ -111,7 +111,7 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | DLC data (B281) | 415 wrong words in 46 members of 24 unit DRMs (19 script ids): the golden shotgun's unlock screen (`dlc_dungeon` script 23339, member 2: 10 words) and 45 copies of the countdown digit of a "title update missing" error screen (9 words each, e.g. script 22902 +0x1054 flag 1, +0x1088 / +0x108c 0.1). Converted with the rule exactly these 415 words change, each to the Xbox value in PC order; no word outside these leaves changes (`uidebug_words` on the Xbox originals of the 24 DRMs, compared with B281 and with a build of the fork that has the same fix) | offline |
 | Visible? | the error screen opens only where the profile menu's title-update query (`uiprofilemenu` native 18) answers "not found"; on PC 1.1 that native returns the constant 2 (`0x798580`), so the screen is never built. Script 23339 has no opener in the DLC data on either platform. The rule restores Xbox values; nothing changes on screen in the shipped game | offline |
 
-### 7.3 Symbol collision placeholders in script copies (script 72)
+### 7.6 Symbol collision placeholders in script copies (script 72)
 
 | Item | PC | Level |
 |---|---|---|

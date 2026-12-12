@@ -1,4 +1,4 @@
-# Build order (B270 -> B291)
+# Build order (B270 -> B292)
 
 How the current builds are made, step by step. The chain is data in `tools/build_chain.py` (`STEPS`): parent, exact
 commands, number of files changed. This page explains it; `docs/LINEAGE.md` covers the history up to B90.
@@ -12,7 +12,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 - **B270_acqua** is the root of this chain and the newest build with a published kit (`docs/data/B270_acqua.kit_manifest.json`).
   It is the result of B1..B270 (conversion, overlays, fixes); that history is not replayable as one script. The `origin`
   column of its `manifest.tsv` names the build that last changed each file.
-- **B271..B291** each apply one step to the previous build. All of them are checked offline only (gates green), none
+- **B271..B292** each apply one step to the previous build. All of them are checked offline only (gates green), none
   was played as a whole yet.
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
   The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`).
@@ -41,6 +41,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 18 | B289_uidebug | B288 | 24 | `tools/uidebugtext_fix.py fix`: 415 uidebugtext init words (#48) |
 | 19 | B290_texcount | B289 | 1 | `tools/texlist_count_fix.py fix`: 1 texture-list group count (`dlc_fx_cine_thrall_death`) |
 | 20 | B291_uitextid | B290 | 26 | `tools/uitext_id_fix.py fix`: 993 uitext text ids through the text map |
+| 21 | B292_uiinit | B291 | 24 | `tools/ui_init_fix.py fix`: 2387 UI element init words in 31 DLC scripts (D.uiinit) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 

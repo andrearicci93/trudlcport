@@ -1,4 +1,4 @@
-"""The build order B270 -> B291 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
+"""The build order B270 -> B292 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
 
 Every baseline after B270 is its parent plus the files one step changed (tools/baseline_derive.py). STEPS below is that
 chain: parent, the commands (run from the repository root, in order), and the number of files the step changed.
@@ -91,6 +91,9 @@ STEPS = [
     dict(build='B291_uitextid', parent='B290_texcount', files=26,
          what='uitext text ids written through the Symbol map: 993 ids set to the text map of the Xbox id (both DLCs)',
          run=[['tools/uitext_id_fix.py', 'fix', '{cur}', '{o}']]),
+    dict(build='B292_uiinit', parent='B291_uitextid', files=24,
+         what='UI element init words of DLC scripts from the Xbox original: 2387 words, caption screen 26728 timeline flags (black screen)',
+         run=[['tools/ui_init_fix.py', 'fix', '{cur}', '{o}']]),
 ]
 BY = {s['build']: s for s in STEPS}
 

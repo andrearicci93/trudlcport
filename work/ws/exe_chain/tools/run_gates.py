@@ -12,10 +12,19 @@ ROOT = RB.ROOT
 WS = ROOT + 'work/ws/'; SRC = RB.SRC; SWS = SRC + 'work/ws/'
 G = ROOT + 'work/ws/exe_chain/gates/'
 FINAL = WS + 'b269_crash/tru_s8n_sap_cs2_cs.exe'
+B289 = WS + 'b289_hudicon/tru_s8n_sap_cs2_tu616_hud_cs.exe'; COMBAT = WS + 'stage_combat/tru_s8n_sap_cs2_tu616_hud_combat_cs.exe'  # stage 37 / 38 (B294)
+STATE1004 = WS + 'stage_combat/40_state1004.exe'  # stage 40 (input: FIN1008, stage 39 = #64 on 38)
+COMBAT2 = WS + 'stage_combat/41_combat2.exe'  # stage 41 on stage 40
+DIFMEDIUM = WS + 'stage_combat/42_difmedium.exe'  # stage 42 on stage 41
+K2FIX = WS + 'stage_k2fix/43_k2fix.exe'  # stage 43 on stage 42
+DEATH = WS + 'stage_combat/44_death.exe'  # stage 44 on stage 43
+MELEE = WS + 'stage_combat/45_melee.exe'  # stage 45 on stage 44
+CLIMB = WS + 'stage_climb/46_climb.exe'  # stage 46 on stage 45
 LOGF = WS + 'b234/tru_s8n_logf_cs.exe'; ATT = WS + 'b236/tru_s8n_att_cs.exe'; G0 = WS + 'b236/tru_s8n_g0_cs.exe'; FX = WS + 'b236/tru_s8n_fx_cs.exe'
 FX2 = WS + 'b236/tru_s8n_fx2_cs.exe'; KEEP = WS + 'b236/tru_s8n_keep_cs.exe'; GP7 = WS + 'b245_fx/tru_s8n_gp7_cs.exe'; DMG = WS + 'b245_qe/tru_s8n_dmg_cs.exe'
 B245 = WS + 'b245_all/tru_s8n_b245_cs.exe'; FIN = WS + 'b245_fin/tru_s8n_fin_cs.exe'; DTPG = WS + 'b246_crash/tru_s8n_dtpg_cs.exe'
 CHUNK = WS + 'b247_chunk/tru_s8n_chunk_cs.exe'; HAIR = WS + 'b262_hairdump/out/tru_s8n_hairdt_cs.exe'; SAP = WS + 'b265_sap/tru_s8n_sap_cs.exe'
+FIN1008 = WS + 'b293_finisher/39_fin1008.exe'  # stage 39 (#64 on stage 38)
 # (name, gate, ORIG, natural PAT, json of the natural PAT or None, required dumps)
 GATES = [
  ('att',  'b236/emu_att.py', LOGF, ATT, None, []),
@@ -29,10 +38,36 @@ GATES = [
  ('fin',  'b250_verifica/emu_fin_local.py', B245, FIN, None, []),
  ('dtpg', 'b246_crash/emu_dtpg.py', FIN, DTPG, WS + 'b246_crash/tru_s8n_dtpg_cs.json', [ROOT + 'work/crash/B245_lotta/tru.exe.7852.dmp']),
  ('chunk', 'b247_chunk/emu_chunk.py', DTPG, CHUNK, WS + 'b247_chunk/tru_s8n_chunk_cs.json', [ROOT + 'work/crash/B246_finisher/live_t43.dmp']),
+ ('combat', 'stage_combat/check_combat.py', B289, COMBAT, WS + 'stage_combat/tru_s8n_sap_cs2_tu616_hud_combat_cs.json', []),  # static (capstone), no emulator; in 'fin' mode the final exe must be the stage 38 output
+ ('state1004', 'stage_combat/check_state1004.py', FIN1008, STATE1004, WS + 'stage_combat/40_state1004.json', []),  # static (capstone); input = stage 39 (#64 on stage 38)
+ ('state1004emu', 'stage_combat/emu_state1004.py', FIN1008, STATE1004, None, []),  # unicorn: record 1004 slots 0 / 1 on stage 39 and 40, masks on / off
+ ('combat2', 'stage_combat/check_combat2.py', STATE1004, COMBAT2, WS + 'stage_combat/41_combat2.json', []),  # static (capstone); input = stage 40
+ ('combat2emu', 'stage_combat/emu_combat2.py', STATE1004, COMBAT2, None, []),  # unicorn: the four sites on stage 40 and 41, masks on / off (bit 6 too)
+ ('state1004emu41', 'stage_combat/emu_state1004.py', FIN1008, COMBAT2, None, []),  # unicorn: record 1004 slots still as stage 40 on stage 41
+ ('difmedium', 'stage_combat/check_difmedium.py', COMBAT2, DIFMEDIUM, WS + 'stage_combat/42_difmedium.json', []),  # static (capstone); input = stage 41
+ ('difmediumemu', 'stage_combat/emu_difmedium.py', COMBAT2, DIFMEDIUM, None, []),  # unicorn: case 8 on stage 41 and 42, the five fields, mask bit 7 on / off
+ ('combat2emu42', 'stage_combat/emu_combat2.py', STATE1004, DIFMEDIUM, None, []),  # unicorn: the stage 41 sites still as stage 41 on stage 42
+ ('k2fix', 'stage_k2fix/check_k2fix.py', DIFMEDIUM, K2FIX, WS + 'stage_k2fix/43_k2fix.json', []),  # static (capstone): only K2 changed, 474.075, one consumer (S7d type 22); TU image if present
+ ('difmediumemu43', 'stage_combat/emu_difmedium.py', COMBAT2, K2FIX, None, []),  # unicorn: case 8 still as stage 42 on stage 43
+ ('death', 'stage_combat/check_death.py', K2FIX, DEATH, WS + 'stage_combat/44_death.json', []),  # static (capstone); input = stage 43
+ ('deathemu', 'stage_combat/emu_death.py', K2FIX, DEATH, None, []),  # unicorn: the 10 sites on stage 43 and 44, each stage 44 bit on / off
+ ('combat2emu44', 'stage_combat/emu_combat2.py', STATE1004, DEATH, None, []),  # unicorn: the stage 41 sites still as stage 41 on stage 44
+ ('difmediumemu44', 'stage_combat/emu_difmedium.py', COMBAT2, DEATH, None, []),  # unicorn: case 8 still as stage 42 on stage 44
+ ('melee', 'stage_combat/check_melee.py', DEATH, MELEE, WS + 'stage_combat/45_melee.json', []),  # static (capstone); input = stage 44
+ ('meleeemu', 'stage_combat/emu_melee.py', DEATH, MELEE, None, []),  # unicorn: T-M1 / T-M2 / T-M3 on stage 44 and 45, bits 14 / 15 on / off
+ ('deathemu45', 'stage_combat/emu_death.py', K2FIX, MELEE, None, []),  # unicorn: the stage 44 sites still as stage 44 on stage 45
+ ('climb', 'stage_climb/check_climb.py', MELEE, CLIMB, WS + 'stage_climb/46_climb.json', []),  # static (capstone); input = stage 45
+ ('climbemu', 'stage_climb/emu_climb.py', MELEE, CLIMB, None, []),  # unicorn: the six sites on stage 45 and 46, bits 0..3 on / off
+ ('meleeemu46', 'stage_combat/emu_melee.py', DEATH, CLIMB, None, []),  # unicorn: the stage 45 sites still as stage 45 on stage 46
 ]
 SINGLE = [  # single-exe gates (patched exe)
  ('sap',  'b265_sap/emu_sapctor.py', SAP),
  ('cs2',  'b269_crash/emu_guard2.py', FINAL),
+ ('fin1008', 'b293_finisher/emu_fin1008.py', FIN1008),
+ ('fin1008s', 'b293_finisher/check_fin1008.py', FIN1008),
+ ('k2fix44', 'stage_k2fix/check_k2fix.py', DEATH),  # static (capstone), NEW only: K2 still 474.075 with its one consumer on stage 44
+ ('k2fix45', 'stage_k2fix/check_k2fix.py', MELEE),  # static (capstone), NEW only: the same on stage 45
+ ('k2fix46', 'stage_k2fix/check_k2fix.py', CLIMB),  # static (capstone), NEW only: K2 still 474.075 with its one consumer on stage 46
 ]
 
 
@@ -53,7 +88,7 @@ def prepare():
             if os.path.exists(SRC + rel) or rel.startswith('work/ws/b250_verifica/tmp'): return SRC + rel
             return p
         s = s.replace("[sys.executable, '-I',", "[sys.executable, '-I', '-B',")   # the gates re-run the scripts with -I: without -B they would write __pycache__ in the originals
-        s = re.sub(re.escape(ROOT) + r"(?:work/ws/(?:b236|b245_fx|b245_qe|b245_fin|b246_crash|b247_chunk|b250_verifica|b262_hairdump|b265_sap|b269_crash|dlc2_tuport/exe_build|dlc2_wallvein)|tools)(?:/[A-Za-z0-9_.]+)*", rp, s)
+        s = re.sub(re.escape(ROOT) + r"(?:work/ws/(?:b236|b245_fx|b245_qe|b245_fin|b246_crash|b247_chunk|b250_verifica|b262_hairdump|b265_sap|b269_crash|b293_finisher|dlc2_tuport/exe_build|dlc2_wallvein)|tools)(?:/[A-Za-z0-9_.]+)*", rp, s)
         if s != s0: open(f, 'w', encoding='utf-8', errors='surrogateescape', newline='').write(s)
 
 

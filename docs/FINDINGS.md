@@ -14,6 +14,7 @@ Compact reference of facts the project established. "Verified" = checked against
 Detail: `docs/ENGINE.md` 20.1 and 21.1.
 * The title update only appends to two generalbank tables the DLC 2 player needs: the input action map (Xbox DTP 48 = retail + 6 bindings in set 17, actions 141..147 from pad sources 32 / 3 / 2 / 33) and the GlobalInfo player object list (DTP 2, 28 ids + 857 `doppelganger_casual`). The PC generalbank (and B281) has neither (offline, `tools/generalbank_tu_data_fix.py proof` / `scan`).
 * Both values live in the file the game loads, so they are fixed as data: `tools/generalbank_tu_data_fix.py fix` appends the TU-only entries (taken from `TitleUpdate.000` minus the retail layer at run time); B281: 6 bindings + 1 id, only DTP 47 and DTP 2 change (offline). Without 857 in the list a reload in DLC 2 crashed the camera; with it, no crash (in game, our build).
+* The title update's mission screen script (134 f9, main menu -> DLC -> level) resets the player tailoring to Medium (print + five calls of `uiexperienceadjustmentmenu` f6..f10 with 1); retail Xbox script 134 and PC script 104 do not. Rule `tailoring` of the same tool appends the translated block to PC script 104 (B281: +1396 bytes, only script 104 changes; offline; the same block in game on the fork's tree 2026-12-10). Detail: `docs/ENGINE.md` 20.3.
 
 ## Materials
 * Header: `+0x28..0x37` tuple of 4 shader lib ids (PS pass 0, PS pass 1, lit PS, VS); `+0x38` blend type (5 = alpha-blend additive `SRCALPHA/ONE`, 6 = reverse-subtract variant, 2–4 and 7–9 other modes; via `FUN_00527a80`); `+0x40` bits 3/7 (`0x88`) = translucent sort class only; `+0x4c..0x53` per-pass bytes (`+0x50..0x52` index the 16-byte MaterialParams records); MaterialParams at the internal reloc `0x5C`, count at `+0x58`, registers start at `c100`.
@@ -23,7 +24,22 @@ Detail: `docs/ENGINE.md` 20.1 and 21.1.
 ## Particle and light record bytes
 Detail: `docs/ENGINE.md` 4.1 and 5.1.
 * Particle records (0x17c B, object data DTP `[+0x10]`, count u16 `+0x0c`): 66 of 95 word offsets have one byte class on all base objects (471 objects, 11 032 records, 328 877 informative samples, 0 against; offline, `tools/particle_light_bytes_fix.py proof`). B281: `+0x004` (raw) swapped as u32 in 4 records each of `dlc1_uo_raft_bridge` / `dlc1_uo_raft_bridge_spawned` (8 words); `fix` then `scan` exit 0 (offline).
+* Object texture lists (object data DTP `u16 [+0x64]` groups `{u32 n; ids}` at `[+0x68]`): `0x52b360` masks every id with
+  `0x1fff` after an object load and trusts n; a count in Xbox byte order crashed at `0x52b4a0` (B288 / B289
+  `dlc_fx_cine_thrall_death`, in game 2026-12-09). Rule and tool: `docs/ENGINE.md` 5.1.1, `tools/texlist_count_fix.py`.
 * Unit light records (0xe0 B, Level `+0x74` -> unit DTP): the light build reads 16 words only as bytes, and the base game keeps the Xbox bytes in all 9 168 such words of 573 records but one re-authored word (offline, same tool). B281: `+0xa8` swapped as u32 in `dlc2_treasure_room_cine` and `dlc_level2_start` (2 words); `fix` then `scan` exit 0 (offline). The effect of both in game is not checked.
+
+## Small data leftovers in the B289 kit (record list, index word, Sequence repeat)
+Detail: `docs/ENGINE.md` 5.3, 5.4, 18.2; catalogue `docs/DATA_FIXES.md` D.reclist, D.indexword, D.seqrepeat.
+* Record lists `+0x34` / `+0x38`: Xbox records 0x24 B, PC 0x28 B (27 base lists, 806 / 806 records = the B278 rule).
+  `dlc_fx_bloom` DTP 26699 still has 0x24 (the list B278 left out because the section must grow): re-spaced, section
+  1 064 -> 1 080 bytes, pointers after the list moved; the result equals the community fork's DTP byte for byte.
+* Descending record index word of 0x50-byte records ({u8 index, u8 0, u16}): 77 base DTP pairs, 848 / 848 words
+  u8 u8 u16. `dlc1_uo_water_wheel` DTP 20790 has the u16 pair in the 4 records with index 0x14 / 0x10 / 0x0c / 0x08.
+* SoundPlex Sequence `+0xc`: `dlc1_uo_crushers` DTP 20247, 2 words u8 u8 u16 instead of raw; the repeat byte (6) is
+  right, so no change in sound is expected. The tool was merged without a build step; the step makes its gate pass.
+* Tested in game (2026-12-11): the three fixed files load in their units (machine room, water wheel, dungeon halls),
+  no crash; no visible or audible change was seen.
 
 ## Shaders
 * Xbox pixel shaders are lit with a light model different from PC's; "transplant" copies the PC light block into the translated Xbox shader using numerically matched inputs/outputs (oracle: base-game pairs, 300/300 self-test).
@@ -45,6 +61,16 @@ Detail: `docs/ENGINE.md` 4.1 and 5.1.
 Detail: `docs/ENGINE.md` 7.1.
 * Script code reaches a member of another object as `op7e <script T>` (cast) then `op11..op15 X`; X is compiled against T's class layout. `dlc_generic.script_rebase` re-lays a DLC class whose base grew on the PC and shifts only the member ops of that class's own code (op0c / op0f / op10), so a cast access from another script keeps the Xbox offset. Rule X_pc = the same member (chain level + index) in T's PC chain; a level with another member count on the PC is matched by name Symbol through proven Symbol pairs only (a guessed Symbol = unprovable, never written). Base game pairs, 21 148 member operands: with `main`'s `DlcIds` 21 132 proven, 40 moved, 16 unprovable, 0 against; with a Symbol twin table 21 148 proven, 53 moved, 0 against (offline, `tools/script_cast_member_fix.py --selftest`).
 * DLC 2 machine room crash at `0x7b35de` after "Machine power turned off" (in game, 2026-11-30): room script 25417 reads the stickybool of switch class 25894 at Xbox +108 instead of PC +120 and the sticky getter `0x7b35a0` takes another member as sticky data. B281: this one word in 10 DLC 2 DRMs; `fix` then `check` 0 wrong (offline). With the same rule on our tree the line passed, the checkpoint was saved and DLC 2 was played to the credits (in game, 2026-12-01, Steam).
+
+## Symbol placeholders in DLC script copies (script 72)
+Detail: `docs/ENGINE.md` 7.6; catalogue `docs/DATA_FIXES.md` D.symplace.
+* A Symbol value `40000 + Xbox` is the converter's collision placeholder; it names no PC Symbol. The copy of generalbank
+  script 72 in 12 DLC 1 DRMs still holds the prototype names Xbox 2047 / 2048 as 42047 / 42048 (`+0x6a40` / `+0x6a5c`).
+  The base pair of script 72 (Xbox title update / PC patch) has PC 2108 / 2109 there; over the 153 generalbank script
+  pairs (142 by name, 11 by section id) these are the only votes, 0 contradicting (`tools/symbol_placeholder_fix.py
+  proof`). DLC 2's copies are right.
+* B289 (offline): 24 words in 12 DRMs; `fix` then `scan` 0. No visible change expected: the game uses the resident
+  script 72 of generalbank, not the DLC copies (not re-checked in game).
 
 ## Cutscenes, audio, physics
 * Cutscene command lists are records `{u16 type, u16 frame}{u32 uid}{u16,u8,u8}{u16 msg, u16 par}[extra]`; `length = 12 + 4*(type>>12)` (format A) or `8 + ...` (B, with initial DTP id); terminator `ffff0000`. Converting them as plain u32 words swaps type/frame and the cinematic never gets `Cine_Start`.
@@ -101,6 +127,19 @@ Detail: `docs/ENGINE.md` 13.7; catalogue `docs/DATA_FIXES.md`.
 * The `_extension` objects of the DLC 2 thralls (object data type `0x3d`, read by the Xbox title update at 47 places) have no base twin; the converter typed their words by the learned table. Field widths from the TU readers, the embedded hit reaction struct from the base enemies (19 pairs, 9 405 words, 0 contradicting), the move records they point at by the melee record table (offline, `tools/thrall_extension_fix.py proof`). B281: 196 + 33 words in 3 DRMs; `fix` then `scan` pass (offline).
 * Two value faults: the anim id at `+0x3c` of the viking extension went through the object id remap (Xbox 108 = `co_recorder` -> PC 124); the owner id at `+0x08` holds Xbox + 5 in B281 (932 / 936 / 948 instead of 927 / 931 / 943), ids of other objects in the build's own object list. `objlists.build_remap` keeps DLC ids, so the PC value is the Xbox id (offline).
 
+## Jump records of the DLC 2 player (issue #68, goo room)
+Detail: `docs/ENGINE.md` 12.3; catalogue `docs/DATA_FIXES.md` D.jumpflags.
+* The flag word `+0x2c` of a jump record decides at `0x771c96` whether the target search may pick the box Lara hangs
+  on (bit `0x10`) or excludes the whole box (bit `0x20`). In `doppelganger_casual` the converter sent it through the DTP
+  id map (Xbox DTP 1056 -> PC DTP 857): `0x420` -> `0x359` in 17 jump kinds, among them the hang kinds 86 / 87. At the
+  end of a ledge piece of a round goo tub the search then finds Lara's own ring and the chart takes the ledge end jump
+  #522 / #523 instead of the shimmy. The base pairs keep the word as a byte-swapped u32 (`lara` / `lara_casual`: 212 /
+  212 records, 34 of them `0x420`), `tools/jump_flags_fix.py proof`.
+* B289 (offline): 34 words in 2 DRMs (`doppelganger_casual` 17, its clone `dlc_doppel_costume_a` 17; B270 the same);
+  the 6 other player DRMs with an Xbox source have 0. `fix` then `scan` 0. Played 2026-12-10 with these files: kit
+  without the step = #522 / #523 at the tub ends and one death with full health; with the step 0 x #522 / #523 (two
+  sessions, a full circle around the top tub). The cause of death after #522 / #523 is not known.
+
 ## Uber object command table (machine column)
 Detail: `docs/ENGINE.md` 9.1.
 * The object command table of an uber block (`+0x10` count, `+0x14` entries {word, record count, records}, records {link index, message kind, value}) holds u32 words only: the base game has all 1 214 informative words byte-reversed Xbox -> PC, 0 kept (offline, `tools/uber_record_order_fix.py proof`, which also proves the other uber record rules R1 - R7 with 0 words to change). The executor `0x4d77a0` skips a record whose link index is out of range; a command value that no transition matches is dropped silently.
@@ -131,6 +170,7 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
 * K13a, getter `0x5d5930` (TU `0x8229ed50`): markup types 21 / 22 / 23 -> `[P+0x5c0]` + 0 / 0xa0 / 0x140; PC 1.1 knows only type 21. In game 2026-12-01 A/B: original -> the jump from ledge 2527 targets another box; patched in place -> the vein. The chain has the same result since B159 (hook `0x5d593f` -> `.tuext` `0x123f520`, with extra null tests).
 * Box class `0x5e7db0` (TU `0x822ac0c8`): TU type 22 -> `0x3d`; the caller `0x5e8295` stores it as the camera mode. In game 2026-12-01 hanging on the vein: camera mode 61 with the patch, 1 without.
 * Segment step `0x6fe790` (TU `0x82400598`): the TU returns -1 for a box with flag `0x400000` **or** markup type 22, PC 1.1 tests only the flag; the chain has the TU logic since B159 in stage s7 (hook `0x6fe798` -> `.tuext` `0x123f586`). `ours.tu6fe790` does the same without a new section (cave `0x83dee8` in the `.text` zero tail). It and K13b (`0x759a90`, types 22 / 23 like 15) were in the exe of the 2026-12-01 play-through (DLC 2 to the credits, no crash) but are not tested on their own.
+* Type-22 attach drop K2 (stage 7 S7d, found by @joeyxo-rgb, PR #77): the TU lowers the attach z of a type-22 TNode by **474.075**, not 2.024233. TU `0x823fddc4` `lis r9,-0x7df8` / `0x823fddc8` `lfs f0,-0x1a54(r9)`: the displacement `0xe5ac` is signed, so the word is `0x8207e5ac` = `0x43ed099a` = 474.075, subtracted at `0x823fde04` (`fsubs f12,f13,f0`); read unsigned, `0x8208e5ac` lies in `.pdata` and holds `0x40018d08` = 2.024233, the value `stage7_src.py` carried (offline, TU image). In the chain exe K2 is `.tuext` `0x123d9b4` (file `0x6279b4`), read only by `subss xmm2, [0x123d9b4]` in the S7d stub `0x123f5cb` behind `cmp eax, 0x16`; K1 `0x123d9b0` (47.4075) has two readers (S7d / S7e) and stays (offline, capstone). Exe chain stage 43 `k2fix` writes the word (`08 8d 01 40` -> `9a 09 ed 43`, output `3c500b5f`), gate `work/ws/stage_k2fix/check_k2fix.py` (offline). In game: PR #77 reports the same word on the contributor's installed Steam exe (2026-12-12): Lara grabs and hangs at the intended height and the goo-corridor jump before the machine room succeeded; the stage 43 chain exe is not played.
 * Exe or data: a wrong value in exe code or an exe constant is an exe patch; a wrong value in a file the game loads is a converter fix - writing the corrected ledge word of a DLC file into memory at run time had no effect (2026-11-30, in game).
 
 ## Unit and water volume ids (offline, Dec 2026)
@@ -190,6 +230,52 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
   the kit bytes by default (md5 gate) and writes the base-rule form with `--tu-form`. Offline; not heard in game.
 
 
+## Finisher Y (player states 1008 / 1015, Dec 2026)
+Detail: `docs/ENGINE.md` 12.2, `docs/EXE_PATCHES.md` `ours.fin1008`, `work/ws/b293_finisher/README.md`. All offline
+(code reading of the TU, retail and PC images, byte compare, emulation); the exe form is not played.
+* PC 1.1 and the retail Xbox give state 1008 (finisher Y) only slot 4 (`0x76d9a0`: facing / target point into
+  gameTracker +0x1270 / +0x1260); the TU record adds enter / empty / tick handlers that aim the anim channel of the
+  machine's section at the targeter-7 target every frame, and gives state 1015 an exit (ThrallFatalityEnd) that kills a
+  target still held in CM+0x48.
+* PC state slots are cdecl with the state machine as the only argument; slot numbering equals the Xbox (enter slot 0,
+  exit slot 2, per frame slot 3, second enter slot 4).
+* The TU inserted 0x10 bytes in the state machine (PC +0x4f0..+0x4fc = TU +0x500..+0x50c; TU +0x4f4 / +0x4f8 have no PC
+  field) and 4 bytes in the gameTracker before +0x540 (TU +0x544); the other fields the handlers use have the same
+  offsets on PC, retail and TU.
+* Exe chain stage 39 `fin1008` (B293 exe `58129c14` on B294; on B289 `97de9ef2`) ports the three handlers with the PC
+  twins of every TU callee; `emu_fin1008.py` 18 / 18, `check_fin1008.py` all MATCH, `rebuild.py catena` reproduced the
+  B289 form.
+
+## UI widget members (generalbank screens, offline, Dec 2026)
+* A script member's type is the Script named by its DataType union (kind-B id relocation of type 8), named by that
+  Script's nativeName: PC `uibitmap` 89, `uitext` 92, `uidebugtext` 91, `uirenderimage` 86. PC generalbank has 52
+  screen scripts (all under `uiscreen` 93) with 1404 widget members.
+* Init block +0x5c holds the content: `uibitmap` = texture section id (kind-A id relocation type 5, resolves in the
+  same DRM on every instance, PC and Xbox), `uitext` = locals.bin string index, `uidebugtext` = pointer to the text.
+  Position / size / rotation fields are inferred only (`docs/ENGINE.md` 7.13, `tools/ui_catalog.py`).
+## DLC text ids (offline, Dec 2026)
+Tool and levels: `tools/text_catalog.py`, `docs/CATALOGS.md` "Text catalog".
+* The text tables are `mods/local/locals.bin_NNN` (UTF-8). DLC texts: PC id = Xbox id + 3885 (PC 5169..5291 = Xbox
+  1284..1406); 5136..5168 are Xbox base-game texts the PC table lacks. 122 of the 123 DLC ids of B290 hold the
+  pack11 English text (5211 is empty in pack11).
+* Scripts hold text ids in two native types, found through the member's DataType id reference to the native Script:
+  `uitext` (u32 at +0x5c of the depth-1 init node; on the Xbox the id is the u16 in the first half of that word) and
+  `uilocalstrproperty` (+0 of the depth-1 node). Checks: generalbank Script 104 gives the DLC menu ids 450 / 451 /
+  456 / 457 / 463; 1 024 DLC fields equal the Xbox source word mapped by the text map.
+* No DTP or Data word of the converted DLC DRMs was written through the text map: Xbox x in 1284..1406 with the PC
+  word x + 3885 at the same offset occurs only in the 55 `uilocalstrproperty` Script words.
+* `uitext` text ids of the DLC Scripts went through the **Symbol** map. The walker's offset field saturates at 64, so
+  +0x5c has the label `('init', 10, 1, 64, ut)`, which the learned script table does not contain; the lookup falls
+  back to `('init', 10, 1)`, class `id16a:100` (a Symbol in the first u16), the same fallback as the uidebugtext words
+  (Golden shotgun, below). B290: 1 077 `uitext` fields in 26 DRMs differ from the mapped Xbox word
+  (`uilocalstrproperty`: none). 933 of the 1 017 inside the table equal `DlcIds.sym` of the Xbox word (replayed on our
+  `work/generic/idmap.json`), 60 hold 40000 + Xbox id (outside the table: the chapter title Script 72 copies of DLC
+  1), 84 in the DLC 2 copies of Script 72 match neither. The DLC ids among them, 148 fields in 24 DRMs: Xbox 1290 /
+  1374 (title-update error screen) -> PC 1319 / 1403 instead of 5175 / 5259, 1297 / 1316 (objective / hint revealed
+  pop-up) -> 1326 / 1345 instead of 5182 / 5201, 1286 / 1289 (unlock screen) -> 5033 / 1318 instead of 5171 / 5174,
+  1406 -> 1435 instead of 5291. The PC ids they hold are base tutorial lines or empty. Effect in game: not tested
+  (`docs/INVESTIGATION.md` 14).
+
 ## Golden shotgun (DLC 1 reward 219, Dec 2026)
 Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.
 * HUD icon: `0x77bd80` names the weapon in hand by its kind, and the name picks the HUD icon; PC 1.1 knows kinds 0..4,
@@ -203,6 +289,29 @@ Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.
   `tools/script_learn.py` `uidebug_words` classes them by the PC layout; nothing outside these leaves changes. PC 1.1
   never shows these screens, so the fix restores Xbox values without a visible change. For a finished tree:
   `tools/uidebugtext_fix.py` (`scan` B281: 415 words in 24 DRMs; `fix`, re-scan 0; only these words differ).
+* uitext text ids (`docs/ENGINE.md` 7.3): the id at `+0x5c` of a `uitext` member's depth-1 init node (Xbox u16 +
+  0, PC u32) was written through the Symbol map instead of the text map (Xbox 30 `MEDITERRANEAN SEA` -> PC 30 `Are
+  you sure?...`, map 52). B290: 993 such fields in 26 unit DRMs (DLC 1 842, DLC 2 151: DLC 1 copies of the chapter
+  title Script 72, title-update error screens, DLC 2 objective / hint revealed pop-ups, the DLC 2 skip-cutscene
+  prompt, an area name list, the unlock screen); 900 fields right. For every one of the 1 893 the PC English text of
+  the right id equals the Xbox pack11 English text, for none of the 993 the old one (offline). 110 fields of PC base
+  copies (DLC 2 Script 72 members 54..59, Script 73) are the PC game's own data and are not written.
+  `tools/uitext_id_fix.py` (`scan` / `fix`, re-scan 0). Not seen in game.
+* UI element init words (`docs/ENGINE.md` 7.4): the other init words of the same UI members (floats, u32 fields,
+  the colour `ff606060`, the PC-only field behind the text id) were classed per label, not per field. B291: 2 387 words
+  in 31 scripts of 24 unit DRMs; the text ids of these members are already right there (B291_uitextid, same 177 values).
+  One of them is the flags word of the caption screen 26728's colour timeline (`+0x628`, `00010000` instead of
+  `00000100`): the timeline never notifies the screen at its end, and the game stays black and paused after the
+  treasure room cinematic of ceremony visit 2. In game, same save, only the four DRMs with 26728 swapped: black with the
+  B289 files, plays on with the fixed ones. `tools/ui_init_fix.py` (`proof` / `scan` / `fix`, re-scan 0), gate
+  `tools/ui_text_init_scan.py`.
+* Camera orientation records (`docs/ENGINE.md` 7.5): the camera command gamebase f54 applies a `rotationtarget`
+  record's yaw / pitch curve only when the byte `+0x18` / `+0x19` is set (PC `0x7767e0`, Xbox `0x824a3a70`). The
+  converter swapped that word as one u32 (`01 01 00 00` -> `00 00 01 01`), so f54 does nothing in every DLC record
+  (B292: 49 of 49, 16 scripts in 16 unit DRMs; 7 yaw targets also through the Symbol map): after the DLC 1 intro and
+  the DLC 2 ceremony flashback the camera stays steep from above. `tools/rottarget_fix.py` (`proof` / `scan` / `fix`,
+  re-scan 0). In game (16 DRMs swapped, A / B): DLC 1 intro end A steep from above (pitch -60), B behind Lara (pitch -17);
+  DLC 2 start A no turn, B turned to the record's yaw -170. The ceremony flashback return was not played.
 * Unlock screen heading (text 5174; our choice, not a port fault): the heading of the unlock screen (script 23339,
   member 1) is a developer placeholder, Xbox 1289 = PC 5174, the same on both platforms and untranslated except
   Dutch; the original constructor hides it and no script opens 23339. `tools/locals.py` has an opt-in rule
@@ -224,3 +333,48 @@ conversion wrote):
 The first three are in the fork's tree and were seen in game. `+0xed20` = 6 is the TU value and was **not tested in
 game** (the fork still has 5). The words matter only with the TU script 6; the fork's build steps for that port can
 follow as a separate PR.
+
+
+## Chunkdoll limit 8 (thrall pieces, Dec 2026)
+Detail: `docs/ENGINE.md` 13.8, `docs/EXE_PATCHES.md` `ours.combat`, `work/ws/stage_combat/README.md`. All offline (code
+reading of the TU, retail and PC images, byte compare, static walk of the stage code); in game: the limit 8 / 4 at the
+same compare (8 / 4 chunkdolls at once, no crash), the B294 exe started; not fought with on the B294 exe.
+* "Create chunkdoll" refuses while the global count is at the limit: PC 1.1 `0x696fa8` `cmp dword ptr [0xecfc70], 4` and
+  retail Xbox `0x823769a0` compare with 4, the TU `0x823766c0` with 8 (`0x82376700 cmpwi r11, 8`). The count has no array
+  behind it (only `inc` `0x6970b8` / `dec` `0x696e5c`), so 8 needs no other change. Exe chain stage 38 `combat` (B294 exe
+  `85e9e2cc`) sets the limit 8 behind bit 2 of the mask in its own section `.tucmb`; `check_combat.py` 19 / 19.
+
+
+## Punch combo: every punch hits (stage 40 `state1004`, Dec 2026)
+Detail: `docs/ENGINE.md` 13.9, `docs/EXE_PATCHES.md` `ours.state1004`, `work/ws/stage_combat/README_state1004.md`. Offline
+(TU / retail / PC code reading, static and unicorn gates); the exe stage was not played.
+* Lara's contact hit adds its target to the player's hit list (+0xa4, 8 slots) and drops a contact whose target is already
+  listed (`0x7190ad` add-if-absent `0x6e6990`). The TU clears the list on every combo record: record 1004 of Lara's state
+  machine has a slot 1 (re-enter) = `0x8245efc8` (clear unless parameter 0x415). Retail and PC 1.1 have no slot 1, so punches
+  2 - 4 of X X X X never hit; a fork log on the chain exe (2026-12-10) shows 752 hit 10 times and 755 / 754 / 753 / 759 never.
+
+## Melee splash main target, impulse gate, hit speed (stage 41 `combat2`, Dec 2026)
+Detail: `docs/ENGINE.md` 13.10, `docs/EXE_PATCHES.md` `ours.combat2`, `work/ws/stage_combat/README_combat2.md`. Offline
+(TU / retail / PC code reading, static and unicorn gates); the exe stage was not played. The same translations run in the
+fork as a run-time plugin.
+* Splash: the TU passes the main target of a melee splash as an 18th argument to the area damage (`0x823e1220` ->
+  `0x8237ae88`), which skips it after its self test (`0x8237af64`); PC 1.1 and retail have 17 arguments and hit the main
+  target twice (direct + area).
+* Impulse gate: the TU sends no impulse 0x91 from Lara's contact hit to a target with `[[inst+0x10]]+4` bit 0x400000
+  (`0x823e1870`); PC 1.1 `0x7192da` and retail send it to every target, which throws the enemy up on every punch.
+* Hit speed: the TU fills the hit message msg+0x44 / +0x48 with (int) A+0x10 / A+0x14 of the attack data (`0x823e169c` /
+  `0x823e16ac`); PC 1.1 `0x719169` pushes 0 / 0, so hit types 21 / 26 (record s+0x30 = 0) are never knocked back.
+* Not ported: the TU's type-27 substitute attack record `[CM+0xc8]` (`0x823e160c..0x823e1674`).
+## Base-twin check of the converted DLC (offline, Dec 2026)
+Tool: `tools/base_twin_check.py TREE` (read-only).
+* Offline: on B291 and on B292 (253 DLC DRMs with an Xbox source), 31 879 sections of types 2 / 7 / 8 / 11 are base copies
+  the DLC did not change (normalised Xbox content = an Xbox base content of the same id). 31 838 equal the PC base content
+  byte for byte. The other 41 are scripts PC 213 (27 DRMs) and 66 (14 DRMs) with another size than the PC base; their
+  Xbox content matches another Xbox base version of the id (`loose`). These are version mismatches between the stores, not
+  proven conversion faults.
+* Offline: 5 294 base sections the DLC changed have one layout on all four sides (Xbox DLC, Xbox base, PC base, PC DLC).
+  In every one of them, each word the DLC left equal to the Xbox base is the PC base word. 268 sections of another size and 2 with
+  other relocations are skipped. That is the case of the DLC 1 copies of Script 72 (a re-authored UI script): their init words
+  were wrong in B291 and are covered by `tools/ui_init_fix.py` (B292), not by this check.
+* The harness was sanity-checked on a copy of `dlc_caverns`: one changed word in an unchanged base copy and one u16-swapped
+  word in a checked DLC-changed section are each reported (exit 1).

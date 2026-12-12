@@ -14,6 +14,19 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Switches and machines | One action value of the DLC 2 adrenaline capsule switch and three sound-switch values of the DLC 1 dragon slider were turned round as well | offline | ENGINE 2.2 |
 | In game | What each single value changes was not measured in game | hypothesis | ENGINE 2.2 |
 
+## Areas and loading
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Areas | A level is a chain of areas (units) joined by doors (portals). The game holds at most 32 areas at once; the largest level has 23 | offline | ENGINE 4.3, 4.5 |
+| Unused DLC slots | The game lists six DLC mission slots, but only DLC 1 and DLC 2 have files; slots 3 to 6 are never shown | offline | ENGINE 4.3 |
+| Walking through a door | When Lara crosses a door, the area behind it becomes the main area; its neighbours are loaded and every area that is no neighbour any more is dropped. Distance plays no part, only the door graph | offline | ENGINE 4.4, 4.5 |
+| Costume at a DLC start | Starting a DLC mission from the menu clears the chosen costume, so the area's own costume is used (in DLC 2 the doppelganger). Loading a level any other way keeps the chosen costume | offline | ENGINE 4.4 |
+| Reload after a death | When the checkpoint's area is still loaded the game reloads in place: the areas stay, only their objects are rebuilt | offline | ENGINE 4.4 |
+| Textures of a neighbour area | Textures are requested for the area Lara stands in as the main area. Moved into a neighbour without crossing its door, that area stays dark | in game | ENGINE 4.4 |
+| View distance | How far the camera sees is a value of each area (fog end); beyond it the picture shows the fog colour, black for example in the DLC 1 start area | offline | ENGINE 4.5 |
+| Out of memory in DLC 2 | The game keeps one fixed memory block of 256 MB. Two DLC 2 crashes "Out of memory" came after many area changes, when an 18 MB terrain block of the machine room or goo room no longer found a free piece large enough | offline | ENGINE 4.5 |
+
 ## Puzzle machines
 
 | Topic | What it means | Level | Detail |
@@ -21,6 +34,16 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Command lists | A moving puzzle object (a machine with several parts) has a small list of commands; a switch sends one line of it, and each line tells each part which step to go to. Every number in that list is a plain 32-bit value, and the PC base game stores all of them turned round from the Xbox | offline | ENGINE 9.1 |
 | DLC 2 machine column | In the converted machine column one command was turned round the wrong way, so after the third switch one of the three column parts got a step number it does not know and stayed one stage down; the column was never complete and what follows it (energy pillars, light rays, a yeti) never came. A fix tool turns these numbers round as the base game does - in B281 4 numbers in this one file | offline | ENGINE 9.1 |
 | In game | With the fixed command list the column rose all the way, the room powered down when leaving it and DLC 2 could be played to the end (our build, same rule) | in game | ENGINE 9.1 |
+
+## Saves and checkpoints
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| A checkpoint is a copy | Reaching a checkpoint copies the whole current game state into one snapshot; a reload after a death copies it back. There is only one snapshot, the last one | offline | ENGINE 6.2, 6.4 |
+| What a reload forgets | Script values of objects are not saved, only the values a script keeps on purpose (stickies); generators and scripts do not repeat their set-up on a reload | offline | ENGINE 6.1, 6.3 |
+| Objects that do not come back | A saved object returns only when its area and its object type are loaded and the object it is attached to exists. If that never happens the object stays gone, and an item of the inventory that waits for it stays missing | offline | ENGINE 6.4 |
+| Autosave on the PC | Every checkpoint writes the single file `Autosave.TRUSave`; "Continue" takes the last checkpoint of this session or that file, never a manual save | offline | ENGINE 6.2 |
+| Autosave on the Xbox | The title update marks saves made in a DLC area, and "Continue" skips marked saves, so after the end of a DLC it goes back to the base game. The PC never sets this mark | offline (Xbox: in game) | ENGINE 6.2 |
 
 ## Water
 
@@ -43,6 +66,10 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | In game | With the same correction on our own data the machine room passed, the checkpoint was saved and DLC 2 was played to the end | in game | ENGINE 7.1 |
 | Debug text boxes | A few DLC screens carry a small debug text box whose settings (on / off, size, colours) had no example in the base game for the converter to learn from; it turned half of each value into a name number. B281 has 415 such values in 24 DLC files; a converter rule now takes them as the PC stores its own debug text box, and a fix tool corrects them in an already converted tree | offline | ENGINE 7.2 |
 | Visible? | These boxes belong to screens the PC game never opens (a "title update missing" error screen and the golden shotgun's unlock screen), so nothing changes on screen | offline | ENGINE 7.2 |
+| Lists inside a script | A script stores several lists (values, functions, the start list of a screen) with their length in front. If a length gets converted like an ordinary value, the oldest entries of the list are dropped: a screen element is never drawn or the game crashes (the PDA sonar did). Such lengths must always be taken from the Xbox original | offline | ENGINE 7.8 |
+| Achievements | The PC game has the achievement calls but they do nothing; the title update awards five more for the DLCs. Scripts ask "is this an Xbox?" before they award one, and the PC answers no | offline | ENGINE 7.9 |
+| Tutorial hints after a finisher | The title update sends three extra messages (33, 34, 38) when a thrall is beaten while regenerating; the DLC 2 tutorial room waits for them to show and close the finisher hint. The PC sends none; all three are needed together, otherwise the hint stays open and the tutorial stops | in game | ENGINE 7.10 |
+| No script debugger | The PC game has no script debugger or developer channel; all script log output is thrown away | offline | ENGINE 7.12 |
 
 ## Animation and object events
 
@@ -57,13 +84,22 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 
 | Topic | What it means | Level | Detail |
 |---|---|---|---|
+| Enemy brain | Every enemy (26 objects, 4 of them from the DLCs) has a "brain" with its senses, a behaviour tree, a state machine (attack, fall, death, regeneration ...) and its hit points; the title update made the brain larger | offline | ENGINE 13.1, 13.2 |
+| Spawned enemies | An enemy created without placement data still gets a full brain and the same hit points, only no patrol or spawn behaviour | offline | ENGINE 13.1 |
+| Damage kinds | Every hit carries a kind (light, heavy, fire, fall ...). The DLC 2 player's combo, shadow moves and finisher use new kinds 17 to 27 that PC 1.1 does not know, so on PC 1.1 they hurt no thrall; the exe chain teaches the game these kinds as the title update | in game | ENGINE 13.3 |
+| What killed Lara | The game keeps only the kind of the last hit, not who dealt it; scripted deaths write no kind at all | offline | ENGINE 13.3 |
 | Thrall pieces | When a thrall breaks apart, its pieces come from a "chunkdoll" object that names the creature it belongs to by object number. In the DLC 2 viking thrall this number was shifted by 5 and names another object (the same shift as in the thrall companions, ENGINE 13.7); a fix tool puts the Xbox number back. What the wrong number does in game has not been watched | offline | ENGINE 13.4 |
+| Piece list | Each chunkdoll lists its pieces (which model, which two bones). In the new DLC 2 chunkdolls the converter turned the first value of some pieces round, so a piece asked for model 0 instead of its own; a fix tool sets these values as the base game stores them | offline | ENGINE 13.4.1 |
 | Combo attacks | An enemy's close-combat attacks can chain: after one strike it may jump to a follow-up attack. Follow-ups that are only reached this way were converted the wrong way round | offline | ENGINE 13.5 |
 | Freezing thralls | With such a broken follow-up the enemy starts an attack that never ends and stands frozen (seen in game). A fix tool sets these values as the base game does; in B281 8 values in the three DLC 2 thralls | offline | ENGINE 13.5 |
 | Yeti numbers | A few decimal numbers in the two DLC 2 yetis (such as 10, 90, 199.78) were converted as two half-numbers, so the game reads almost 0. The same number stands correctly a little further on in the same data, which is how a tool finds them; it never fires on the base game. Which yeti setting they are is not known yet | offline | ENGINE 13.6 |
 | Yetis in game | With these numbers fixed (our build) the yeti thrall and the armored yeti attack, turn and run normally, without freezing | in game | ENGINE 13.6 |
 | Thrall companions | Each DLC 2 thrall brings a hidden companion object (its "extension") with its own data: steps, how it reacts to each kind of hit, a regeneration list and its attacks. Nothing like it exists in the base game, so the converter guessed the byte order word by word and got many of them wrong. A fix tool sets them as the Xbox reads them | offline | ENGINE 13.7 |
 | Wrong numbers | In this data one animation number was converted as if it were an object number (108 became 124), and the number of the thrall itself was shifted by 5, so it names another object. The tool puts the Xbox values back; what these two change in game has not been watched | offline | ENGINE 13.7 |
+| Difficulty values | The player tailoring has five values (enemy health, ammo, player health, saving grab and a fifth one), each easy / medium / hard, medium by default. They are part of the save and of the checkpoint. Two on / off switches sit beside them: the on-screen button prompts and the training texts | offline | ENGINE 13.14 |
+| What each value changes | Enemy health: every enemy has three hit-point values, e.g. DLC 2 thralls 250 / 500 / 750, yetis 500 / 750 / 1000, armoured yetis 750 / 1000 / 1500; changing the step mid-fight rescales living enemies. Ammo: carry limits and pickup caps per step. Player health: Lara's maximum health x 1.3 / 1.0 / 0.8. Saving grab: the time window of the "grab" prompt when Lara slips, 90 / 50 / 15. The fifth value changes nothing in the program; only a Croft Manor script reads it. Nothing else depends on difficulty (no hint timing, auto-aim, checkpoint or spawn change). PC = title update | offline | ENGINE 13.14 |
+| An unused hard mode | Both versions still carry an older difficulty table (damage Lara takes, two enemy factors, a chance factor), but the step that selects it is fixed to medium, so it never applies: every hit lowers Lara's health by its listed amount | offline | ENGINE 13.14 |
+| Lara's maximum health | Comes from the player health step, Lara's tuning and a bonus that grows with the progress of the save. The title update leaves the bonus out in DLC 2 (doppelganger); PC 1.1 always adds it (not ported). A PC test start of DLC 2 on easy showed 2600 = 1.3 x 2000 | in game | ENGINE 13.14 |
 
 ## Ledges and rings
 
@@ -80,6 +116,17 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Map byte order | In most DLC map files these shapes were converted the wrong way round: in some the search tree points outside itself (the sonar hung), in others the game does not find the shape at all. A fix tool rewrites them exactly as the base game stores its own maps | offline | ENGINE 14.1 |
 | In game | The sonar hang was seen in game; that the fixed maps show every room without a hang is not yet confirmed | hypothesis | ENGINE 14.1 |
 
+## Navigation (where enemies can walk)
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Navigation mesh | Each area carries a net of walkable patches; enemies find their way on the patches of the loaded areas | offline | ENGINE 15.1, 15.2 |
+| Byte order | The navigation data is stored the same way on PC and Xbox except one count, which each platform keeps in its own order; turning that count round like the rest breaks the net | offline | ENGINE 15.1 |
+| Obstacles | Objects can block patches while the game runs; a fully blocked patch is skipped by the path search | offline | ENGINE 15.1 |
+| DLC 1 special patches | Only DLC 1 has hand-made patches, most of them facing down (ceilings) | offline | ENGINE 15.2 |
+| Flying and swimming enemies | Bats and sharks use a separate 3D net; the DLC 2 arena has none | offline | ENGINE 15.2 |
+| Debug drawing | The game still contains a drawing of the navigation net (patch edges in colours); it can be switched on in memory | in game | ENGINE 15.3 |
+
 ## Title update data in the general bank
 
 | Topic | What it means | Level | Detail |
@@ -87,11 +134,14 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Buttons of the DLC 2 player | The title update added six button assignments for Lara (the DLC 2 attacks and the shadow power use the same pad buttons as other moves). The PC never got the title update, so these actions never see a button press. A fix tool adds exactly these six from the title update's own data | offline | ENGINE 21.1 |
 | Player list | The game keeps a list of player bodies that must stay loaded when an area unloads. The title update adds the DLC 2 player to it; without it a reload in DLC 2 lost the player and crashed. The same fix tool adds it | offline; crash and fix seen in game (our build) | ENGINE 20.1 |
 | Data or exe | Both values are stored in a file the game loads, so the fix belongs into that file; the game program can stay as it is for them | offline | ENGINE 20.1, 21.1 |
+| Difficulty at a DLC start from the main menu | The title update sets the player tailoring (enemy health, ammo, Lara's health, saving grab and a fifth value) back to Medium when a DLC level is started from the main menu; the mission screen script does it. The PC script does not, so with enemy health on Easy the DLC 2 thralls have half their hit points. The same fix tool adds the five calls to the PC script | offline; the same block in game on the fork's tree 2026-12-10 | ENGINE 20.3 |
 
 ## Sound
 
 | Topic | What it means | Level | Detail |
 |---|---|---|---|
+| Sound trees | A sound is a small tree of nodes: choices, sequences, volume and pitch settings, envelopes, filters, and at the leaves the recorded sounds. Each node kind stores its values with its own widths, so a converter that turns a value round the wrong way can make a sound loop for ever, lose a filter or stay silent | offline | ENGINE 18.3 |
+| Who plays a sound | Animations start sounds through events; the sound follows a bone of the object. The title update can mirror that bone (left / right); the PC always uses the bone as stored, so a few sounds come from the other side | offline | ENGINE 18.4 |
 | Which sound plays | A sound tree names the sound it plays by a number. A wrong number does not crash the game - the sound just stays silent | offline | ENGINE 18.1 |
 | DLC 2 sound numbers | In the converted DLC 2 data 215 of these numbers were wrong (converted like other ids, or not converted at all), so these sounds stay silent: the doppelganger, the goo rooms, machines and bridges. A fix tool sets them as the base game does | offline | ENGINE 18.1 |
 | In game | That the sounds are back is not yet confirmed in game | hypothesis | ENGINE 18.1 |
@@ -104,6 +154,16 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Raft bridge | In the converted DLC 1 raft bridge (both files) one 4-byte value in four particle records was turned round as one 32-bit value. A fix tool puts the bytes back as the Xbox has them | offline | ENGINE 5.1 |
 | Area lights | Each area lists its lights; the game reads 16 values of each light one byte at a time, and the base game keeps them exactly as on the Xbox. In two converted DLC 2 areas (treasure room cutscene, level start) one such value of one light was turned round; the fix tool puts it back | offline | ENGINE 4.1 |
 | In game | What these values change on screen, and whether it shows, is not yet checked in game | hypothesis | ENGINE 4.1, 5.1 |
+
+## Materials and shaders
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Materials | A material names up to four small programs (shaders) for the graphics card, how it blends, and its textures. Xbox and PC shaders are different machine code, so each DLC shader must be replaced by a PC one | offline | ENGINE 17.1, 17.3 |
+| Material settings | The numbers a shader reads (colours, scales) are ordered differently on Xbox and PC for each shader family; copying them blindly gives wrong colours | in game | ENGINE 17.1 |
+| Same material twice | When two loaded files carry the same material number, the copy loaded first is used | offline | ENGINE 17.2 |
+| Terrain textures | Terrain pieces pick some textures per piece; the material only holds a fallback texture for them | offline | ENGINE 17.1 |
+| Missing shader variants | The PC needs some shader variants the Xbox does not have; if one is missing, that surface is not drawn at all | in game | ENGINE 17.3 |
 
 ## Costumes
 
@@ -130,5 +190,13 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | One list of every change | Every exe change of the B-numbered builds, stage by stage, is listed with its bytes, what it is for and how far it is tested; a tool checks any exe against the list; the known exes were rebuilt from the list byte for byte | offline | EXE_PATCHES |
 | Ledge depth (B274) | The title update lets Lara grab a ledge above a slightly higher floor than PC 1.1 does. Without it she does not grab one DLC 2 goo-room ledge and falls into the goo; with it she grabs it | in game | EXE_PATCHES B274 |
 | Rock-vein jumps (K13a) | DLC 2 adds new climbing types (rock veins). PC 1.1 does not know their jump settings, so a jump from a ledge aimed at the wrong place; with the title-update rule it aims at the vein | in game | EXE_PATCHES ours.k13a |
+| Climbing fixes of the title update | The title update fixed three things in Lara's climbing for the whole game: she no longer gets stuck where two ledges meet at a corner (she is nudged onto the next piece), a jump at a pole or pillar finds its catch point by the closest approach of the jump arc instead of a first rough estimate (which can point at the start of the jump), and the ledge search looks in the stick direction only when the stick is pushed (and prefers the later of two equally good edges). PC 1.1 has none of it. Exe stage 46 adds all three, each switchable at run time | offline (exe); the fork's run-time plugin form in game (log lines since 2026-11-13) | EXE_PATCHES ours.climb, ENGINE 20.4 |
 | Camera on a vein | While Lara hangs on a vein the title update switches the camera to a climbing mode; PC 1.1 keeps the normal mode | in game | EXE_PATCHES ours.tu5e7db0 |
+| Thrall pieces (chunkdoll limit) | A beaten thrall shatters into pieces (a chunkdoll). PC 1.1 and the first Xbox release allow 4 of them at once and skip the next one; the title update allows 8. Exe stage 38 (B294) gives the PC exe the limit 8, switchable at run time | in game (the limit at the same compare; stage exe started, not fought with) | EXE_PATCHES ours.combat, ENGINE 13.8 |
+| Punch combo | In DLC 2 Lara chains four punches (X X X X) or punches and a kick. On PC 1.1 only the first punch of a chain hits, because the game remembers the enemy as "already hit" for the whole chain; the title update forgets it at every new punch. Exe stage 40 adds that, switchable at run time | offline (exe not played; the fork's run-time plugin played) | EXE_PATCHES ours.state1004, ENGINE 13.9 |
+| Melee hits (splash, impulse, knockback) | The title update changed three things in Lara's melee: a splash attack no longer hits its main target a second time with the area hit; her punch no longer throws up enemies of one flagged kind; and the hit carries the attack force, so enemies of hit types 21 / 26 are knocked back. PC 1.1 has none of the three. Exe stage 41 adds them, each switchable at run time | offline (exe not played; the fork's run-time plugin played) | EXE_PATCHES ours.combat2, ENGINE 13.10 |
+| Difficulty at a DLC start from the game | The title update resets the player tailoring (enemy health, ammo, Lara's health, saving grab and a fifth value) to Medium whenever a level is started from the game through the DLC mission screen. PC 1.1 keeps whatever was set, so with enemy health on Easy the DLC 2 thralls have half their hit points. Exe stage 42 adds the reset, switchable at run time | offline (exe not played) | EXE_PATCHES ours.difmedium, ENGINE 13.11 |
+| Thrall death chain | A DLC 2 thrall knocked down by an ordinary blow lies and regenerates; the finisher kills it. The title update hangs more on that: the level scripts are told when a thrall goes down (the hall02 finisher hint), when it gets up and when the finisher kills it; a heavy attack lets the thrall regenerate; a thrall killed in the air regenerates at the landing; a lethal kick or shadow move (not on any regeneration list) shatters it at once. PC 1.1 has none of these. Exe stage 44 adds them, each switchable at run time | offline (exe not played; the fork's run-time plugin played) | EXE_PATCHES ours.death, ENGINE 13.12 |
+| Thrall melee attack | The title update changed how an enemy's melee attack ends and what may break it: the attack no longer ends on every hit message, only on those without extra data; entering it sets one more flag; and a vault or (for the DLC 2 thralls) the knock-down into regeneration may now interrupt it. PC 1.1 has none of these. Exe stage 45 adds them, switchable at run time | offline (exe not played; the fork's run-time plugin played) | EXE_PATCHES ours.melee, ENGINE 13.13 |
 | Golden shotgun in the HUD | The title update taught the HUD one more weapon kind, the golden shotgun; PC 1.1 shows the pistols' icon while it is in hand. A small exe change adds the sixth kind as the title update has it; with it each weapon shows its own icon | in game | EXE_PATCHES ours.tu77bd80, ENGINE 20.2 |
+| Finisher Y leap | On PC 1.1 the finisher's leap onto a downed thrall follows only the animation, so it can fall short or fly past. The title update steers the leap at the thrall every frame and, when the strike leaves the thrall alive, kills it as the move ends. Exe stage 39 does the same in the PC exe | offline (the fork's run-time version: in game, 5 / 5) | EXE_PATCHES ours.fin1008 |

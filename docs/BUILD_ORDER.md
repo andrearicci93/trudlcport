@@ -1,4 +1,4 @@
-# Build order (B270 -> B289)
+# Build order (B270 -> B306)
 
 How the current builds are made, step by step. The chain is data in `tools/build_chain.py` (`STEPS`): parent, exact
 commands, number of files changed. This page explains it; `docs/LINEAGE.md` covers the history up to B90.
@@ -12,10 +12,13 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 - **B270_acqua** is the root of this chain and the newest build with a published kit (`docs/data/B270_acqua.kit_manifest.json`).
   It is the result of B1..B270 (conversion, overlays, fixes); that history is not replayable as one script. The `origin`
   column of its `manifest.tsv` names the build that last changed each file.
-- **B271..B289** each apply one step to the previous build. All of them are checked offline only (gates green), none
-  was played as a whole yet.
+- **B271..B306** each apply one step to the previous build (B271..B292, B295, B296, B300, B305, B306). They are checked
+  offline (gates green); B290 was played, the changed files of B292, B295, B300 and B306 were played on their own, and
+  B306 with the stage 46 exe was started and played briefly as a whole (2026-12-12). The numbers in between (B293, B294,
+  B297..B299, B301..B304) are exe chain stages, which change no `mods/` file.
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
-  The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`).
+  The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`),
+  the RC1 test build (B306) the B304 exe (stage 46 `climb`, `ff579bbe`).
 
 ## The chain
 
@@ -39,6 +42,14 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 16 | B287_rays | B286 | 5 | the same tool with the UnderWaterRay rule (#42) |
 | 17 | B288_pack11 | B287 | 9 | names in pack10 and pack11 taken from pack11 (`work/ws/pack_priority`, #43) |
 | 18 | B289_uidebug | B288 | 24 | `tools/uidebugtext_fix.py fix`: 415 uidebugtext init words (#48) |
+| 19 | B290_texcount | B289 | 1 | `tools/texlist_count_fix.py fix`: 1 texture-list group count (`dlc_fx_cine_thrall_death`) |
+| 20 | B291_uitextid | B290 | 26 | `tools/uitext_id_fix.py fix`: 993 uitext text ids through the text map |
+| 21 | B292_uiinit | B291 | 26 | `tools/ui_init_fix.py fix`: 2387 UI element init words in 31 DLC scripts (D.uiinit) |
+| 22 | B295_rottarget | B292 | 16 | `tools/rottarget_fix.py fix`: 49 camera orientation records (`rotationtarget`) in 16 DLC scripts, flag bytes in Xbox order, 7 yaw targets (D.rottarget) |
+| 23 | B296_tailoring | B295 | 1 | `tools/generalbank_tu_data_fix.py fix --rules tailoring`: generalbank script 104 resets the player tailoring to Medium at a DLC start (TU script 134 block) |
+| 24 | B300_jumpflags | B296 | 2 | `tools/jump_flags_fix.py fix`: 34 jump record flag words `+0x2c` in `doppelganger_casual` and `dlc_doppel_costume_a` (D.jumpflags, #68) |
+| 25 | B305_symplace | B300 | 12 | `tools/symbol_placeholder_fix.py fix`: 24 Symbol words (placeholders 42047 / 42048 -> 2108 / 2109) in the DLC 1 copies of script 72 (D.symplace) |
+| 26 | B306_leftovers | B305 | 3 | `tools/model_reclist_stride_fix.py fix` (`dlc_fx_bloom` record list 0x24 -> 0x28), `tools/record_index_word_fix.py fix` (4 water wheel index words), `tools/soundplex_sequence_fix.py fix` (2 crushers Sequence words) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 
@@ -61,6 +72,8 @@ Replay results (offline, Windows 11, 2026-12-08, tools of `main` at #43 with pat
 | B287_rays (from B286) | 488 files = B287 |
 | B288_pack11 (from B287; fresh pack10 / pack11 conversions of the 9 names) | 488 files = B288 |
 | B289_uidebug (from B288; tools of `main` at #49) | 488 files = B289 |
+| B290_texcount (from B289; tools of `main` at #54 + this step) | 488 files = B290 |
+| B291_uitextid (from B290; tools of #55 + this step, 2026-12-10) | 488 files = B291 |
 | sanity: B275 with a step that does nothing | 1 file differs (`dlc2_machine_room.drm`), exit 1 |
 
 ## Hand-made files

@@ -1,0 +1,73 @@
+# Extra Xbox names for DLC pack records that no file list names (read by tools/dlc_names.py).
+# Format: 0x<hash> <full xenon-w name>; '#' lines are comments (one per source). tools/dlc_names.py refuses the file
+# when fcrc(name) != hash (CRC-32/BZIP2 of the lower-case name).
+#
+# Source: title update generalbank.drm, loading screen script 8:6 ("uiloading"), string list next to the base names
+# loading_bg_mansion ... loading_bg_arcticsea (base files xenon-w\image\loading_bg_<name>.raw); same picture as
+# dlc_level1_preview / dlc_level2_preview without the white frame.
+0x753ecefd xenon-w\image\loading_bg_dlc1.raw
+0xae29666a xenon-w\image\loading_bg_dlc2.raw
+# Source: pack11 dlc2_goo_room.drm, script 8:26727 strings 'music\l7_valhalla_2\entering_hellheim(1)' and
+# 'event_triggered\reveals\dlc2_machine_room_second_bridge_reveal' (relative to xenon-w\audio\streams\, '.mul').
+0xc2492c8b xenon-w\audio\streams\music\l7_valhalla_2\entering_hellheim(1).mul
+0xc986dd53 xenon-w\audio\streams\event_triggered\reveals\dlc2_machine_room_second_bridge_reveal.mul
+# Source: pack10 dlc_dungeonhallb.drm (invasion lines) and dlc_caverns_hall.drm (water lines), strings
+# 'vo\dlc1\lara\...' / 'vo\dlc1\zip\...' (relative to xenon-w\audio\streams\, '.mul'); the same names are the Xbox
+# source names of these files in the kit manifests B132 / B138 / B269_nativo / B270_acqua / B289_uidebug. Round 3
+# (tools/dlc_names3.py) finds them too.
+0xe0bb87e7 xenon-w\audio\streams\vo\dlc1\lara\c_lara_1_pdlc1_invasion_01.mul
+0xa699fa4d xenon-w\audio\streams\vo\dlc1\lara\c_lara_2_pdlc1_water_01.mul
+0x01da8765 xenon-w\audio\streams\vo\dlc1\zip\c_zip_1_pdlc1_invasion_01.mul
+0xdacd2ff2 xenon-w\audio\streams\vo\dlc1\zip\c_zip_1_pdlc1_invasion_02.mul
+0x28ad058e xenon-w\audio\streams\vo\dlc1\zip\c_zip_2_pdlc1_water_01.mul
+# Source: pack10 dlc_dungeon.drm, dlc_treasureroom.drm, dlc_water_wheel.drm and dlc_watertunnel.drm, string
+# 'music\3_mansion\mansion_is_burning_layer1(1)_dlc' (relative to xenon-w\audio\streams\, '.mul'); same name in the
+# kit manifests B132 / B138 / B269_nativo / B270_acqua / B289_uidebug. No round finds it (the brackets).
+0xb92e0d9a xenon-w\audio\streams\music\3_mansion\mansion_is_burning_layer1(1)_dlc.mul
+# Source: pack10 music records: each .mus file holds the string 'music\<dir>\<dir>' of its own folder (relative to
+# xenon-w\); the three files of a folder are <dir>.mus / .sam / .mul as for every base game music folder in the Xbox
+# file list. Same names in the kit manifests B132 / B138 / B269_nativo / B270_acqua / B289_uidebug. Round 2
+# (tools/dlc_names2.py) finds the two caverns folders, not the two dungeon_hall folders.
+0xad4154cf xenon-w\music\l3_caverns_hall_mus_01\l3_caverns_hall_mus_01.mul
+0xd91f3202 xenon-w\music\l3_caverns_hall_mus_01\l3_caverns_hall_mus_01.mus
+0xeb69b498 xenon-w\music\l3_caverns_hall_mus_01\l3_caverns_hall_mus_01.sam
+0x25476ad9 xenon-w\music\l3_caverns_mus_01\l3_caverns_mus_01.mul
+0x51190c14 xenon-w\music\l3_caverns_mus_01\l3_caverns_mus_01.mus
+0x636f8a8e xenon-w\music\l3_caverns_mus_01\l3_caverns_mus_01.sam
+0x9083cfff xenon-w\music\l3_dungeon_hall_a_mus_01\l3_dungeon_hall_a_mus_01.mul
+0xe4dda932 xenon-w\music\l3_dungeon_hall_a_mus_01\l3_dungeon_hall_a_mus_01.mus
+0xd6ab2fa8 xenon-w\music\l3_dungeon_hall_a_mus_01\l3_dungeon_hall_a_mus_01.sam
+0x6321ebda xenon-w\music\l3_dungeon_hall_b_mus_01\l3_dungeon_hall_b_mus_01.mul
+0x177f8d17 xenon-w\music\l3_dungeon_hall_b_mus_01\l3_dungeon_hall_b_mus_01.mus
+0x25090b8d xenon-w\music\l3_dungeon_hall_b_mus_01\l3_dungeon_hall_b_mus_01.sam
+# Source: pack11 unit DRMs (dlc2_ceremony_room.drm, dlc2_goo_room.drm, dlc2_hall_ceremony_goo.drm,
+# dlc2_hall_goo_machine.drm, dlc2_hall_machine_ceremony.drm, dlc2_treasure_room_cine.drm ...), strings
+# 'event_triggered\reveals\...' (relative to xenon-w\audio\streams\, '.mul'), next to the second_bridge name above;
+# same names in the kit manifests B269_nativo / B270_acqua / B289_uidebug. Round 3 finds them too.
+0x5f039c4a xenon-w\audio\streams\event_triggered\reveals\dlc2_ceremony_room_first_button_smash_reveal.mul
+0x538e0405 xenon-w\audio\streams\event_triggered\reveals\dlc2_goo_room_intro_visit_2_reveal.mul
+0xb6be9445 xenon-w\audio\streams\event_triggered\reveals\dlc2_machine_room_first_bridge_reveal.mul
+0xade2f93a xenon-w\audio\streams\event_triggered\reveals\dlc2_machine_room_goo_flow_redirect_reveal_01.mul
+0x76f551ad xenon-w\audio\streams\event_triggered\reveals\dlc2_machine_room_goo_flow_redirect_reveal_02.mul
+0x3ff83620 xenon-w\audio\streams\event_triggered\reveals\dlc2_machine_room_goo_flow_redirect_reveal_03.mul
+0xc41b1d34 xenon-w\audio\streams\event_triggered\reveals\dlc2_machine_room_goo_flow_redirect_reveal_04.mul
+0x7de88d5a xenon-w\audio\streams\event_triggered\reveals\dlc2_machine_room_machine_rise_reveal.mul
+0xab0fc544 xenon-w\audio\streams\event_triggered\reveals\dlc2_machine_room_third_bridge_reveal.mul
+0x1045b693 xenon-w\audio\streams\event_triggered\reveals\dlc2_machine_room_tower_collapse_reveal.mul
+# Source: the same pack11 unit DRMs, strings 'music\dlc2\...' (relative to xenon-w\audio\streams\, '.mul'); same
+# names in the kit manifests B269_nativo / B270_acqua / B289_uidebug. Round 3 finds them too.
+0xd87b0242 xenon-w\audio\streams\music\dlc2\dlc_dirge_01.mul
+0x4c939a82 xenon-w\audio\streams\music\dlc2\dlc_theme_loop_01.mul
+0x97843215 xenon-w\audio\streams\music\dlc2\dlc_theme_loop_02.mul
+0xde895598 xenon-w\audio\streams\music\dlc2\dlc_theme_loop_03.mul
+0x167e0f88 xenon-w\audio\streams\music\dlc2\dlc_trap_action_01.mul
+0x29ece759 xenon-w\audio\streams\music\dlc2\dlc_trap_action_01_end.mul
+0xcd69a71f xenon-w\audio\streams\music\dlc2\dlc_trap_action_02.mul
+0x8464c092 xenon-w\audio\streams\music\dlc2\dlc_trap_action_03.mul
+0xc92cae22 xenon-w\audio\streams\music\dlc2\dlc_trap_action_03_end.mul
+# Source: the same pack11 unit DRMs, strings 'vo\dlc2\doppelganger\...' (relative to xenon-w\audio\streams\,
+# '.mul'); same names in the kit manifests B269_nativo / B270_acqua / B289_uidebug. Round 3 finds them too.
+0xbcad26bb xenon-w\audio\streams\vo\dlc2\doppelganger\i_dg_pdlc2_cere_02.mul
+0x770906e6 xenon-w\audio\streams\vo\dlc2\doppelganger\i_dg_pdlc2_mach_02.mul
+0x1ef0e2e8 xenon-w\audio\streams\vo\dlc2\doppelganger\i_dg_pdlc2_mach_07.mul
+0xa4facefa xenon-w\audio\streams\vo\dlc2\doppelganger\i_dg_pdlc2_mach_08.mul

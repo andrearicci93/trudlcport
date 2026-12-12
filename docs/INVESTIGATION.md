@@ -76,6 +76,7 @@ Libs 21118 / 20262 / 21164 have no donor. The direct-light path of the harness i
 These imports go through `_require()`: the tool stops with "X needs tools/Y.py, which is not in this repository yet" instead of a bare `ModuleNotFoundError`, and the audit lists them as OPTIONAL. The only remaining MISSING import is `minidump` in `tools/dump_info.py`, the PyPI package (`minidump.minidumpfile`), which is not in `requirements.txt`.
 **Why it was missed:** the test runs of the wave-id step read cached base references from the contributor's checkout, so `base_refs()` never reached its import of `bigfile_extract` (now read through `archive.py`). A run that reuses cached inputs does not reach every import; the audit reads every import of every function instead.
 **Next:** the helper modules come with the contributions of those steps; run the audit on every checkout before a PR (`AGENTS.md`).
+**Update (Dec 2026):** the helper modules of the table are in the repository now (`tools/obj_eventlist_fix.py`, `animlist_check.py`, `fxnode_id_fix.py`, `statevm_check.py`, `statechart_corpus.py`, `state_actlist_fix.py`, `chart_idvalue_fix.py`, `objdata_texlist_check.py`, and what they import: `state_translist_fix.py`, `pe_callers.py`, `profile_last_source.py`). `tools/import_audit.py` lists 0 OPTIONAL imports; `converter_faults_fix.py proof` on the base pair (`lara.drm` Xbox / PC): all six steps PROVEN, exit 0 (offline). The `_require()` guards stay. Not run yet: `converter_faults_fix.py check` on B289.
 
 ## 13. Golden shotgun (DLC 1 reward 219)
 
@@ -89,3 +90,73 @@ These imports go through `_require()`: the tool stops with "X needs tools/Y.py, 
   found. A source for that line would help.
 * Loading screen: the check list in FINDINGS "Golden shotgun" applies only once the title-update version of
   generalbank script 6 is ported; its row word `+0xed20` = 6 is the TU value and was not tested in game.
+
+## 14. Chunkdoll limit 8 (exe stage `combat`, B294)
+
+* In game (fork build, Steam PC, Dec 2026), the limit itself: the compare byte 0x696fae (the compare this stage redirects)
+  set at run time in the fork's exe, `dlc_yggdrasil_hall02`, 10 to 15 thralls killed at once: limit 8 -> 8 chunkdolls at
+  once (about 9 s), limit 4 -> 4, a probe with 12 -> 12 (173 of 405 physics bodies); no crash, frame time with 12 not worse
+  than with 4. What a creature over the limit shows instead was not traced.
+* The B294 exe itself was started with the fork's data: main menu, DLC 2 mission start, mask 0x04 + `CMB1` at 0x1243000 and
+  the jump at 0x696fa8 live, death reload as with B289. Open: a fight on the B294 exe with the mask A / B (0x04 / 0x00),
+  test list in `work/ws/stage_combat/README.md`.
+
+## 15. Finisher Y: states 1008 / 1015 (exe stage `fin1008`)
+
+* Channel modes 2 / 3: the PC writers `0x438d00` / `0x438dc0` / `0x43e480` exist and other states use them (e.g.
+  `0x75f470`), but the consumer that turns the channel into motion during state 1008 was not traced. Whether the leap
+  lands on the target with stage 39 is an in-game question (test list in `work/ws/b293_finisher/README.md`).
+* TU state 231 (`0x82464160`, code `0x824641a0`: a gameTracker handle at +0x1284 and the same busy test) is not ported.
+  A later lever could port it and then drop slot 4 of record 1008 as the TU does (deviation D1).
+* The state-1015 exit kill was never reached in the fork's 5 runs (the strike killed first); its effect in game is
+  unknown.
+* The TU enter's debug-print arguments read `[t+0x10]` / `[t+0x58]` even when t = 0 (a latent NULL read on the Xbox);
+  not ported (the print is a `blr`).
+
+## 16. Punch combo hit list, stage 40 `state1004` (B297)
+
+* Played 2026-12-10 on a build with stages 38 + 39 + 40: combo X X X X chains, every punch hits, the dword 0x124300c goes
+  up once per combo record. Open from the test list (`work/ws/stage_combat/README_state1004.md`): the A / B run with mask
+  bit 6 clear (0x04: only the first punch should hit), the kick, a long fight with several thralls.
+* Where the data set parameter 0x415 (keep the list) was not listed; other states or machines that reach record 1004 were
+  not searched (machine 2 has its own table without slot 1 on the TU too).
+
+## 17. Melee parts of stage 41 `combat2` (B298)
+
+* Played 2026-12-10 on a build with stages 38 + 39 + 40 + 41: bits 3 - 5 set = thralls stay on their feet (no impulse 0x91),
+  hits carry the attack force (msg+0x44 200 / +0x48 1); mask 0xc4 at run time = 0x91 on every punch, msg+0x44 0 / +0x48 0.
+  Open: the exe part of bit 3 (splash main target) was not hit in a group yet; test list in
+  `work/ws/stage_combat/README_combat2.md`.
+* Which enemies carry the flag 0x400000 in `[[inst+0x10]]+4` was not listed here; the TU type-27 substitute record
+  `[CM+0xc8]` is not ported.
+## 18. DLC texts (text catalog, offline)
+
+Evidence: `tools/text_catalog.py` on B290 (`docs/CATALOGS.md`, FINDINGS "DLC text ids").
+* 96 of the 123 DLC text ids have no proven use in any converted DRM, among them the father's journal (5176, 5192..5200), the
+  DLC 1 area names (5183..5191), the DLC 2 PDA hint pages and their texts (5220..5246, 5252..5278), the monologues
+  and the DLC descriptions 5169 / 5170 / 5173 / 5177. No pack holds a generalbank; the title-update generalbank
+  (its PDA) is the likely user (hypothesis, not checked: the title update was not read).
+* `uitext` ids written through the Symbol map: what the player sees. Several affected Scripts share their id with a
+  generalbank Script (72 chapter title, 3581); which copy the engine runs is open. The error screen and the
+  objective / hint pop-ups are unit Scripts of their own; whether their text comes from the init word or is set at
+  run time was not traced. A fix (text map for the `uitext` +0x5c word, both DLCs) would be one lever with its own
+  gate: the `xbox_check` column of `uses.tsv` is that gate.
+* The 84 fields of the DLC 2 Script 72 copies (PC 429..434) match neither the text map nor the Symbol map; their
+  origin (a later fix step?) was not traced.
+* DLC 1: the pack1 / pack2 table holds 58 quoted DLC 1 hint lines at Xbox 1316..1375 (and more below, e.g. 1297);
+  pack10 left 1316..1354 empty and the title update uses these ids for DLC 2 texts. The only DLC 1 field into
+  1316..1375 is 1374 (error screen countdown, the same text in pack1, pack10 and pack11).
+
+## 19. Title-update loading screen (generalbank script 6 `uiloading`)
+**Fact (offline):** every build ships the PC script 6 (pre-title-update, 66 900 B). The Xbox TU version (75 124 B) adds the
+DLC branch: level number per DLC unit (101 / 102 / 103; the PC logs "Could not get current level num!"), the DLC story text
+on the loading screen, the backgrounds `image\loading_bg_dlc1.raw` / `loading_bg_dlc2.raw` (in the DLC packs, never shipped:
+no script on the PC asks for them) and the 101 / 102 / 103 broadcasts that start the DLC start cinematics. The port replaces
+those broadcasts with three script workarounds (CINE_NOWAIT in 20068, the cine part of dlc2_start_fix in 20089, fix259 in
+25699). The TU script also changes a few things on every base-game loading screen.
+**State:** `tools/generalbank_dlc.py` exists but its script 6 conversion is broken (array counts and prototypes left
+big-endian, Xbox virtual numbering, 68 calls to the wrong native, wrong text ids) and it starts from the PC base generalbank
+(would drop #31 and other later fixes). Details: `work/ws/analysis_uiloading/REPORT.md`. A port that starts from a script 6
+built by another tool is open as #78 (draft; its `verify` has not been run on a real install).
+**Next:** decide whether to port it (fixed converter, built on the tree's generalbank, the two images, the three workarounds
+reverted in the same build) and test it in game on a base-game load, the DLC 1 start and the DLC 2 start.

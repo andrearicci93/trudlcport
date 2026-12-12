@@ -68,6 +68,7 @@ Variants `tuload_cs`, `s1_cs`, `s2_cs`, `s4_cs`, `s1n_log*`, `s2*`, `s4n`, `s8nh
 | 46 | climb | work/ws/stage_climb/patch_climb.py | 9b92cf01 | **ff579bbe** | the TU's three published climbing fixes (whole game) in the new section `.tuclb` (VA 0x1244000, raw 0x62e000, mask 0x1244000 default 0x0f, marker `CLB1`, code 0x1244100, 1007 B, clang via asmx.py): bit0 ledge corner (site 0x74e814 + the look-ahead call 0x74eaed; TU 0x8242eeac), bit1 jump targets on vertical segments (site 0x6fa855; TU 0x823f6b08 +0x96c), bit2 edge probe stick part (sites 0x5d84ad / 0x5d8596), bit3 edge probe best edge (sites 0x5d84ad / 0x5d975c; TU 0x82294f90); gates `check_climb.py`, `emu_climb.py` | stage only (script run on stage 45 built offline; not in game) |
 | 47 | padshadow | work/ws/stage_padshadow/patch_padshadow.py | ff579bbe | **7c2b414c** | DLC 2 shadow power also held with the pad as the TU (S_Update 0x823d7a10, 0x823d7b6c..0x823d7b98: record 141 or 145 held): the call to `sh_held` in shadow_update (0x123df5c, rel32 only) goes to `ps_held` in `.tufin` 0x1242f80 (67 B, clang via asmx.py) = `sh_held` (Left Shift with its focus test, unchanged) OR, while [0x8ab4e6] is set, PC record 22 (RB, +0x420) or 21 (LB, +0x3f0) of [[[0xa02b68]+0x18]] held (bit 4), no focus test on the pad path; no mask bit, `sh_held` and the `loge` call of it unchanged; free-space check of its own block only; gates `check_padshadow.py`, `emu_padshadow.py`. Supersedes the draft stage 37 of #47 | stage only (script run on stage 46 built offline; not in game) |
 | 48 | hit | work/ws/stage_combat/patch_hit.py | 7c2b414c | **dbea1eb7** | the TU's hit structures (K-1) and knockback force from the companion hit records behind bits 16 / 17 / 18 of the `.tucmb` mask (default 0xfffc -> 0x7fffc, tested in byte 0x1243002), code 0x1243a20 (408 B, clang via asmx.py), diagnostics counters 0x1243080 / 0x1243084 / 0x1243088 (run time only): bit16 the three selector calls 0x623429 / 0x63b157 / 0x64f338 pass the instance and take the record of the damage type (record + 0xc) before the PC table when msg+0x6e is 0 (TU 0x82301dc0; stage 44 lookup 0x12438b9); bit17 knockback factor = record +0x40 instead of 3.0 / -3.0 (0x620940 / 0x620971; TU 0x822f77e4 / 0x822f7894); bit18 argument 3 of the knockback's second call = the flag byte of ENEMY_PickAdjustAnimation instead of 1 (0x620983; TU 0x822f7890); gates `check_hit.py`, `emu_hit.py`; first built as stage 47 on stage 46 (`6b81833c`), renumbered 47 -> 48 on `padshadow`: only the input md5 changed (no address depends on stage 46 or 47; padshadow writes only `.tufin` 0x1242f80..0x1242fc3 and the call 0x123df5c, hit only `.tucmb` and `.text`) | stage only (script run on stage 47 built offline; the same code played 2026-12-12 as stage 47 on stage 46 in the exe `7f088e9d`, this exe not played) |
+| 49 | mission | work/ws/stage_combat/patch_mission.py | dbea1eb7 | **817b2ddc** | the rest of the TU's dialog accept case 8 (pause menu -> DLC -> mission screen -> yes) behind bits 19 / 20 of the `.tucmb` mask (default 0x7fffc -> 0x1ffffc, tested in byte 0x1243002), code 0x1243bb8 (168 B, clang via asmx.py), unit table 0x12430a0 (5 x 0x14 = TU 0x820760f8), diagnostics counters 0x124308c / 0x1243090 / 0x1243094 (run time only): bit19 site 0x77e8c7 (28 B, the rest of the inlined UILoadLevel behind the stage 42 jump; stage 42's cave returns there) -> f27 UILoadLevel 0x77e170(name, 0 for dlc_level2..6_start else 1, 0, 1) (TU 0x8247f3c8..0x8247f510: no outfit selection for the DLC 2 units, new-game block with the costume reset 0x556940); bit20 the tail call 0x77e8f9 -> f19 0x4be5e0, then `mov byte [0xdb94de], 0` (render hold, TU 0x8247f570..0x8247f57c); gates `check_mission.py`, `emu_mission.py`; first built as stage 48 on the first hit build (`7f088e9d`), renumbered 48 -> 49: only the input md5 changed | stage only (script run on stage 48 built offline; the same code played 2026-12-12 as `7f088e9d`, this exe not played) |
 
 Machine results: `rebuild/catena/esito_catena.tsv`, `rebuild/solo/esito_solo.tsv`, full logs `rebuild/*/rebuild_*.log`.
 The side-branch exes (nullret_cs/gold B231, b157_wall_nat, tuload_flag11, s8nh, logb/c/d...) are NOT in the chain.
@@ -118,14 +119,17 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
 
      | `.tucmb` offset | use |
      |---|---|
-     | 0x000 | mask dword (file offset 0x62d000), one bit per part, default 0x04 (stage 40 `state1004`: 0x44, stage 41 `combat2`: 0x7c, stage 42 `difmedium`: 0xfc, stage 44 `death`: 0x3ffc, stage 45 `melee`: 0xfffc, stage 48 `hit`: 0x7fffc; stage 43 `k2fix`, stage 46 `climb` and stage 47 `padshadow` do not touch `.tucmb`) |
+     | 0x000 | mask dword (file offset 0x62d000), one bit per part, default 0x04 (stage 40 `state1004`: 0x44, stage 41 `combat2`: 0x7c, stage 42 `difmedium`: 0xfc, stage 44 `death`: 0x3ffc, stage 45 `melee`: 0xfffc, stage 48 `hit`: 0x7fffc, stage 49 `mission`: 0x1ffffc; stage 43 `k2fix`, stage 46 `climb` and stage 47 `padshadow` do not touch `.tucmb`) |
      | 0x004 | marker `CMB1` |
      | 0x008 | stage 41 `combat2`: main target of the running splash call (3a) |
      | 0x00c | stage 40 `state1004`: count of hit list clears (diagnostics, wraps) |
      | 0x010..0x03f | free data for later combat parts |
      | 0x040..0x07f | stage 44 `death`: vector (0, 0, 1, 0) 0x1243040, T5 vector 0x1243050 (16-aligned, written per call), FLT_MIN bits / 1.0 / -1.0 / 0.0 at 0x1243060..0x124306c, scratch 0x1243070 |
      | 0x080 / 0x084 / 0x088 | stage 48 `hit`: diagnostics counters (run time only, wrap, 0 in the file): selections from a companion record, knockbacks with the record's factor, second knockback calls with flag byte 0 |
-     | 0x08c..0x1ff | free data for later combat parts |
+     | 0x08c / 0x090 / 0x094 | stage 49 `mission`: diagnostics counters (run time only, wrap, 0 in the file): case-8 starts through the TU rule, of them without the outfit selection, render-hold clears after the case tail |
+     | 0x098..0x09f | free data |
+     | 0x0a0..0x103 | stage 49 `mission`: unit-name table as the TU's 0x820760f8 (5 x 0x14: dlc_level2_start .. dlc_level6_start, zero padded) |
+     | 0x104..0x1ff | free data for later combat parts |
      | 0x200..0x220 | code: chunkdoll limit part (33 B) |
      | 0x240..0x2d2 | code: stage 41 `combat2` (147 B: splash call 0x1243240, area loop 0x1243261, impulse 0x1243287, hit speed 0x12432ac) |
      | 0x2d3..0x2ff | free (45 B) |
@@ -137,7 +141,8 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
      | 0x941..0x95f | free (31 B) |
      | 0x960..0xa1f | code: stage 45 `melee` (192 B: message entries 0 / 5 0x1243960 / 0x1243979, Enter 0x1243997, slot 13 0x12439bf) |
      | 0xa20..0xbb7 | code: stage 48 `hit` (408 B: selector calls 0x1243a20 / 0x1243a47 / 0x1243a6b, selector 0x1243a91, record lookup 0x1243aed, knockback factor 0x1243b25, second factor 0x1243b59, flag argument 0x1243b89) |
-     | 0xbb8..0xfff | free code for later parts (1096 B) |
+     | 0xbb8..0xc5f | code: stage 49 `mission` (168 B: case 8 0x1243bb8, unit rule 0x1243c07, case tail 0x1243c3f) |
+     | 0xc60..0xfff | free code for later parts (928 B) |
 
      Mask bits: bit0 / bit1 reserved (clear; a first draft held states 1008 / 1015 there, which `fin1008` now does), bit2 chunkdoll
      limit 8 (on), bit3 splash main target, bit4 impulse gate, bit5 hit speed (stage 41, on), bit6 state 1004 slot 1 (stage 40,
@@ -146,11 +151,12 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
      second byte 0x1243001, every stage 44 entry starts with `test byte ptr [0x1243001], <bit>`), bit14 MeleeAttack T-M1 + T-M2, bit15
      MeleeAttack T-M3 (stage 45, on; same entry form), bit16 hit structures from the companion records, bit17 knockback
      factor from the record, bit18 knockback flag argument (stage 48, on; tested in the third byte 0x1243002, every stage 48
-     entry starts with `test byte ptr [0x1243002], <bit>`), bit19..31 free. A later combat part appends its code after the last part, takes the next free bit and keeps the
+     entry starts with `test byte ptr [0x1243002], <bit>`), bit19 dialog case 8 level start as the TU (unit rule + new-game
+     block), bit20 render-hold clear after the case tail (stage 49, on; same byte and entry form), bit21..31 free. A later combat part appends its code after the last part, takes the next free bit and keeps the
      addresses of the parts before it (the gates `check_combat.py` / `check_state1004.py` / `check_combat2.py` check every
      declared part). The section is the last one of the file, so it can grow (SizeOfImage) while no
      stage adds a section after it; a further new section would start at VA 0x1244000, raw 0x62e000.
-     Since stage 46 `climb` that further section exists (`.tuclb`, below): `.tucmb` stays at 0x1000 (1096 B free code since stage 48);
+     Since stage 46 `climb` that further section exists (`.tuclb`, below): `.tucmb` stays at 0x1000 (928 B free code since stage 49);
      a combat part that needs more goes into a new section behind `.tuclb` (VA 0x1245000, raw 0x62f000).
    - Stage 46 `climb` adds section 12 `.tuclb` (VA 0x1244000..0x1245000, raw 0x62e000, RWX) for the TU's climbing fixes
      (own topic, own mask and marker, so the combat mask bits 16.. stay free for combat). Layout:

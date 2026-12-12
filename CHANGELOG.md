@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B310_mission - Dec 2026 (exe only; the same code played as stage 48)
+
+| Build | Change | Status |
+|---|---|---|
+| B310 exe | B309 exe (stage 48 `hit`) + exe chain stage 49 `mission` (`work/ws/stage_combat/patch_mission.py`, catalogue entry `ours.mission`): the rest of the title update's dialog accept case 8 (a level started from the game: pause menu -> DLC -> mission screen -> yes) behind bits 19 / 20 of the `.tucmb` mask (default 0x7fffc -> 0x1ffffc, tested in byte 0x1243002), code 0x1243bb8 (168 B), unit table 0x12430a0 (= TU 0x820760f8), diagnostics counters 0x124308c / 0x1243090 / 0x1243094: bit19 site 0x77e8c7 (the rest of the inlined UILoadLevel behind the stage 42 jump) calls f27 UILoadLevel 0x77e170(name, 0 for `dlc_level2..6_start` else 1, 0, 1) as the TU 0x8247f3c8..0x8247f510 - no outfit selection for the DLC 2 units and the new-game block with the costume reset; bit20 the tail call 0x77e8f9 is followed by the render-hold clear `mov byte [0xdb94de], 0` (TU 0x8247f570..0x8247f57c). A clear bit = the stage 48 code. First built as stage 48 on the first hit build (`7f088e9d`); renumbered on the hit stage 48 only the input md5 changed (stage 49 = stage 46 + the padshadow bytes + the bytes of `7f088e9d`, byte for byte, disjoint). Gates `check_mission.py` 61 / 61, `emu_mission.py` 233 / 233 (incl. the stage 42 tailoring fields on stage 49; `emu_difmedium.py` stops inside the replaced site and does not apply there), `emu_hit.py` 313 / 313, `emu_climb.py` 165 / 165, `emu_melee.py` 71 / 71, `emu_death.py` 195 / 195, `emu_combat2.py` 48 / 48, `emu_state1004.py` 34 / 34, `emu_fin1008.py` 18 / 18, `check_fin1008.py` all MATCH, `check_k2fix.py` 10 / 10 on the stage 49 output; `exe_patches.py check` profile `b310`; output md5 `817b2ddc362bb9adc85177b892589704` | played 2026-12-12 as stage 48 on stage 47 hit (exe `7f088e9d`): DLC 1 -> DLC 2 from the pause menu without the outfit selection (doppelganger), DLC 2 -> DLC 1 with it, with the bits off the selection comes, from the main menu unchanged; the stage 49 exe `817b2ddc` played 2026-12-12 too: DLC 2 -> DLC 1 with the selection, DLC 1 -> DLC 2 without it, counters 2 / 1 / 2 |
+
 ## B309_hit - Dec 2026 (exe only; the same code played as stage 47)
 
 | Build | Change | Status |

@@ -53,4 +53,5 @@ CHAIN = [
  ('climb',    'ff579bbe84db3413b6e8e6a8b2b8bb48', 'ws/stage_climb/46_climb.exe', 'work/ws/stage_climb/patch_climb.py', []),
  ('padshadow', '7c2b414cb52a98e2d877d8efebc1b4e0', 'ws/stage_padshadow/47_padshadow.exe', 'work/ws/stage_padshadow/patch_padshadow.py', []),
  ('hit',      'dbea1eb7016484c6507cd391919dd7e1', 'ws/stage_combat/48_hit.exe', 'work/ws/stage_combat/patch_hit.py', []),
+ ('mission',  '817b2ddc362bb9adc85177b892589704', 'ws/stage_combat/49_mission.exe', 'work/ws/stage_combat/patch_mission.py', []),
 ]

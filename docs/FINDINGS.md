@@ -385,3 +385,17 @@ Tool: `tools/base_twin_check.py TREE` (read-only).
   only records 22 / 21 (`work/ws/stage_padshadow/inputmap_evidence.py` 4 / 4).
 * Offline (code): the port's `sh_held` read only the Shift key; exe chain stage 47 `padshadow` adds the pad records 22 / 21
   without a focus test and keeps Shift with it (`check_padshadow.py`, `emu_padshadow.py`). Not played; ENGINE 21.2.
+
+## Level start from the game: DLC 2 without the outfit selection (stage 49 `mission`, Dec 2026)
+Detail: `docs/ENGINE.md` 13.16, `docs/EXE_PATCHES.md` `ours.mission`, `work/ws/stage_combat/README_mission.md`. Offline
+(TU / retail / PC code reading, static and unicorn gates); played 2026-12-12 with the same code as stage 48 on the first
+hit build (DLC 1 -> DLC 2 from the pause menu without the outfit selection, DLC 2 -> DLC 1 with it); the stage 49 exe
+itself not played. The same translation runs in the fork as a run-time plugin.
+* Pause menu -> DLC -> mission screen -> yes ends in the dialog accept case 8. The TU compares the level name with
+  `dlc_level2_start` .. `dlc_level6_start` (`0x820760f8`) and calls `MainTracker_UILoadLevel(&name, 0 / 1, 0, 1)`
+  (`0x8247f510`): no outfit selection for those units, and the 4th argument 1 runs the new-game block with the reset that
+  zeroes the chosen costume. Retail and PC 1.1 call `(&name, 1, 0, 0)`: the outfit screen appears and a DLC 1 outfit chosen
+  earlier in the session is kept, so DLC 2 started from DLC 1 loads Lara instead of the doppelganger.
+* After the case the TU clears the render hold byte (`0x8247f57c`, PC `0xdb94de`); retail and PC 1.1 do not.
+* The game tracker's doppelganger byte +0x1244 needs no fix: the PC tracker constructor `0x71c2d0` clears it with its
+  memset (0x1310 bytes) as the TU's `0x82413878` (0x1320).

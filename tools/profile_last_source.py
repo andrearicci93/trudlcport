@@ -1,7 +1,7 @@
 """Which file a test profile installs last (read-only).
 
-A test profile (JSON, e.g. tests/profiles/*.json of a Windows test runner; the runner itself is not part of this
-repository) installs its "trees" in order (every file of the source, sub folders included, except the top folders in
+A test profile (JSON of a Windows test runner; the runner and its profiles are not part of this repository) installs
+its "trees" in order (every file of the source, sub folders included, except the top folders in
 "exclude", default local / padshock), then the "files" entries; a later source overwrites an earlier one. Relative
 source paths are taken from the folder above the repository. This tool replays that order without touching the game
 folder and prints, per file name, the source that ends up installed and its md5.
@@ -13,7 +13,7 @@ Usage (from the repository root):
   python -I tools/profile_last_source.py paths PROFILE.json
         absolute path of the last source of every installed .drm (one per line)
   python -I tools/profile_last_source.py which PROFILE_GLOB NAME [NAME ...]
-        for each NAME the profiles (glob, e.g. "tests/profiles/*.json") that install it at all
+        for each NAME the profiles (glob, e.g. "PROFILE_DIR/*.json") that install it at all
 """
 import sys, os, json, glob, hashlib
 

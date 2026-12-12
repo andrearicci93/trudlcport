@@ -25,7 +25,7 @@ Usage (from the repository root):
     what a test profile ends up installing: the last source of every .drm (tree order of the profile,
     tools/profile_last_source.py), plus with --base the .drm files of
     DIR (recursive, e.g. the game mods folder) that no tree of the profile brings. PROFILE may be a glob
-    ("tests/profiles/*.json"); one result line per profile. Note: --base is taken as it stands - a game folder
+    ("PROFILE_DIR/*.json"); one result line per profile. Note: --base is taken as it stands - a game folder
     that still holds the trees of an earlier run is not the clean base install.
 Exit code: 0 = no problem found, 1 = at least one problem (usable as a gate before a package is built).
 """

@@ -14,7 +14,7 @@ Engine (both sides decompiled, same logic):
 Data: data = {+0 u32 count, +4 ptr -> count node ptrs, +8 ptr, +0xc s8 repeat + 3 bytes}. Nodes are found as in
 tools/soundplex_nodes.py (internal reloc at o, BE type word 0..13 at o-4), Sequence shape as in seq_nodes().
 
-Rule (pipeline step `seqrepeat` of tools/dlc_struct_fixes.py since 2026-11-05, WINDOWS_REBUILD finding 49): the whole
+Rule (pipeline step `seqrepeat` of tools/dlc_struct_fixes.py since 2026-11-05): the whole
 word data+0xc is RAW on the PC (= the Xbox bytes). Base proof (`proof`): every informative base pair keeps the word
 raw, none holds another byte order; that includes the bytes +0xe / +0xf (pairs whose Xbox bytes +0xe / +0xf differ).
 A PC word that is a byte order of the Xbox word (u32 / u16u16 / u8u8u16) is set to the Xbox bytes; a PC word that is

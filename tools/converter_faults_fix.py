@@ -1,14 +1,15 @@
 """Converter fault families as fixed pipeline steps (2026-11-03). The crash dumps of tests 50d-50j uncovered six word
 classes that the generic DTP converter writes in the wrong byte order (or not renumbered) in DLC data; each rule was
 proven on the base pair x_lara / pc_lara (Xbox layer2 lara.drm / PC bigfile lara.drm, chart DTP 12647 / 850) by its
-own tool (docs/WINDOWS_REBUILD.md finding 44). This tool applies them over a whole tree, in this order:
+own tool (mode `proof` below repeats those proofs). This tool applies them over a whole tree, in this order:
 
   objevent  tools/obj_eventlist_fix.py   object event lists (the DTP a type-11 object names at +4): record words by
             the base-pair rules (key (kind, payload words, word index[, payload byte 0]) -> u16 / u32 / raw / u8u8u16 /
             u16u8u8), self ids after the terminator = u32 of the PC list id (test 50j: 39 words in 13 lists). The
             kind-1 sub-0x32 id word is left to `idword` (its own reader proof).
-  idword    tools/eventlist_idword_fix.py  object event lists, kind-1 records of sub 0x32: payload word 1 is one u32
-            section id (reader tru+0x1486b2; tests 50d/50e: player events 0x85 / 0x87, test 50j: the thralls)
+  idword    (this tool, walk of tools/obj_eventlist_fix.py)  object event lists, kind-1 records of sub 0x32: payload
+            word 1 is one u32 section id (reader tru+0x1486b2; tests 50d/50e: player events 0x85 / 0x87, test 50j:
+            the thralls)
   animlist  tools/animlist_check.py      anim event lists (u32 0 head, tools/animfx.py walk): record words by the same
             base rules, kind-1 sub-0x32 word = u32 (tests 50h/50i: 717 words in 37 files)
   fxnode    tools/fxnode_id_fix.py       effect description nodes (kind-0 event targets) {u32 type, ptr data, u32 self

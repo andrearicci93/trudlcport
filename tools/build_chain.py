@@ -1,0 +1,245 @@
+"""The build order B270 -> B289 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
+
+Every baseline after B270 is its parent plus the files one step changed (tools/baseline_derive.py). STEPS below is that
+chain: parent, the commands (run from the repository root, in order), and the number of files the step changed.
+B270 is the root: the result of B1..B270 (conversion + overlays), recorded file by file in its manifest.tsv (origin column).
+
+  python -I tools/build_chain.py list
+        the chain, one line per step
+  python -I tools/build_chain.py check [--baselines DIR]
+        for every step whose two baselines exist under DIR (default <repo>/work/baseline): the files that differ between
+        the parent's and the child's manifest.tsv must be the step's files (BASELINE.md "File cambiati" list, count of STEPS)
+  python -I tools/build_chain.py replay BUILD[..BUILD] [--baselines DIR] [--work DIR] [--pc DIR] [--repo DIR] [--keep]
+        copies the parent baseline's mods/ to WORK/<build>/game/mods (a copy: no step can touch the baseline), runs the
+        commands of each step in order, puts the files each command wrote into the tree, and compares the final tree file
+        by file (md5) with the last child's manifest.tsv. Exit 0 = the replay gives the baseline byte for byte.
+        --repo: the checkout whose tools are run (paths set, e.g. by scripts/set_root.sh); default this one.
+        --pc: the PC game files (bigfile.000 for the costume clone); default <--repo>/pc.
+
+Command placeholders: {cur} the tree being built (a mods folder), {game} its parent folder (for tools that take a game
+folder), {o} an empty output folder of this command (its files then replace the tree's files of the same relative path
+or, when the tool writes flat, of the same file name), {parent} the parent baseline's name (the work/ws scripts read
+<baselines>/<name>/mods themselves), {tmp} a scratch folder of the step, {wf} a read-only work/ folder for data a fresh conversion needs
+(--work-fallback, default <--repo>/work). Special commands: WAVEID (scan the tree with
+tools/soundplex_wave_id_fix.py, then fix every DRM with wave id words), CLONE (tools/doppel_costume_clone.py build with
+the PC bigfile of --pc), CASTMEMBER (tools/script_cast_member_fix.py fix on every DRM of the tree).
+Inputs the tools need (Xbox DLC packages, Xbox base layers, PC game files) are found the way each tool finds them.
+"""
+import sys, os, re, json, glob, shutil, hashlib, argparse, subprocess
+
+HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.dirname(HERE)
+PACK_NAMES = ['dlc_fx_goo_dun_ist.drm', 'dlc_fx_goo_tres_ist.drm', 'dlc_fx_goo_tres_line_ist.drm', 'dlc_fx_cine_thrall_death.drm',
+              'co_dlc_knight_thrall.drm', 'co_dlc_earphonecam.drm', 'co_dlc_eitr_stone.drm', 'co_dlc_knight_thrall_pieces.drm',
+              'co_lights.drm']
+WS = 'work/ws/'
+STEPS = [
+    dict(build='B271_cmp2c', parent='B270_acqua', files=55,
+         what='500 pixel shaders with 2 different constant registers in one instruction (rejected by the native D3D9): '
+              'mov to a free temporary (constsplit, bit-exact with sm3vm)',
+         run=[['tools/win_diag/fix_ps.py', '--game', '{game}']]),
+    dict(build='B272_typelist', parent='B271_cmp2c', files=2, what='u8 type lists of the mode filters, DTP 20212 (doppelganger)',
+         run=[[WS + 'dlc2_tuport/data_fix/typelist_fix.py', '--src', '{parent}', '--out', '{o}']]),
+    dict(build='B273_typelist2', parent='B272_typelist', files=2, what='profile-level type list of modes 44/46/106/117',
+         run=[[WS + 'dlc2_tuport/data_fix/typelist_fix2.py', '--src', '{parent}', '--out', '{o}']]),
+    dict(build='B275_tgflag', parent='B273_typelist2', files=1, what='machine_room terrain group 14 flag 0x2000',
+         run=[[WS + 'machine_room/tgflag_fix.py', '--src', '{parent}', '--out', '{o}']]),
+    dict(build='B276_scriptclash', parent='B275_tgflag', files=16, what='DLC 2 thrall base script renumbered 26893 + 72 refs (issue #5)',
+         run=[[WS + 'b276_scriptclash/scriptclash_fix.py', '--src', '{parent}', '--out', '{o}']]),
+    dict(build='B277_lukas', parent='B276_scriptclash', files=22, what='42 words from the community fork\'s rules',
+         run=[[WS + 'b277_lukas/b277_fix.py', '--src', '{parent}', '--out', '{o}']]),
+    dict(build='B278_relayout', parent='B277_lukas', files=6, what='6 DLC 2 FX record tables, stride 0x24 -> 0x28',
+         run=[[WS + 'b278_relayout/b278_fix.py', '--src', '{parent}', '--out', '{o}']]),
+    dict(build='B279_unitcurve', parent='B278_relayout', files=4, what='283 words of the u16[64] unit curves',
+         run=[[WS + 'b279_unitcurve/b279_fix.py', '--src', '{parent}', '--out', '{o}']]),
+    dict(build='B280_markup', parent='B279_unitcurve', files=3, what='14 MarkUp record words (+0x2c, +0x48)',
+         run=[[WS + 'b280_markup/b280_fix.py', '--src', '{parent}', '--out', '{o}']]),
+    dict(build='B281_natnull', parent='B280_markup', files=8, what='11 calls to achievement natives missing on PC neutralised',
+         run=[[WS + 'b281_natnull/b281_fix.py', '--src', '{parent}', '--out', '{o}']]),
+    dict(build='B282_waterlink', parent='B281_natnull', files=11, what='water volume u16-pair words (PR #14)',
+         run=[['tools/watervolume_ids.py', 'fix', '{cur}', '{o}']]),
+    dict(build='B283_lukasfix', parent='B282_waterlink', files=47,
+         what='PRs #18 (silent waves, costume clone) #20 (SoundPlex wave ids) #19 (sonar map meshes) #22 (melee records)',
+         run=[['tools/wave_swap.py', '{cur}', '{o}', 'doppelganger_casual.drm', 'lara_doppelganger.drm',
+               'player_tru_dlc2_extension.drm', 'wp_dlc_handgun.drm'],
+              ['WAVEID'], ['tools/map_mesh_fix.py', 'fix', '{o}', '{cur}'], ['tools/melee_link_record_fix.py', 'fix', '{cur}', '{o}'],
+              ['CLONE']]),
+    dict(build='B284_lukasfix2', parent='B283_lukasfix', files=25,
+         what='PRs #24 #25 #26 #29 #30 #31 #32 + costume clone',
+         run=[['tools/uber_record_order_fix.py', 'fix', '{cur}', '{o}'], ['CASTMEMBER'],
+              ['tools/halfswap_value_fix.py', 'fix', '{cur}', '{o}'], ['tools/markup_poly_fix.py', 'fix', '{cur}', '{o}'],
+              ['tools/typed_family_fix.py', 'fix', '{cur}', '{o}'], ['tools/dlc2_player_chart_fix.py', 'fix', '{cur}', '{o}'],
+              ['tools/generalbank_tu_data_fix.py', 'fix', '{cur}', '{o}'], ['tools/particle_light_bytes_fix.py', 'fix', '{cur}', '{o}'],
+              ['CLONE']]),
+    dict(build='B285_lukasfix3', parent='B284_lukasfix2', files=6, what='PRs #35 #36 #38 + costume clone',
+         run=[['tools/object_event_lists_fix.py', 'fix', '{cur}', '{o}'], ['tools/thrall_extension_fix.py', 'fix', '{cur}', '{o}'],
+              ['tools/chunkdoll_owner_fix.py', 'fix', '{cur}', '{o}'], ['CLONE']]),
+    dict(build='B286_unitid', parent='B285_lukasfix3', files=12, what='unit / water volume ids through the Symbol map (PR #40)',
+         run=None, note='built with the PR #40 version of tools/unit_intro_id_fix.py; the tool on main has the B287 rule, '
+                        'so replay B286..B287 (or B287 from B285) instead'),
+    dict(build='B287_rays', parent='B286_unitid', files=5, what='rule unitid on every UnderWaterRay record (PR #42)',
+         run=[['tools/unit_intro_id_fix.py', 'fix', '{cur}', '{o}']]),
+    dict(build='B288_pack11', parent='B287_rays', files=9, what='names in pack10 and pack11 taken from pack11 (PR #43)',
+         run=[[WS + 'pack_priority/conv.py', '10', '{tmp}/f10', '--shaders', '{cur}', '--work-fallback', '{wf}'] + PACK_NAMES,
+              [WS + 'pack_priority/conv.py', '11', '{tmp}/f11', '--shaders', '{cur}', '--work-fallback', '{wf}'] + PACK_NAMES,
+              [WS + 'pack_priority/build.py', '{tmp}/f10', '{tmp}/f11', '{cur}', '{o}'] + PACK_NAMES]),
+    dict(build='B289_uidebug', parent='B288_pack11', files=24,
+         what='uidebugtext init words: golden shotgun unlock screen, title-update error countdown (PR #48)',
+         run=[['tools/uidebugtext_fix.py', 'fix', '{cur}', '{o}']]),
+]
+BY = {s['build']: s for s in STEPS}
+
+
+def md5(p):
+    h = hashlib.md5()
+    with open(p, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
+    return h.hexdigest()
+
+
+def find_baseline(bdir, name):
+    """<bdir>/<name> or <bdir>/<name>-<hash> (baseline_derive names the folder with an id suffix)"""
+    hits = sorted(p for p in glob.glob(os.path.join(bdir, name + '*')) if os.path.isdir(p)
+                  and os.path.basename(p).split('-')[0] == name)
+    return hits[-1] if hits else None
+
+
+def manifest(b):
+    rows = open(os.path.join(b, 'manifest.tsv'), encoding='utf-8', errors='replace').read().splitlines()[1:]
+    return {c[0].replace('\\', '/'): c[2] for c in (r.split('\t') for r in rows) if len(c) > 2}
+
+
+def listed_files(b):
+    """the 'File cambiati' list of BASELINE.md (base names, as baseline_derive writes them)"""
+    t = open(os.path.join(b, 'BASELINE.md'), encoding='utf-8', errors='replace').read()
+    m = re.search(r'^File cambiati:\n((?:- .*\n?)+)', t, re.M)
+    return sorted(os.path.basename(x[2:].strip()) for x in m.group(1).splitlines()) if m else None
+
+
+def cmd_list(a):
+    for i, s in enumerate(STEPS, 1):
+        print('%2d  %-17s <- %-17s %3d files  %s' % (i, s['build'], s['parent'], s['files'], s['what']))
+        for c in s['run'] or []: print('        ' + ' '.join(c))
+        if s.get('note'): print('        (' + s['note'] + ')')
+    return 0
+
+
+def cmd_check(a):
+    bad = done = 0
+    for s in STEPS:
+        c, p = find_baseline(a.baselines, s['build']), find_baseline(a.baselines, s['parent'])
+        if not (c and p): print('%-17s skipped (baseline missing under %s)' % (s['build'], a.baselines)); continue
+        mc, mp = manifest(c), manifest(p)
+        diff = sorted(r for r in set(mc) | set(mp) if mc.get(r) != mp.get(r))
+        lst = listed_files(c); names = sorted(os.path.basename(r) for r in diff)
+        ok = len(diff) == s['files'] and (lst is None or lst == names)
+        done += 1; bad += not ok
+        print('%-17s %s  manifest diff %d files, step says %d, BASELINE.md lists %s'
+              % (s['build'], 'ok ' if ok else 'BAD', len(diff), s['files'], 'n/a' if lst is None else len(lst)))
+        if not ok:
+            for r in diff: print('    differs: ' + r)
+            if lst is not None:
+                for r in sorted(set(lst) ^ set(names)): print('    list vs manifest: ' + r)
+    print('check: %d steps checked, %d bad' % (done, bad))
+    return 1 if bad or not done else 0
+
+
+def put(cur, o):
+    """files written to o replace the tree's file of the same relative path, else of the same (unique) file name"""
+    by = {}
+    for dp, dn, fn in os.walk(cur):
+        for f in fn: by.setdefault(f.lower(), []).append(os.path.join(dp, f))
+    n = 0
+    for dp, dn, fn in os.walk(o):
+        for f in fn:
+            if f.lower().endswith(('.json', '.txt', '.tsv', '.xbox', '.log')): continue
+            src = os.path.join(dp, f); t = os.path.join(cur, os.path.relpath(src, o))
+            if not os.path.isfile(t):
+                hit = by.get(f.lower(), [])
+                if len(hit) != 1: sys.exit('output %s: no single file of that name in the tree (%d)' % (src, len(hit)))
+                t = hit[0]
+            shutil.copyfile(src, t); n += 1
+    return n
+
+
+def run_step(a, s, game, k):
+    cur = os.path.join(game, 'mods'); tmp = os.path.join(a.work, s['build'], 'tmp'); os.makedirs(tmp, exist_ok=True)
+    py = [sys.executable, '-I', '-B']
+    for j, c in enumerate(s['run'], 1):
+        o = os.path.join(a.work, s['build'], 'out', 's%d' % j); os.makedirs(o, exist_ok=True)
+        sub = dict(cur=cur, game=game, o=o, parent=s['parent'], tmp=tmp, wf=a.work_fallback or os.path.join(a.repo, 'work'))
+        log = os.path.join(a.work, s['build'], 's%d.txt' % j)
+        if c[0] == 'WAVEID':
+            rep = os.path.join(o, 'scan.json')
+            rc = call(py + ['tools/soundplex_wave_id_fix.py', 'scan', cur, '--report', rep], a.repo, log, ok=(0, 1))
+            for f in json.load(open(rep))['files']:
+                if f['rows'] or f.get('mismatch'):
+                    rel = os.path.relpath(f['file'], cur); dst = os.path.join(o, rel); os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    call(py + ['tools/soundplex_wave_id_fix.py', 'fix', os.path.join(cur, rel), dst], a.repo, log)
+        elif c[0] == 'CLONE':
+            code = ('import sys; sys.path.insert(0, "tools"); import doppel_costume_clone as D; D.PC_BIGFILE = sys.argv[1]; '
+                    'sys.exit(D.main(sys.argv[2:]))')
+            call(py[:2] + ['-c', code, os.path.join(a.pc, 'bigfile.000'), 'build', '--stack', cur, '--out', o], a.repo, log)
+        elif c[0] == 'CASTMEMBER':
+            drms = sorted(glob.glob(os.path.join(cur, '*.drm')))
+            call(py + ['tools/script_cast_member_fix.py', 'fix', o] + drms, a.repo, log)
+        else:
+            call(py + [x.format(**sub) for x in c], a.repo, log)
+        print('    %s s%d %-45s -> %d files into the tree' % (s['build'], j, c[0][-45:], put(cur, o)), flush=True)
+
+
+def rmtree(p):
+    """also files a tool left read-only"""
+    def onerr(f, q, e):
+        os.chmod(q, 0o666); f(q)
+    shutil.rmtree(p, onerror=onerr)
+
+
+def call(cmd, cwd, log, ok=(0,)):
+    with open(log, 'a', encoding='utf-8') as f:
+        f.write('$ ' + ' '.join(cmd) + '\n'); f.flush()
+        rc = subprocess.call(cmd, cwd=cwd, stdout=f, stderr=subprocess.STDOUT)
+    if rc not in ok: sys.exit('command failed (exit %d), log %s:\n  %s' % (rc, log, ' '.join(cmd)))
+    return rc
+
+
+def cmd_replay(a):
+    first, _, last = a.range.partition('..'); last = last or first
+    names = [s['build'] for s in STEPS]
+    if first not in BY or last not in BY or names.index(first) > names.index(last): sys.exit('unknown range ' + a.range)
+    steps = STEPS[names.index(first):names.index(last) + 1]
+    for s in steps:
+        if not s['run']:
+            sys.exit('%s has no replay of its own: %s' % (s['build'], s['note']))
+    src = find_baseline(a.baselines, steps[0]['parent']); dst = find_baseline(a.baselines, last)
+    if not src or not dst: sys.exit('baseline %s or %s missing under %s' % (steps[0]['parent'], last, a.baselines))
+    root = os.path.join(a.work, '%s..%s' % (first, last)); game = os.path.join(root, 'game')
+    if os.path.exists(root): rmtree(root)
+    a.work = root
+    print('copy %s/mods -> %s' % (os.path.basename(src), game), flush=True)
+    shutil.copytree(os.path.join(src, 'mods'), os.path.join(game, 'mods'), copy_function=shutil.copyfile)   # no read-only flag
+    for k, s in enumerate(steps): run_step(a, s, game, k)
+    want = manifest(dst); cur = os.path.join(game, 'mods'); got = {}
+    for dp, dn, fn in os.walk(cur):
+        for f in fn: got[os.path.relpath(os.path.join(dp, f), cur).replace(os.sep, '/')] = md5(os.path.join(dp, f))
+    bad = sorted(r for r in set(want) | set(got) if want.get(r) != got.get(r))
+    print('replay %s: %d files compared with %s, %d differ' % (a.range, len(want), os.path.basename(dst), len(bad)))
+    for r in bad[:40]: print('    ' + ('missing ' if r not in got else 'extra ' if r not in want else 'differs ') + r)
+    if not bad and not a.keep: rmtree(root)
+    return 1 if bad else 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('mode', choices=('list', 'check', 'replay')); ap.add_argument('range', nargs='?')
+    ap.add_argument('--baselines', default=os.path.join(REPO, 'work', 'baseline'))
+    ap.add_argument('--work', default=os.path.join(REPO, 'out', 'build_chain'))
+    ap.add_argument('--pc'); ap.add_argument('--repo', default=REPO)
+    ap.add_argument('--keep', action='store_true'); ap.add_argument('--work-fallback')
+    a = ap.parse_args()
+    a.work = os.path.abspath(a.work); a.pc = a.pc or os.path.join(a.repo, 'pc')
+    if a.mode == 'replay' and not a.range: ap.error('replay needs BUILD or BUILD..BUILD')
+    return dict(list=cmd_list, check=cmd_check, replay=cmd_replay)[a.mode](a)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

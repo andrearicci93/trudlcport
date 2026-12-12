@@ -1,0 +1,141 @@
+"""Build a release kit (format 2) for one baseline, end to end, on any OS (replaces the Mac-only BUILD_RELEASE.sh).
+
+Steps (each one stops the build when it fails):
+  1. shader gate   tools/native_test/native_extract.py on the baseline: 0 ABS_CONST, 0 SINCOS_SAME (H-B2), and
+                   0 pixel shaders with 2+ different constant registers in one instruction (H-B3,
+                   tools/win_diag/native_test/constsplit.py): the forms the native D3D9 runtime rejects
+  2. sources       map_sources_kit.py: the source of every file in the player's own files (Xbox pack entry, PC file); only
+                   MD5.txt may have none (it is copied as it is), any other file without a source stops the build
+  3. patches       build_patches_kit.py: one bsdiff4 patch per file (+ tru.exe from the Steamless output), each verified exact
+  4. audit         patch_audit.py: literal share of the patches (no game data copied)
+  5. install test  scripts/install_dlc.py into a scratch game folder (PC archives hard-linked, Steam tru.exe + Steamless copy),
+                   then --verify, then every installed file and tru.exe compared by md5 with the baseline and --exe
+  6. zip           OUT/trudlcport-kit-<B>.zip (folder kit/) + its md5
+  7. manifest      with --copy-manifest: OUT/kit/manifest.json -> docs/data/<build>.kit_manifest.json
+
+Nothing is published. Output: OUT (default <repo>/out/release/<build>), a log per step in OUT/logs.
+
+Usage (from the repository root):
+  python -I tools/release/build_release_kit.py --baseline B288_pack11 --exe PATH --exe-md5 MD5
+        [--exe-source STEAMLESS_EXE] [--steam-exe STEAM_EXE] [--pc DIR] [--dlc DIR] [--out DIR] [--jobs N]
+        [--keep-game] [--no-zip] [--copy-manifest]
+  --pc          folder with the PC game archives (patch.000, bigfile.000..003); default <repo>/pc
+  --dlc         folder with the Xbox DLC files (pack10.000, pack11.000 searched recursively); default convert_dlc.R
+  --steam-exe   the Steam tru.exe v1.1 (md5 b36da327...) for the install test; default <pc>/tru.exe
+  --exe-source  the Steamless output of it (md5 56d1ce2d...); default as build_patches_kit.py
+"""
+import sys, os, re, json, glob, shutil, hashlib, zipfile, argparse, subprocess
+HERE = os.path.dirname(os.path.abspath(__file__))
+T = os.path.normpath(os.path.join(HERE, '..', '..'))
+sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(T, 'tools')); sys.path.insert(0, os.path.join(T, 'tools', 'win_diag', 'native_test'))
+PY = [sys.executable, '-I']
+AUTHORED = ['MD5.txt']           # the only file the kit carries as it is (written by the port, no game data)
+
+
+def md5_file(p):
+    h = hashlib.md5()
+    with open(p, 'rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
+    return h.hexdigest()
+
+
+def run(name, cmd, logs):
+    """run one step, its output into logs/<name>.txt; stop on a non-zero exit"""
+    log = os.path.join(logs, name + '.txt')
+    print('[%s] %s' % (name, ' '.join(cmd[2:])), flush=True)
+    with open(log, 'w', encoding='utf-8') as f:
+        rc = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT, cwd=T)
+    if rc: sys.exit('STOP: step %s exit %d (log %s)' % (name, rc, log))
+    return open(log, encoding='utf-8', errors='replace').read()
+
+
+def shader_gate(B, out, logs):
+    txt = run('1_native_extract', PY + [os.path.join(T, 'tools', 'native_test', 'native_extract.py'), '--mods', B + '/mods',
+                                         '--out', out], logs)
+    bad = [f for f in ('ABS_CONST', 'SINCOS_SAME') if not re.search(r'^\s+%s\s+0 blobs' % f, txt, re.M)]
+    if bad: sys.exit('STOP: shader forms the native D3D9 rejects are still in the baseline: %s' % ', '.join(bad))
+    import constsplit
+    ps = glob.glob(out + '/shaders/**/*ps*.bin', recursive=True)
+    if not ps: sys.exit('STOP: native_extract wrote no pixel shaders to %s' % out)
+    hb3 = [os.path.basename(p) for p in ps if constsplit.count_bad(open(p, 'rb').read())]
+    msg = 'H-B3 (2+ constant registers in one PS instruction): %d of %d PS blobs' % (len(hb3), len(ps))
+    open(os.path.join(logs, '1_hb3.txt'), 'w').write(msg + '\n' + '\n'.join(hb3) + '\n')
+    print('  ' + msg)
+    if hb3: sys.exit('STOP: ' + msg)
+
+
+def link_or_copy(src, dst):
+    try: os.link(src, dst)
+    except OSError: shutil.copy2(src, dst)
+
+
+def install_test(a, B, kit, logs):
+    G = os.path.join(a.out, 'game_test')
+    if os.path.exists(G): shutil.rmtree(G)
+    os.makedirs(G)
+    arcs = sorted(glob.glob(os.path.join(a.pc, 'bigfile.0[0-9][0-9]'))) + [os.path.join(a.pc, 'patch.000')]
+    for p in arcs: link_or_copy(p, os.path.join(G, os.path.basename(p)))
+    shutil.copy2(a.steam_exe, os.path.join(G, 'tru.exe')); shutil.copy2(a.exe_source, os.path.join(G, 'tru.exe.unpacked.exe'))
+    inst = os.path.join(T, 'scripts', 'install_dlc.py')
+    run('5_install', PY + [inst, '--game', G, '--dlc', a.dlc, '--kit', kit, '--jobs', str(a.jobs)], logs)
+    run('5_verify', PY + [inst, '--game', G, '--verify'], logs)
+    bad, n = [], 0
+    for p in glob.glob(B + '/mods/**/*', recursive=True):
+        if not os.path.isfile(p) or p.lower().endswith(('.md', '.log')): continue
+        rel = os.path.relpath(p, B + '/mods'); q = os.path.join(G, 'mods', rel); n += 1
+        if not os.path.isfile(q): bad.append('missing ' + rel)
+        elif md5_file(q) != md5_file(p): bad.append('differs ' + rel)
+    exe = md5_file(os.path.join(G, 'tru.exe'))
+    if exe != a.exe_md5: bad.append('tru.exe md5 %s != %s' % (exe, a.exe_md5))
+    msg = 'install test: %d baseline files + tru.exe compared, %d problems' % (n, len(bad))
+    open(os.path.join(logs, '5_compare.txt'), 'w').write(msg + '\n' + '\n'.join(bad) + '\n')
+    print('  ' + msg)
+    if bad: sys.exit('STOP: ' + msg + ' (log 5_compare.txt)')
+    if not a.keep_game: shutil.rmtree(G)
+
+
+def main():
+    import map_sources_kit as M, build_patches_kit as P, convert_dlc as C
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--baseline', required=True); ap.add_argument('--exe', required=True); ap.add_argument('--exe-md5', required=True)
+    ap.add_argument('--exe-source', default=P.EXE_SRC); ap.add_argument('--steam-exe')
+    ap.add_argument('--pc', default=os.path.join(T, 'pc')); ap.add_argument('--dlc', default=C.R)
+    ap.add_argument('--out'); ap.add_argument('--jobs', type=int, default=3)
+    ap.add_argument('--keep-game', action='store_true'); ap.add_argument('--no-zip', action='store_true')
+    ap.add_argument('--copy-manifest', action='store_true')
+    a = ap.parse_args()
+    B = M.resolve_baseline(a.baseline).replace(os.sep, '/'); build = os.path.basename(B).split('-')[0]
+    a.out = os.path.abspath(a.out or os.path.join(T, 'out', 'release', build)); a.steam_exe = a.steam_exe or os.path.join(a.pc, 'tru.exe')
+    logs = os.path.join(a.out, 'logs'); kit = os.path.join(a.out, 'kit'); os.makedirs(logs, exist_ok=True)
+    for p, want in ((a.exe, a.exe_md5), (a.exe_source, P.EXE_SRC_MD5), (a.steam_exe, None)):
+        if not os.path.isfile(p): sys.exit('missing file: %s' % p)
+        if want and md5_file(p) != want: sys.exit('%s: md5 %s != %s' % (p, md5_file(p), want))
+    import install_dlc as I
+    if md5_file(a.steam_exe) != I.STEAM_EXE_MD5: sys.exit('%s is not the Steam tru.exe v1.1 (%s)' % (a.steam_exe, I.STEAM_EXE_MD5))
+    if os.path.exists(kit): sys.exit('%s exists: remove it or choose another --out' % kit)
+    print('baseline', os.path.basename(B), '| exe', a.exe_md5, '| out', a.out)
+    shader_gate(B, os.path.join(a.out, 'native_extract'), logs)
+    src = os.path.join(a.out, 'sources_%s.json' % build)
+    run('2_sources', PY + [os.path.join(HERE, 'map_sources_kit.py'), '--baseline', B, '--out', src, '--pc', a.pc, '--dlc', a.dlc], logs)
+    authored = sorted(r['rel'] for r in json.load(open(src))['rows'] if not r['source'])
+    if authored != AUTHORED:     # a file without source would be copied into the kit as it is (game data)
+        sys.exit('STOP: files without a source in the player\'s files: %s (expected only %s)' % (authored, AUTHORED))
+    run('3_patches', PY + [os.path.join(HERE, 'build_patches_kit.py'), '--baseline', B, '--sources', src, '--out', kit, '--exe', a.exe,
+                           '--exe-md5', a.exe_md5, '--exe-source', a.exe_source, '--pc', a.pc, '--dlc', a.dlc, '--jobs', str(a.jobs)], logs)
+    run('4_audit', PY + [os.path.join(HERE, 'patch_audit.py'), kit, '--json', os.path.join(a.out, 'audit_%s.json' % build)], logs)
+    install_test(a, B, kit, logs)
+    if not a.no_zip:
+        z = os.path.join(a.out, 'trudlcport-kit-%s.zip' % build.split('_')[0])
+        with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED) as f:
+            for p in sorted(glob.glob(kit + '/**/*', recursive=True)):
+                if os.path.isfile(p): f.write(p, os.path.relpath(p, a.out))
+        open(z + '.md5', 'w').write('%s  %s\n' % (md5_file(z), os.path.basename(z)))
+        print('zip', z, md5_file(z))
+    if a.copy_manifest:
+        dst = os.path.join(T, 'docs', 'data', '%s.kit_manifest.json' % build)
+        shutil.copy2(os.path.join(kit, 'manifest.json'), dst); print('manifest ->', dst)
+    print('DONE: kit %s in %s (not published)' % (build, a.out))
+
+
+if __name__ == '__main__':
+    main()

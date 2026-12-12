@@ -3,15 +3,35 @@
 # uso: python -I map_sources_kit.py --baseline B269_nativo [--out sources_B269_nativo.json]
 #      (--baseline accetta un nome sotto work/baseline/ oppure un percorso)
 import sys, os, glob, json, hashlib, argparse, collections
-T = '/Users/andrearicci/Downloads/tru-port'; sys.path.insert(0, T + '/tools')
+T = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')).replace(os.sep, '/'); sys.path.insert(0, T + '/tools')   # repository root
 from archive import Archive
 from names import crc
-import convert_dlc as C, override_merge as OM
+import convert_dlc as C
 
 KIT_PACKS = C.PACKS[:2]          # solo pack10 (DLC1) e pack11 (DLC2): sono i file che l'utente deve avere
 SKIP_EXT = ('.md', '.log')
 # file senza omonimo nei file dell'utente: patch da un file donatore (stesso contenuto di partenza, clone fatto dal port)
 DONORS = {'dlc_doppel_costume_a.drm': 'doppelganger_casual.drm'}
+
+def find_pack(dlc_dir, name):
+    """pack10.000 / pack11.000 under the Xbox DLC folder (searched recursively, like the installer)"""
+    for dp, dn, fn in os.walk(dlc_dir):
+        for f in fn:
+            if f.lower() == name: return os.path.join(dp, f)
+    sys.exit('%s not found under %s' % (name, dlc_dir))
+
+def archive_paths(pc_dir, dlc_dir):
+    """(name, path, endian) in lookup order: pack11 before pack10 (Xbox archive priority), then patch.000 before bigfile.000"""
+    packs = [(n, find_pack(dlc_dir, n), 'be') for n in (p.split('/')[-1] for p in KIT_PACKS)]
+    pc = [(n, os.path.join(pc_dir, n), 'le') for n in ('patch.000', 'bigfile.000')]
+    for n, q, e in pc:
+        if not os.path.isfile(q): sys.exit('%s not found in %s' % (n, pc_dir))
+    return packs + pc
+
+def open_archives(pc_dir, dlc_dir):
+    """(Xbox packs, PC archives), each a list of (name, Archive)"""
+    ps = [(n, Archive(q, e)) for n, q, e in archive_paths(pc_dir, dlc_dir)]
+    return ps[:2], ps[2:]
 
 def resolve_baseline(b):
     if os.path.isdir(b): return os.path.abspath(b)
@@ -40,22 +60,28 @@ def which_dlc(rel, src):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--baseline', required=True); ap.add_argument('--out')
+    ap.add_argument('--pc', default=T + '/pc', help='PC game files (patch.000, bigfile.000)')
+    ap.add_argument('--dlc', default=C.R, help='Xbox DLC folder (pack10.000, pack11.000 searched recursively)')
     a = ap.parse_args()
     B = resolve_baseline(a.baseline); name = os.path.basename(B).split('-')[0]
     out = a.out or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'sources_%s.json' % name)
-    packs = [(p.split('/')[-1], Archive(C.R + p, 'be')) for p in KIT_PACKS]
-    pc = [('patch.000', Archive(OM.SRC['pcpatch'][0], 'le')), ('bigfile.000', Archive(OM.SRC['pcbig'][0], 'le'))]
+    packs, pc = open_archives(a.pc, a.dlc)
+    def find1(an, ar, nm):
+        r = list(ar.find(crc(nm)))
+        r1 = [x for x in r if x['spec'] == 0xffffffff] or r
+        return (an, r1[0], ar) if r1 else None
     def find(arcs, nm):
-        for an, ar in arcs:
-            r = list(ar.find(crc(nm)))
-            r1 = [x for x in r if x['spec'] == 0xffffffff] or r
-            if r1: return an, r1[0]
-        return None
+        hits = [h for h in (find1(an, ar, nm) for an, ar in arcs) if h]
+        if not hits: return None
+        # a name in pack11 and pack10: the Xbox loads the pack11 copy, so it is the source; but when both copies are byte
+        # identical the pack10 one is taken, so the file stays a DLC 1 file (installed with --dlc1-only too, as in B270)
+        if arcs is packs and len(hits) == 2 and hits[0][2].read(hits[0][1]) == hits[1][2].read(hits[1][1]): hits = hits[1:]
+        return hits[0][:2]
     org = load_manifest_origin(B)
     rows, miss = [], []
     for p in sorted(glob.glob(B + '/mods/**/*', recursive=True)):
         if not os.path.isfile(p): continue
-        rel = os.path.relpath(p, B + '/mods'); low = rel.lower()
+        rel = os.path.relpath(p, B + '/mods').replace(os.sep, '/'); low = rel.lower()   # '/' on every OS (archive names, manifest)
         if low.endswith(SKIP_EXT): continue
         w = rel.replace('/', '\\')
         if low.startswith('tr8/'): cands = [('pc', '\\' + w), ('pc', w)]

@@ -55,6 +55,8 @@ Variants `tuload_cs`, `s1_cs`, `s2_cs`, `s4_cs`, `s1n_log*`, `s2*`, `s4n`, `s8nh
 | 33 | hairdt | work/ws/b262_hairdump/patch_hairdt.py | 649cc396 | d114a34e | player cloth dt without time-scale (0x5bbec2, .tufx+0x700) | yes |
 | 34 | sap | work/ws/b265_sap/patch_sap3000.py | d114a34e | 981ea0b3 | SweepAndPrune 1000/200 -> 3000/500 as in the TU (0x5be3a7/ac/c4) | yes |
 | 35 | cs2 | work/ws/b269_crash/camerashakes_guard2.py | 981ea0b3 | **2b7ee74c** | second camerashakes guard 0x5ee9bc, cave 0x83dfa8 | yes |
+| 36 | tu616 | work/ws/b274_tu616/patch_tu616.py | 2b7ee74c | eee91f78 | ledge floor limit 0x85e4ac -628.94 -> -616.30 as the TU (B274) | yes |
+| 37 | tu77bd80 | work/ws/b289_hudicon/patch_tu77bd80.py | eee91f78 | **746e02d9** | HUD weapon icon: kind 5 = golden shotgun as the TU (0x77be4c, 0x77bfb8, 0x83dc60..0x83dc7f; B289) | yes |
 
 Machine results: `rebuild/catena/esito_catena.tsv`, `rebuild/solo/esito_solo.tsv`, full logs `rebuild/*/rebuild_*.log`.
 The side-branch exes (nullret_cs/gold B231, b157_wall_nat, tuload_flag11, s8nh, logb/c/d...) are NOT in the chain.
@@ -92,7 +94,7 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
      0x123f785..0x123f800 123 B): they are tails of the s1-s8 tables/data; use them only after checking their layout in RAPPORTO_exe_build.txt.
      The large run 0x123f9e2..0x1240e00 is NOT free (rings of the animation/condition/probe loggers, written at run time).
    - .tufx: the tail 0x1241bac..0x1242000 contains the keep-list at .tufx+0xe00: it is not entirely free.
-   - .text: the historical tail 0x83dc5f..0x83e000 is **full** (wall, dlc2data, fmod x2, lighttex, soundplex, cs, cs2, reticle up to 0x83dffc).
+   - .text: the historical tail 0x83dc5f..0x83e000 is **full** (tu77bd80 0x83dc60..0x83dc7f, wall, dlc2data, fmod x2, lighttex, soundplex, cs, cs2, reticle up to 0x83dffc).
    - .shad 0x10d9e0e..0x10d9f00 (242 B, RX, before the g0 cave): not writable, code only.
    - Clean alternative: a **new section** like fin/fx (`patch_fin.py` lines 36-47): there is room in the header (10 sections, the table ends at
      0x388, zeros up to 0x1000); new VA 0x1243000, raw 0x62d000 (= end of file), update NumberOfSections and SizeOfImage.

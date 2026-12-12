@@ -35,7 +35,7 @@ Modes (from the repository root):
         source of every .drm, with --base the files of DIR no tree brings). Every Sequence node, Xbox word +0xc vs
         PC word, repeat byte the PC engine reads; only wrong ones unless --all.
         Xbox source: --pack PACK = that pack first (convert_dlc.raw_dlc, as the pipeline); without --pack every pack
-        that holds the name is tried and the copy with the most id-equal pairs wins (finding 38: 10 names exist in
+        that holds the name is tried and the copy with the most id-equal pairs wins (10 names exist in
         pack10 and pack11 with different content). Exit 1 when any word is wrong or unexpected (the pipeline gate)
   python -I tools/soundplex_sequence_fix.py fix LIST_OR_DIR OUTDIR [NAME ...] [--pack PACK]
         writes the DRMs with wrong words to OUTDIR (only the +0xc words, set to the Xbox bytes), re-reads every

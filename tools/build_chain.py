@@ -113,6 +113,10 @@ STEPS = [
     dict(build='B311_modelpoint', parent='B306_leftovers', files=9,
          what='model HInfo box and target point words (35 words; the 4 water wheel words of the same rule are written by B306_leftovers)',
          run=[['tools/model_point_words_fix.py', 'fix', '{cur}', '{o}']]),
+    dict(build='B316_look', parent='B311_modelpoint', files=6,
+         what='full-screen look materials 24958 / 24356 of the DLC 2 doppelganger and thralls translated from the Xbox '
+              '(PS 3610 / 3611, VS 3612 with the vertex colour, Xbox params) instead of the stand-in 405 (black end scene flashback)',
+         run=[['tools/look_material_fix.py', 'fix', '{cur}', '{o}']]),
 ]
 BY = {s['build']: s for s in STEPS}
 

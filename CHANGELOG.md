@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B316_look - Dec 2026 (data; offline)
+
+| Build | Change | Status |
+|---|---|---|
+| B316_look | B311_modelpoint (B312..B315 are taken by open pull requests; the number is provisional) + `tools/look_material_fix.py`: the full-screen look materials 24958 (grey look, Xbox PS 2368, 7 params) and 24356 (colour flash, Xbox PS 2324) of `doppelganger_casual`, `dlc_doppel_costume_a`, `viking_thrall_dlc2_`, `viking_thrall_tutorial_dlc2_`, `yeti_thrall_dlc2_`, `yeti_thrall_armored_dlc2_` get translated pixel shaders (new libraries 3610 / 3611, 8 slots each, slot k from Xbox slot k & 1), a vertex shader that passes the vertex colour (3612 = 406 + `dcl_color` / `mov` in the 12 colour and fog slots) and the Xbox MaterialParams, instead of the stand-in 405 that draws a black screen when it is used for a full-screen quad (no InstanceParams). 12 material copies; every other section unchanged; the md5 of the input VS and of each new library is fixed | Offline on the B289 kit (289 DRMs: the materials are in these 6 only, ids 3610..3612 free) and on the 6 files at B311 state (B300 jump flags in the two doppelganger files): `fix` 6 files, 12 materials, 0 refused, every write re-read, re-scan 0; two runs byte-equal; per slot VM == Xbox 1.000, f4_lint, native forms, D3DX9; the same libraries after B314_fadeslots (stand-in 3606). The new libraries equal the fork's 2832 / 2830 byte for byte and 2834 instruction for instruction (played in the fork's build since 2026-11-06). The fork's slot gate on the 5 files with an Xbox source: 76 -> 66 slot gaps, 84 -> 74 surrogates (with B314 as well: 0 gaps); its form gate 0 hard forms; `import_audit` 0 missing. Reported on an AMD GPU (DLC 2 end scene flashback black for about 5 s); these files not played yet |
+
 ## B310_mission - Dec 2026 (exe only; the same code played as stage 48)
 
 | Build | Change | Status |

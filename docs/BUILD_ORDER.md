@@ -1,4 +1,4 @@
-# Build order (B270 -> B311)
+# Build order (B270 -> B316)
 
 How the current builds are made, step by step. The chain is data in `tools/build_chain.py` (`STEPS`): parent, exact
 commands, number of files changed. This page explains it; `docs/LINEAGE.md` covers the history up to B90.
@@ -20,6 +20,12 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
   that B306 writes (the same file byte for byte). B307..B310 are taken by open pull requests (#93 ring rule, #104 exe
   stage 47 and the exe stages 48 / 49), so the number is provisional. The words were read in game in the fork's build
   (2026-12-12); the step's output was not played as a whole.
+- **B316_look** follows B311_modelpoint here; B312..B315 are taken by open pull requests (B312 `g_pda` #110, B313 exe
+  stage 50, B314_fadeslots, B315_eitr), so the number is provisional. Its 6 files are none of B312's or B315's. With
+  B314_fadeslots it shares the same 6 DRMs: it accepts the materials on 405 or on B314's copy 3606 and writes the same
+  libraries either way, so the two can be merged in any order (then only the parent changes). On these 6 files B295 ..
+  B311 change only the two doppelganger files (B300 jump flags); checked offline on the B289 kit and on those files at
+  B311 state (no B311 baseline here); not played.
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
   The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`),
   the RC1 test build (B306) the B304 exe (stage 46 `climb`, `ff579bbe`).
@@ -55,6 +61,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 25 | B305_symplace | B300 | 12 | `tools/symbol_placeholder_fix.py fix`: 24 Symbol words (placeholders 42047 / 42048 -> 2108 / 2109) in the DLC 1 copies of script 72 (D.symplace) |
 | 26 | B306_leftovers | B305 | 3 | `tools/model_reclist_stride_fix.py fix` (`dlc_fx_bloom` record list 0x24 -> 0x28), `tools/record_index_word_fix.py fix` (4 water wheel index words), `tools/soundplex_sequence_fix.py fix` (2 crushers Sequence words) |
 | 27 | B311_modelpoint | B306 | 9 | `tools/model_point_words_fix.py fix`: 35 HInfo box / target point words of model DTPs (after B306_leftovers, which writes the 4 water wheel words of the same rule) |
+| 28 | B316_look | B311 | 6 | `tools/look_material_fix.py fix`: the full-screen look materials 24958 / 24356 of the DLC 2 doppelganger and thralls translated from the Xbox (new PS libraries 3610 / 3611, VS 3612 = 406 + vertex colour, 7 Xbox params of 24958) instead of the stand-in 405 (D.look; the black DLC 2 end scene flashback) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 

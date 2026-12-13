@@ -16,7 +16,13 @@ Rule `uidebug` (per DLC DRM, per type-8 section that the Xbox original has under
   word    for every init leaf: PC word = wanted -> ok; PC word = one of the converter's outputs for that Xbox word
           (any class of script_learn.CLASSES, i.e. the fault) -> fix; anything else -> UNEXPECTED (never written, the
           scan fails). Pointers / relocated words are never written.
-B281: 415 words in 46 members of 24 unit DRMs (19 script ids), 0 UNEXPECTED / LAYOUT.
+  path    a leaf word that is the count or a data word of an inline u16 array of the Xbox section ({u32 n, internal
+          pointer to the next word, u16[n]}, tools/script_u16array_check.arrays) is a Symbol path that tru.exe resolves
+          by name (0x4c9410 -> 0x4d08e0); it is never planned (status `path`, kept). The u32 swap of such a path
+          turned {0x14f6} into {0x0000, 0x14f6}: 0x4d08e0 found no member, and 0x4c94ac read a NULL vtable (crash).
+  g_pda   g_pda.drm is never planned (SKIP): tools/gpda_port.py builds it and its gates own every init word and path
+          of the ported PDA scripts (step GPDA of tools/build_chain.py, after this one).
+B281: 415 words in 46 members of 24 unit DRMs (19 script ids), 0 UNEXPECTED / LAYOUT, 0 path words.
 
 Inputs: the DLC packs of tools/convert_dlc.py (R, PACKS): every pack that holds the name, the copy that pairs best is
 used. No cache, nothing from `work/` (except `base`: the base pairs and the saved table of
@@ -45,6 +51,7 @@ import drm_reloc as R, drm_write as DW, script_conv as SC, script_learn as SL
 
 UIDEBUG_PC_UT = 331        # PC userType Symbol of uidebugtext (Xbox SL.UIDEBUG_UT = 329)
 STOP = ('UNEXPECTED', 'LAYOUT')
+SKIP = {'g_pda.drm'}       # built by tools/gpda_port.py (step GPDA); its gates own the ported scripts' init words
 
 
 class Sec:
@@ -79,15 +86,26 @@ def fault_forms(xw):
     return out
 
 
+def u16_array_words(x):
+    """offsets of the count and data words of every inline u16 array of the Xbox section x (Symbol paths)"""
+    from script_u16array_check import arrays
+    out = set()
+    for co, n, t, words in arrays(x.data, x.rel):
+        out.add(co)
+        out.update(t + 4 * k for k in range(words))
+    return out
+
+
 def plan(XD, PD):
     """-> dict(rows=[(PC section index, section id, offset, Xbox word, PC word, wanted, status)], members=n,
-    layout=[...]) for one DRM"""
+    layout=[...]) for one DRM; status ok / fix / UNEXPECTED / path (a u16 array word, kept)"""
     res = dict(rows=[], members=0, layout=[])
     ps = scripts(PD, 'le')
     for sid, (_, x) in scripts(XD, 'be').items():
         W = SC.walk(x.data, x.rel)
         roots = SL.uidebug_roots(x.data, W)
         if not roots: continue
+        paths = u16_array_words(x)
         if sid not in ps: res['layout'].append('script %d: not in the PC file' % sid); continue
         k, p = ps[sid]
         bad = [a for a, ia in roots if a + 20 > len(p.data) or p.it.get(a + 16) != ia or
@@ -98,6 +116,8 @@ def plan(XD, PD):
             if o in x.slots or o in p.slots or o + 4 > len(p.data):
                 res['layout'].append('script %d +%#x: pointer / outside the PC section' % (sid, o)); continue
             xw, pw = x.data[o:o + 4], p.data[o:o + 4]
+            if o in paths:
+                res['rows'].append((k, sid, o, xw, pw, pw, 'path')); continue
             want = SL.apply_word(xw, c, ids())
             st = 'ok' if pw == want else ('fix' if pw in fault_forms(xw) else 'UNEXPECTED')
             res['rows'].append((k, sid, o, xw, pw, want, st))
@@ -106,6 +126,7 @@ def plan(XD, PD):
 
 def todo_rows(info): return [r for r in info['rows'] if r[6] == 'fix']
 def stop_rows(info): return [r for r in info['rows'] if r[6] in STOP]
+def path_rows(info): return [r for r in info['rows'] if r[6] == 'path']
 
 
 def fix_drm(XD, raw):
@@ -200,8 +221,16 @@ def tree_files(tree, names=None):
     return sorted(DA.overlay([os.path.abspath(t) for t in tree.split(',')], names).items())
 
 
+def skipped(rel):
+    """True (and one line) for a file of SKIP"""
+    if os.path.basename(rel).lower() not in SKIP: return False
+    print('%-45s skipped: built by tools/gpda_port.py (step GPDA), never planned here' % rel)
+    return True
+
+
 def row_text(r):
     k, sid, o, xw, pw, want, st = r
+    if st == 'path': return 'script %d sec %d +%#07x Xbox %s PC %s u16 array word (Symbol path), kept' % (sid, k, o, xw.hex(), pw.hex())
     return 'script %d sec %d +%#07x Xbox %s PC %s rule %s %s' % (sid, k, o, xw.hex(), pw.hex(), want.hex(),
                                                                 'ok' if st == 'ok' else ('WRONG' if st == 'fix' else st))
 
@@ -210,6 +239,7 @@ def scan(tree, names=None, pack=None, show_all=False, report=None):
     """per DRM the words a fix would change -> exit code (0 none, 1 words / stop / layout, 2 no source)"""
     tot, out = collections.Counter(), []
     for rel, path in tree_files(tree, names):
+        if skipped(rel): continue
         PD = DW.read(open(path, 'rb').read(), 'le')
         if not has_uidebug(PD): continue
         tot['candidates'] += 1
@@ -219,18 +249,20 @@ def scan(tree, names=None, pack=None, show_all=False, report=None):
         todo, stop = todo_rows(info), stop_rows(info)
         tot['files'] += 1; tot['members'] += info['members']; tot['leaves'] += len(info['rows'])
         tot['words'] += len(todo); tot['stop'] += len(stop); tot['layout'] += len(info['layout'])
+        tot['path'] += len(path_rows(info))
         tot['files to fix'] += 1 if todo or stop or info['layout'] else 0
         ids_ = sorted({r[1] for r in todo})
-        print('%-45s (%s) %d members, %d leaves, %d to fix, %d stop, %d layout%s' % (
+        print('%-45s (%s) %d members, %d leaves, %d to fix, %d stop, %d layout, %d path (kept)%s' % (
             rel, label, info['members'], len(info['rows']), len(todo), len(stop), len(info['layout']),
-            (' - scripts ' + ', '.join(map(str, ids_))) if ids_ else ''), flush=True)
+            len(path_rows(info)), (' - scripts ' + ', '.join(map(str, ids_))) if ids_ else ''), flush=True)
         for u in info['layout']: print('   LAYOUT %s' % u)
         for x in (info['rows'] if show_all else [x for x in info['rows'] if x[6] != 'ok']): print('   ' + row_text(x))
         out.append(dict(rel=rel, pack=label, members=info['members'], words=len(todo), stop=len(stop),
                         layout=info['layout'], rows=[row_text(x) for x in info['rows'] if x[6] != 'ok']))
     print('scan: %d DRMs with uidebugtext members and an Xbox original, %d members, %d leaves, %d words to fix in %d '
-          'DRMs, %d UNEXPECTED, %d layout' % (tot['files'], tot['members'], tot['leaves'], tot['words'],
-                                              tot['files to fix'], tot['stop'], tot['layout']))
+          'DRMs, %d UNEXPECTED, %d layout, %d u16 array words kept' % (tot['files'], tot['members'], tot['leaves'],
+                                                                     tot['words'], tot['files to fix'], tot['stop'],
+                                                                     tot['layout'], tot['path']))
     if report: json.dump(dict(totals=dict(tot), files=out), open(report, 'w', encoding='utf-8'), indent=1)
     if tot['candidates'] and not tot['files']:
         print('scan: no DRM with uidebugtext members found its Xbox original - check the pack paths in '
@@ -244,6 +276,7 @@ def fix_tree(tree, out_dir, names=None, pack=None):
     exit 0 = every written file plans 0 words, 1 = a re-scan found words or a file was refused"""
     written, refused, words = [], 0, 0
     for rel, path in tree_files(tree, names):
+        if skipped(rel): continue
         raw = open(path, 'rb').read()
         PD = DW.read(raw, 'le')
         if not has_uidebug(PD): continue

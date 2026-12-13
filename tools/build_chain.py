@@ -1,4 +1,4 @@
-"""The build order B270 -> B311 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
+"""The build order B270 -> B316 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
 
 Every baseline after B270 is its parent plus the files one step changed (tools/baseline_derive.py). STEPS below is that
 chain: parent, the commands (run from the repository root, in order), and the number of files the step changed.
@@ -24,7 +24,12 @@ or, when the tool writes flat, of the same file name), {parent} the parent basel
 tools/soundplex_wave_id_fix.py, then fix every DRM with wave id words), CLONE (tools/doppel_costume_clone.py build with
 the PC bigfile of --pc), CASTMEMBER (tools/script_cast_member_fix.py fix on every DRM of the tree), RING
 (tools/rule_owned.py apply into a folder below <--repo>/work/rebuild, its output guard, then into {o}; the PC base ring
-comes from the pcbig source of tools/locals.py).
+comes from the pcbig source of tools/locals.py), GPDA (the PDA:
+pack11 g_pda.drm converted fresh with work/ws/pack_priority/conv.py, its UI init words by tools/ui_init_fix.py fix, then
+tools/gpda_port.py build with its gates, all three with TRUDLC_SYM_BASE=docs/data/symbol_base_gpda.json and
+TRUDLC_SYM_TWINS=docs/data/symbol_twins.json, the Symbol map the knowledge of tools/gpda_port.py was learned with, pinned
+so that the local work/generic/idmap.json does not change the file; the locals map is dlc_generic.locmap_path() for
+both readers; g_pda.drm is new in the tree, NEW_FILES).
 Inputs the tools need (Xbox DLC packages, Xbox base layers, PC game files) are found the way each tool finds them.
 """
 import sys, os, re, json, glob, shutil, hashlib, argparse, subprocess
@@ -118,12 +123,17 @@ STEPS = [
     dict(build='B311_modelpoint', parent='B307_ring', files=9,
          what='model HInfo box and target point words (35 words; the 4 water wheel words of the same rule are written by B306_leftovers)',
          run=[['tools/model_point_words_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B316_look', parent='B311_modelpoint', files=6,
+    dict(build='B312_gpda', parent='B311_modelpoint', files=1,
+         what='the PDA: g_pda.drm ported from pack11 (tools/gpda_port.py, 30 gate lines), new in the tree - DLC 2 journal PDA, '
+              'inventory A button, journal pages; the u16 Symbol paths of its scripts are never touched by uidebug',
+         run=[['GPDA']]),
+    dict(build='B316_look', parent='B312_gpda', files=6,
          what='full-screen look materials 24958 / 24356 of the DLC 2 doppelganger and thralls translated from the Xbox '
               '(PS 3610 / 3611, VS 3612 with the vertex colour, Xbox params) instead of the stand-in 405 (black end scene flashback)',
          run=[['tools/look_material_fix.py', 'fix', '{cur}', '{o}']]),
 ]
 BY = {s['build']: s for s in STEPS}
+NEW_FILES = {'g_pda.drm'}       # files a step may add to the tree (B270 has none: the game used the PC g_pda before)
 
 
 def md5(p):
@@ -181,7 +191,8 @@ def cmd_check(a):
 
 
 def put(cur, o):
-    """files written to o replace the tree's file of the same relative path, else of the same (unique) file name"""
+    """files written to o replace the tree's file of the same relative path, else of the same (unique) file name; a file
+    of NEW_FILES that the tree does not have yet is added at the same relative path"""
     by = {}
     for dp, dn, fn in os.walk(cur):
         for f in fn: by.setdefault(f.lower(), []).append(os.path.join(dp, f))
@@ -190,7 +201,7 @@ def put(cur, o):
         for f in fn:
             if f.lower().endswith(('.json', '.txt', '.tsv', '.xbox', '.log')): continue
             src = os.path.join(dp, f); t = os.path.join(cur, os.path.relpath(src, o))
-            if not os.path.isfile(t):
+            if not os.path.isfile(t) and not (f.lower() in NEW_FILES and not by.get(f.lower())):
                 hit = by.get(f.lower(), [])
                 if len(hit) != 1: sys.exit('output %s: no single file of that name in the tree (%d)' % (src, len(hit)))
                 t = hit[0]
@@ -224,9 +235,33 @@ def run_step(a, s, game, k):
         elif c[0] == 'CASTMEMBER':
             drms = sorted(glob.glob(os.path.join(cur, '*.drm')))
             call(py + ['tools/script_cast_member_fix.py', 'fix', o] + drms, a.repo, log)
+        elif c[0] == 'GPDA':
+            gpda(py, a.repo, log, cur, tmp, sub['wf'], o)
         else:
             call(py + [x.format(**sub) for x in c], a.repo, log)
         print('    %s s%d %-45s -> %d files into the tree' % (s['build'], j, c[0][-45:], put(cur, o)), flush=True)
+
+
+def gpda(py, repo, log, cur, tmp, wf, o):
+    """step GPDA: pack11 g_pda.drm converted (as B288 converts its pack11 names), UI init words (tools/ui_init_fix.py
+    fix: the file it writes, else the converted one when it plans nothing), tools/gpda_port.py build (exit 1 on any gate
+    FAIL, nothing written) -> o/g_pda.drm. All three run with the Symbol map the knowledge was learned with
+    (tools/dlc_generic.py opt-ins): TRUDLC_SYM_BASE = the pinned base map docs/data/symbol_base_gpda.json instead of the
+    learned Symbol part of work/generic/idmap.json (a bigger local map shadowed the twins and the derived calibration:
+    8:3347 failed the name check), TRUDLC_SYM_TWINS = docs/data/symbol_twins.json: the rules in docs/data/gpda_port.json
+    are keyed by the PC userTypes that map gives (e.g. Xbox 829 -> PC 833 in 31 / 31 base-pair twins; without it 831,
+    the PC Symbol of another name, so the init words of those entries find no rule and keep the converted byte order).
+    The locals map: dlc_generic.locmap_path() (TRUDLC_LOCMAP, else work/generic/locals/) in ui_init_fix and gpda_port"""
+    conv, ui, port = (os.path.join(tmp, 'gpda_' + x) for x in ('conv', 'ui', 'port'))
+    dd = os.path.join(os.path.abspath(repo), 'docs', 'data')
+    env = dict(os.environ, TRUDLC_SYM_BASE=os.path.join(dd, 'symbol_base_gpda.json'),
+               TRUDLC_SYM_TWINS=os.path.join(dd, 'symbol_twins.json'))
+    call(py + [WS + 'pack_priority/conv.py', '11', conv, '--shaders', cur, '--work-fallback', wf, 'g_pda.drm'], repo, log, env=env)
+    call(py + ['tools/ui_init_fix.py', 'fix', conv, ui, '--pack', 'pack11'], repo, log, env=env)
+    src = os.path.join(ui, 'g_pda.drm')
+    if not os.path.isfile(src): src = os.path.join(conv, 'g_pda.drm')
+    call(py + ['tools/gpda_port.py', 'build', src, port], repo, log, env=env)
+    shutil.copyfile(os.path.join(port, 'mods', 'g_pda.drm'), os.path.join(o, 'g_pda.drm'))
 
 
 def rmtree(p):
@@ -236,10 +271,10 @@ def rmtree(p):
     shutil.rmtree(p, onerror=onerr)
 
 
-def call(cmd, cwd, log, ok=(0,)):
+def call(cmd, cwd, log, ok=(0,), env=None):
     with open(log, 'a', encoding='utf-8') as f:
         f.write('$ ' + ' '.join(cmd) + '\n'); f.flush()
-        rc = subprocess.call(cmd, cwd=cwd, stdout=f, stderr=subprocess.STDOUT)
+        rc = subprocess.call(cmd, cwd=cwd, stdout=f, stderr=subprocess.STDOUT, env=env)
     if rc not in ok: sys.exit('command failed (exit %d), log %s:\n  %s' % (rc, log, ' '.join(cmd)))
     return rc
 

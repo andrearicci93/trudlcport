@@ -1,4 +1,4 @@
-"""The build order B270 -> B315 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
+"""The build order B270 -> B316 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
 
 Every baseline after B270 is its parent plus the files one step changed (tools/baseline_derive.py). STEPS below is that
 chain: parent, the commands (run from the repository root, in order), and the number of files the step changed.
@@ -127,7 +127,11 @@ STEPS = [
          what='the PDA: g_pda.drm ported from pack11 (tools/gpda_port.py, 30 gate lines), new in the tree - DLC 2 journal PDA, '
               'inventory A button, journal pages; the u16 Symbol paths of its scripts are never touched by uidebug',
          run=[['GPDA']]),
-    dict(build='B315_eitr', parent='B312_gpda', files=1,
+    dict(build='B316_look', parent='B312_gpda', files=6,
+         what='full-screen look materials 24958 / 24356 of the DLC 2 doppelganger and thralls translated from the Xbox '
+              '(PS 3610 / 3611, VS 3612 with the vertex colour, Xbox params) instead of the stand-in 405 (black end scene flashback)',
+         run=[['tools/look_material_fix.py', 'fix', '{cur}', '{o}']]),
+    dict(build='B315_eitr', parent='B316_look', files=1,
          what='co_dlc2_goo: Eitr surface 26298 (Xbox PS 2712) and refraction 26639 / 26640 (Xbox PS 2375) translated from '
               'the Xbox shaders instead of the PC surrogates 1594 / 163 (new libs 3432 / 3431)',
          run=[['tools/eitr_shader_fix.py', 'fix', '{cur}', '{o}']]),

@@ -16,9 +16,13 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
   offline (gates green); B290 was played, the changed files of B292, B295, B300 and B306 were played on their own, and
   B306 with the stage 46 exe was started and played briefly as a whole (2026-12-12). The numbers in between (B293, B294,
   B297..B299, B301..B304) are exe chain stages, which change no `mods/` file.
-- **B312_gpda** follows B306 here (number provisional: B307..B311 are taken by open pull requests, the ring rule #93, the
-  exe stages 47..49 and the model point words; a data step merged before it becomes its `parent`). It is the first step
-  that **adds** a file: `g_pda.drm`, the PDA, ported from pack11 by `tools/gpda_port.py` (the trees up to B306 have none,
+- **B311_modelpoint** needs B306_leftovers (#75) before it: on B289 alone it would also write the 4 water wheel words
+  that B306 writes (the same file byte for byte). B307..B310 are taken by open pull requests (#93 ring rule, #104 exe
+  stage 47 and the exe stages 48 / 49), so the number is provisional. The words were read in game in the fork's build
+  (2026-12-12); the step's output was not played as a whole.
+- **B312_gpda** follows B311_modelpoint (number provisional; it was first written on B306 and changes none of the files
+  of B307..B311, so a data step merged before it only becomes its `parent`). It is the first step
+  that **adds** a file: `g_pda.drm`, the PDA, ported from pack11 by `tools/gpda_port.py` (the trees up to B311 have none,
   the game loads the PC `g_pda` of `patch.000`). `tools/uidebugtext_fix.py` never plans `g_pda.drm`.
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
   The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`),
@@ -54,7 +58,8 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 24 | B300_jumpflags | B296 | 2 | `tools/jump_flags_fix.py fix`: 34 jump record flag words `+0x2c` in `doppelganger_casual` and `dlc_doppel_costume_a` (D.jumpflags, #68) |
 | 25 | B305_symplace | B300 | 12 | `tools/symbol_placeholder_fix.py fix`: 24 Symbol words (placeholders 42047 / 42048 -> 2108 / 2109) in the DLC 1 copies of script 72 (D.symplace) |
 | 26 | B306_leftovers | B305 | 3 | `tools/model_reclist_stride_fix.py fix` (`dlc_fx_bloom` record list 0x24 -> 0x28), `tools/record_index_word_fix.py fix` (4 water wheel index words), `tools/soundplex_sequence_fix.py fix` (2 crushers Sequence words) |
-| 27 | B312_gpda | B306 | 1 (new) | step `GPDA`: pack11 `g_pda.drm` converted (`work/ws/pack_priority/conv.py 11`), `tools/ui_init_fix.py fix`, `tools/gpda_port.py build` (30 gate lines, exit 1 = nothing written), all three with the pinned Symbol map (`docs/data/symbol_base_gpda.json` + `docs/data/symbol_twins.json`) (D.gpda) |
+| 27 | B311_modelpoint | B306 | 9 | `tools/model_point_words_fix.py fix`: 35 HInfo box / target point words of model DTPs (after B306_leftovers, which writes the 4 water wheel words of the same rule) |
+| 28 | B312_gpda | B311 | 1 (new) | step `GPDA`: pack11 `g_pda.drm` converted (`work/ws/pack_priority/conv.py 11`), `tools/ui_init_fix.py fix`, `tools/gpda_port.py build` (30 gate lines, exit 1 = nothing written), all three with the pinned Symbol map (`docs/data/symbol_base_gpda.json` + `docs/data/symbol_twins.json`) (D.gpda) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 

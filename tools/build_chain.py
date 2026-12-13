@@ -115,7 +115,10 @@ STEPS = [
          what='small leftovers: dlc_fx_bloom record list 0x24 -> 0x28, water wheel index words (4), crushers Sequence words (2)',
          run=[['tools/model_reclist_stride_fix.py', 'fix', '{cur}', '{o}'], ['tools/record_index_word_fix.py', 'fix', '{cur}', '{o}'],
               ['tools/soundplex_sequence_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B312_gpda', parent='B306_leftovers', files=1,
+    dict(build='B311_modelpoint', parent='B306_leftovers', files=9,
+         what='model HInfo box and target point words (35 words; the 4 water wheel words of the same rule are written by B306_leftovers)',
+         run=[['tools/model_point_words_fix.py', 'fix', '{cur}', '{o}']]),
+    dict(build='B312_gpda', parent='B311_modelpoint', files=1,
          what='the PDA: g_pda.drm ported from pack11 (tools/gpda_port.py, 30 gate lines), new in the tree - DLC 2 journal PDA, '
               'inventory A button, journal pages; the u16 Symbol paths of its scripts are never touched by uidebug',
          run=[['GPDA']]),

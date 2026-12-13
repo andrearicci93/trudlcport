@@ -21,7 +21,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
   stage 47 and the exe stages 48 / 49), so the number is provisional. The words were read in game in the fork's build
   (2026-12-12); the step's output was not played as a whole.
 - **B315_eitr** changes one file (`co_dlc2_goo.drm`) that no other step touches except the fade-slot step (B314,
-  provisional): it accepts the refraction materials on 163 or on that step's copy 3603, so the two work in either order.
+  provisional): it accepts the refraction materials on 163 or on that step's copy 3603 and writes the same libs after it (tested).
   B312..B314 are taken by open pull requests (#110 PDA port, the exe stage 50, the fade slots), so the number is
   provisional. Checked offline (VM, lint, D3DX9, slot and form gates); the step's output was not played.
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.

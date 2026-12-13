@@ -11,7 +11,7 @@ The shaders then draw what the base-game shader computes, not what the DLC shade
 
 What the step does (per group, fixed table GROUPS below - the step needs no pickle and no work/ data):
   0. A group is done only when all its materials point at one of its surrogates (163 or 3603 = the copy of 163 with
-     filled fade slots from tools/fade_slots_fix.py, B314_fadeslots, so the two steps work in either order).
+     filled fade slots from tools/fade_slots_fix.py, B314_fadeslots, so this step gives the same result before or after that one).
   1. Xbox side: the Xbox original co_dlc2_goo.drm (found the way tools/convert_dlc.py finds it), its ShaderLib of the
      group and the material's texture records and MaterialParams.
   2. PC side: the surrogate lib in the tree file supplies the PC constant registers (its CTAB: CameraPosition,
@@ -56,7 +56,7 @@ FILE = 'co_dlc2_goo.drm'
 PASS2, VSW = 0x30, 0x34                 # material words: pass-2 (colour) PS lib, VS lib
 # surrogates: the PC libs a material of the group may point at before this step - the converter's surrogate, and 3603 =
 # the copy of 163 with filled fade slots that the fade-slot step (tools/fade_slots_fix.py, B314_fadeslots) gives the
-# refraction materials; the step works in either order
+# refraction materials; this step gives the same libs before or after that one
 GROUPS = (
     dict(xlib=2712, surrogates=(1594,), new=3432, mats=(26298,), out='5b2aa7c90226f852e32209e84101254a', what='Eitr surface of the end sequence'),
     dict(xlib=2375, surrogates=(163, 3603), new=3431, mats=(26639, 26640), out='bb104e35d817fdea7e5fc21dd6259659', what='goo refraction'),

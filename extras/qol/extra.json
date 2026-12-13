@@ -6,7 +6,9 @@
   "category_note": "The AGENTS.md table calls these two features qol (they change how the PC game runs, not content or picture); extras_check.py accepts parity / enhancement only, so parity is a placeholder until the maintainer decides. Requested as default-on extras for RC1 (issue #7).",
   "default": "on",
   "source": {
-    "repo": "TODO: the repository the release is taken from (today the source is the windows branch of our fork of this repository; it moves to its own repository with releases later)",
+    "repo": "https://github.com/LukasKurthRocks/tomb-raider-underworld-dlc-pc",
+    "branch": "windows",
+    "repo_note": "TODO: today the source lives in the windows branch of the fork; it moves to its own repository with releases later",
     "path": "src/asi/TruQoLMin",
     "tag": "TODO: release tag of TruQoL 0.1.0 (no release yet)",
     "commit": "TODO: commit of that tag",

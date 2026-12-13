@@ -1,12 +1,13 @@
-// TruQoL.asi 0.1.0 (minimal) - two player options for the PC tru.exe (Steam v1.1 Steamless output, image base
-// 0x400000; the GOG exe normalised to it): a frame limiter and the CPU thread cap against the start-up crash on PCs with
-// more than 31 logical CPUs. A minimal line cut from TruQoL 0.1.8 (the full plugin, src/asi/TruQoL in the fork): only
-// these two features, and each hook is written only when its feature is on - nothing else in tru.exe is read or written
-// (no FOV, camera shake, intro skip, fixes or diagnosis code). Options: TruQoL.ini next to tru.exe, read once at the
-// start. Log: TruQoL.log next to tru.exe, one line per feature (installed / off / why). Site list (address, original
-// bytes, new bytes, condition): extras/qol/extra.json of the trudlcport extras.
+// TruQoL.asi 0.1.1 (minimal) - one player option for the PC tru.exe (Steam v1.1 Steamless output, image base
+// 0x400000; the GOG exe normalised to it): a frame limiter. A minimal line cut from TruQoL 0.1.8 (the full plugin,
+// src/asi/TruQoL in the fork): only this feature, and its hook is written only when it is on - nothing else in tru.exe
+// is read or written (no CPU thread cap, FOV, camera shake, intro skip, fixes or diagnosis code). The thread cap
+// against the start-up crash on PCs with more than 31 logical CPUs (0.1.0 had it) moves into the core as an exe chain
+// stage. Options: TruQoL.ini next to tru.exe, read once at the start. Log: TruQoL.log next to tru.exe, one line for the
+// feature (installed / off / why). Site list (address, original bytes, new bytes, condition): extras/qol/extra.json of
+// the trudlcport extras.
 //
-// 1. [FrameLimit] - the game's frame-time function 0x5da230 (called once per frame by the main-state handlers, e.g.
+// [FrameLimit] - the game's frame-time function 0x5da230 (called once per frame by the main-state handlers, e.g.
 //    0x5e012e, 0x5dde91, 0x5daab8) reads the microsecond clock 0x597f10 (QueryPerformanceCounter 0x597e90, monotonic
 //    sum 0xcdb4d8) at 0x5da247 (running) or 0x5da684 (paused branch, [0xe7f0b4] & 0x10000000), averages the last six
 //    deltas (ring 0xe7ee10), clamps to 66 666 us and stores dt = us / 33 333.33 (double 0x855280) to 0xe7f190 / 0xe7f194
@@ -17,20 +18,7 @@
 //    core. AutoOff=1: the wait stops by itself when the loaded d3d9.dll / dxgi.dll is DXVK (its tru.exe profile sets
 //    d3d9.maxFrameRate = -60; dxvk.conf / DXVK_FRAME_RATE are read) or dxwrapper with LimitPerFrameFPS > 0; checked
 //    once, read only, at the first frame after the game has loaded d3d9.dll. Enabled=0: nothing is patched.
-// 2. [Startup] ThreadCap - the start-up crash with > 31 logical CPUs: the CPU topology count 0x4a21d0 (called once:
-//    WinMain 0x479c80 -> 0x47a0bb -> 0x4a28e0 -> 0x4a2904) asks GetProcessAffinityMask at 0x4a2238 and walks mask =
-//    1 << i while mask <= the system mask; the step 0x4a2455 `mov eax, 1; mov ecx, edi; shl eax, cl` shifts modulo 32,
-//    so with bit 31 set (>= 32 threads; a 32-bit process sees 0xffffffff) the mask never becomes 0 or exceeds the
-//    system mask and 0x4a235d `mov [ebp+edi+0x284], al` writes past a 256-byte stack array (0xc0000409). An unequal
-//    process / system mask returns 8 at once (0x4a2244) - why the `start /affinity FFFF` work-around helps. With
-//    ThreadCap > 0 the plugin replaces `call [0x83e0a8]` at 0x4a2238 (6 bytes) by `call CappedAffinity; nop`: both
-//    masks & ((1 << ThreadCap) - 1), only when the system mask has a bit at or above ThreadCap. Default 8: tested on a
-//    36-thread PC, 8 / 16 / 24 start and load, 25 / 26 / 28 / 31 hang at the first load (the worker pool keeps at most
-//    20 of 24+ workers alive); more workers gave no faster loading. Early enough: the Ultimate ASI Loader (binkw32.dll)
-//    loads the plugins at tru.exe's first GetStartupInfoA call (CRT 0x818255), before WinMain is called at 0x8183b3;
-//    this plugin patches in DllMain. After the count WinMain pins the main thread to CPU 0 (0x47a0c9), so the capped
-//    mask the count restores at 0x4a2477 has no lasting effect. ThreadCap=0: nothing is patched.
-// Every engine address is byte-checked before it is patched; on a mismatch that feature stays off and the log says why.
+// Every engine address is byte-checked before it is patched; on a mismatch the feature stays off and the log says why.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -46,10 +34,10 @@
 
 namespace {
 
-const char kVersion[] = "TruQoL 0.1.0 (minimal: FrameLimit + ThreadCap)";
+const char kVersion[] = "TruQoL 0.1.1 (minimal: FrameLimit only)";
 const DWORD kImageBase = 0x00400000;
 
-// ---- 1. frame limiter: the frame-time function 0x5da230 and its two clock reads ----
+// ---- frame limiter: the frame-time function 0x5da230 and its two clock reads ----
 const DWORD kFrameTimer = 0x005da230;       // guard; holds the running-branch clock call at 0x5da247
 const char *const kFrameTimerHex = "83ec0c f705b4f0e70000000010 53 56 57 0f85db030000 55 e8c4dcfbff 8b35c4ede700";
 const DWORD kClockCallRun = 0x005da247;     // running: call 0x597f10, then the six-frame average
@@ -60,23 +48,9 @@ const char *const kClockHex = "56 e87affffff 8bc8 2b0de0b4cd00 8bf2 1b35e4b4cd00
 const DWORD kFrameStore = 0x005da47c;       // fdiv qword [0x855280] (us -> 30 fps units) ... fst dword [0xe7f190]
 const char *const kFrameStoreHex = "dc3580528500 d91d88f1e700 d90588f1e700 d91594f1e700 d91590f1e700";
 
-// ---- 2. start-up: the CPU topology count 0x4a21d0 ----
-const DWORD kAffinityCall = 0x004a2238;     // call [0x83e0a8] GetProcessAffinityMask (the only caller in tru.exe)
-const char *const kAffinityCallHex = "ff15a8e08300 8b557c 3b5578 7407 b008";
-const DWORD kAffinityArgs = 0x004a2215;     // lea eax, [ebp+0x78] (system mask); ...; lea ecx, [ebp+0x7c] (process)
-const char *const kAffinityArgsHex = "8d4578 894d60 50 8d4d7c 33ff 51";
-const DWORD kAffinityIat = 0x0083e0a8;      // import slot GetProcessAffinityMask (read at run time, never written)
-const DWORD kCpuLoopStep = 0x004a2455;      // mov eax, 1; mov ecx, edi; shl eax, cl (modulo 32 = the bug)
-const char *const kCpuLoopStepHex = "b801000000 8bcf d3e0 897d64 85c0 894554 0f8504feffff";
-const DWORD kCpuOverflow = 0x004a235d;      // mov [ebp+edi+0x284], al (256-byte array)
-const char *const kCpuOverflowHex = "88843d84020000";
-const DWORD kCpuCountCall = 0x0047a0bb;     // WinMain 0x479c80 -> 0x4a28e0; then SetThreadAffinityMask(thread, 1)
-const char *const kCpuCountCallHex = "e820880200 6a01 ff1584e08300 50 ff1578e08300";
-
 // ---- options (TruQoL.ini, read once at the start) ----
 int g_enabled = 1, g_logLevel = 1;
 int g_limitEnabled = 1, g_maxFps = 60, g_autoOff = 1, g_spinUs = 0;
-int g_threadCap = 8;
 
 char g_logPath[MAX_PATH], g_dir[MAX_PATH];
 CRITICAL_SECTION g_logLock;
@@ -90,14 +64,14 @@ int LogStamp(char *out, size_t size) {
                        t.wMinute, t.wSecond, t.wMilliseconds);
 }
 
-// once per process, before the first line: "=== <date time> TruQoL 0.1.0 session start (pid N) ==="
+// once per process, before the first line: "=== <date time> TruQoL 0.1.1 session start (pid N) ==="
 void LogSessionStart(FILE *f) {
     if (g_sessionWritten) return;
     g_sessionWritten = true;
     char stamp[32];
     const int n = LogStamp(stamp, sizeof(stamp));
     if (n > 0 && stamp[n - 1] == ' ') stamp[n - 1] = 0;
-    fprintf(f, "=== %s TruQoL 0.1.0 session start (pid %lu) ===\n", stamp, GetCurrentProcessId());
+    fprintf(f, "=== %s TruQoL 0.1.1 session start (pid %lu) ===\n", stamp, GetCurrentProcessId());
 }
 
 void Log(int level, const char *fmt, ...) {
@@ -219,7 +193,7 @@ void ModuleDir(HMODULE m, char *out, size_t n) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// 1. frame limiter
+// frame limiter
 LONGLONG g_qpf = 0, g_period = 0, g_next = 0, g_spinTicks = 0;
 HANDLE g_timer = nullptr;
 bool g_hiRes = false;
@@ -512,68 +486,6 @@ void StartFrameLimit() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// 2. start-up: thread cap
-typedef BOOL(WINAPI *AffinityFn)(HANDLE, PDWORD_PTR, PDWORD_PTR);
-volatile LONG g_affinityCalls = 0;
-
-int Bits(DWORD_PTR v) {
-    int n = 0;
-    for (; v; v &= v - 1) ++n;
-    return n;
-}
-
-// in place of `call [0x83e0a8]` at 0x4a2238 (stdcall, the same three arguments)
-BOOL WINAPI CappedAffinity(HANDLE process, PDWORD_PTR processMask, PDWORD_PTR systemMask) {
-    DWORD slot = 0;
-    AffinityFn real = ReadDword(kAffinityIat, &slot) && slot ? reinterpret_cast<AffinityFn>(slot)
-                                                              : &GetProcessAffinityMask;
-    const BOOL ok = real(process, processMask, systemMask);
-    const LONG n = InterlockedIncrement(&g_affinityCalls);
-    if (!ok || !processMask || !systemMask) {
-        Log(0, "Startup ThreadCap: GetProcessAffinityMask failed (%lu) - the game's own answer passed on", GetLastError());
-        return ok;
-    }
-    const DWORD_PTR cap = (static_cast<DWORD_PTR>(1) << g_threadCap) - 1;
-    const DWORD_PTR proc = *processMask, sys = *systemMask;
-    if (!(sys & ~cap)) {
-        Log(1, "Startup ThreadCap: CPU count %ld - system mask 0x%08lx (%d logical CPUs) is within %d - unchanged", n,
-            static_cast<DWORD>(sys), Bits(sys), g_threadCap);
-        return ok;
-    }
-    *processMask = proc & cap;
-    *systemMask = sys & cap;
-    Log(1, "Startup ThreadCap: CPU count %ld - process / system mask 0x%08lx / 0x%08lx (%d logical CPUs) -> 0x%08lx / "
-           "0x%08lx (%d): the count loop 0x4a2270 now ends at bit %d instead of running past its stack array%s",
-        n, static_cast<DWORD>(proc), static_cast<DWORD>(sys), Bits(sys), static_cast<DWORD>(*processMask),
-        static_cast<DWORD>(*systemMask), Bits(*systemMask), g_threadCap,
-        *processMask != *systemMask ? " (masks differ, e.g. a start /affinity: the game returns 8 at once, as before)"
-                                    : "");
-    return ok;
-}
-
-void StartThreadCap() {
-    if (!g_threadCap) {
-        Log(1, "Startup ThreadCap: off (ThreadCap=0) - nothing patched, the game's own CPU count (crashes with more than "
-               "31 threads; work-around: start /affinity FFFF)");
-        return;
-    }
-    if (!HexBytesAt(kAffinityCall, kAffinityCallHex) || !HexBytesAt(kAffinityArgs, kAffinityArgsHex) ||
-        !HexBytesAt(kCpuLoopStep, kCpuLoopStepHex) || !HexBytesAt(kCpuOverflow, kCpuOverflowHex) ||
-        !HexBytesAt(kCpuCountCall, kCpuCountCallHex)) {
-        Log(0, "Startup ThreadCap: off - the CPU count 0x%08lx / 0x%08lx does not match this tru.exe (or it already "
-               "ran / another plugin patched it); nothing patched", kAffinityCall, kCpuLoopStep);
-        return;
-    }
-    BYTE call[6] = {0xe8, 0, 0, 0, 0, 0x90};
-    const DWORD rel = reinterpret_cast<DWORD>(&CappedAffinity) - (kAffinityCall + 5);
-    memcpy(call + 1, &rel, 4);
-    if (!WriteCode(kAffinityCall, call, sizeof(call))) return;
-    Log(1, "Startup ThreadCap: installed, %d - GetProcessAffinityMask call 0x%08lx of the CPU count 0x4a21d0 -> TruQoL "
-           "(masks capped only when the PC reports more logical CPUs; the count runs once, in WinMain, after this)",
-        g_threadCap, kAffinityCall);
-}
-
-// ---------------------------------------------------------------------------------------------------------------
 void ReadOptions() {
     g_enabled = IniInt("TruQoL", "Enabled", 1, 0, 1);
     g_logLevel = IniInt("TruQoL", "LogLevel", 1, 0, 2);
@@ -581,15 +493,14 @@ void ReadOptions() {
     g_maxFps = IniInt("FrameLimit", "MaxFps", 60, 20, 500);
     g_autoOff = IniInt("FrameLimit", "AutoOff", 1, 0, 1);
     g_spinUs = IniInt("FrameLimit", "SpinUs", 0, 0, 5000);
-    g_threadCap = IniInt("Startup", "ThreadCap", 8, 0, 31);
 }
 
 void Start(HMODULE self) {
     ModuleDir(self, g_dir, sizeof(g_dir));
     _snprintf_s(g_logPath, sizeof(g_logPath), _TRUNCATE, "%sTruQoL.log", g_dir);
     ReadOptions();
-    Log(1, "%s loaded (enabled %d, log level %d; FrameLimit %d / %d fps / AutoOff %d / SpinUs %d, ThreadCap %d)",
-        kVersion, g_enabled, g_logLevel, g_limitEnabled, g_maxFps, g_autoOff, g_spinUs, g_threadCap);
+    Log(1, "%s loaded (enabled %d, log level %d; FrameLimit %d / %d fps / AutoOff %d / SpinUs %d)", kVersion, g_enabled,
+        g_logLevel, g_limitEnabled, g_maxFps, g_autoOff, g_spinUs);
     if (!g_enabled) {
         Log(1, "disabled by TruQoL.ini ([TruQoL] Enabled=0) - nothing patched");
         return;
@@ -599,7 +510,6 @@ void Start(HMODULE self) {
         Log(0, "image base 0x%08lx, expected 0x%08lx - nothing patched", base, kImageBase);
         return;
     }
-    StartThreadCap();                        // first: the CPU count runs in WinMain, soon after the plugins are loaded
     StartFrameLimit();
 }
 
@@ -614,6 +524,6 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
 }
 
 extern "C" __declspec(dllexport) const char *TruQoLVersion() {
-    return "TruQoL 0.1.0 (minimal: frame limiter at the game's frame clock 0x5da230, CPU thread cap for the start-up "
-           "count 0x4a21d0; each hook only when its feature is on; options read once at the start)";
+    return "TruQoL 0.1.1 (minimal: frame limiter at the game's frame clock 0x5da230 only; the hook only when it is on; "
+           "options read once at the start)";
 }

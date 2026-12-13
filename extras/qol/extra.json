@@ -1,16 +1,16 @@
 {
   "id": "qol",
   "name": "TruQoL",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "category": "parity",
-  "category_note": "The AGENTS.md table calls these two features qol (they change how the PC game runs, not content or picture); extras_check.py accepts parity / enhancement only, so parity is a placeholder until the maintainer decides. Requested as default-on extras for RC1 (issue #7).",
+  "category_note": "The AGENTS.md table calls this feature qol (it changes how the PC game runs, not content or picture); extras_check.py accepts parity / enhancement only, so parity is a placeholder until the maintainer decides. Requested as a default-on extra for RC1 (issue #7). The CPU thread cap of 0.1.0 is not part of this extra: it moves into the core as an exe chain stage.",
   "default": "on",
   "source": {
     "repo": "https://github.com/LukasKurthRocks/tomb-raider-underworld-dlc-pc",
     "branch": "windows",
     "repo_note": "TODO: today the source lives in the windows branch of the fork; it moves to its own repository with releases later",
     "path": "src/asi/TruQoLMin",
-    "tag": "TODO: release tag of TruQoL 0.1.0 (no release yet)",
+    "tag": "TODO: release tag of TruQoL 0.1.1 (no release yet)",
     "commit": "TODO: commit of that tag",
     "asset": "TODO: release asset name (none yet: the plugin is built on the player's PC from extras/qol/src)",
     "sha256": "TODO: SHA-256 of the release asset",
@@ -21,28 +21,20 @@
   },
   "exe": "steamless-56d1ce2d",
   "tested": [
-    {"build": "steam", "core": "exe chain stage 49 (817b2ddc)", "level": "offline", "note": "all 12 sites match (tools/extras_check.py), no overlap or near with the patched core sites"},
-    {"build": "steam", "core": "exe stage 50 (31e73fc7)", "level": "offline", "note": "all 12 sites match, no overlap or near"},
-    {"build": "steam", "core": "fork build", "level": "in game", "note": "the same two features with the same sites in the larger TruQoL 0.1.x (0.1.2 .. 0.1.8): frame limiter 60 fps and ThreadCap 8 played since 2026-11-08 on a 36-thread PC; 0.1.0 itself not yet in game"}
+    {"build": "steam", "core": "exe chain stage 49 (817b2ddc)", "level": "offline", "note": "all 6 sites match (tools/extras_check.py), no overlap or near with the patched core sites, no clash with extras/flashshadow"},
+    {"build": "steam", "core": "exe stage 50 (31e73fc7)", "level": "offline", "note": "all 6 sites match, no overlap, near or clash"},
+    {"build": "steam", "core": "exe chain stage 49 (817b2ddc)", "level": "in game", "note": "2026-12-13 with 0.1.0 (the same frame limiter code and sites, plus the thread cap): starts, the frame limiter installs at 60 fps; 0.1.1 itself not yet in game"},
+    {"build": "steam", "core": "fork build", "level": "in game", "note": "the same frame limiter with the same sites in the larger TruQoL 0.1.x (0.1.2 .. 0.1.8), played since 2026-11-08"}
   ],
   "files": ["TruQoL.asi", "TruQoL.ini"],
   "registry": [],
   "build": "cl /nologo /LD /O2 /MT /W4 /EHsc /DNDEBUG TruQoL.cpp /Fe:TruQoL.asi /link /DLL kernel32.lib (MSVC x86, from extras/qol/src)",
-  "runtime": [
-    {"va": "0x83e0a8", "len": 4, "writes": false, "when": "[Startup] ThreadCap>0", "what": "import slot GetProcessAffinityMask: CappedAffinity reads the resolved address and calls it (chained); never written"}
-  ],
   "sites": [
     {"va": "0x5da247", "len": 5, "orig": "e8c4dcfbff", "writes": true, "when": "[FrameLimit] Enabled=1", "new": "e8 + rel32 to ClockStub (in TruQoL.asi, set at load)", "what": "call 0x597f10 (clock, running branch of the frame-time function 0x5da230) -> ClockStub: wait for the frame slot, then jmp 0x597f10", "calls": ["0x597f10"]},
     {"va": "0x5da684", "len": 5, "orig": "e887d8fbff", "writes": true, "when": "[FrameLimit] Enabled=1", "new": "e8 + rel32 to ClockStub (in TruQoL.asi, set at load)", "what": "call 0x597f10 (clock, paused branch of 0x5da230) -> ClockStub", "calls": ["0x597f10"]},
     {"va": "0x5da230", "len": 34, "orig": "83ec0cf705b4f0e700000000105356570f85db03000055e8c4dcfbff8b35c4ede700", "writes": false, "when": "[FrameLimit] Enabled=1", "what": "guard: frame-time function entry up to the running-branch clock call"},
     {"va": "0x5da684", "len": 21, "orig": "e887d8fbff8bc82b0d38eee7008bf21b353ceee700", "writes": false, "when": "[FrameLimit] Enabled=1", "what": "guard: paused-branch clock call and the delta that follows"},
     {"va": "0x597f10", "len": 22, "orig": "56e87affffff8bc82b0de0b4cd008bf21b35e4b4cd00", "writes": false, "when": "[FrameLimit] Enabled=1", "what": "guard: the microsecond clock (QueryPerformanceCounter 0x597e90, monotonic sum 0xcdb4d8)"},
-    {"va": "0x5da47c", "len": 30, "orig": "dc3580528500d91d88f1e700d90588f1e700d91594f1e700d91590f1e700", "writes": false, "when": "[FrameLimit] Enabled=1", "what": "guard: dt = us / 33333.33 stored to 0xe7f188 / 0xe7f194 / 0xe7f190"},
-    {"va": "0x4a2238", "len": 6, "orig": "ff15a8e08300", "writes": true, "when": "[Startup] ThreadCap>0", "new": "e8 + rel32 to CappedAffinity (in TruQoL.asi, set at load), 90", "what": "call [0x83e0a8] GetProcessAffinityMask of the CPU count 0x4a21d0 -> call CappedAffinity; nop"},
-    {"va": "0x4a2238", "len": 16, "orig": "ff15a8e083008b557c3b55787407b008", "writes": false, "when": "[Startup] ThreadCap>0", "what": "guard: the affinity call and the unequal-mask early return 8"},
-    {"va": "0x4a2215", "len": 13, "orig": "8d4578894d60508d4d7c33ff51", "writes": false, "when": "[Startup] ThreadCap>0", "what": "guard: the arguments (system mask ebp+0x78, process mask ebp+0x7c)"},
-    {"va": "0x4a2455", "len": 23, "orig": "b8010000008bcfd3e0897d6485c08945540f8504feffff", "writes": false, "when": "[Startup] ThreadCap>0", "what": "guard: the loop step mov eax, 1; shl eax, cl (modulo 32 = the bug)"},
-    {"va": "0x4a235d", "len": 7, "orig": "88843d84020000", "writes": false, "when": "[Startup] ThreadCap>0", "what": "guard: mov [ebp+edi+0x284], al (the 256-byte stack array it overruns)"},
-    {"va": "0x47a0bb", "len": 20, "orig": "e8208802006a01ff1584e0830050ff1578e08300", "writes": false, "when": "[Startup] ThreadCap>0", "what": "guard: WinMain calls the count once, then pins the main thread to CPU 0"}
+    {"va": "0x5da47c", "len": 30, "orig": "dc3580528500d91d88f1e700d90588f1e700d91594f1e700d91590f1e700", "writes": false, "when": "[FrameLimit] Enabled=1", "what": "guard: dt = us / 33333.33 stored to 0xe7f188 / 0xe7f194 / 0xe7f190"}
   ]
 }

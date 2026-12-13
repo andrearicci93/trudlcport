@@ -55,4 +55,5 @@ CHAIN = [
  ('hit',      'dbea1eb7016484c6507cd391919dd7e1', 'ws/stage_combat/48_hit.exe', 'work/ws/stage_combat/patch_hit.py', []),
  ('mission',  '817b2ddc362bb9adc85177b892589704', 'ws/stage_combat/49_mission.exe', 'work/ws/stage_combat/patch_mission.py', []),
  ('continue', '31e73fc7ce89edb1233c24658ef6aa69', 'ws/stage_continue/50_continue.exe', 'work/ws/stage_continue/patch_continue.py', []),
+ ('threadcap', '6751d4f8532d387b5da06d10d5912eea', 'ws/stage_threadcap/51_threadcap.exe', 'work/ws/stage_threadcap/patch_threadcap.py', []),
 ]

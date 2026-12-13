@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B317_threadcap - Dec 2026 (exe only; number provisional; offline)
+
+| Build | Change | Status |
+|---|---|---|
+| B317 exe | B313 exe (stage 50 `continue`) + exe chain stage 51 `threadcap` (`work/ws/stage_threadcap/patch_threadcap.py`, catalogue entry `ours.threadcap`): the game starts on PCs with more than 31 logical CPUs. The CPU count `0x4a21d0` (called once by WinMain) walks `1 << i` up to the system mask; the step shifts modulo 32, so with bit 31 set (32 or more CPUs, as a 32-bit process sees them) the loop does not end and writes past a 256-byte stack array (start-up crash). Behind bit 23 of the `.tucmb` mask (default 0x7ffffc -> 0xfffffc, tested in byte 0x1243002) the `GetProcessAffinityMask` call at 0x4a2238 goes through code 0x1243cf0 (148 B; diagnostics cells 0x1243104 / 0x1243108 / 0x124310c): after the real call each mask with bit 31 keeps its lowest 8 set bits; with 31 CPUs or fewer, a failed call or the bit clear nothing changes. Gates `check_threadcap.py` 34 / 34, `emu_threadcap.py` 1299 / 1299, `emu_mission.py` 233 / 233, `check_k2fix.py` 10 / 10, `emu_fin1008.py` 18 / 18 on the stage 51 output; `exe_patches.py check` profile `b317`; output md5 `6751d4f8532d387b5da06d10d5912eea` | offline (the crash itself seen in game on a PC with 36 logical CPUs; the same cap ran as a run-time plugin in the fork) |
+
 ## B313_continue - Dec 2026 (exe only; number provisional; offline)
 
 | Build | Change | Status |

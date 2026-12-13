@@ -1,4 +1,4 @@
-"""Build a release kit (format 2) for one baseline, end to end, on any OS (replaces the Mac-only BUILD_RELEASE.sh).
+"""Build a release kit (format 3) for one baseline, end to end, on any OS (replaces the Mac-only BUILD_RELEASE.sh).
 
 Steps (each one stops the build when it fails):
   1. shader gate   tools/native_test/native_extract.py on the baseline: 0 ABS_CONST, 0 SINCOS_SAME (H-B2), and
@@ -6,8 +6,16 @@ Steps (each one stops the build when it fails):
                    tools/win_diag/native_test/constsplit.py): the forms the native D3D9 runtime rejects
   2. sources       map_sources_kit.py: the source of every file in the player's own files (Xbox pack entry, PC file); only
                    MD5.txt may have none (it is copied as it is), any other file without a source stops the build
-  3. patches       build_patches_kit.py: one bsdiff4 patch per file (+ tru.exe from the Steamless output), each verified exact
-  4. audit         patch_audit.py: literal share of the patches (no game data copied)
+  3. patches       build_patches_kit.py: one bsdiff4 patch per file (+ tru.exe from the Steamless output), each verified exact;
+                   DRM parts the player's PC archives already hold are referenced ('pcsec', pc_copies.py), not carried;
+                   literal runs the patch source already holds are turned into copies (bsdiff_refine.py)
+  4. audit + gate  patch_audit.py --pc: literal share and PC-copy share of the patches, and the PC-literal gate: no literal run
+                   may share 128+ bytes with the content of the player's PC archives (stretches of 64+ are reported;
+                   converter step 1 of issue #106). When it fails, the PC byte ranges found in the failing files ('pcsec'
+                   part 's', plus the whole part they start in when it is small) are added to them
+                   (logs/pc_extra_parts_<n>.json), only those files are patched again (3b_patches) and the kit is audited
+                   again (4b_audit), at most FEEDBACK_PASSES times; the build stops when a pass does not halve the failing
+                   bytes or the gate still fails after the last pass
   5. install test  scripts/install_dlc.py into a scratch game folder (PC archives hard-linked, Steam tru.exe + Steamless copy),
                    then --verify, then every installed file and tru.exe compared by md5 with the baseline and --exe
   6. zip           OUT/trudlcport-kit-<B>.zip (folder kit/) + its md5
@@ -17,19 +25,23 @@ Nothing is published. Output: OUT (default <repo>/out/release/<build>), a log pe
 
 Usage (from the repository root):
   python -I tools/release/build_release_kit.py --baseline B288_pack11 --exe PATH --exe-md5 MD5
-        [--exe-source STEAMLESS_EXE] [--steam-exe STEAM_EXE] [--pc DIR] [--dlc DIR] [--out DIR] [--jobs N]
+        [--exe-source STEAMLESS_EXE] [--steam-exe STEAM_EXE] [--pc DIR] [--dlc DIR] [--out DIR] [--jobs N|auto]
         [--keep-game] [--no-zip] [--copy-manifest]
   --pc          folder with the PC game archives (patch.000, bigfile.000..003); default <repo>/pc
   --dlc         folder with the Xbox DLC files (pack10.000, pack11.000 searched recursively); default convert_dlc.R
   --steam-exe   the Steam tru.exe v1.1 (md5 b36da327...) for the install test; default <pc>/tru.exe
   --exe-source  the Steamless output of it (md5 56d1ce2d...); default as build_patches_kit.py
+  --jobs        worker processes of the patch builder, the gate and the installer; auto (default) = min(CPUs, free RAM /
+                the worker peak measured in the last run, OUT/release_jobs.json), see tools/release/parallel.py
 """
-import sys, os, re, json, glob, shutil, hashlib, zipfile, argparse, subprocess
+import sys, os, re, json, glob, time, shutil, hashlib, zipfile, argparse, subprocess, collections
 HERE = os.path.dirname(os.path.abspath(__file__))
 T = os.path.normpath(os.path.join(HERE, '..', '..'))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(T, 'tools')); sys.path.insert(0, os.path.join(T, 'tools', 'win_diag', 'native_test'))
 PY = [sys.executable, '-I']
 AUTHORED = ['MD5.txt']           # the only file the kit carries as it is (written by the port, no game data)
+SMALL_PART = 1 << 16             # gate feedback: a PC part up to this size is added whole, a larger one as the matched range
+FEEDBACK_PASSES = 4              # gate feedback passes before the build stops (the RC1 test kit needed 4)
 
 
 def md5_file(p):
@@ -39,14 +51,25 @@ def md5_file(p):
     return h.hexdigest()
 
 
-def run(name, cmd, logs):
-    """run one step, its output into logs/<name>.txt; stop on a non-zero exit"""
+def run(name, cmd, logs, ok=(0,)):
+    """run one step, its output into logs/<name>.txt; stop on an exit code not in ok (returns the text, or (code, text))"""
     log = os.path.join(logs, name + '.txt')
     print('[%s] %s' % (name, ' '.join(cmd[2:])), flush=True)
+    t0 = time.time()
     with open(log, 'w', encoding='utf-8') as f:
         rc = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT, cwd=T)
-    if rc: sys.exit('STOP: step %s exit %d (log %s)' % (name, rc, log))
-    return open(log, encoding='utf-8', errors='replace').read()
+    print('  (%s: exit %d, %.0f s)' % (name, rc, time.time() - t0), flush=True)
+    if rc not in ok: sys.exit('STOP: step %s exit %d (log %s)' % (name, rc, log))
+    txt = open(log, encoding='utf-8', errors='replace').read()
+    return txt if ok == (0,) else (rc, txt)
+
+
+def audit(kit, a, aj, name, logs):
+    """patch_audit.py with the PC-literal gate; returns its exit code (0 PASS, 1 FAIL)"""
+    rc, txt = run(name, PY + [os.path.join(HERE, 'patch_audit.py'), kit, '--pc', a.pc, '--json', aj, '--jobs', str(a.jobs)], logs, ok=(0, 1))
+    for ln in txt.splitlines():
+        if ln.startswith(('  literal share', '  PC-copy source', 'PC-literal gate', 'peak RSS', 'jobs auto')): print('  ' + ln.strip())
+    return rc
 
 
 def shader_gate(B, out, logs):
@@ -64,6 +87,24 @@ def shader_gate(B, out, logs):
     if hb3: sys.exit('STOP: ' + msg)
 
 
+def extra_ranges(matches, whole=SMALL_PART):
+    """gate matches -> {rel: [[archive, hash, spec, part, index(, size)], ...]}: the PC byte range of every match (part 's',
+    overlapping ranges merged; a match may run over several parts) and, when the part it starts in (header, relocation
+    table, section data) has at most `whole` bytes, that whole part too (bsdiff may pick other stretches of it next time)"""
+    iv = collections.defaultdict(list); extra = collections.defaultdict(list)
+    for m in matches:
+        if m['pc_part'] in 'hrd' and m['pc_part_size'] <= whole:
+            k = [m['pc_archive'], int(m['pc_hash'], 16), m['pc_spec'], m['pc_part'], m['pc_index']]
+            if k not in extra[m['rel']]: extra[m['rel']].append(k)
+        iv[(m['rel'], m['pc_archive'], int(m['pc_hash'], 16), m['pc_spec'])].append((m['pc_offset'], m['pc_offset'] + m['length']))
+    for (rel, an, h, spec), v in sorted(iv.items()):
+        v.sort(); a0, b0 = v[0]
+        for a1, b1 in v[1:] + [(None, None)]:
+            if a1 is not None and a1 <= b0: b0 = max(b0, b1); continue
+            extra[rel].append([an, h, spec, 's', a0, b0 - a0]); a0, b0 = a1, b1
+    return dict(extra)
+
+
 def link_or_copy(src, dst):
     try: os.link(src, dst)
     except OSError: shutil.copy2(src, dst)
@@ -77,7 +118,7 @@ def install_test(a, B, kit, logs):
     for p in arcs: link_or_copy(p, os.path.join(G, os.path.basename(p)))
     shutil.copy2(a.steam_exe, os.path.join(G, 'tru.exe')); shutil.copy2(a.exe_source, os.path.join(G, 'tru.exe.unpacked.exe'))
     inst = os.path.join(T, 'scripts', 'install_dlc.py')
-    run('5_install', PY + [inst, '--game', G, '--dlc', a.dlc, '--kit', kit, '--jobs', str(a.jobs)], logs)
+    run('5_install', PY + [inst, '--game', G, '--dlc', a.dlc, '--kit', kit, '--jobs', '0' if a.jobs == 'auto' else str(a.jobs)], logs)
     run('5_verify', PY + [inst, '--game', G, '--verify'], logs)
     bad, n = [], 0
     for p in glob.glob(B + '/mods/**/*', recursive=True):
@@ -100,7 +141,7 @@ def main():
     ap.add_argument('--baseline', required=True); ap.add_argument('--exe', required=True); ap.add_argument('--exe-md5', required=True)
     ap.add_argument('--exe-source', default=P.EXE_SRC); ap.add_argument('--steam-exe')
     ap.add_argument('--pc', default=os.path.join(T, 'pc')); ap.add_argument('--dlc', default=C.R)
-    ap.add_argument('--out'); ap.add_argument('--jobs', type=int, default=3)
+    ap.add_argument('--out'); ap.add_argument('--jobs', default='auto', help='worker processes of every parallel step, or auto (default)')
     ap.add_argument('--keep-game', action='store_true'); ap.add_argument('--no-zip', action='store_true')
     ap.add_argument('--copy-manifest', action='store_true')
     a = ap.parse_args()
@@ -120,9 +161,26 @@ def main():
     authored = sorted(r['rel'] for r in json.load(open(src))['rows'] if not r['source'])
     if authored != AUTHORED:     # a file without source would be copied into the kit as it is (game data)
         sys.exit('STOP: files without a source in the player\'s files: %s (expected only %s)' % (authored, AUTHORED))
-    run('3_patches', PY + [os.path.join(HERE, 'build_patches_kit.py'), '--baseline', B, '--sources', src, '--out', kit, '--exe', a.exe,
-                           '--exe-md5', a.exe_md5, '--exe-source', a.exe_source, '--pc', a.pc, '--dlc', a.dlc, '--jobs', str(a.jobs)], logs)
-    run('4_audit', PY + [os.path.join(HERE, 'patch_audit.py'), kit, '--json', os.path.join(a.out, 'audit_%s.json' % build)], logs)
+    pk = PY + [os.path.join(HERE, 'build_patches_kit.py'), '--baseline', B, '--sources', src, '--out', kit, '--exe', a.exe,
+               '--exe-md5', a.exe_md5, '--exe-source', a.exe_source, '--pc', a.pc, '--dlc', a.dlc, '--jobs', str(a.jobs)]
+    run('3_patches', pk, logs)
+    aj = os.path.join(a.out, 'audit_%s.json' % build)
+    rc = audit(kit, a, aj, '4_audit', logs); cum = {}; last = None
+    for n in range(1, FEEDBACK_PASSES + 1):        # gate failed: feed its PC parts back, patch only those files again
+        if not rc: break
+        j = json.load(open(aj)); bad = {m['rel'] for m in j['pc_literal_matches'] if m['length'] >= j['pc_min_run']}
+        if last is not None and j['pc_literal'] * 2 > last:   # a pass that does not halve the failing bytes will not converge
+            sys.exit('STOP: PC-literal gate: %d failing bytes after the last pass (before: %d), no progress' % (j['pc_literal'], last))
+        last = j['pc_literal']
+        new = {rel: v for rel, v in extra_ranges(j['pc_literal_matches']).items() if rel in bad}   # with their shorter stretches
+        if not new or 'tru.exe' in new: sys.exit('STOP: PC-literal gate failed (log 4_audit.txt)')
+        for rel, ks in new.items():                 # each pass keeps the parts of the earlier ones
+            cum.setdefault(rel, []).extend(k for k in ks if k not in cum.get(rel, []))
+        xp = os.path.join(logs, 'pc_extra_parts_%d.json' % n); json.dump(cum, open(xp, 'w'), indent=0)
+        print('  PC-literal gate: %d files, %d PC parts added; patching those files again' % (len(new), sum(map(len, new.values()))))
+        run('3%s_patches' % 'bcdefgh'[n - 1], pk + ['--only', ','.join(sorted(new)), '--update', '--extra-parts', xp], logs)
+        rc = audit(kit, a, aj, '4%s_audit' % 'bcdefgh'[n - 1], logs)
+    if rc: sys.exit('STOP: PC-literal gate failed after %d feedback passes (logs 4*_audit.txt)' % FEEDBACK_PASSES)
     install_test(a, B, kit, logs)
     if not a.no_zip:
         z = os.path.join(a.out, 'trudlcport-kit-%s.zip' % build.split('_')[0])

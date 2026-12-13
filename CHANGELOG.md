@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B318_veincam - Dec 2026 (exe only; number provisional; played)
+
+| Build | Change | Status |
+|---|---|---|
+| B318 exe | B317 exe (stage 51 `threadcap`) + exe chain stage 52 `veincam` (`work/ws/stage_veincam/patch_veincam.py`, catalogue entry `ours.veincam`): the title update's camera on the DLC 2 rock veins. The TU gives markup type 22 camera mode 61 (`0x822ac0c8`) and, while the doppelganger plays, takes the camera settings DTP 21237 / 21238 (`0x822bc198` / `0x822c61d8`); only 21237 has values for the climbing modes 60..63, the PC settings DTP 20 has none. Behind bits 24 / 25 of the `.tucmb` mask (default 0xfffffc -> 0x3fffffc, tested in byte 0x1243003), code 0x1243d90 (228 B; diagnostics cells 0x1243ff0 .. 0x1243ffc): bit 24 `0x5e7e4a` -> type 22 gives 0x3d when DTP 21237 is loaded; bit 25 the 34 inlined settings fallbacks (28 x GlobalInfo +0x144, 6 x +0x148) take DTP 21237 / 21238 while the doppelganger flag `[[0xfadb58]+0x1244]` is set and the DTP is loaded. Without the three TU DTPs in `generalbank.drm` (data step B319_camdtp) the exe behaves as stage 51. Gates `check_veincam.py` 37 / 37, `emu_veincam.py` 4752 / 4752, `emu_mission.py` 233 / 233, `check_k2fix.py` 10 / 10, `emu_fin1008.py` 18 / 18 on the stage 52 output; `exe_patches.py check` profile `b318`; output md5 `c2b13f5faef10b10eae89ae202085c47` | played 2026-12-14 (Steam, `dlc2_goo_room`, the three DTPs in the generalbank, mouse and keyboard): hanging on the veins gives camera mode 61 and the stage counter rises (13 -> 27); with bits 24 / 25 cleared in the running game mode 1 and the camera stays much closer to the player, the counter stands still. The base game cannot reach the stage (no type 22, no doppelganger flag), not played there |
+
 ## B315_eitr - Dec 2026 (data, offline)
 
 | Build | Change | Status |

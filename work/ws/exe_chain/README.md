@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 51 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 52 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`. The MD5 of every exe the chain
@@ -26,7 +26,8 @@ produced over the git history (stage branches and mask variants included) is in 
 | B309 (the same code played 2026-12-12 on stage 46, this exe not played): the TU's hit structures (K-1) and knockback force from the companion hit records of the DLC 2 thralls in `.tucmb` | `dbea1eb7016484c6507cd391919dd7e1` | 48 `hit` |
 | B310 (played 2026-12-12): the rest of the TU's dialog accept case 8 (DLC 2 from the game without the outfit selection, new-game block, render-hold clear) in `.tucmb` | `817b2ddc362bb9adc85177b892589704` | 49 `mission` |
 | B313 (number provisional, not played): "Continue" after the DLC credits - the checkpoint of an end scene (DLC 2 `dlc2_treasure_room_cine`, DLC 1 record 9459) does not become the save snapshot, in `.tucmb` | `31e73fc7ce89edb1233c24658ef6aa69` | 50 `continue` |
-| current (B317, number provisional, not played): the game starts on PCs with more than 31 logical CPUs - the CPU count sees at most 8 CPUs there (GetProcessAffinityMask at 0x4a2238), in `.tucmb` | `6751d4f8532d387b5da06d10d5912eea` | 51 `threadcap` |
+| B317 (number provisional, not played): the game starts on PCs with more than 31 logical CPUs - the CPU count sees at most 8 CPUs there (GetProcessAffinityMask at 0x4a2238), in `.tucmb` | `6751d4f8532d387b5da06d10d5912eea` | 51 `threadcap` |
+| current (B318, number provisional, not played): the title update's camera on the DLC 2 rock veins - type 22 -> camera mode 61 and, while the doppelganger plays, the camera settings DTP 21237 / 21238 when loaded (needs the generalbank DTPs of the data step; without them = stage 51), in `.tucmb` | `c2b13f5faef10b10eae89ae202085c47` | 52 `veincam` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -108,6 +109,12 @@ Stage 51 `threadcap` has a static gate `check_threadcap.py IN50.exe NEW.exe NEW.
 `k2fix51` / `fin1008emu51` the stage 43 / 39 gates; `emu_continue.py` passes on the stage 51 output except its check of
 the mask default 0x7ffffc, so it is not listed for stage 51; detail: `work/ws/stage_threadcap/README_threadcap.md`). Its
 script assembles with clang (`asmx.py`).
+Stage 52 `veincam` has a static gate `check_veincam.py IN51.exe NEW.exe NEW.json` and a unicorn gate
+`emu_veincam.py IN51.exe NEW.exe` (the 34 camera settings fallbacks and the class tail 0x5e7e4a with made-up section
+table, GlobalInfo and tracker; GATES `veincam` / `veincamemu`; `missionemu52` runs the stage 49 unicorn gate on the stage
+52 output, the single-exe gates `k2fix52` / `fin1008emu52` the stage 43 / 39 gates; `emu_threadcap.py` and
+`emu_continue.py` pass on the stage 52 output except their own check of the mask default, so they are not listed for
+stage 52; detail: `work/ws/stage_veincam/README_veincam.md`). Its script assembles with clang (`asmx.py`).
 
 ## Stage scripts
 

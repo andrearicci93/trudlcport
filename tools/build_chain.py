@@ -131,6 +131,10 @@ STEPS = [
          what='full-screen look materials 24958 / 24356 of the DLC 2 doppelganger and thralls translated from the Xbox '
               '(PS 3610 / 3611, VS 3612 with the vertex colour, Xbox params) instead of the stand-in 405 (black end scene flashback)',
          run=[['tools/look_material_fix.py', 'fix', '{cur}', '{o}']]),
+    dict(build='B315_eitr', parent='B316_look', files=1,
+         what='co_dlc2_goo: Eitr surface 26298 (Xbox PS 2712) and refraction 26639 / 26640 (Xbox PS 2375) translated from '
+              'the Xbox shaders instead of the PC surrogates 1594 / 163 (new libs 3432 / 3431)',
+         run=[['tools/eitr_shader_fix.py', 'fix', '{cur}', '{o}']]),
 ]
 BY = {s['build']: s for s in STEPS}
 NEW_FILES = {'g_pda.drm'}       # files a step may add to the tree (B270 has none: the game used the PC g_pda before)

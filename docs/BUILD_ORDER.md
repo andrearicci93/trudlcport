@@ -34,6 +34,10 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
   libraries either way, so the two can be merged in any order (then only the parent changes). On these 6 files B295 ..
   B311 change only the two doppelganger files (B300 jump flags); checked offline on the B289 kit and on those files at
   B311 state (no B311 baseline here); not played.
+- **B315_eitr** follows B316_look (different files) and changes one file (`co_dlc2_goo.drm`) that no other step touches
+  except the fade-slot step (B314, provisional): it accepts the refraction materials on 163 or on that step's copy 3603
+  and writes the same libs after it (tested). B313 / B314 are the exe stage 50 and the fade slots, so the number is
+  provisional. Checked offline (VM, lint, D3DX9, slot and form gates); the step's output was not played.
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
   The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`),
   the RC1 test build (B306) the B304 exe (stage 46 `climb`, `ff579bbe`).
@@ -72,6 +76,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 28 | B311_modelpoint | B307 | 9 | `tools/model_point_words_fix.py fix`: 35 HInfo box / target point words of model DTPs (after B306_leftovers, which writes the 4 water wheel words of the same rule) |
 | 29 | B312_gpda | B311 | 1 (new) | step `GPDA`: pack11 `g_pda.drm` converted (`work/ws/pack_priority/conv.py 11`), `tools/ui_init_fix.py fix`, `tools/gpda_port.py build` (30 gate lines, exit 1 = nothing written), all three with the pinned Symbol map (`docs/data/symbol_base_gpda.json` + `docs/data/symbol_twins.json`) (D.gpda) |
 | 30 | B316_look | B312 | 6 | `tools/look_material_fix.py fix`: the full-screen look materials 24958 / 24356 of the DLC 2 doppelganger and thralls translated from the Xbox (new PS libraries 3610 / 3611, VS 3612 = 406 + vertex colour, 7 Xbox params of 24958) instead of the stand-in 405 (D.look; the black DLC 2 end scene flashback) |
+| 31 | B315_eitr | B316 | 1 | `tools/eitr_shader_fix.py fix`: `co_dlc2_goo` Eitr surface 26298 and refraction 26639 / 26640 drawn with pixel shaders translated from the Xbox ones (2712 -> 3432, 2375 -> 3431) instead of the PC surrogates 1594 / 163 (D.eitr) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 

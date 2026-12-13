@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B315_eitr - Dec 2026 (data, offline)
+
+| Build | Change | Status |
+|---|---|---|
+| B315_eitr | B316_look (B313 / B314 are the exe stage 50 and the fade slots, so the number is provisional) + `tools/eitr_shader_fix.py`: in `co_dlc2_goo.drm` the Eitr surface of the DLC 2 end sequence (material 26298, Xbox PS 2712) and the goo refraction (26639 / 26640, Xbox PS 2375) get pixel shaders translated from the Xbox ones (new libs 3432 / 3431, 8 slots each, odd = Xbox fade slot) instead of the PC surrogates 1594 / 163; 26298 takes the Xbox's 21 MaterialParams (PC 20). Fixed table, no pickle and no `work/` data; the PC registers come from the surrogate's CTAB, the samplers from the material records | Offline on the B292 kit tree (`co_dlc2_goo.drm` = the B289 file, md5 `af017f4e`; the steps B295..B311 name other files): `fix` 1 file, 2 groups, 16 slots PC == Xbox in the VM, f4_lint and native forms clean, interpolators written by the VS, read-back (75 sections in order, 3 materials changed), re-scan 0; slot check before 2 gaps / 3 surrogates, after 0 / 0; form check 0 hard forms; D3DX9 assembles all 16 slots (Windows). The community fork's build has the same translations (3431 the same bytecode, 3432 bit-exact in the VM, material 26298 byte-equal) and draws the end sequence right (NVIDIA, 2026-12-13); this step's output was not played |
+
 ## B316_look - Dec 2026 (data; offline)
 
 | Build | Change | Status |

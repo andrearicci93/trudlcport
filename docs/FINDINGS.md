@@ -21,6 +21,13 @@ Detail: `docs/ENGINE.md` 20.1 and 21.1.
 * PC and Xbox MaterialParams layouts differ per shader family; the mapping is a per-lib-pair permutation/compaction, derived by role signatures (`param_rules`, `work/ws/visual2/rolefix*.py`, `work/ws/contratti`). Blindly scaling them (B41) produced neon-green planks and red tints.
 * Xbox DXN (2-channel normal) textures become PC DXT5 with `x` in R, `y` in A; the translator has an option `dxn` for materials whose normal sampler isn't named `*_Normal_`.
 * DLC 1 grapple rings (`dlc1_ei_grapple_wall` 21164 / 21093, `dlc1_ei_grapple_ceiling` 20345 / 20344): the PC base ring material 16637 of `ar_ei_grapple_wall` (ShaderLibs 1704-1707, its textures) is the donor; both LODs take it whole, because the base shaders read the texture slots in the base material's roles (tested in game 2026-10-30, our build; `docs/ENGINE.md` 17.4, `tools/rule_owned.py`). B270 / B281 still carry the converted materials (offline: `check` fails on both files).
+* DLC 2 end sequence Eitr (`co_dlc2_goo`, catalogue `docs/DATA_FIXES.md` D.eitr): material 26298 (Xbox PS 2712: the CTAB of slot 0
+  declares MaterialParams[20], the fade slot 1 MaterialParams[21], so the PC material takes the Xbox's 21 vec4) and the refraction 26639 / 26640
+  (Xbox PS 2375; the engine sampler `AttenuationSampler` s15 has the same name and register on the PC) translate directly with
+  `xenos2sm3`: every constant the two shaders read (CameraPosition, TimeVector, GlobalParams, MaterialOpacity, MaterialParams)
+  has a register in the surrogate's own CTAB, so no learned name table is needed. All 16 slots equal the Xbox-register
+  translation in the VM (offline, `tools/eitr_shader_fix.py`). Before: B289 slot check 2 slot gaps (163 has no odd slots),
+  3 surrogates; after: 0 / 0.
 
 ## Model HInfo boxes and target points (model DTPs, `tools/model_point_fix.py`)
 Catalogue `docs/DATA_FIXES.md` D.modelpoint.

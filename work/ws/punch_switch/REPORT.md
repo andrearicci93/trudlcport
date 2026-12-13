@@ -1,7 +1,10 @@
 # DLC 2 punch switch: the hit lands, then the game crashes in the primitive build
 
-Status: the crash and its call chain are **in game** (two runs) and **offline** (two identical dumps plus
-the code). Where the bad word is read from is a **hypothesis** (see the end).
+Status: the crash and its call chain are **in game** (two runs) and **offline** (two identical dumps
+plus the code). The crashing record is **offline** the `dlc_fx_bloom` DTP 26699 record 3 read at the PC
+stride: the value is byte for byte the one the dump shows. That the switch's effect object is the bloom
+object is the remaining **hypothesis**: the dumps do not contain the process heap, so the loaded record
+could not be read back.
 
 ## Result
 
@@ -10,8 +13,10 @@ With the model-point word of PR #109 applied to `dlc2_uo_punch_switch` (DTP 2555
 the game freezes and then exits with an access violation. Two runs, two dumps, identical fault.
 
 The installed DRM was byte-identical to PR #109's "after" file (md5 `50b4018e…`), so this is not a bad
-patch: the target-point fix does exactly what the PR says, and it exposes a second, independent fault.
-**PR #109 is necessary but not sufficient**: shipping it alone makes this switch crash on hit.
+patch: the target-point fix does exactly what the PR says. It exposes a **pre-existing data bug** that
+only fires once the hit connects: the effect node the hit spawns reads a record list that the PC
+conversion left at the Xbox length. The fix for that list already exists (B306_leftovers, #75); the
+install used for this test predates it.
 
 ## Fault
 
@@ -78,26 +83,61 @@ The submit function only draws the node when `[node+0x4c] != 0` (`0x546dd2`), so
 material" sentinel and is skipped safely. Here the record provided `1`, which is not a pointer, and the
 primitive constructor dereferences it unconditionally.
 
-## What is still open (hypothesis)
+## Root cause (offline, exact byte match)
 
-The record word `+0x1c` is `1`. Two data-side candidates remain:
+A read-only scan of the 259 installed DRMs finds exactly one record list that is still stored at the
+Xbox length: `dlc_fx_bloom` DTP 26699, the list B278 left out because its section has to grow (4
+records, section 1 064 bytes). The PC engine still reads it at 0x28 bytes per record:
 
-1. The effect track selects a record beyond the list: `+0x38` points at a table whose count (`u16` at
-   `+0x34` of the same DTP head) is smaller than the index, so the reader walks into the next block.
-2. The word is a material / DTP id that the base game leaves at `0` in this position, so the PC code
-   never exercised the "has a material" branch before this DLC 2 record; the id is not resolved to a
-   pointer on the way in.
+```
+list at 0xa0, count 4, next block 0x130
+records (0x24 each) end at 0x130; 4 * 0x28 would end at 0x140
+0x130: 32 d8 7c 42  01 00 00 00  00 00 ff ff  81 ff 00 00
+```
 
-The switch's own object-data DTP (24400) does have a record list at `+0x34`/`+0x38` (count 1, one
-0x28-byte record at `+0x130`), but that record holds `+0x1c = 0`, so the crashing record is **not** that
-one. The next step is to log `[object+0x38]`, the index and the selected record at `0x535cc0` (or to
-compare the effect track with the Xbox `pack11` copy) to tell the two candidates apart.
+Record 3 at PC stride starts at `0xa0 + 3 * 0x28 = 0x118`; its `+0x1c` field is the dword at `0x134`,
+inside the first bytes of the next block:
 
-## Reproducing the check
+```
+0x134: 01 00 00 00  =  1   <-- exactly the value the dump dereferences
+```
+
+The same record read with the real Xbox length (0x24) has `+0x18..+0x23 = 0` in all four records, and
+`+0x1c = 0`, which is the safe "no material" value. The dword at `0x130` is the float `0x427cd832`
+(63.2), so the misread record also gets a plausible float at `+0x18`; only the `+0x1c` word turns into
+the crash.
+
+The switch's own object-data DTP (24400) does have a correct list (`+0x34` count 1, `+0x38` pointer
+0x130, stride 0x28) and that record's `+0x1c = 0`, so the switch's own record cannot produce the
+crash. The two other 0x28 reads in the bloom section that also land on a `1` (`k = 10`, `k = 14`) are
+past the 4-record list; index 3 is the in-range one.
+
+The installed `dlc_fx_bloom.drm` is `12bf3fff…`, the pre-B306 file. B306_leftovers (#75,
+`tools/model_reclist_stride_fix.py`) re-spaces this list to 0x28, widens the section 1 064 -> 1 080
+bytes, moves the later pointers, and was tested in game on 2026-12-11 (loads, no visible change).
+
+The dumps are Windows minidumps without the process heap (the record at `0x0574e180` is not present),
+so the loaded bloom bytes cannot be read back from them. The section has no relocations inside
+`0xa0..0x160`, so if the bloom object exists, the in-memory list is the file's list.
+
+## What is still to confirm
+
+1. Install the B306 data (RC1) or just the fixed bloom DRM, then punch the switch again. With the
+   re-spaced record, `+0x1c` is `0` and the node is skipped instead of dereferenced; the crash should
+   be gone.
+2. If it still crashes, log at `0x535cc0` the object, `[object+0x34]` count, `[object+0x38]` table,
+   the index and the selected record. That settles whether the object is the bloom object or a
+   runtime table that is not a DTP list.
+
+## Reproducing the checks
 
 `work/ws/punch_switch/check_crash.py DUMP [DUMP …]` re-reads the dumps (read-only, uses
 `tools/minidump_read.py`) and exits 0 only when every dump shows this fault: `c0000005`, `eip 0x005031ee`,
 bytes `8b 48 04`, `eax = 1`. It is a guard against re-testing a different build: any other fault address
 or value is reported and the script exits 1.
+
+`work/ws/punch_switch/check_bloom.py DRM [DRM …]` reads a `dlc_fx_bloom.drm` (read-only) and prints the
+record list state: the 0x24 (broken) or 0x28 (fixed) stride, and the `+0x1c` word of every record as the
+PC reads it. On the install above it reports record 3 with `+0x1c = 1`.
 
 The dumps themselves are Windows crash dumps and are not part of the repository.

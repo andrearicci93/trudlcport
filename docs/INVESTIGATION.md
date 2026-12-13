@@ -170,9 +170,13 @@ argument is the `[node+0x4c]` word of an effect node (`0x535cc0` copies `record+
 `0x546340 -> 0x53ef30 -> 0x502750 -> 0x503fa0 -> 0x503990 -> 0x502ff0` passes it straight through. `0x546340` draws the
 node only when `[node+0x4c] != 0`, so `0` is the safe "no material" value; `1` is dereferenced. Detail and the
 read-only dump checker: `work/ws/punch_switch/`.
-**Open:** the record word is `1`. Either the effect track selects a record past the end of the list at `[object+0x38]`
-(count `u16 +0x34`) or `+0x1c` is an id the PC data never resolves (the switch's own DTP 24400 list has one record with
-`+0x1c = 0`, so it is not that record). Log `[object+0x38]`, the index and the record at `0x535cc0`, or compare the
-effect track with the Xbox `pack11` copy.
-**Next:** do not ship #109 alone for this switch; find whether the conversion (effect-track index / `+0x1c` word) or the
-missing exe-side check is the right lever, then test the hit in game.
+**Root cause (offline, exact):** the word comes from the one record list still at the Xbox length in the installed
+tree, `dlc_fx_bloom` DTP 26699 (4 records at `0xa0`, next block `0x130`, the list B278 left out; the switch's own DTP
+24400 list is correct, one record with `+0x1c = 0`). Read at the PC stride, record 3 starts at `0x118` and its `+0x1c`
+is the dword at `0x134`: `01 00 00 00`, byte for byte the value the dump dereferences. With the real 0x24 length all
+four records have `+0x18..+0x23 = 0`. The fix already exists: B306_leftovers (#75, `tools/model_reclist_stride_fix.py`)
+re-spaces the list to 0x28 and widens the section 1 064 -> 1 080 bytes; the test install predates it (`dlc_fx_bloom`
+md5 `12bf3fff…` instead of `f89f1a9e…`). The dumps have no process heap, so the loaded record itself was not read.
+**Next:** install the B306 data (RC1) or only the fixed bloom DRM and punch the switch again. If it still crashes, log
+the object, `[object+0x34]` count, `[object+0x38]` table, the index and the record at `0x535cc0`. #109 itself is fine;
+it exposes this pre-B306 data bug, it does not cause it.

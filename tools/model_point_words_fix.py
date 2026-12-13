@@ -117,6 +117,14 @@ def plan_pair(XD, PD, st):
     return out, odd
 
 
+def shown(path):
+    """path for the report: relative to the working directory, or absolute when it is on another drive"""
+    try:
+        return os.path.relpath(path)
+    except ValueError:
+        return os.path.abspath(path)
+
+
 def drms(tree):
     for r, _, fs in os.walk(tree):
         for f in sorted(fs):
@@ -185,7 +193,7 @@ def run_tree(tree, write, report, out_dir=None):
         print('%s: written, md5 %s (before %s)' % (rel, hashlib.md5(out).hexdigest(), hashlib.md5(raw).hexdigest()))
     for k in sorted(st): print('  %-60s %d' % (k, st[k]))
     if report:
-        json.dump(dict(tree=os.path.relpath(tree), write=write, out=out_dir and os.path.relpath(out_dir), stats=dict(st),
+        json.dump(dict(tree=shown(tree), write=write, out=out_dir and shown(out_dir), stats=dict(st),
                        rows=rows, not_explained=odd_rows), open(report, 'w'), indent=1)
     return st, bad, written
 

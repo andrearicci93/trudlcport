@@ -1262,6 +1262,19 @@ def u16_path_arrays(xd, xrl, d, rel):
     return out, left
 
 
+COUNT_FORMS = (('raw', 'Xbox byte order'), ('s16', 'u16 halves swapped (s16 / id16)'), ('b2s16', 'second u16 swapped (b2s16)'),
+               ('s16b2', 'first u16 swapped (s16b2)'))
+
+
+def count_form(built, xw):
+    """the converter class that turned the Xbox count word xw (big-endian) into the built word, by name; None = the built
+    word is no byte order of the Xbox word (another value). s32 = already little-endian, not asked here."""
+    import generic_learn as G
+    for c, name in COUNT_FORMS:
+        if built == G.perm(xw, c): return name
+    return None
+
+
 def u16_paths(d, rel, xs, st, risk, sid):
     """crash 2026-11-14 20:33 (new base game after the intro, tru.exe +0xc94ac):
     the converter swaps the words of these u16 path arrays as s32 and keeps the Xbox values (finding 43); the stage-2b
@@ -1279,13 +1292,19 @@ def u16_paths(d, rel, xs, st, risk, sid):
     # such an array (a record {u32 a, u32 n, u16 *path, u16[n]} of a widget list, 3347 member #20 userType 361) kept the
     # Xbox byte order in 6 records (n = 2 read as 0x02000000; the converter swapped only the first record of the list,
     # the pointer target) - 0x4d08e0 then walks past the path. Every array count = the Xbox count, little-endian.
+    # The Script walker labels none of these 6 count words, so the converter takes their class from the local generic
+    # mask (work/generic/mask_table.pkl or mask_best.npz, coarse key): a mask learned with a 7 500-entry Symbol map says
+    # raw (00000002), one learned with a ~13 800-entry map says id16b:100 (00000200, the two u16 halves swapped; review
+    # of #110, 2026-12-13). The rule takes any byte order of the Xbox count (count_form), so the step does not depend on
+    # that table; a word that is no byte order of the Xbox count is kept and gate (6) stops.
     xd = xs['data']; xr = R.parse(xs['reloc'], 'be'); xptr = set(xr.pointer_offsets()); bptr = set(rel.pointer_offsets())
     for co, n, t, words in arrays(xd, xr):
         if co in xptr or co in bptr or co + 4 > len(d): continue
         cur = struct.unpack_from('<I', d, co)[0]
         if cur == n: st['u16 array counts right'] += 1; continue
-        if bytes(d[co:co + 4]) == xd[co:co + 4]:
-            struct.pack_into('<I', d, co, n); st['u16 array counts: Xbox byte order -> little-endian'] += 1; st['init words changed'] += 1
+        form = count_form(bytes(d[co:co + 4]), xd[co:co + 4])
+        if form is not None:
+            struct.pack_into('<I', d, co, n); st['u16 array counts: %s -> little-endian' % form] += 1; st['init words changed'] += 1
         else:
             risk.append('%d +0x%x: u16 array count %d, built word %s - kept' % (sid, co, n, bytes(d[co:co + 4]).hex()))
             st['u16 array counts with another value (kept)'] += 1

@@ -24,9 +24,13 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 - **B311_modelpoint** needs B306_leftovers (#75) before it: on B289 alone it would also write the 4 water wheel words
   that B306 writes (the same file byte for byte). Its parent is B307_ring (the two steps change different files). The
   words were read in game in the fork's build (2026-12-12); the step's output was not played as a whole.
-- **B315_eitr** changes one file (`co_dlc2_goo.drm`) that no other step touches except the fade-slot step (B314,
-  provisional): it accepts the refraction materials on 163 or on that step's copy 3603 and writes the same libs after it (tested).
-  B312..B314 are taken by open pull requests (#110 PDA port, the exe stage 50, the fade slots), so the number is
+- **B312_gpda** follows B311_modelpoint (number provisional; it was first written on B306 and changes none of the files
+  of B307..B311, so a data step merged before it only becomes its `parent`). It is the first step
+  that **adds** a file: `g_pda.drm`, the PDA, ported from pack11 by `tools/gpda_port.py` (the trees up to B311 have none,
+  the game loads the PC `g_pda` of `patch.000`). `tools/uidebugtext_fix.py` never plans `g_pda.drm`.
+- **B315_eitr** follows B312_gpda (different files) and changes one file (`co_dlc2_goo.drm`) that no other step touches
+  except the fade-slot step (B314, provisional): it accepts the refraction materials on 163 or on that step's copy 3603
+  and writes the same libs after it (tested). B313 / B314 are the exe stage 50 and the fade slots, so the number is
   provisional. Checked offline (VM, lint, D3DX9, slot and form gates); the step's output was not played.
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
   The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`),
@@ -64,7 +68,8 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 26 | B306_leftovers | B305 | 3 | `tools/model_reclist_stride_fix.py fix` (`dlc_fx_bloom` record list 0x24 -> 0x28), `tools/record_index_word_fix.py fix` (4 water wheel index words), `tools/soundplex_sequence_fix.py fix` (2 crushers Sequence words) |
 | 27 | B307_ring | B306 | 2 | `RING` = `tools/rule_owned.py apply`: DLC 1 grapple ring materials 21164 / 21093 (`dlc1_ei_grapple_wall`) and 20345 / 20344 (`dlc1_ei_grapple_ceiling`) = the PC base ring material 16637 with its ShaderLibs 1704-1707 and textures (D.owned.ring, #93) |
 | 28 | B311_modelpoint | B307 | 9 | `tools/model_point_words_fix.py fix`: 35 HInfo box / target point words of model DTPs (after B306_leftovers, which writes the 4 water wheel words of the same rule) |
-| 29 | B315_eitr | B311 | 1 | `tools/eitr_shader_fix.py fix`: `co_dlc2_goo` Eitr surface 26298 and refraction 26639 / 26640 drawn with pixel shaders translated from the Xbox ones (2712 -> 3432, 2375 -> 3431) instead of the PC surrogates 1594 / 163 (D.eitr) |
+| 29 | B312_gpda | B311 | 1 (new) | step `GPDA`: pack11 `g_pda.drm` converted (`work/ws/pack_priority/conv.py 11`), `tools/ui_init_fix.py fix`, `tools/gpda_port.py build` (30 gate lines, exit 1 = nothing written), all three with the pinned Symbol map (`docs/data/symbol_base_gpda.json` + `docs/data/symbol_twins.json`) (D.gpda) |
+| 30 | B315_eitr | B312 | 1 | `tools/eitr_shader_fix.py fix`: `co_dlc2_goo` Eitr surface 26298 and refraction 26639 / 26640 drawn with pixel shaders translated from the Xbox ones (2712 -> 3432, 2375 -> 3431) instead of the PC surrogates 1594 / 163 (D.eitr) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 

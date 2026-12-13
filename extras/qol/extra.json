@@ -2,22 +2,16 @@
   "id": "qol",
   "name": "TruQoL",
   "version": "0.1.1",
-  "category": "parity",
-  "category_note": "The AGENTS.md table calls this feature qol (it changes how the PC game runs, not content or picture); extras_check.py accepts parity / enhancement only, so parity is a placeholder until the maintainer decides. Requested as a default-on extra for RC1 (issue #7). The CPU thread cap of 0.1.0 is not part of this extra: it moves into the core as an exe chain stage.",
+  "category": "qol",
+  "category_note": "Requested as a default-on extra for RC1 (issue #7). The CPU thread cap of 0.1.0 is not part of this extra: it is exe chain stage 51 in the core (#126).",
   "default": "on",
+  "authors": [{"name": "LukasKurthRocks", "github": "LukasKurthRocks", "role": "plugin (TruQoL frame limiter)"}],
+  "license": "MIT",
   "source": {
     "repo": "https://github.com/LukasKurthRocks/tomb-raider-underworld-dlc-pc",
-    "branch": "windows",
-    "repo_note": "TODO: today the source lives in the windows branch of the fork; it moves to its own repository with releases later",
+    "commit": "0a533a8bb9552686ca00cc560693f5bcac81a0b9",
     "path": "src/asi/TruQoLMin",
-    "tag": "TODO: release tag of TruQoL 0.1.1 (no release yet)",
-    "commit": "TODO: commit of that tag",
-    "asset": "TODO: release asset name (none yet: the plugin is built on the player's PC from extras/qol/src)",
-    "sha256": "TODO: SHA-256 of the release asset",
-    "sites_path": "TODO: path of this site list inside that repository at the tag",
-    "copy_in_this_repo": "extras/qol/src (TruQoL.cpp, TruQoL.ini, README.md)",
-    "author": "the TruQoL authors (fork of this repository)",
-    "licence": "MIT (as this repository)"
+    "note": "the fork's branch windows at TruQoL 0.1.1; no release asset yet (the plugin is built from extras/qol/src), TruQoL moves to its own repository with releases later"
   },
   "exe": "steamless-56d1ce2d",
   "tested": [

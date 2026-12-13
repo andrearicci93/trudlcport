@@ -8,6 +8,12 @@
 |---|---|---|
 | B313 exe | B310 exe (stage 49 `mission`) + exe chain stage 50 `continue` (`work/ws/stage_continue/patch_continue.py`, catalogue entry `ours.continue`): "Continue" after the DLC credits no longer starts in the end-scene set. The last scene of DLC 2 (`dlc2_treasure_room_cine`, checkpoints 12163 / 12164) and of DLC 1 (`dlc_treasureroom`, record 9459) sets a checkpoint on its own `cinematic_object`; behind bits 21 / 22 of the `.tucmb` mask (default 0x1ffffc -> 0x7ffffc, tested in byte 0x1243002) the checkpoint handler skips `SAVE_SaveGame(0)` for these records (site 0x6a1e0b, code 0x1243c60, 137 B; unit names 0x1243110 / 0x1243130; diagnostics cells 0x1243098 / 0x124309c), so the snapshot, "Continue" and the countdown autosave keep the checkpoint before the end scene. A clear bit = the stage 49 behaviour. Gates `check_continue.py` 32 / 32, `emu_continue.py` 1731 / 1731, `emu_mission.py` 233 / 233, `check_k2fix.py` 10 / 10, `emu_fin1008.py` 18 / 18 on the stage 50 output; `exe_patches.py check` profile `b313`; output md5 `31e73fc7ce89edb1233c24658ef6aa69` | offline (the bug itself seen in game 2026-12-13 on stage 49 without plugins; the same rule ran as a run-time plugin in the fork) |
 
+## B307_ring - Dec 2026 (build chain step for #93)
+
+| Build | Change | Status |
+|---|---|---|
+| B307_ring | B306_leftovers + the ring rule of #93 as a step of `tools/build_chain.py` (special command `RING` = `tools/rule_owned.py apply`, run below `work/rebuild` as its output guard requires, the two files then put into the tree): `dlc1_ei_grapple_wall` materials 21164 / 21093 and `dlc1_ei_grapple_ceiling` 20345 / 20344 = the PC base ring material 16637 with its ShaderLibs 1704-1707 and textures, the ShaderLibs only the replaced materials used dropped. Before, the chain went from B306 to B311 without it, so a chain build kept the flat yellow rings (#113). B311_modelpoint now has B307_ring as parent (different files) | Offline: `build_chain.py list` 28 steps; on stand-in baselines from the B289 kit (289 files) `check` B307_ring ok (2 files) and `replay B307_ring` 289 files = expected, 0 differ; the ring files `c5bed9f3` -> `dff2de74` (wall) and `371555ea` -> `d528f53e` (ceiling), the same md5 as a direct `rule_owned.py apply` on the kit (2026-12-12); `rule_owned.py check` FAIL before, PASS after; `import_audit.py` 216 files, 0 MISSING. In game: the maintainer played the hand-derived B307 rings (#93, 2026-12-13); the chain step's output not played |
+
 ## B310_mission - Dec 2026 (exe only; the same code played as stage 48)
 
 | Build | Change | Status |
@@ -119,6 +125,12 @@
 | Area | Change | Status |
 |---|---|---|
 | Symbols | `tools/dlc_generic.py` takes the DLC-new Symbol rule from `docs/data/dlc_symbol_shift.json` (Xbox max 16348, PC max 16828, shift 480, fixed pair 16348 -> 10718) instead of the learned map's maxima, so the project and the community fork write the same DLC Symbol values. Same output as before on our map | Offline: `DlcIds.sym` equal on all 65 536 values; a map without 16348 now gives the same table (before: 49 186 values one higher, plus 16348 itself; on the fork's map also one guessed base Symbol that had taken PC 10718, which now gets 40000 + Xbox id, as two Xbox Symbols must not share one PC name) |
+
+## B311, Dec 2026 (Windows; the words read in game)
+
+| Build | Change | Status |
+|---|---|---|
+| B311_modelpoint | B306_leftovers (#75; B307..B310 are taken by open pull requests #93 / #104 and the exe stages 48 / 49, so the number is provisional) + `tools/model_point_words_fix.py`: the HInfo box / target point words of model DTPs in the byte order of the 40 `model_point_fix` rules, with HB / HC arrays walked on their 16-byte stride (`model_point_fix.elements(strided=True)`; the converter hook keeps the default). 35 words in 9 DRMs: `dlc1_uo_pillory` 11 (HB `+0x30`), `dlc1_uo_sewer_gate` 1, `dlc2_uo_machine_column` 14, `dlc2_uo_goo_grinder` 3, `dlc2_uo_goo_converter_ball` 2, `dlc2_uo_piston_a` 1, `dlc2_uo_corkscrew_200cm` 1, `dlc2_uo_capsuleadren_switch` 1 and `dlc2_uo_punch_switch` 1 (target point `+0x00`) | Offline: `proof` 1 055 base model pairs, the 40 rules learned again = the fixed table, 0 against, 0 words changed on the real PC bytes; on the B289 kit `scan` 39 words in 10 DRMs, `fix` 10 files, 0 refused, re-scan 0, only the logged words differ (headers, relocations, sizes equal), the other 279 files untouched; the 4 water wheel words are the ones B306 writes (same md5 `6392717c`), after B306 the water wheel scans 0. In game on the fork's build: the pillory gap (2026-11-28) is gone there with these words; checked in game 2026-12-12: the words in memory (punch switch target point seg 0 / TYPE 1, machine column boxes); using the punch switch not checked yet. `build_chain.py check` / `replay B311_modelpoint` not run (no baselines here) |
 
 ## B306, Dec 2026 (Windows; tested in game: the three files load)
 

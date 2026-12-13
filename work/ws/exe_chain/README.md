@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 49 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 50 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`.
@@ -22,7 +22,8 @@ reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain
 | B304 (not played): the TU's three published climbing fixes (ledge corner, jump targets on vertical segments, edge probe) in `.tuclb` | `ff579bbe84db3413b6e8e6a8b2b8bb48` | 46 `climb` |
 | B308 (not played): the DLC 2 shadow power also held with the pad (RB / LB) as the TU, Left Shift unchanged; code in `.tufin` 0x1242f80 | `7c2b414cb52a98e2d877d8efebc1b4e0` | 47 `padshadow` |
 | B309 (the same code played 2026-12-12 on stage 46, this exe not played): the TU's hit structures (K-1) and knockback force from the companion hit records of the DLC 2 thralls in `.tucmb` | `dbea1eb7016484c6507cd391919dd7e1` | 48 `hit` |
-| current (B310, played 2026-12-12): the rest of the TU's dialog accept case 8 (DLC 2 from the game without the outfit selection, new-game block, render-hold clear) in `.tucmb` | `817b2ddc362bb9adc85177b892589704` | 49 `mission` |
+| B310 (played 2026-12-12): the rest of the TU's dialog accept case 8 (DLC 2 from the game without the outfit selection, new-game block, render-hold clear) in `.tucmb` | `817b2ddc362bb9adc85177b892589704` | 49 `mission` |
+| current (B312, number provisional, not played): "Continue" after the DLC credits - the checkpoint of an end scene (DLC 2 `dlc2_treasure_room_cine`, DLC 1 record 9459) does not become the save snapshot, in `.tucmb` | `31e73fc7ce89edb1233c24658ef6aa69` | 50 `continue` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -94,6 +95,10 @@ NEW.exe` (GATES `mission` / `missionemu`; `hitemu49` / `climbemu49` / `meleeemu4
 43 / 39 gates; detail: `work/ws/stage_combat/README_mission.md`). `emu_difmedium.py` stops at 0x77e8cd, inside the site
 stage 49 replaces, so it does not run on stage 49; `emu_mission.py` part 3 checks the stage 42 fields there. Its script
 assembles with clang (`asmx.py`).
+Stage 50 `continue` has a static gate `check_continue.py IN49.exe NEW.exe NEW.json` and a unicorn gate `emu_continue.py
+IN49.exe NEW.exe` (GATES `continue` / `continueemu`; `missionemu50` runs the stage 49 unicorn gate on the stage 50
+output, the single-exe gates `k2fix50` / `fin1008emu50` the stage 43 / 39 gates; detail:
+`work/ws/stage_continue/README_continue.md`). Its script assembles with clang (`asmx.py`).
 
 ## Stage scripts
 

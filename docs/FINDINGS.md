@@ -22,6 +22,22 @@ Detail: `docs/ENGINE.md` 20.1 and 21.1.
 * Xbox DXN (2-channel normal) textures become PC DXT5 with `x` in R, `y` in A; the translator has an option `dxn` for materials whose normal sampler isn't named `*_Normal_`.
 * DLC 1 grapple rings (`dlc1_ei_grapple_wall` 21164 / 21093, `dlc1_ei_grapple_ceiling` 20345 / 20344): the PC base ring material 16637 of `ar_ei_grapple_wall` (ShaderLibs 1704-1707, its textures) is the donor; both LODs take it whole, because the base shaders read the texture slots in the base material's roles (tested in game 2026-10-30, our build; `docs/ENGINE.md` 17.4, `tools/rule_owned.py`). B270 / B281 still carry the converted materials (offline: `check` fails on both files).
 
+## Model HInfo boxes and target points (model DTPs, `tools/model_point_fix.py`)
+Catalogue `docs/DATA_FIXES.md` D.modelpoint.
+* HB boxes (68 B) and HC capsules (56 B) in arrays of more than one element sit on a 16-byte stride (0x50 / 0x40 apart):
+  base game HB 163 strided arrays / 0 packed, HC 12 / 0; HS spheres are packed. Walking the stride more than doubles the elements
+  of the 1 057 base Xbox model DTPs (925 -> 2 058); learned on the 1 055 base pairs this gives 40 (kind, word) rules, each with one byte order, 0 against
+  (e.g. HB `+0x30` s16b2 1 491 informative samples, HB `+0x28` s32 634, HB `+0x3c` b2s16 962, HB `+0x40` raw 51,
+  target point `+0x00` u16 pair 58); applied to the real PC bytes of all 1 055 base pairs they change 0 words.
+* `dlc1_uo_pillory` DTP 20626 (24 boxes, all with the same Xbox `+0x30` word `11 00 00 00`): boxes 0..12 are right in B289,
+  boxes 13..23 keep `11 00 00 00`, so the flags read 0x0011. In game on the fork's build (2026-11-28) Lara walked into the
+  pillar exactly on the 165 degree arc of boxes 13..23; with the words fixed the collision holds.
+* Target point word `+0x00` is {u16 seg, u16 TYPE}; the PC reads TYPE with `movzx eax, word [pt+2]` (0x71690d) and
+  `TYPE & 1` gives the target flags. The two DLC 2 switches carry seg 1 / TYPE 0 in B289. In game 2026-12-12 on the
+  fork's build (words fixed) the punch switch's target point reads seg 0 / TYPE 1 in memory and the machine column boxes
+  hold the fixed words; using the switch was not checked yet.
+* The target point id (`+0x1c`) is a platform enum and stays out of these rules (`model_point_fix.SKIP`).
+
 ## Particle and light record bytes
 Detail: `docs/ENGINE.md` 4.1 and 5.1.
 * Particle records (0x17c B, object data DTP `[+0x10]`, count u16 `+0x0c`): 66 of 95 word offsets have one byte class on all base objects (471 objects, 11 032 records, 328 877 informative samples, 0 against; offline, `tools/particle_light_bytes_fix.py proof`). B281: `+0x004` (raw) swapped as u32 in 4 records each of `dlc1_uo_raft_bridge` / `dlc1_uo_raft_bridge_spawned` (8 words); `fix` then `scan` exit 0 (offline).

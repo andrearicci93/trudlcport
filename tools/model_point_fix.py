@@ -10,7 +10,8 @@ Structures (model header: {u32 nseg @4, ptr seg[] @0xc} ... {u32 n @0x5c, ptr @0
   HS/HB/HC  HInfo hit spheres (36 B), boxes (68 B), capsules (56 B): {u16 flags, u8 id, u8 rank, ...} etc.
 Rules: per (kind, word offset) the byte permutation that ALL informative base pairs agree on (>= MIN_N informative samples), learned on
 the 1055 base model DTP pairs (same size, same internal relocs); arrays are used only when the element size is provable
-(next reloc target - array == n * size).  A word is rewritten only if every permutation still consistent with the rule gives the same
+(next reloc target - array == n * size; with strided=True also the HB / HC 16-byte stride, see elements() and
+tools/model_point_words_fix.py, the build step for finished trees).  A word is rewritten only if every permutation still consistent with the rule gives the same
 bytes (ambiguity -> left alone).  Pointer / id-reloc slots are never touched.
 Usage:
   tools/venv/bin/python -I tools/model_point_fix.py learn            -> work/chain_aim/model_point_rules.pkl (+ 2-fold held-out report)
@@ -35,8 +36,14 @@ TP_SIZE = 32
 def perm(w, p): return bytes(w[j] for j in PERMS[p])
 def cls(xw, pw): return frozenset(n for n in NAMES if perm(xw, n) == pw)
 
-def elements(xd, rel):
-    """yield (kind, element offset, element size) for every provable TP / HInfo element of a model DTP (Xbox data)"""
+STRIDED = {'HB', 'HC'}                                        # HInfo kinds whose multi-element arrays use a 16-byte stride
+
+def elements(xd, rel, strided=False):
+    """yield (kind, element offset, element size) for every provable TP / HInfo element of a model DTP (Xbox data).
+    strided=True also takes HB / HC arrays of more than one element laid out on a 16-byte stride (HB 68 B -> 0x50 apart,
+    HC 56 B -> 0x40): span = (count - 1) * stride + size. Base game: HB 163 strided / 0 packed, HC 12 / 0; HS arrays are
+    packed (38 with count > 1), a strided HS match is a coincidence. Used by tools/model_point_words_fix.py; the
+    converter hook (fix_section from dlc_generic) keeps the default."""
     if xd[:4] != MAGIC or len(xd) < 0x80: return
     it = dict(rel.internal)
     tg = sorted(set(it.values()) | {len(xd)})
@@ -51,8 +58,13 @@ def elements(xd, rel):
         if h is None or h + 0x28 > len(xd): continue
         for k, (kind, es) in HSIZE.items():
             c = struct.unpack_from('>I', xd, h + 8 * k)[0]; a = it.get(h + 8 * k + 4)
-            if not c or a is None or nxt(a) - a != es * c: continue
-            for q in range(c): yield kind, a + es * q, es
+            if not c or a is None: continue
+            span = nxt(a) - a; st = es
+            if span != es * c:
+                st = (es + 15) & ~15
+                if not strided or kind not in STRIDED or c < 2 or span != (c - 1) * st + es: continue
+            if a + (c - 1) * st + es > len(xd): continue
+            for q in range(c): yield kind, a + st * q, es
 
 def base_pairs():
     import generic_store, dlc_generic as DG
@@ -67,11 +79,11 @@ def base_pairs():
         out.append((x, xb['src'], xb['data'], rel, pc['data']))
     return out
 
-def stats(pairs):
+def stats(pairs, strided=False):
     stat = collections.defaultdict(collections.Counter)
     for x, src, xd, rel, pd in pairs:
         slots = set(rel.pointer_offsets()) | set(rel.id_offsets())
-        for kind, e, es in elements(xd, rel):
+        for kind, e, es in elements(xd, rel, strided):
             for off in range(0, es, 4):
                 o = e + off
                 if o in slots or o + 4 > len(xd): continue
@@ -117,14 +129,15 @@ def rules():
     if _RL is None: _RL = pickle.load(open(RULES, 'rb'))['rules']
     return _RL
 
-def fix_section(xd, xrel, pd, rl=None):
-    """xd: Xbox data, xrel: parsed BE reloc (or raw blob), pd: PC bytes (same size). -> (new PC bytes, log[(kind, off, elem, old, new, perm)])"""
+def fix_section(xd, xrel, pd, rl=None, strided=False):
+    """xd: Xbox data, xrel: parsed BE reloc (or raw blob), pd: PC bytes (same size). -> (new PC bytes, log[(kind, off, elem, old, new, perm)])
+    strided: see elements()"""
     if isinstance(xrel, (bytes, bytearray)): xrel = R.parse(xrel, 'be')
     if xd[:4] != MAGIC or len(pd) != len(xd): return pd, []
     rl = rules() if rl is None else rl
     out = bytearray(pd); log = []
     slots = set(xrel.pointer_offsets()) | set(xrel.id_offsets())
-    for kind, e, es in elements(xd, xrel):
+    for kind, e, es in elements(xd, xrel, strided):
         for off in range(0, es, 4):
             r = rl.get((kind, off)); o = e + off
             if r is None or o in slots or o + 4 > len(xd): continue

@@ -377,3 +377,10 @@ Tool: `tools/base_twin_check.py TREE` (read-only).
   were wrong in B291 and are covered by `tools/ui_init_fix.py` (B292), not by this check.
 * The harness was sanity-checked on a copy of `dlc_caverns`: one changed word in an unchanged base copy and one u16-swapped
   word in a checked DLC-changed section are each reported (exit 1).
+## Shadow power from the pad (stage 47 `padshadow`, offline, Dec 2026)
+* Offline (TU code): the TU shadow update `0x823d7a10` turns the DLC 2 shadow power on while input record 141 or 145 is
+  held (`0x823d7b6c..0x823d7b98`, bit 4 of `[[[0x8286dd90]+0x18]]` +0x1a70 / +0x1b30), with no window-focus test.
+* Offline (data): records 141 / 145 are bound in the TU to the pad sources of RB / LB (32 / 33); on the PC these sources feed
+  only records 22 / 21 (`work/ws/stage_padshadow/inputmap_evidence.py` 4 / 4).
+* Offline (code): the port's `sh_held` read only the Shift key; exe chain stage 47 `padshadow` adds the pad records 22 / 21
+  without a focus test and keeps Shift with it (`check_padshadow.py`, `emu_padshadow.py`). Not played; ENGINE 21.2.

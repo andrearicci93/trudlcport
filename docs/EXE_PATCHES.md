@@ -75,6 +75,7 @@ fixes); the origin (TU, conversion, upstream) is a separate column.
 | B301 | `2b8fe4493979c6b4d555f164d9a28eb7` | B303 + `ours.death`: chain stage 44 `death` (`work/ws/stage_combat/patch_death.py`); not played | `b301` |
 | B302 | `9b92cf01635594c5a9c91c39fd57b61b` | B301 + `ours.melee`: chain stage 45 `melee` (`work/ws/stage_combat/patch_melee.py`); not played | `b302` |
 | B304 | `ff579bbe84db3413b6e8e6a8b2b8bb48` | B302 + `ours.climb`: chain stage 46 `climb` (`work/ws/stage_climb/patch_climb.py`); not played | `b304` |
+| B308 | `7c2b414cb52a98e2d877d8efebc1b4e0` | B304 + `ours.padshadow`: chain stage 47 `padshadow` (`work/ws/stage_padshadow/patch_padshadow.py`); not played | `b308` |
 
 Every profile was rebuilt in our fork on 2026-12-01 from the Steamless output and the catalogue sites, byte for byte
 (md5 MATCH: `build_exe_sh` `f47814ff`, `b138` `5560abac`, `b270` `2b7ee74c`, `b274` `eee91f78`, `ours` `6f795ed4`,
@@ -169,6 +170,7 @@ in the fork (upstream played B270 in its VM).
 | ours.death | 0x6203e4 5, 0x6203fb 5, 0x63ad82 7, 0x65b181 6, 0x6824b9 5, 0x6826d3 5, 0x858c90 4, 0x85b0fc 4, 0x85b104 4, 0x85b15c 4, `.tucmb` 0x1243000 4096 | TU | DLC 2: the thralls' companion (child data type 0x3d) drives notifications 33 / 34 / 38 for the level scripts (hall02 finisher hint), the regeneration list, the Land landing and T5 in the TU; PC 1.1 has none | death / B301 | the TU's death chain behind bits 8..13 of the `.tucmb` mask (default 0xfc -> 0x3ffc): 33 at the death check / T2, 34 after the RegenerateDeath Exit, finisher kind 7 + 38, companion regeneration list, Land (T2, slot 13, T3 exception), T5; code 0x1243400 (1345 B), data 0x1243040; rewrites the section of `ours.combat`, `ours.state1004`, `ours.combat2`, `ours.difmedium` and the two message slots of `up.fin` (`takes_over`); detail `work/ws/stage_combat/README_death.md` | JSON | offline / to test (exe) |
 | ours.melee | 0x65c9ea 10, 0x66672c 4, 0x666740 4, 0x859160 4, `.tucmb` 0x1243000 4096 | TU | base game: every enemy in MeleeAttack (the TU code has no DLC test); the RegenerateDeath clause of T-M3 only for the DLC 2 thralls with a companion | melee / B302 | the TU's MeleeAttack changes behind bits 14 / 15 of the `.tucmb` mask (default 0x3ffc -> 0xfffc): T-M1 messages 0x15 / 0x8a / 0xbe only without data, T-M2 Enter brain+0xc bit 0, T-M3 Vaulted / RegenerateDeath may interrupt; code 0x1243960 (192 B); uses `ours.death`'s companion lookup; rewrites the section of `ours.combat` .. `ours.death` (`takes_over`); detail `work/ws/stage_combat/README_melee.md` | JSON | offline / to test (exe) |
 | ours.climb | header 0x400106 1, 0x400151 2, 0x4003b0 40; 0x5d84ad 5, 0x5d8596 5, 0x5d975c 9, 0x6fa855 16, 0x74e814 8, 0x74eaed 5, `.tuclb` 0x1244000 4096 | TU | base game: Lara's climbing everywhere (the TU code has no DLC test) | climb / B304 | three published TU climbing fixes in the own section `.tuclb` (mask 0x1244000 default 0x0f, marker CLB1): bit0 ledge corner (TU 0x8242eeac), bit1 jump targets on vertical segments (TU 0x823f6b08 +0x96c), bit2 edge probe stick part, bit3 edge probe best edge (TU 0x82294f90); code 0x1244100 (1007 B, diagnostics counters +0x14 / +0x18 / +0x1c); grows NumberOfSections / SizeOfImage of `up.sections` / `ours.combat` again (`takes_over`); detail `work/ws/stage_climb/README_climb.md` | JSON | offline / to test (exe) |
+| ours.padshadow | 0x123df5c 5 (call, `.tuext`), `.tufin` 0x1242f80 67 | TU | DLC 2: shadow power from the controller. The TU shadow update (`0x823d7a10`, `0x823d7b6c..0x823d7b98`) turns it on while record 141 (RB) or 145 (LB) is held; the port's `sh_held` reads only GetAsyncKeyState(VK_SHIFT), so a controller could not use it (player report, #47) | padshadow / B308 | the call to `sh_held` in `shadow_update` goes to `ps_held` = `sh_held` (Shift, focus test kept) OR, while input is enabled (`[0x8ab4e6]`), PC record 22 (RB) or 21 (LB) held (`[[[0xa02b68]+0x18]]` +0x420 / +0x3f0, bit 4), no focus test on the pad path; text below | `e8 cc fc ff ff` / `e8 1f 50 00 00` + code | offline / to test (exe) |
 | ours.tu77bd80 | 0x77be4c 1, 0x77bfb8 4, 0x83dc60 10, 0x83dc6c 20 | TU | DLC 1: weapon kind 5 = the golden shotgun (DLC 1 reward 219); the TU function 0x8247dbc0 has a sixth case, retail 0x82478168 and PC 1.1 stop at 4; in game 2026-12-07 (fork, DLC 1) with the entry the golden shotgun shows its own HUD icon | tu77bd80 / B289 | HUD weapon icon 0x77bd80 (TU 0x8247dbc0): kind 5 -> `wp_dlc_gold_shotgun` instead of the default `wp_handgun` (the name picks the icon); compare 4 -> 5, sixth table entry in the int3 padding after the table, case + name in the `.text` zero tail; bytes below | JSON | tested in game 2026-12-07 |
 | ours.fin1008 | 0x1239c70 16, 0x1239d04 4, 0x1242020 1, 0x1242d70 518 | TU | DLC 2: finisher Y on a downed thrall misses / overshoots on PC 1.1 (issue #60: 340..660 units, up to 345 past the target); TU record 1008 = enter / empty / tick (retail and PC: slot 4 only), TU record 1015 slot 2 = ThrallFatalityEnd; the TU code has no doppelganger test, so every finisher changes | fin1008 / B293 | finisher Y as the TU: records 1008 / 1015 of the `.tuext` state table, enter / tick aim the anim channel at the targeter-7 target every frame, exit kills a target still held; code in `.tufin`; switch fin mask bit 6; text below | JSON | offline / to test (exe) |
 
@@ -307,7 +309,7 @@ the preset `wp_handgun`: the HUD shows the pistols' icon while the golden shotgu
 - 0x83dc6c (20 bytes): `wp_dlc_gold_shotgun` and its NUL; it ends at 0x83dc80, where the `up.dlc2data` cave starts.
 
 0x83dc60 .. 0x83dc7f is zero and unreferenced in the Steamless, build_exe.sh, B138, B270, B274, `ours` and `ours_b138`
-exes and in the exe of chain stage 37 (`padshadow`); the GOG exe after `gog_exe_normalize` equals the Steamless exe.
+exes and in the exe of the draft stage 37 `padshadow` of #47 (on stage 36); the GOG exe after `gog_exe_normalize` equals the Steamless exe.
 The first zero byte of that run (0x83dc5f) is left alone. Offline proof: `tools/exe_patches.py build` with this entry on
 the `ours_b138` and the `b274` profile (md5 `ba0568fb46a6c9f9b6ef1f5bfb7b53a3` and `746e02d9da5cb2237d45f9ce26681fbd`);
 `diff` against the profile exe = exactly the three ranges of this entry; the new case decoded and followed to the name
@@ -363,6 +365,28 @@ the file, the TU proof); on the stage 42 exe 16 / 18 (K2 value and changed bytes
 second K2 reference, the subss pointed at K1) fail. `exe_patches.py check`: stage 43 = `stage43` with no unknown entry,
 `ours.k2fix` original on stage 42 (`b299`); `diff` stage 42 -> 43: 1 range, catalogued. In game: PR #77 reports the same
 word played on the contributor's installed exe (Steam, 2026-12-12); the chain exe of stage 43 is not played.
+
+**Shadow power from the pad (`ours.padshadow`, stage 47, 2026-12-12)**: the TU shadow update S_Update `0x823d7a10` reads the
+controller-0 input record table `[[[0x8286dd90]+0x18]]` (stride 0x30) at `0x823d7b6c..0x823d7b98`: record 141 (+0x1a70) bit 4
+(held), else record 145 (+0x1b30) bit 4; no focus, input-enabled or null test. TU generalbank DTP 48 binds 141 / 145 (set 17)
+to pad sources 32 / 33 = pad codes 7 / 6, which the pad decoder (PC `0x484b70`, tables `0x844e40` / `0x844e78` = TU
+`0x82056b88` / `0x82056bc0`) makes from XInput RIGHT_SHOULDER (0x0200) / LEFT_SHOULDER (0x0100). On the PC the same
+sources (same descriptors) feed only the set-1 actions 22 / 21 (PC DTP 47), i.e. records 22 (+0x420) / 21 (+0x3f0) of
+`[[[0xa02b68]+0x18]]`; `0x484b70` calls XInputGetState (`[0xa02b8c]`) with no focus test, and GetForegroundWindow is not in
+the import table (only the shadow module's `sh_held` resolves it). Chain stage 47 `padshadow`
+(`work/ws/stage_padshadow/patch_padshadow.py IN OUT`, IN = stage 46 `ff579bbe84db3413b6e8e6a8b2b8bb48`, OUT
+`7c2b414cb52a98e2d877d8efebc1b4e0`, profile `b308`): the call `0x123df5c` (`e8 cc fc ff ff` -> `e8 1f 50 00 00`, `movzx ebx,
+al` kept) goes to `ps_held` at `.tufin` `0x1242f80` (67 B, after the stage 39 code that ends at `0x1242f75`): `sh_held()`
+(Shift, its focus test kept, since GetAsyncKeyState is system wide) -> 1; else `[0x8ab4e6]` (input enabled, as the PC's
+player-control readers of the table test it) and the three pointer levels non-null, then record 22 bit 4, else record 21
+bit 4. `sh_held` and the `loge` call of it (`0x1240f25`) keep their bytes; no mask bit; the free-space check covers only the
+67 B block (zero, no absolute reference, no rel32 branch into it in stage 46; the `.tufin` tail 0x1242f76..0x1243000 is zero
+in every chain exe from stage 30 to 46). It replaces the draft stage 37 of #47, which took stage 36 as input, placed its code at
+`0x1242d10` (inside the run of the later `fin1008` and the area `patch_aa_mask.py` asserts) and kept the focus test on the
+pad path. Offline proof (2026-12-12): `check_padshadow.py` 25 / 25, `emu_padshadow.py` 25 / 25 (stage 46 as NEW: 2 / 4 and
+15 / 25; a copy with the focus test on the pad path, one with the held bit 0x10 and one reading record 20 fail too),
+`inputmap_evidence.py` 4 / 4; `check` reads stage 47 as `b308` with no unknown entry and stage 46 as `b304`; `diff` 46 -> 47 = 2
+ranges, catalogued. Not played.
 
 ## Profiles and the tool
 

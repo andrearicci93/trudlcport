@@ -191,6 +191,7 @@ Each build applies the merged check / fix tools to the previous one, in sequence
 | Area | Change | Status |
 |---|---|---|
 | Build without the release kit | `tools/kit_dependency.py` (with `tools/kit_inspect.py` and `tools/kit_rebuild.py`) lists which files of a kit a build of your own already produces; the table for B138 and B270 is `docs/data/kit_dependency.tsv` (B270: 7 files come only from the kit, see FINDINGS "Files the release kit still ships"). `tools/globalsoundinfo_build.py` builds `globalsoundinfo.drm` from the player's PC file and the recorded title update edit (`docs/data/globalsoundinfo_tu.json`). The tools read local paths from `trudlc.settings.json` (copy of `trudlc.settings.example.json`, ignored by git; `python -I tools/settings.py --check`) | Offline |
+| Sound groups 77 / 78 (DLC 2) | `tools/globalsoundinfo_build.py` writes the TU form by default: the u16 DSP kind of the two new groups (77 echo, 78 chorus) as the title update has it, so they get their effect on PC; `--kit-form` gives the B138 / B270 kit bytes (no effect). Gate: the recorded raw md5 of each form | Offline build; heard in game on a build of our fork |
 
 ## B282 — Nov 2026 (Windows, native D3D9; kit not published)
 

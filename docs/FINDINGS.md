@@ -236,15 +236,16 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
 * The 7 files only from the kit and their own way: `tru.exe` (the exe chain; the B138 exe = `scripts/build_exe.sh` plus the fourth guard `up.reticle` that
   `docs/data/exe_patches.json` already lists); `globalsoundinfo.drm` (`tools/globalsoundinfo_build.py`: the player's PC
   file plus the title update edit of sound DTP 792, three new sound groups for DLC 2, 88 bytes of recorded values; raw
-  DRM md5 = the kit file); `dlc_doppel_costume_a.drm` (`tools/doppel_costume_clone.py`); `MD5.txt` (not needed); and
+  DRM md5 = the kit file with `--kit-form`, see below); `dlc_doppel_costume_a.drm` (`tools/doppel_costume_clone.py`); `MD5.txt` (not needed); and
   three files that need no tool because the PC original from the bigfile covers them: `l3_main_bedroom.drm` (a
   converted Xbox unit, no DLC unit refers to it), `co_monitor_frame.drm` (object 111, requested only by two base game
   units) and `pr_handgunbullet.drm` (object 59; B270 set the three wrong words of B138 in DTP 2906 back to the PC
   values, so the PC original equals B270 apart from resident script copies and one normal byte; not checked in game).
 * `globalsoundinfo.drm`, group entry `+0x7c` is a u16 DSP kind (`0x58de54` compares a word, `0x587620` reads it with
   `movzx`; base entries 58 / 59 carry it as u16 halves). The kit writes the two new values of groups 77 / 78 (4 / 1)
-  swapped as u32, so on PC their u16 reads 0 and the two groups get no DSP effect. `globalsoundinfo_build.py` keeps
-  the kit bytes by default (md5 gate) and writes the base-rule form with `--tu-form`. Offline; not heard in game.
+  swapped as u32, so on PC their u16 reads 0 and the two groups get no DSP effect. `globalsoundinfo_build.py` writes
+  the base-rule form by default (TU form, recorded md5); `--kit-form` gives the kit bytes (md5 = the kit file). Heard
+  in game on a build of our fork (DLC 2, Dec 2026): group 77 echo clearly, group 78 chorus faintly.
 
 
 ## Finisher Y (player states 1008 / 1015, Dec 2026)

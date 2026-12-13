@@ -25,6 +25,7 @@ HIT = WS + 'stage_combat/48_hit.exe'  # stage 48 on stage 47
 MISSION = WS + 'stage_combat/49_mission.exe'  # stage 49 on stage 48
 CONTINUE = WS + 'stage_continue/50_continue.exe'  # stage 50 on stage 49
 THREADCAP = WS + 'stage_threadcap/51_threadcap.exe'  # stage 51 on stage 50
+VEINCAM = WS + 'stage_veincam/52_veincam.exe'  # stage 52 on stage 51
 LOGF = WS + 'b234/tru_s8n_logf_cs.exe'; ATT = WS + 'b236/tru_s8n_att_cs.exe'; G0 = WS + 'b236/tru_s8n_g0_cs.exe'; FX = WS + 'b236/tru_s8n_fx_cs.exe'
 FX2 = WS + 'b236/tru_s8n_fx2_cs.exe'; KEEP = WS + 'b236/tru_s8n_keep_cs.exe'; GP7 = WS + 'b245_fx/tru_s8n_gp7_cs.exe'; DMG = WS + 'b245_qe/tru_s8n_dmg_cs.exe'
 B245 = WS + 'b245_all/tru_s8n_b245_cs.exe'; FIN = WS + 'b245_fin/tru_s8n_fin_cs.exe'; DTPG = WS + 'b246_crash/tru_s8n_dtpg_cs.exe'
@@ -86,6 +87,9 @@ GATES = [
  ('threadcap', 'stage_threadcap/check_threadcap.py', CONTINUE, THREADCAP, WS + 'stage_threadcap/51_threadcap.json', []),  # static (capstone); input = stage 50
  ('threadcapemu', 'stage_threadcap/emu_threadcap.py', CONTINUE, THREADCAP, None, []),  # unicorn: the affinity call and the whole CPU count on stage 50 and 51, bit 23 on / off, 17 mask cases
  ('missionemu51', 'stage_combat/emu_mission.py', HIT, THREADCAP, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 51
+ ('veincam', 'stage_veincam/check_veincam.py', THREADCAP, VEINCAM, WS + 'stage_veincam/52_veincam.json', []),  # static (capstone); input = stage 51
+ ('veincamemu', 'stage_veincam/emu_veincam.py', THREADCAP, VEINCAM, None, []),  # unicorn: the 34 settings fallbacks and the vein class tail on stage 51 and 52, bits 24 / 25 on / off, tracker / table states
+ ('missionemu52', 'stage_combat/emu_mission.py', HIT, VEINCAM, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 52
 ]
 SINGLE = [  # single-exe gates (patched exe)
  ('sap',  'b265_sap/emu_sapctor.py', SAP),
@@ -108,6 +112,8 @@ SINGLE = [  # single-exe gates (patched exe)
  ('fin1008emu50', 'b293_finisher/emu_fin1008.py', CONTINUE),  # unicorn: the stage 39 finisher handlers still run on stage 50
  ('k2fix51', 'stage_k2fix/check_k2fix.py', THREADCAP),  # static (capstone), NEW only: the same on stage 51
  ('fin1008emu51', 'b293_finisher/emu_fin1008.py', THREADCAP),  # unicorn: the stage 39 finisher handlers still run on stage 51
+ ('k2fix52', 'stage_k2fix/check_k2fix.py', VEINCAM),  # static (capstone), NEW only: the same on stage 52
+ ('fin1008emu52', 'b293_finisher/emu_fin1008.py', VEINCAM),  # unicorn: the stage 39 finisher handlers still run on stage 52
 ]
 
 

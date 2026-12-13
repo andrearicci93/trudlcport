@@ -975,6 +975,18 @@ these blocks are exactly the listed fixes is inferred). None of them has a DLC t
 | Port before | shadow_update (stage s2, `.tuext`) asks `sh_held` `0x123dc2d`: `[0x8ab4e6]` (input enabled, Xbox `0x8275422a`) != 0, own process window in front, GetAsyncKeyState(VK_SHIFT) bit 15; nothing reads the pad | offline (code) |
 | Fix | stage 47 `padshadow` (`ours.padshadow`): call `0x123df5c` -> `ps_held` `.tufin` `0x1242f80` (67 B) = `sh_held` OR (`[0x8ab4e6]` != 0, three non-null levels, record 22 or 21 bit 4); the focus test stays on the Shift path only; gates `check_padshadow.py` 25 / 25, `emu_padshadow.py` 25 / 25 | offline (exe); the fork plays the same logic on the chain (review of #47) |
 
+## 22. Camera
+
+### 22.1 Rock vein camera mode and the doppelganger camera settings (stage 52 `veincam`)
+
+| Item | Xbox TU / PC | Level |
+|---|---|---|
+| Mode request | CameraManager::RequestMode `0x5e8210` (thiscall, manager `0xe804f0`): modes 0x35 / 0x38 / 0x39 ask the class of the tracked box `0x5e7db0` (its only caller `0x5e8295`) and store the answer as the camera mode (`[this+0x58]`, `+0x7d` = 1). TU `0x822ac0c8` (same function): markup type 22 (rock vein) -> `0x3d` = mode 61; PC: 4 / 6 -> 9, type 22 -> 1 | offline (code); in game in the fork 2026-12-01 (hanging on a vein: 61 with the in-place variant `ours.tu5e7db0`, 1 without) |
+| Settings choice | TU `0x822bc198` (38 calls) / `0x822c61d8` (10 calls, combat camera): the camera's own settings id first, else GlobalInfo `+0x144` / `+0x148`, but `+0x14c` / `+0x150` (DTP 21237 / 21238) while the doppelganger flag `[[tracker]+0x1244]` is set. PC: the same fallback inlined as `call 0x5d4080; mov eax, [eax+0x144\|0x148]; push eax; call 0x54df80; add esp, 4` - 28 blocks (+0x144) in `0x5f9a6c .. 0x6026b6`, 6 (+0x148) in `0x602b5c .. 0x604d5d`, no other copy in the exe; the PC GlobalInfo holds other DTPs at +0x14c / +0x150 (the TU inserted its two ids there, every later field moved by 8 bytes) | offline (code) |
+| Per-mode table | settings record S = section + 0x10; SetMode `0x6020e0` -> apply `0x601d30`: reset `0x5fee10`, then the first entry of table A (S+0x134 count / S+0x138, 16-byte entries {nModes, modes*, nParams, params*}) that lists the mode with params (`0x5f99f0`), its 0x18-byte params run by `0x5ff080`; table B S+0x13c / S+0x140 {key, nModes, modes*}. TU 21237: 35 A entries, mode 61 -> sets 22194 [76] / [77], B key 22 for 60..63. PC DTP 20 and the retail Xbox DTP 21: 25 A entries, none for 0 / 32..34 / 58..63 -> mode 61 there = the reset only (mode 1 has 4 params) | offline (data: Xbox TU / retail generalbank, PC generalbank) |
+| Data | DTP 21237 (5592 B), 21238 (4992 B) and the curve records 22194 (9312 B, 86 x 0x6c) are only in the TU generalbank; the PC and retail Xbox generalbank and every DLC pack lack them; the B281 tree's generalbank has none | offline (section lists) |
+| Fix | stage 52 `veincam` (`ours.veincam`, B318 provisional, on stage 51): bit 24 site `0x5e7e4a` -> `jmp 0x1243d90`: type 22 -> 0x3d when `0x54df80(21237)` is not 0; bit 25 the 34 blocks -> `call 0x1243dda` / `0x1243e27`: tracker not 0, flag +0x1244 set (stage 8 `tuload` writes it) and the TU DTP loaded -> that record, else the block's own calls; ecx / edx kept. Without the DTPs both parts = stage 51. Gates `check_veincam.py` 37 / 37, `emu_veincam.py` 4752 / 4752 | offline (exe) |
+
 ## How to keep this file current
 
 - Add to the chapter the topic belongs to (or add the chapter); keep the current state, not the history of how it

@@ -54,7 +54,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 24 | B300_jumpflags | B296 | 2 | `tools/jump_flags_fix.py fix`: 34 jump record flag words `+0x2c` in `doppelganger_casual` and `dlc_doppel_costume_a` (D.jumpflags, #68) |
 | 25 | B305_symplace | B300 | 12 | `tools/symbol_placeholder_fix.py fix`: 24 Symbol words (placeholders 42047 / 42048 -> 2108 / 2109) in the DLC 1 copies of script 72 (D.symplace) |
 | 26 | B306_leftovers | B305 | 3 | `tools/model_reclist_stride_fix.py fix` (`dlc_fx_bloom` record list 0x24 -> 0x28), `tools/record_index_word_fix.py fix` (4 water wheel index words), `tools/soundplex_sequence_fix.py fix` (2 crushers Sequence words) |
-| 27 | B312_gpda | B306 | 1 (new) | step `GPDA`: pack11 `g_pda.drm` converted (`work/ws/pack_priority/conv.py 11`), `tools/ui_init_fix.py fix`, `tools/gpda_port.py build` (30 gate lines, exit 1 = nothing written) (D.gpda) |
+| 27 | B312_gpda | B306 | 1 (new) | step `GPDA`: pack11 `g_pda.drm` converted (`work/ws/pack_priority/conv.py 11`), `tools/ui_init_fix.py fix`, `tools/gpda_port.py build` (30 gate lines, exit 1 = nothing written), all three with the pinned Symbol map (`docs/data/symbol_base_gpda.json` + `docs/data/symbol_twins.json`) (D.gpda) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 

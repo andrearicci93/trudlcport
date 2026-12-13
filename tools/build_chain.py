@@ -24,8 +24,10 @@ or, when the tool writes flat, of the same file name), {parent} the parent basel
 tools/soundplex_wave_id_fix.py, then fix every DRM with wave id words), CLONE (tools/doppel_costume_clone.py build with
 the PC bigfile of --pc), CASTMEMBER (tools/script_cast_member_fix.py fix on every DRM of the tree), GPDA (the PDA:
 pack11 g_pda.drm converted fresh with work/ws/pack_priority/conv.py, its UI init words by tools/ui_init_fix.py fix, then
-tools/gpda_port.py build with its gates, all three with TRUDLC_SYM_TWINS=docs/data/symbol_twins.json, the Symbol map
-the knowledge of tools/gpda_port.py was learned with; g_pda.drm is new in the tree, NEW_FILES).
+tools/gpda_port.py build with its gates, all three with TRUDLC_SYM_BASE=docs/data/symbol_base_gpda.json and
+TRUDLC_SYM_TWINS=docs/data/symbol_twins.json, the Symbol map the knowledge of tools/gpda_port.py was learned with, pinned
+so that the local work/generic/idmap.json does not change the file; the locals map is dlc_generic.locmap_path() for
+both readers; g_pda.drm is new in the tree, NEW_FILES).
 Inputs the tools need (Xbox DLC packages, Xbox base layers, PC game files) are found the way each tool finds them.
 """
 import sys, os, re, json, glob, shutil, hashlib, argparse, subprocess
@@ -226,12 +228,17 @@ def run_step(a, s, game, k):
 def gpda(py, repo, log, cur, tmp, wf, o):
     """step GPDA: pack11 g_pda.drm converted (as B288 converts its pack11 names), UI init words (tools/ui_init_fix.py
     fix: the file it writes, else the converted one when it plans nothing), tools/gpda_port.py build (exit 1 on any gate
-    FAIL, nothing written) -> o/g_pda.drm. All three run with the Symbol twins of docs/data/symbol_twins.json
-    (tools/dlc_generic.py, opt-in TRUDLC_SYM_TWINS): the rules in docs/data/gpda_port.json are keyed by the PC
-    userTypes that map gives (e.g. Xbox 829 -> PC 833 in 31 / 31 base-pair twins; without it 831, the PC Symbol of
-    another name, so the init words of those entries find no rule and keep the converted byte order)"""
+    FAIL, nothing written) -> o/g_pda.drm. All three run with the Symbol map the knowledge was learned with
+    (tools/dlc_generic.py opt-ins): TRUDLC_SYM_BASE = the pinned base map docs/data/symbol_base_gpda.json instead of the
+    learned Symbol part of work/generic/idmap.json (a bigger local map shadowed the twins and the derived calibration:
+    8:3347 failed the name check), TRUDLC_SYM_TWINS = docs/data/symbol_twins.json: the rules in docs/data/gpda_port.json
+    are keyed by the PC userTypes that map gives (e.g. Xbox 829 -> PC 833 in 31 / 31 base-pair twins; without it 831,
+    the PC Symbol of another name, so the init words of those entries find no rule and keep the converted byte order).
+    The locals map: dlc_generic.locmap_path() (TRUDLC_LOCMAP, else work/generic/locals/) in ui_init_fix and gpda_port"""
     conv, ui, port = (os.path.join(tmp, 'gpda_' + x) for x in ('conv', 'ui', 'port'))
-    env = dict(os.environ, TRUDLC_SYM_TWINS=os.path.join(os.path.abspath(repo), 'docs', 'data', 'symbol_twins.json'))
+    dd = os.path.join(os.path.abspath(repo), 'docs', 'data')
+    env = dict(os.environ, TRUDLC_SYM_BASE=os.path.join(dd, 'symbol_base_gpda.json'),
+               TRUDLC_SYM_TWINS=os.path.join(dd, 'symbol_twins.json'))
     call(py + [WS + 'pack_priority/conv.py', '11', conv, '--shaders', cur, '--work-fallback', wf, 'g_pda.drm'], repo, log, env=env)
     call(py + ['tools/ui_init_fix.py', 'fix', conv, ui, '--pack', 'pack11'], repo, log, env=env)
     src = os.path.join(ui, 'g_pda.drm')

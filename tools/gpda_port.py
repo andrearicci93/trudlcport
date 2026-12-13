@@ -40,8 +40,8 @@ structural arrays (and their count words) are never changed.
 
 Gates (build and `gate`, exit 1 = nothing written): no section outside the ported set points into a ported script or
 derives from one; every other PC section = the PC bytes (only pack-changed non-script sections may differ); every
-external relocation of a ported / new script lands on the element of the Xbox target's kind and name (names: learned
-base map + docs/data/sym_calibration_derived.json; TRUDLC_GPDA_SYM_EVIDENCE=FILE adds a developer evidence map; a
+external relocation of a ported / new script lands on the element of the Xbox target's kind and name (names: pinned
+base map + docs/data/sym_calibration_derived.json, which wins; TRUDLC_GPDA_SYM_EVIDENCE=FILE adds a developer evidence map; a
 name only the map RULE guesses is reported as unverified, not failed); every ported / new uiscreen class: inherited
 slots 0..31 = PC uiscreen 93 (slot 31 = f111), same inherited / own pattern as the PC version of the script (a PC-only
 override - slot 17 "PDA menu onclicked" - is a WARN), every prototype vtIndex consistent; every struct-351 init of the
@@ -65,8 +65,8 @@ Usage (from the repository root):
         -> OUT_DIR/mods/g_pda.drm + OUT_DIR/build_report.json; CONVERTED_G_PDA = the converted pack11 g_pda after the
         UI init fix (tools/build_chain.py step GPDA: work/ws/pack_priority/conv.py 11 + tools/ui_init_fix.py fix); reads the player's PC g_pda
         (patch.000, else bigfile.000), the PC generalbank (section 90), the pack11 g_pda (pack11.000) - each section
-        md5-checked against the knowledge file - and the locals map (TRUDLC_LOCMAP, default
-        work/rebuild/stage1/locmap_xbox_to_pc.json)
+        md5-checked against the knowledge file - and the locals map (dlc_generic.locmap_path(): TRUDLC_LOCMAP, default
+        work/generic/locals/locmap_xbox_to_pc.json, the map tools/ui_init_fix.py uses)
         --only-safe: the port recipes are NOT applied - their PC sections are kept (base game = PC; DLC PDA pages
         unreachable); the new scripts are still added
         --dlc2-sonar MODE (Q6, opt-in, NOT Xbox-faithful; default none = the Xbox menu): entry = the DLC 2
@@ -75,15 +75,26 @@ Usage (from the repository root):
         ut331) - a rollback per group; default = every group from the Xbox (gate 14)
   python -I tools/gpda_port.py gate G_PDA [--dlc2-sonar MODE] [--pc-values GROUP[,GROUP]]
         read-only: the static gates on any merged g_pda (finding 40's dlc2_merge fails 9 of them)
+  python -I tools/gpda_port.py symbols [--write]
+        the learned Symbol part of work/generic/idmap.json against the pinned map docs/data/symbol_base_gpda.json:
+        count, md5 (dlc_generic.sym_md5), entries that differ / are missing / are extra; --write (developer, before a
+        new `learn`) makes the learned map the pinned one
+
+Symbol map (environment independent): the knowledge was learned with one Symbol map, so every command (and the three
+commands of tools/build_chain.py step GPDA) runs DlcIds with TRUDLC_SYM_BASE=docs/data/symbol_base_gpda.json (the
+learned base map pinned, md5-checked; it replaces the Symbol part of the local work/generic/idmap.json, which differs
+between machines) and TRUDLC_SYM_TWINS=docs/data/symbol_twins.json; a run with another base map stops.
 """
 import sys, os, json, struct, hashlib, collections
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 REPO = os.path.realpath(os.path.join(HERE, '..'))
-# Symbol maps: word rules use the converter's own map (DlcIds with its default calibration - member names and the
-# Symbol paths in init data must stay alike); the NAME CHECK of relocation targets uses the learned base map + the
+# Symbol maps: word rules use the converter's own map (DlcIds with the pinned base map + the twins - member names and
+# the Symbol paths in init data must stay alike); the NAME CHECK of relocation targets uses the pinned base map + the
 # base-derived calibration (exact entries only)
 DERIVED = os.path.join(REPO, 'docs', 'data', 'sym_calibration_derived.json')
+SYM_BASE = os.path.join(REPO, 'docs', 'data', 'symbol_base_gpda.json')      # TRUDLC_SYM_BASE of tools/dlc_generic.py
+SYM_TWINS = os.path.join(REPO, 'docs', 'data', 'symbol_twins.json')         # TRUDLC_SYM_TWINS of tools/dlc_generic.py
 import drm_write as DW, drm_reloc as R, script_conv as SC
 import dtp_word_classes as C
 
@@ -103,23 +114,56 @@ _IDS = None
 
 
 def ids():
+    """the converter's id map with the Symbol map the knowledge was learned with: the pinned base map + the twins (the
+    caller's TRUDLC_SYM_BASE / TRUDLC_SYM_TWINS, else the repository files); another base map stops"""
     global _IDS
     if _IDS is None:
+        os.environ.setdefault('TRUDLC_SYM_BASE', SYM_BASE)
+        os.environ.setdefault('TRUDLC_SYM_TWINS', SYM_TWINS)
         import dlc_generic as DG
         _IDS = DG.DlcIds()
+        with open(SYM_BASE, encoding='utf-8') as f: want = json.load(f)['md5']
+        got = _IDS.sym_info.get('pinned_base_md5')
+        if got != want:
+            sys.exit('Symbol base map md5 %s, the knowledge was learned with %s (%s; TRUDLC_SYM_BASE=%s)'
+                     % (got, want, os.path.relpath(SYM_BASE, REPO), os.environ.get('TRUDLC_SYM_BASE')))
     return _IDS
 
 
 def symmap():
-    """Xbox -> PC Symbol for exact name matching: the learned base map + the derived calibration (exact entries only)"""
+    """Xbox -> PC Symbol for exact name matching: the pinned base map, the derived calibration over it (exact entries
+    only; base-derived, so it wins over a learned entry), a developer evidence map over both"""
     I = ids()
     import dlc_generic as DG
-    m = {int(a): b for a, b in json.load(open(DERIVED))['symbols'].items()}
+    m = dict(I.base.get(DG.SYM, {}))
+    m.update({int(a): b for a, b in json.load(open(DERIVED))['symbols'].items()})
     extra = os.environ.get('TRUDLC_GPDA_SYM_EVIDENCE')      # developer: e.g. work/rebuild/sym_base_evidence.json
     if extra:
         d = json.load(open(extra)); m.update({int(a): b for a, b in d.get('symbols', d).items()})
-    m.update(I.base.get(DG.SYM, {}))
     return m
+
+
+def symbols_cli(argv):
+    """the learned Symbol part of work/generic/idmap.json against the pinned map (count, md5, differences); --write pins it"""
+    import dlc_generic as DG
+    with open(os.path.join(DG.W, 'idmap.json'), encoding='utf-8') as f: raw = json.load(f)
+    lm = {int(a): b for a, b in raw.get(str(DG.SYM), {}).items()}
+    print('learned work/generic/idmap.json Symbol part: %d entries, md5 %s' % (len(lm), DG.sym_md5(lm)))
+    if '--write' in argv:
+        d = dict(about='tools/gpda_port.py: the learned Symbol base map (work/generic/idmap.json key 100, Xbox Symbol -> PC '
+                       'Symbol) its knowledge was learned with, pinned so that every machine builds the same g_pda; '
+                       'read by tools/dlc_generic.py as TRUDLC_SYM_BASE (md5 = dlc_generic.sym_md5, checked on load)',
+                 entries=len(lm), md5=DG.sym_md5(lm), symbols={str(a): lm[a] for a in sorted(lm)})
+        with open(SYM_BASE, 'w', encoding='utf-8', newline='\n') as f: json.dump(d, f, indent=0)
+        print('written %s' % os.path.relpath(SYM_BASE, REPO))
+        return
+    pm, h = DG.load_sym_base(SYM_BASE)
+    print('pinned %s: %d entries, md5 %s' % (os.path.relpath(SYM_BASE, REPO), len(pm), h))
+    other = sorted(a for a in pm if a in lm and lm[a] != pm[a])
+    miss = sorted(a for a in pm if a not in lm); extra = sorted(a for a in lm if a not in pm)
+    print('learned vs pinned: %d with another value, %d missing, %d extra (the step uses the pinned map)'
+          % (len(other), len(miss), len(extra)))
+    for a in other[:20]: print('   %d: learned %d, pinned %d' % (a, lm[a], pm[a]))
 
 
 def md5(b):
@@ -818,10 +862,12 @@ _LOCMAP = None
 
 
 def locmap():
+    """the locals map of dlc_generic.locmap_path() (TRUDLC_LOCMAP, else work/generic/locals/) - the one
+    tools/ui_init_fix.py reads in the step before"""
     global _LOCMAP
     if _LOCMAP is None:
-        p = os.environ.get('TRUDLC_LOCMAP') or os.path.join(REPO, 'work', 'rebuild', 'stage1', 'locmap_xbox_to_pc.json')
-        if os.path.isdir(p): p = os.path.join(p, 'locmap_xbox_to_pc.json')
+        import dlc_generic as DG
+        p = DG.locmap_path()
         if not os.path.exists(p): sys.exit('locals map not found: %s (TRUDLC_LOCMAP)' % p)
         raw = open(p, 'rb').read()
         _LOCMAP = ({int(k): v for k, v in json.loads(raw)['map'].items()}, os.path.relpath(p), md5(raw))
@@ -848,7 +894,7 @@ def text_id_word(xw, pc_first=True):
 
 def text_tables():
     """developer (learn): (Xbox TU English strings, PC strings) - the PC table is the pipeline's locals.bin_001 next to
-    the locals map (work/rebuild/stage1/mods/local/), i.e. the PC original table + the appended DLC strings"""
+    the locals map (<its folder>/mods/local/), i.e. the PC original table + the appended DLC strings"""
     import locals as LC
     p = os.path.join(os.path.dirname(os.path.abspath(locmap()[1])), 'mods', 'local', 'locals.bin_001')
     if not os.path.exists(p): sys.exit('PC string table not found: %s' % p)
@@ -1982,6 +2028,7 @@ def main(argv):
     elif cmd == 'learn': learn(argv[1:])
     elif cmd == 'build': build(argv[1:])
     elif cmd == 'gate': gate_cli(argv[1:])
+    elif cmd == 'symbols': symbols_cli(argv[1:])
     else: sys.exit('unknown command %s' % cmd)
 
 

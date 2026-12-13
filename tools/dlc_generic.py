@@ -6,8 +6,10 @@ DlcIds(t, xid) -> PC id      (one deterministic table for every agent: work/gene
                           Xbox ids above the Xbox base maximum are shifted by (PC max - Xbox max), fixed
                           numbers from docs/data/dlc_symbol_shift.json (16348 / 16828 / 480) ;
                           remaining unmapped base-range symbols use the nearest lower neighbour's offset ;
-                          opt-in TRUDLC_SYM_TWINS=FILE (step GPDA only): exact twins after the base map
-  other types           : base id map (generic_ids, Xbox<->PC pairs incl. patch.000/TitleUpdate) ;
+                          opt-in TRUDLC_SYM_TWINS=FILE (step GPDA only): exact twins after the base map ;
+                          opt-in TRUDLC_SYM_BASE=FILE (step GPDA only): the base map is this pinned, md5-checked
+                          file instead of the learned Symbol part of idmap.json
+  other types          : base id map (generic_ids, Xbox<->PC pairs incl. patch.000/TitleUpdate) ;
                           DLC-new ids keep their Xbox value unless it collides with any PC section id of
                           that type (or a mapped PC id), in which case they get max(...)+1, +2, ...
 
@@ -20,7 +22,7 @@ convert_drm(xsecs, ...) -> (drm_write.Drm, report) converts every section, route
   media types (5,6,9,10,12) are delegated to the callback media(t, xsec, new_id, ids) -> (data, reloc)
   or passed through unconverted when no callback (flagged 'media_passthrough').
 """
-import sys, os, json, struct, bisect, collections, pickle
+import sys, os, json, struct, bisect, collections, pickle, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R
 import generic_learn as G
@@ -40,6 +42,23 @@ def locmap_path():
     """TRUDLC_LOCMAP (a file, or a folder holding locmap_xbox_to_pc.json), else LOCMAP"""
     p = os.environ.get('TRUDLC_LOCMAP') or LOCMAP
     return os.path.join(p, 'locmap_xbox_to_pc.json') if os.path.isdir(p) else p
+
+
+def sym_md5(m):
+    """md5 of a Symbol map {Xbox: PC} independent of the JSON layout: the sorted lines 'xbox:pc' joined by newlines"""
+    return hashlib.md5('\n'.join('%d:%d' % (a, m[a]) for a in sorted(m)).encode('ascii')).hexdigest()
+
+
+def load_sym_base(path):
+    """(map, md5) of a pinned Symbol base map file {"entries": n, "md5": sym_md5, "symbols": {xbox: pc}}; a count or md5
+    that does not match the stored one stops (the file is the map a step's knowledge was learned with)"""
+    if not os.path.isfile(path): raise SystemExit('pinned Symbol map not found: TRUDLC_SYM_BASE=%s' % path)
+    with open(path, encoding='utf-8') as f: d = json.load(f)
+    m = {int(a): b for a, b in d['symbols'].items()}
+    h = sym_md5(m)
+    if len(m) != d['entries'] or h != d['md5']:
+        raise SystemExit('pinned Symbol map %s: %d entries, md5 %s - the file says %d, %s' % (path, len(m), h, d['entries'], d['md5']))
+    return m, h
 
 
 class DlcIds:
@@ -69,6 +88,11 @@ class DlcIds:
     def _sym_setup(self):
         """the DLC-new Symbol rule uses the fixed numbers of docs/data/dlc_symbol_shift.json, not the learned map's maxima:
         a rebuilt map that lacks its top pair would otherwise move every DLC-new Symbol by one"""
+        # opt-in, off unless TRUDLC_SYM_BASE names a file (only the GPDA step sets it, to docs/data/symbol_base_gpda.json):
+        # the learned Symbol part of idmap.json is replaced by that pinned map (md5-checked) - the map the knowledge of
+        # tools/gpda_port.py was learned with - so a machine whose learned map differs builds the same file
+        pin = os.environ.get('TRUDLC_SYM_BASE')
+        if pin: self.base[SYM], pin_md5 = load_sym_base(pin)
         with open(self.SYM_SHIFT, encoding='utf-8') as f: fx = json.load(f)
         if fx['pc_max'] - fx['xbox_max'] != fx['shift']: sys.exit('%s: pc_max - xbox_max != shift' % self.SYM_SHIFT)
         m = self.base.setdefault(SYM, {})
@@ -82,6 +106,7 @@ class DlcIds:
         self.xs_max = fx['xbox_max']; self.ps_max = fx['pc_max']
         self.sym_info = dict(mapped=len(m), xbox_max=self.xs_max, pc_max=self.ps_max, shift=self.ps_max - self.xs_max,
                              collision_base=40000)
+        if pin: self.sym_info.update(pinned_base=os.path.basename(pin), pinned_base_md5=pin_md5)
         # opt-in, off unless TRUDLC_SYM_TWINS names a file (only the GPDA step of tools/build_chain.py sets it, to
         # docs/data/symbol_twins.json): Symbols whose PC name the declaration-order twins of the base script pairs
         # prove - exact entries after the learned map, before every guess; their PC Symbols join the collision set,

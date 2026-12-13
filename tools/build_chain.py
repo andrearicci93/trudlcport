@@ -1,4 +1,4 @@
-"""The build order B270 -> B312 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
+"""The build order B270 -> B316 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
 
 Every baseline after B270 is its parent plus the files one step changed (tools/baseline_derive.py). STEPS below is that
 chain: parent, the commands (run from the repository root, in order), and the number of files the step changed.
@@ -127,6 +127,10 @@ STEPS = [
          what='the PDA: g_pda.drm ported from pack11 (tools/gpda_port.py, 30 gate lines), new in the tree - DLC 2 journal PDA, '
               'inventory A button, journal pages; the u16 Symbol paths of its scripts are never touched by uidebug',
          run=[['GPDA']]),
+    dict(build='B316_look', parent='B312_gpda', files=6,
+         what='full-screen look materials 24958 / 24356 of the DLC 2 doppelganger and thralls translated from the Xbox '
+              '(PS 3610 / 3611, VS 3612 with the vertex colour, Xbox params) instead of the stand-in 405 (black end scene flashback)',
+         run=[['tools/look_material_fix.py', 'fix', '{cur}', '{o}']]),
 ]
 BY = {s['build']: s for s in STEPS}
 NEW_FILES = {'g_pda.drm'}       # files a step may add to the tree (B270 has none: the game used the PC g_pda before)

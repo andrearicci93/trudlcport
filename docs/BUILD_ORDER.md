@@ -1,4 +1,4 @@
-# Build order (B270 -> B312)
+# Build order (B270 -> B316)
 
 How the current builds are made, step by step. The chain is data in `tools/build_chain.py` (`STEPS`): parent, exact
 commands, number of files changed. This page explains it; `docs/LINEAGE.md` covers the history up to B90.
@@ -28,6 +28,12 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
   of B307..B311, so a data step merged before it only becomes its `parent`). It is the first step
   that **adds** a file: `g_pda.drm`, the PDA, ported from pack11 by `tools/gpda_port.py` (the trees up to B311 have none,
   the game loads the PC `g_pda` of `patch.000`). `tools/uidebugtext_fix.py` never plans `g_pda.drm`.
+- **B316_look** follows B312_gpda here; B313..B315 are the exe stage 50, B314_fadeslots and B315_eitr (open), so the
+  number is provisional. Its 6 files are none of B312's or B315's. With
+  B314_fadeslots it shares the same 6 DRMs: it accepts the materials on 405 or on B314's copy 3606 and writes the same
+  libraries either way, so the two can be merged in any order (then only the parent changes). On these 6 files B295 ..
+  B311 change only the two doppelganger files (B300 jump flags); checked offline on the B289 kit and on those files at
+  B311 state (no B311 baseline here); not played.
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
   The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`),
   the RC1 test build (B306) the B304 exe (stage 46 `climb`, `ff579bbe`).
@@ -65,6 +71,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 27 | B307_ring | B306 | 2 | `RING` = `tools/rule_owned.py apply`: DLC 1 grapple ring materials 21164 / 21093 (`dlc1_ei_grapple_wall`) and 20345 / 20344 (`dlc1_ei_grapple_ceiling`) = the PC base ring material 16637 with its ShaderLibs 1704-1707 and textures (D.owned.ring, #93) |
 | 28 | B311_modelpoint | B307 | 9 | `tools/model_point_words_fix.py fix`: 35 HInfo box / target point words of model DTPs (after B306_leftovers, which writes the 4 water wheel words of the same rule) |
 | 29 | B312_gpda | B311 | 1 (new) | step `GPDA`: pack11 `g_pda.drm` converted (`work/ws/pack_priority/conv.py 11`), `tools/ui_init_fix.py fix`, `tools/gpda_port.py build` (30 gate lines, exit 1 = nothing written), all three with the pinned Symbol map (`docs/data/symbol_base_gpda.json` + `docs/data/symbol_twins.json`) (D.gpda) |
+| 30 | B316_look | B312 | 6 | `tools/look_material_fix.py fix`: the full-screen look materials 24958 / 24356 of the DLC 2 doppelganger and thralls translated from the Xbox (new PS libraries 3610 / 3611, VS 3612 = 406 + vertex colour, 7 Xbox params of 24958) instead of the stand-in 405 (D.look; the black DLC 2 end scene flashback) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 

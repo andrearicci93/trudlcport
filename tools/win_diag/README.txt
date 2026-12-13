@@ -90,6 +90,7 @@ backends\steamless\sl.zip   Steamless 3.1 (atom0s) for the exe fix
 backends\dgvoodoo_vm     D3D9.dll + dgVoodoo.conf identical to the VM (personal test use, do not redistribute)
 native_test\             native Direct3D 9 test (version 3)
 fps_check.py / Measure-Fps.ps1   real frames per second (below)
+Get-TruDiagnosis.ps1     short troubleshooting report (below)
 
 Real frames per second (fps_check.py, Measure-Fps.ps1)
 -------------------------------------------------------
@@ -101,3 +102,18 @@ change nothing. Game running in a level, move the camera the whole time, then:
   powershell -ExecutionPolicy Bypass -File tools\win_diag\Measure-Fps.ps1 -Seconds 30
 Output: "captured" = images ffmpeg could grab per second (the limit of the measurement), "distinct" = frames the game
 really showed. Distinct clearly below captured = the game's real rate; distinct close to captured = at least that fast.
+
+Short troubleshooting report (Get-TruDiagnosis.ps1)
+----------------------------------------------------
+One PowerShell script, nothing to install, read only. It finds the game (Steam libraries, GOG or -GameDir) and writes
+one text report plus a zip: Windows, CPU and logical CPU count (32 or more needs exe stage 51 or /affinity), RAM, GPU
+and driver, refresh rate; tru.exe md5 = exe chain stage, d3d9 wrapper, plugin loader and .asi plugins; the save
+folder (names, sizes and dates only); crash dumps, Windows error events for tru.exe and display driver resets; and,
+while the game runs and ffmpeg is on PATH, the real frame rate (camera moving).
+  powershell -ExecutionPolicy Bypass -File tools\win_diag\Get-TruDiagnosis.ps1
+  ... -IncludeDumps                 also copy the newest crash dumps into the zip
+  ... -HashList <file>              another exe hash list (default: docs\data\exe_hash_list.tsv of this checkout)
+  ... -EnableCrashDumps -Apply      administrator PowerShell: Windows writes full dumps of tru.exe from now on
+  ... -DisableCrashDumps -Apply     undo that
+The report writes %USERPROFILE% instead of your user folder, but it lists your save names and hardware: read it
+before you post it.

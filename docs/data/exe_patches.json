@@ -2312,7 +2312,7 @@
    "order": 68,
    "title": "\"Continue\" after the DLC credits: the checkpoint of an end scene does not become the save snapshot, in the section .tucmb of ours.combat (code 0x1243c60, 137 B, behind the code of ours.mission; unit names 0x1243110 / 0x1243130; diagnostics cells 0x1243098 count / 0x124309c last id at run time; mask 0x1243000 default 0x1ffffc -> 0x7ffffc, bits 21 / 22 tested in byte 0x1243002): site 0x6a1e0b (call 0x698150 right before push 0; call SAVE_SaveGame 0x5570f0 in the checkpoint handler 0x6a1a70) -> the moved call, then the record the handler has just written (tracker [0xfadb58] +0x648 unit / +0x6c8 id): bit21 unit dlc2_treasure_room_cine (12163 / 12164), bit22 unit dlc_treasureroom with id 9459 -> the return slot becomes SAVE_SaveGame's argument and the cave jumps to 0x6a1e17 (no snapshot copy); the call 0x6a1e12 stays byte-equal; rewrites the section of ours.combat, ours.state1004, ours.combat2, ours.difmedium, ours.death, ours.melee, ours.hit, ours.mission (takes_over)",
    "origin": "PC fix (no TU code at this site; same outcome as the TU's Continue filter for the end scenes)",
-   "stage": "continue (stage 50, B312, number provisional)",
+   "stage": "continue (stage 50, B313, number provisional)",
    "fixed_since": "-",
    "aliases": "work/ws/stage_continue/patch_continue.py",
    "known_since": "2026-12-02 (Continue after the DLC 2 credits restores the end-scene snapshot 12164; the TU skips saves with the DLC mark +0x1a4); 2026-12-03 the same for the DLC 1 end record 9459; exe bytes 2026-12-13",
@@ -3521,7 +3521,7 @@
    "md5": "817b2ddc362bb9adc85177b892589704",
    "note": "upstream chain.py stage 49 mission on stage 48 hit on stage 47 padshadow (B308); B310_mission"
   },
-  "b312": {
+  "b313": {
    "ids": [
     "up.laa",
     "up.fmodinit",
@@ -3580,7 +3580,7 @@
     "ours.continue"
    ],
    "md5": "31e73fc7ce89edb1233c24658ef6aa69",
-   "note": "upstream chain.py stage 50 continue on stage 49 mission (B310); B312_continue (number provisional)"
+   "note": "upstream chain.py stage 50 continue on stage 49 mission (B310); B313_continue (number provisional)"
   }
  },
  "candidates": [

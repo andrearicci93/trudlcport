@@ -23,7 +23,7 @@ reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain
 | B308 (not played): the DLC 2 shadow power also held with the pad (RB / LB) as the TU, Left Shift unchanged; code in `.tufin` 0x1242f80 | `7c2b414cb52a98e2d877d8efebc1b4e0` | 47 `padshadow` |
 | B309 (the same code played 2026-12-12 on stage 46, this exe not played): the TU's hit structures (K-1) and knockback force from the companion hit records of the DLC 2 thralls in `.tucmb` | `dbea1eb7016484c6507cd391919dd7e1` | 48 `hit` |
 | B310 (played 2026-12-12): the rest of the TU's dialog accept case 8 (DLC 2 from the game without the outfit selection, new-game block, render-hold clear) in `.tucmb` | `817b2ddc362bb9adc85177b892589704` | 49 `mission` |
-| current (B312, number provisional, not played): "Continue" after the DLC credits - the checkpoint of an end scene (DLC 2 `dlc2_treasure_room_cine`, DLC 1 record 9459) does not become the save snapshot, in `.tucmb` | `31e73fc7ce89edb1233c24658ef6aa69` | 50 `continue` |
+| current (B313, number provisional, not played): "Continue" after the DLC credits - the checkpoint of an end scene (DLC 2 `dlc2_treasure_room_cine`, DLC 1 record 9459) does not become the save snapshot, in `.tucmb` | `31e73fc7ce89edb1233c24658ef6aa69` | 50 `continue` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.

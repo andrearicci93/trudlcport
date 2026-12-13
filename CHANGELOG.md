@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B313_continue - Dec 2026 (exe only; number provisional; offline)
+
+| Build | Change | Status |
+|---|---|---|
+| B313 exe | B310 exe (stage 49 `mission`) + exe chain stage 50 `continue` (`work/ws/stage_continue/patch_continue.py`, catalogue entry `ours.continue`): "Continue" after the DLC credits no longer starts in the end-scene set. The last scene of DLC 2 (`dlc2_treasure_room_cine`, checkpoints 12163 / 12164) and of DLC 1 (`dlc_treasureroom`, record 9459) sets a checkpoint on its own `cinematic_object`; behind bits 21 / 22 of the `.tucmb` mask (default 0x1ffffc -> 0x7ffffc, tested in byte 0x1243002) the checkpoint handler skips `SAVE_SaveGame(0)` for these records (site 0x6a1e0b, code 0x1243c60, 137 B; unit names 0x1243110 / 0x1243130; diagnostics cells 0x1243098 / 0x124309c), so the snapshot, "Continue" and the countdown autosave keep the checkpoint before the end scene. A clear bit = the stage 49 behaviour. Gates `check_continue.py` 32 / 32, `emu_continue.py` 1731 / 1731, `emu_mission.py` 233 / 233, `check_k2fix.py` 10 / 10, `emu_fin1008.py` 18 / 18 on the stage 50 output; `exe_patches.py check` profile `b313`; output md5 `31e73fc7ce89edb1233c24658ef6aa69` | offline (the bug itself seen in game 2026-12-13 on stage 49 without plugins; the same rule ran as a run-time plugin in the fork) |
+
 ## B307_ring - Dec 2026 (build chain step for #93)
 
 | Build | Change | Status |

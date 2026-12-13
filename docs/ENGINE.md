@@ -33,6 +33,19 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | B281 | 322 words in 16 DRMs: base copies 206 in 3 (colour ramp DTP 18577 in `dlc_yggdrasil_end` / `dlc_yggdrasil_hall02`, 82 each; DTP 19397 in `dlc_yggdrasil_hall01`, 42; ramp bytes 00 01 02 03 ... swapped as u32), unit DTP intro data 112 in 13 DLC 1 / DLC 2 units (26 of them are water volume words of 11.1), uber action 1 (`dlc2_uo_capsuleadren_switch` DTP 25839 `+0x6c4`), SoundPlex type 9 3 (`dlc1_uo_dragon_slider` DTP 23637). Check / fix: `tools/typed_family_fix.py` | offline |
 | Effect | the single words were not measured in game | hypothesis |
 
+## 3. Main loop and global state
+
+### 3.1 CPU count at start-up: more than 31 logical CPUs (stage 51 `threadcap`)
+
+| Item | PC | Level |
+|---|---|---|
+| Call | WinMain `0x479c80` calls the CPU topology count `0x4a21d0` once (`0x47a0bb` -> `0x4a28e0` -> `0x4a2904`), before anything else is loaded; afterwards WinMain pins the main thread to CPU 0 (`0x47a0c9` `SetThreadAffinityMask(GetCurrentThread(), 1)`) | offline |
+| Masks | `GetProcessAffinityMask(GetCurrentProcess(), &process [ebp+0x7c], &system [ebp+0x78])` at `0x4a2238` (`call [0x83e0a8]`, the only use of that import); unequal masks -> returns 8 at once (`0x4a2244`), which is why `start /affinity FFFF tru.exe` works around the crash | offline |
+| Loop | `mask = 1 << i` while `mask <= system` (`0x4a2270`, unsigned): `SetThreadAffinityMask(GetCurrentThread(), mask)`, cpuid, one byte per CPU into the 256-byte stack arrays `[ebp+edi+0x284]` (`0x4a235d`) / `[ebp+edi+0x184]` (`0x4a23e8`), a text per CPU appended at `0xa03a90`; after the loop the process mask is restored (`0x4a2477`) | offline |
+| Fault | the step `0x4a2455` `mov eax, 1; mov ecx, edi; shl eax, cl` shifts modulo 32: after bit 31 the mask is 1 again and never 0. With bit 31 set in the system mask (a 32-bit process on a PC with 32 or more logical CPUs sees `0xffffffff`) the loop does not end and `0x4a235d` writes past its stack array: start-up crash `0xc0000409` (stack cookie). Up to 31 CPUs (`0x7fffffff`) the step `0x80000000` exceeds the mask and the loop ends | offline (unicorn: the loop of stage 50 overruns with every mask that has bit 31); in game: the crash on a PC with 36 logical CPUs (dumps at `tru+0xa235d`) |
+| Worker pool | `0x4a28e0`: workers = CPU count - 1 (or `[0x890708]` when >= 0); pool `0x4a2680(n)`, handles at `0xa039f0[i]` (room for 32). With the masks capped at run time to 25 or more CPUs the first level load hangs (24 workers created, 20 alive); 8 / 16 / 24 CPUs load, and more workers loaded no faster | in game (run-time cap in a plugin, PC with 36 logical CPUs) / why the workers end: not traced |
+| Fix | exe chain stage 51 `threadcap` (`ours.threadcap`, B317 provisional, on stage 50 `continue`): site `0x4a2238` -> `call 0x1243cf0; nop`; the cave calls the real API through `0x83e0a8` and, when it succeeded and bit 23 of the mask `0x1243000` is set (default 0x7ffffc -> 0xfffffc, tested in byte `0x1243002`), each mask with bit 31 keeps its lowest 8 set bits of bits 0..30 (`0x1243d55`); at most 31 CPUs: unchanged. Cells `0x1243104` (count) / `0x1243108` / `0x124310c` (masks before). Gates `check_threadcap.py` 34 / 34, `emu_threadcap.py` 1299 / 1299 (stage 51 `6751d4f8`) | offline; not played |
+
 ## 4. Units, streaming
 
 ### 4.1 Unit light records

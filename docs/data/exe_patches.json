@@ -2166,6 +2166,90 @@
    "needed_for_evidence": "published TU fixes for the whole game (the TU code has no DLC test): ledge function PC 0x74e5a0 / retail 0x8242bc30 / TU 0x8242ecd8 (block 0x8242eeac..0x8242ef40, the corner nudge), ParabolaVsSegment PC 0x6f9940 / retail 0x823f43d8 / TU 0x823f6b08 (general case +0x96c: |t| and ParabolaVsPoint), PhysicsCheckEdgesAndWalls PC 0x5d7fa0 / retail 0x82298780 / TU 0x82294f90 (stick probe +0x4cc / +0x5a4, best edge +0xc0 / +0x14bc); retail and PC 1.1 have none of it; fork run-time plugin logs since 2026-11-13 show all three firing"
   },
   {
+   "id": "ours.hit",
+   "order": 66,
+   "title": "the TU's hit structures (K-1) and knockback force from the companion hit records in the section .tucmb of ours.combat (code 0x1243a20, 408 B, behind the code of ours.melee; diagnostics counters 0x1243080 / 0x1243084 / 0x1243088 at run time; mask 0x1243000 default 0xfffc -> 0x7fffc, bits 16 / 17 / 18 tested in byte 0x1243002): bit16 the selector calls 0x623429 / 0x63b157 / 0x64f338 pass the instance (argument 1 of the decision, esi of the hit reaction, argument 9 of ENEMY_PickAdjustAnimation) and take the companion record of the damage type (record + 0xc) before the PC table when msg+0x6e is 0 (TU 0x82301dc0; ours.death's lookup 0x12438b9 = TU 0x822da918); bit17 the knockback factor is the record's +0x40 instead of 3.0 / -3.0 (0x620940 / 0x620971; TU 0x822f77e4 / 0x822f7894); bit18 argument 3 of the knockback's second call is the flag byte of ENEMY_PickAdjustAnimation instead of 1 (0x620983; TU 0x822f7890); rewrites the section of ours.combat, ours.state1004, ours.combat2, ours.difmedium, ours.death, ours.melee (takes_over)",
+   "origin": "TU (own translation, hooks in an existing section)",
+   "stage": "hit (stage 48, B309)",
+   "fixed_since": "-",
+   "aliases": "work/ws/stage_combat/patch_hit.py",
+   "known_since": "2026-11-09 (fork run-time plugin 0.6.7: hit structures and knockback force; K-1 finding 2026-11-09); knockback flag byte and the instance of all three launch callers 2026-12-12; exe bytes 2026-12-12; renumbered stage 47 -> 48 on padshadow (B308) 2026-12-12, only the input md5 changed",
+   "where": "upstream chain stage 48 hit (on stage 47 padshadow); the same code played 2026-12-12 as stage 47 on stage 46 climb (in the exe 7f088e9d = that stage 47 plus the mission stage)",
+   "in_game": "played 2026-12-12 as stage 47 on stage 46 (exe 7f088e9d, same code and sites): DLC 2 hall02, a combo makes the thrall fall at the end, a kick before the end of its life throws it far, a chain plus kick shatters a yeti; with bits 16 / 17 / 18 cleared at run time it neither falls nor flies; counters 0x1243080 165 / 0x1243084 8 / 0x1243088 1. Stage 48 exe not played. Offline on stage 48 (dbea1eb7): check_hit.py 58 / 58, emu_hit.py 313 / 313 (IN = stage 47), emu_climb.py 165 / 165, emu_melee.py 71 / 71, emu_death.py 195 / 195, emu_difmedium.py 34 / 34, emu_combat2.py 48 / 48, emu_state1004.py 34 / 34, emu_fin1008.py 18 / 18, check_fin1008.py all match, check_k2fix.py 10 / 10; emu_padshadow.py pad / Shift cases pass (its two whole-file checks of its own patch do not apply on a later exe); stage 48 = stage 46 + the padshadow bytes + the hit bytes of 6b81833c, byte for byte, the two byte sets disjoint. Earlier on stage 47: check_hit.py 58 / 58 (capstone), emu_hit.py 313 / 313 (unicorn: the 6 places on stage 46 and 47, masks 0x7fffc / bit 16, 17 or 18 cleared / 0xfffc), emu_climb.py 165 / 165, emu_melee.py 71 / 71, emu_death.py 195 / 195, emu_difmedium.py 34 / 34, emu_combat2.py 48 / 48, emu_state1004.py 34 / 34, emu_fin1008.py 18 / 18, check_fin1008.py all MATCH, check_k2fix.py 10 / 10 (NEW only) on stage 47. Bits 16 / 17 run as the fork's run-time plugin (played since 2026-11-09); bit 18 and the instance for the launch callers 0x64f5ad / 0x65215d have no plugin twin",
+   "status": "tested in game 2026-12-12 (code, as stage 47)",
+   "stage_evidence": "VA named in CATENA.md / chain.py stage",
+   "requires": [
+    "ours.combat",
+    "ours.state1004",
+    "ours.combat2",
+    "ours.difmedium",
+    "ours.death",
+    "ours.melee"
+   ],
+   "conflicts": [],
+   "takes_over": [
+    "ours.combat",
+    "ours.state1004",
+    "ours.combat2",
+    "ours.difmedium",
+    "ours.death",
+    "ours.melee"
+   ],
+   "sites": [
+    {
+     "va": "0x620940",
+     "len": 6,
+     "file_off": "0x220940",
+     "orig": "dc0de8158400",
+     "patched": "e9e031c200cc"
+    },
+    {
+     "va": "0x620971",
+     "len": 6,
+     "file_off": "0x220971",
+     "orig": "d90538538400",
+     "patched": "e9e331c200cc"
+    },
+    {
+     "va": "0x620983",
+     "len": 8,
+     "file_off": "0x220983",
+     "orig": "6a016a018d4c2430",
+     "patched": "e90132c200cccccc"
+    },
+    {
+     "va": "0x623429",
+     "len": 5,
+     "file_off": "0x223429",
+     "orig": "e87225ffff",
+     "patched": "e8f205c200"
+    },
+    {
+     "va": "0x63b157",
+     "len": 5,
+     "file_off": "0x23b157",
+     "orig": "e844a8fdff",
+     "patched": "e8eb88c000"
+    },
+    {
+     "va": "0x64f338",
+     "len": 5,
+     "file_off": "0x24f338",
+     "orig": "e86366fcff",
+     "patched": "e82e47bf00"
+    },
+    {
+     "va": "0x1243000",
+     "len": 4096,
+     "file_off": "0x62d000",
+     "kind": "section",
+     "patched_md5": "1bb5d1917bce0a594d110e9b3e614df8"
+    }
+   ],
+   "needed_for": "DLC 2",
+   "needed_for_evidence": "only enemies with a companion carry hit records: the DLC 2 thralls (870 viking / tutorial viking, 932 yeti, 944 armoured yeti; companion data type 0x3d, records at +0x28 / count +0x2c, 0xc4 bytes, damage types 18..27 of Lara's DLC 2 melee and 0 / 1 / 2 / 4); without a record the TU code is the PC code. The TU selector 0x82301dc0 (retail 0x823042a8) searches them before the table, the knockback 0x822f73a8 (retail 0x822f9990) takes +0x40 as its factor and passes the flag byte of 0x82329810 to 0x822d6138; on the PC types 18..27 get no structure, so the decision 0x623410 always answers heavy (K-1, fork logs 2026-11-09 with the run-time plugin 0.6.7: structure companion record -> light / HEAVY)"
+  },
+  {
    "id": "ours.combat2",
    "order": 59,
    "title": "three small combat parts of the TU in the section .tucmb of ours.combat (code 0x1243240, 147 B, below the code of ours.state1004; mask 0x1243000 default 0x44 -> 0x7c): bit3 = splash main target excluded from the area hit (0x6e692d call -> 0x1243240 notes the instance of handle CM+0x48 in 0x1243008; 0x69f224 loop test -> 0x1243261; TU 0x823e1220 18th argument, 0x8237af64), bit4 = no impulse 0x91 to targets with [[inst+0x10]]+4 & 0x400000 (0x7192da -> 0x1243287; TU 0x823e1870), bit5 = hit message msg+0x44 / +0x48 = (int) A+0x10 / A+0x14 (0x719169 -> 0x12432ac; TU 0x823e169c / 0x823e16ac); rewrites the section of ours.combat and ours.state1004 (takes_over)",
@@ -3206,6 +3290,65 @@
    ],
    "md5": "7c2b414cb52a98e2d877d8efebc1b4e0",
    "note": "upstream chain.py stage 47 padshadow on stage 46 climb (B304); B308_padshadow"
+  },
+  "b309": {
+   "ids": [
+    "up.laa",
+    "up.fmodinit",
+    "up.lighttex",
+    "up.soundplex",
+    "up.reticle",
+    "up.nullret",
+    "up.dlc2data",
+    "up.sections",
+    "up.tuload",
+    "up.s1.tables",
+    "up.s2.frame",
+    "up.s2.pred",
+    "up.s4.tm10",
+    "up.s4.slot7",
+    "up.k13a",
+    "up.k13b",
+    "up.s6.markup",
+    "up.s7.wallrun",
+    "up.s8.nullkey",
+    "up.fmodempty",
+    "up.cs",
+    "up.s8n",
+    "up.log",
+    "up.btnmap",
+    "up.logf",
+    "up.att608",
+    "up.g0",
+    "up.fx.cm",
+    "up.fx.null",
+    "up.fx2",
+    "up.keep",
+    "up.gp7",
+    "up.dmg",
+    "up.splash",
+    "up.fin",
+    "up.dtpg",
+    "up.chunk",
+    "up.hairdt",
+    "up.sap",
+    "up.cs2",
+    "B274",
+    "ours.tu77bd80",
+    "ours.combat",
+    "ours.fin1008",
+    "ours.state1004",
+    "ours.combat2",
+    "ours.difmedium",
+    "ours.k2fix",
+    "ours.death",
+    "ours.melee",
+    "ours.climb",
+    "ours.padshadow",
+    "ours.hit"
+   ],
+   "md5": "dbea1eb7016484c6507cd391919dd7e1",
+   "note": "upstream chain.py stage 48 hit on stage 47 padshadow (B308); B309_hit"
   }
  },
  "candidates": [

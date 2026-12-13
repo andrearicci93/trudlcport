@@ -451,3 +451,16 @@ played.
 * Stage 51 caps each mask with bit 31 to its lowest 8 set bits right after `GetProcessAffinityMask` (`0x4a2238`); 31 CPUs
   or fewer stay unchanged. 8 is the value of the unequal-mask path; with 25 or more CPUs the first level load hung in the
   fork's run-time test, 8 / 16 / 24 loaded equally fast.
+
+## Camera on the DLC 2 rock veins (stage 52 `veincam`, Dec 2026)
+Detail: `docs/ENGINE.md` 22.1, `docs/EXE_PATCHES.md` `ours.veincam`, `work/ws/stage_veincam/README_veincam.md`.
+Offline (TU / PC code reading, Xbox / PC generalbank tables, static and unicorn gates); the stage not played.
+* The TU gives markup type 22 (rock vein) camera mode 61 (`0x822ac0c8`); the PC keeps 1. Mode 61 has per-mode values
+  only in the TU's doppelganger camera settings DTP 21237 (sets 22194 [76] / [77], second-table key 22); the PC settings
+  DTP 20 and the retail Xbox DTP 21 have no entry for modes 0 / 32..34 / 58..63, so on DTP 20 mode 61 is only the reset
+  `0x5fee10` (fewer values than mode 1).
+* The TU picks 21237 / 21238 while the doppelganger flag is set (`0x822bc198` / `0x822c61d8`); the PC inlines the same
+  fallback 28 + 6 times and always reads GlobalInfo +0x144 / +0x148. DTP 21237 / 21238 / 22194 are not in any PC, retail
+  Xbox or DLC file, only in the TU generalbank.
+* Stage 52 translates both parts, each only when the TU DTP is loaded; without the DTPs it is stage 51. The data step that
+  adds the three DTPs to `generalbank.drm` is separate.

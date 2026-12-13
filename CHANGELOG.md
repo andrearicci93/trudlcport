@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B307_ring - Dec 2026 (build chain step for #93)
+
+| Build | Change | Status |
+|---|---|---|
+| B307_ring | B306_leftovers + the ring rule of #93 as a step of `tools/build_chain.py` (special command `RING` = `tools/rule_owned.py apply`, run below `work/rebuild` as its output guard requires, the two files then put into the tree): `dlc1_ei_grapple_wall` materials 21164 / 21093 and `dlc1_ei_grapple_ceiling` 20345 / 20344 = the PC base ring material 16637 with its ShaderLibs 1704-1707 and textures, the ShaderLibs only the replaced materials used dropped. Before, the chain went from B306 to B311 without it, so a chain build kept the flat yellow rings (#113). B311_modelpoint now has B307_ring as parent (different files) | Offline: `build_chain.py list` 28 steps; on stand-in baselines from the B289 kit (289 files) `check` B307_ring ok (2 files) and `replay B307_ring` 289 files = expected, 0 differ; the ring files `c5bed9f3` -> `dff2de74` (wall) and `371555ea` -> `d528f53e` (ceiling), the same md5 as a direct `rule_owned.py apply` on the kit (2026-12-12); `rule_owned.py check` FAIL before, PASS after; `import_audit.py` 216 files, 0 MISSING. In game: the maintainer played the hand-derived B307 rings (#93, 2026-12-13); the chain step's output not played |
+
 ## B310_mission - Dec 2026 (exe only; the same code played as stage 48)
 
 | Build | Change | Status |

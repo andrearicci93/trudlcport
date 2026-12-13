@@ -1,4 +1,4 @@
-"""The build order B270 -> B306 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
+"""The build order B270 -> B311 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
 
 Every baseline after B270 is its parent plus the files one step changed (tools/baseline_derive.py). STEPS below is that
 chain: parent, the commands (run from the repository root, in order), and the number of files the step changed.
@@ -22,7 +22,9 @@ or, when the tool writes flat, of the same file name), {parent} the parent basel
 <baselines>/<name>/mods themselves), {tmp} a scratch folder of the step, {wf} a read-only work/ folder for data a fresh conversion needs
 (--work-fallback, default <--repo>/work). Special commands: WAVEID (scan the tree with
 tools/soundplex_wave_id_fix.py, then fix every DRM with wave id words), CLONE (tools/doppel_costume_clone.py build with
-the PC bigfile of --pc), CASTMEMBER (tools/script_cast_member_fix.py fix on every DRM of the tree).
+the PC bigfile of --pc), CASTMEMBER (tools/script_cast_member_fix.py fix on every DRM of the tree), RING
+(tools/rule_owned.py apply into a folder below <--repo>/work/rebuild, its output guard, then into {o}; the PC base ring
+comes from the pcbig source of tools/locals.py).
 Inputs the tools need (Xbox DLC packages, Xbox base layers, PC game files) are found the way each tool finds them.
 """
 import sys, os, re, json, glob, shutil, hashlib, argparse, subprocess
@@ -110,7 +112,10 @@ STEPS = [
          what='small leftovers: dlc_fx_bloom record list 0x24 -> 0x28, water wheel index words (4), crushers Sequence words (2)',
          run=[['tools/model_reclist_stride_fix.py', 'fix', '{cur}', '{o}'], ['tools/record_index_word_fix.py', 'fix', '{cur}', '{o}'],
               ['tools/soundplex_sequence_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B311_modelpoint', parent='B306_leftovers', files=9,
+    dict(build='B307_ring', parent='B306_leftovers', files=2,
+         what='DLC 1 grapple rings: materials 21164 / 21093 and 20345 / 20344 = the PC base ring material 16637 with its ShaderLibs and textures (#93)',
+         run=[['RING']]),
+    dict(build='B311_modelpoint', parent='B307_ring', files=9,
          what='model HInfo box and target point words (35 words; the 4 water wheel words of the same rule are written by B306_leftovers)',
          run=[['tools/model_point_words_fix.py', 'fix', '{cur}', '{o}']]),
 ]
@@ -207,6 +212,11 @@ def run_step(a, s, game, k):
             code = ('import sys; sys.path.insert(0, "tools"); import doppel_costume_clone as D; D.PC_BIGFILE = sys.argv[1]; '
                     'sys.exit(D.main(sys.argv[2:]))')
             call(py[:2] + ['-c', code, os.path.join(a.pc, 'bigfile.000'), 'build', '--stack', cur, '--out', o], a.repo, log)
+        elif c[0] == 'RING':   # rule_owned apply writes only below work/rebuild (tools/build_util.py): run it there, then into o
+            rb = os.path.join(os.path.abspath(a.repo), 'work', 'rebuild', 'build_chain_' + s['build'])
+            if os.path.exists(rb): rmtree(rb)
+            call(py + ['tools/rule_owned.py', 'apply', rb, cur], a.repo, log)
+            shutil.copytree(rb, o, dirs_exist_ok=True); rmtree(rb)
         elif c[0] == 'CASTMEMBER':
             drms = sorted(glob.glob(os.path.join(cur, '*.drm')))
             call(py + ['tools/script_cast_member_fix.py', 'fix', o] + drms, a.repo, log)

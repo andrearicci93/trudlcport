@@ -416,3 +416,29 @@ itself not played. The same translation runs in the fork as a run-time plugin.
 * After the case the TU clears the render hold byte (`0x8247f57c`, PC `0xdb94de`); retail and PC 1.1 do not.
 * The game tracker's doppelganger byte +0x1244 needs no fix: the PC tracker constructor `0x71c2d0` clears it with its
   memset (0x1310 bytes) as the TU's `0x82413878` (0x1320).
+
+## Continue after the DLC credits: end-scene checkpoints (stage 50 `continue`, Dec 2026)
+Detail: `docs/ENGINE.md` 6.2 "End-scene checkpoint", `docs/EXE_PATCHES.md` `ours.continue`,
+`work/ws/stage_continue/README_continue.md`. Offline (PC code reading, static and unicorn gates); the fault itself seen in
+game 2026-12-13 on stage 49 without plugins; the stage not played.
+* The last scene of DLC 2 (`dlc2_treasure_room_cine`) sets checkpoints 12163 / 12164 on its own `cinematic_object`; the
+  checkpoint handler copies them into the save snapshot (`SAVE_SaveGame(0)` at `0x6a1e12`). After the credits "Continue"
+  restores that snapshot (`0x78b217`) and Lara starts on the scene's stage; the countdown autosave, held during the scene,
+  fires a few frames into that level and writes the state into `Autosave.TRUSave`, so it stays broken after a restart. The
+  DLC 1 end does the same with record `dlc_treasureroom` 9459 (origin in the air).
+* Nothing else reads that snapshot before the main menu (`SAVE_RestoreGame` has 7 callers, none in the credits / menu path).
+* The TU never continues into a DLC from the main menu: its "Continue" skips saves with the DLC mark (game block `+0x1a4`).
+  The PC has no mark; stage 50 instead does not copy the end-scene checkpoints (bits 21 / 22), so "Continue" and the
+  autosave keep the checkpoint before the end scene. An autosave already written in the scene set is not repaired.
+
+## Start-up crash with more than 31 logical CPUs (stage 51 `threadcap`, Dec 2026)
+Detail: `docs/ENGINE.md` 3.1, `docs/EXE_PATCHES.md` `ours.threadcap`, `work/ws/stage_threadcap/README_threadcap.md`.
+Offline (PC code reading, static and unicorn gates); the crash seen in game on a PC with 36 logical CPUs; the stage not
+played.
+* WinMain calls the CPU count `0x4a21d0` once. With equal process / system masks it walks `1 << i` while that is not above
+  the system mask; the step `0x4a2455` shifts modulo 32, so with bit 31 set (a 32-bit process on a PC with 32 or more
+  logical CPUs sees `0xffffffff`) the loop does not end and `0x4a235d` writes past a 256-byte stack array. Unequal masks
+  return 8 at once (`0x4a2244`), which is why `start /affinity FFFF` works.
+* Stage 51 caps each mask with bit 31 to its lowest 8 set bits right after `GetProcessAffinityMask` (`0x4a2238`); 31 CPUs
+  or fewer stay unchanged. 8 is the value of the unequal-mask path; with 25 or more CPUs the first level load hung in the
+  fork's run-time test, 8 / 16 / 24 loaded equally fast.

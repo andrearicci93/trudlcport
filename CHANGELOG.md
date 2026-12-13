@@ -2,6 +2,24 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B317_threadcap - Dec 2026 (exe only; number provisional; offline)
+
+| Build | Change | Status |
+|---|---|---|
+| B317 exe | B313 exe (stage 50 `continue`) + exe chain stage 51 `threadcap` (`work/ws/stage_threadcap/patch_threadcap.py`, catalogue entry `ours.threadcap`): the game starts on PCs with more than 31 logical CPUs. The CPU count `0x4a21d0` (called once by WinMain) walks `1 << i` up to the system mask; the step shifts modulo 32, so with bit 31 set (32 or more CPUs, as a 32-bit process sees them) the loop does not end and writes past a 256-byte stack array (start-up crash). Behind bit 23 of the `.tucmb` mask (default 0x7ffffc -> 0xfffffc, tested in byte 0x1243002) the `GetProcessAffinityMask` call at 0x4a2238 goes through code 0x1243cf0 (148 B; diagnostics cells 0x1243104 / 0x1243108 / 0x124310c): after the real call each mask with bit 31 keeps its lowest 8 set bits; with 31 CPUs or fewer, a failed call or the bit clear nothing changes. Gates `check_threadcap.py` 34 / 34, `emu_threadcap.py` 1299 / 1299, `emu_mission.py` 233 / 233, `check_k2fix.py` 10 / 10, `emu_fin1008.py` 18 / 18 on the stage 51 output; `exe_patches.py check` profile `b317`; output md5 `6751d4f8532d387b5da06d10d5912eea` | offline (the crash itself seen in game on a PC with 36 logical CPUs; the same cap ran as a run-time plugin in the fork) |
+
+## B313_continue - Dec 2026 (exe only; number provisional; offline)
+
+| Build | Change | Status |
+|---|---|---|
+| B313 exe | B310 exe (stage 49 `mission`) + exe chain stage 50 `continue` (`work/ws/stage_continue/patch_continue.py`, catalogue entry `ours.continue`): "Continue" after the DLC credits no longer starts in the end-scene set. The last scene of DLC 2 (`dlc2_treasure_room_cine`, checkpoints 12163 / 12164) and of DLC 1 (`dlc_treasureroom`, record 9459) sets a checkpoint on its own `cinematic_object`; behind bits 21 / 22 of the `.tucmb` mask (default 0x1ffffc -> 0x7ffffc, tested in byte 0x1243002) the checkpoint handler skips `SAVE_SaveGame(0)` for these records (site 0x6a1e0b, code 0x1243c60, 137 B; unit names 0x1243110 / 0x1243130; diagnostics cells 0x1243098 / 0x124309c), so the snapshot, "Continue" and the countdown autosave keep the checkpoint before the end scene. A clear bit = the stage 49 behaviour. Gates `check_continue.py` 32 / 32, `emu_continue.py` 1731 / 1731, `emu_mission.py` 233 / 233, `check_k2fix.py` 10 / 10, `emu_fin1008.py` 18 / 18 on the stage 50 output; `exe_patches.py check` profile `b313`; output md5 `31e73fc7ce89edb1233c24658ef6aa69` | offline (the bug itself seen in game 2026-12-13 on stage 49 without plugins; the same rule ran as a run-time plugin in the fork) |
+
+## B307_ring - Dec 2026 (build chain step for #93)
+
+| Build | Change | Status |
+|---|---|---|
+| B307_ring | B306_leftovers + the ring rule of #93 as a step of `tools/build_chain.py` (special command `RING` = `tools/rule_owned.py apply`, run below `work/rebuild` as its output guard requires, the two files then put into the tree): `dlc1_ei_grapple_wall` materials 21164 / 21093 and `dlc1_ei_grapple_ceiling` 20345 / 20344 = the PC base ring material 16637 with its ShaderLibs 1704-1707 and textures, the ShaderLibs only the replaced materials used dropped. Before, the chain went from B306 to B311 without it, so a chain build kept the flat yellow rings (#113). B311_modelpoint now has B307_ring as parent (different files) | Offline: `build_chain.py list` 28 steps; on stand-in baselines from the B289 kit (289 files) `check` B307_ring ok (2 files) and `replay B307_ring` 289 files = expected, 0 differ; the ring files `c5bed9f3` -> `dff2de74` (wall) and `371555ea` -> `d528f53e` (ceiling), the same md5 as a direct `rule_owned.py apply` on the kit (2026-12-12); `rule_owned.py check` FAIL before, PASS after; `import_audit.py` 216 files, 0 MISSING. In game: the maintainer played the hand-derived B307 rings (#93, 2026-12-13); the chain step's output not played |
+
 ## B310_mission - Dec 2026 (exe only; the same code played as stage 48)
 
 | Build | Change | Status |

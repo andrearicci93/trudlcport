@@ -89,3 +89,15 @@ expected_B270_acqua.tsv  MD5s of the 484 files of the reference build
 backends\steamless\sl.zip   Steamless 3.1 (atom0s) for the exe fix
 backends\dgvoodoo_vm     D3D9.dll + dgVoodoo.conf identical to the VM (personal test use, do not redistribute)
 native_test\             native Direct3D 9 test (version 3)
+fps_check.py / Measure-Fps.ps1   real frames per second (below)
+
+Real frames per second (fps_check.py, Measure-Fps.ps1)
+-------------------------------------------------------
+Overlays (Steam, driver) count Present calls; when a frame is presented twice they show twice the rate the game
+renders. These two tools (same method, Python or PowerShell) record the game window with ffmpeg for a few seconds and
+count how many recorded images differ from the one before. They only need ffmpeg (on PATH or passed as a path) and
+change nothing. Game running in a level, move the camera the whole time, then:
+  python -I tools\win_diag\fps_check.py --seconds 30
+  powershell -ExecutionPolicy Bypass -File tools\win_diag\Measure-Fps.ps1 -Seconds 30
+Output: "captured" = images ffmpeg could grab per second (the limit of the measurement), "distinct" = frames the game
+really showed. Distinct clearly below captured = the game's real rate; distinct close to captured = at least that fast.

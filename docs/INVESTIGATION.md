@@ -160,3 +160,12 @@ big-endian, Xbox virtual numbering, 68 calls to the wrong native, wrong text ids
 built by another tool is open as #78 (draft; its `verify` has not been run on a real install).
 **Next:** decide whether to port it (fixed converter, built on the tree's generalbank, the two images, the three workarounds
 reverted in the same build) and test it in game on a base-game load, the DLC 1 start and the DLC 2 start.
+## 20. DLC loading screens (draft PR #78): open items
+
+- **Input generalbank.** `tools/generalbank_tu_loadscreen.py` takes the 8:6 script from a generalbank built by another project's tool. Open: derive it inside this repository from the title update and the PC files, or accept that dependency. Maintainer decision.
+- **Gates not yet run.** `verify` has not run on a real install. Expected: only 8:6 changes, and 8:6 differs from the input only at `+0x11b20`.
+- **Three code counts in 8:6** differ from the title update (`+0x07920` 117 vs 120, `+0x08550` 1044 vs 1115, `+0x02460` 269 vs 284). Effect not known.
+- **DLC 1 start cinematic** may play twice (script broadcast plus the workaround). Not tested in game.
+- **DLC 2 intro and ceremony-room load** after the new script: not tested in game.
+- **Other languages** (aliases for six language bits): only English and the owner's test machine are checked.
+- **Steam build**: not tested.

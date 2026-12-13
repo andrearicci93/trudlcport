@@ -160,3 +160,19 @@ big-endian, Xbox virtual numbering, 68 calls to the wrong native, wrong text ids
 built by another tool is open as #78 (draft; its `verify` has not been run on a real install).
 **Next:** decide whether to port it (fixed converter, built on the tree's generalbank, the two images, the three workarounds
 reverted in the same build) and test it in game on a base-game load, the DLC 1 start and the DLC 2 start.
+
+## 20. DLC 2 punch switch: the hit lands, then a crash in the primitive build
+**Symptom:** with the #109 target-point word in `dlc2_uo_punch_switch` (DTP 25557 `+0x520`) Lara locks onto the switch
+and the punch connects, then the game freezes and exits (**in game**, two runs).
+**Facts (offline, two identical dumps):** `c0000005` at `005031ee` (`mov ecx,[eax+4]`, `eax = 1`), inside the
+`cdc::PCNGAPrimitive` constructor (vtable `0x848f14`). The constructor stores its first argument at `[record+0x14]` and the
+argument is the `[node+0x4c]` word of an effect node (`0x535cc0` copies `record+0x1c` to `node+0x4c`); the draw path
+`0x546340 -> 0x53ef30 -> 0x502750 -> 0x503fa0 -> 0x503990 -> 0x502ff0` passes it straight through. `0x546340` draws the
+node only when `[node+0x4c] != 0`, so `0` is the safe "no material" value; `1` is dereferenced. Detail and the
+read-only dump checker: `work/ws/punch_switch/`.
+**Open:** the record word is `1`. Either the effect track selects a record past the end of the list at `[object+0x38]`
+(count `u16 +0x34`) or `+0x1c` is an id the PC data never resolves (the switch's own DTP 24400 list has one record with
+`+0x1c = 0`, so it is not that record). Log `[object+0x38]`, the index and the record at `0x535cc0`, or compare the
+effect track with the Xbox `pack11` copy.
+**Next:** do not ship #109 alone for this switch; find whether the conversion (effect-track index / `+0x1c` word) or the
+missing exe-side check is the right lever, then test the hit in game.

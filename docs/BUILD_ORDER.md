@@ -1,4 +1,4 @@
-# Build order (B270 -> B311)
+# Build order (B270 -> B315)
 
 How the current builds are made, step by step. The chain is data in `tools/build_chain.py` (`STEPS`): parent, exact
 commands, number of files changed. This page explains it; `docs/LINEAGE.md` covers the history up to B90.
@@ -20,6 +20,10 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
   that B306 writes (the same file byte for byte). B307..B310 are taken by open pull requests (#93 ring rule, #104 exe
   stage 47 and the exe stages 48 / 49), so the number is provisional. The words were read in game in the fork's build
   (2026-12-12); the step's output was not played as a whole.
+- **B315_eitr** changes one file (`co_dlc2_goo.drm`) that no other step touches except the fade-slot step (B314,
+  provisional): it accepts the refraction materials on 163 or on that step's copy 3603, so the two work in either order.
+  B312..B314 are taken by open pull requests (#110 PDA port, the exe stage 50, the fade slots), so the number is
+  provisional. Checked offline (VM, lint, D3DX9, slot and form gates); the step's output was not played.
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
   The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`),
   the RC1 test build (B306) the B304 exe (stage 46 `climb`, `ff579bbe`).
@@ -55,6 +59,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 25 | B305_symplace | B300 | 12 | `tools/symbol_placeholder_fix.py fix`: 24 Symbol words (placeholders 42047 / 42048 -> 2108 / 2109) in the DLC 1 copies of script 72 (D.symplace) |
 | 26 | B306_leftovers | B305 | 3 | `tools/model_reclist_stride_fix.py fix` (`dlc_fx_bloom` record list 0x24 -> 0x28), `tools/record_index_word_fix.py fix` (4 water wheel index words), `tools/soundplex_sequence_fix.py fix` (2 crushers Sequence words) |
 | 27 | B311_modelpoint | B306 | 9 | `tools/model_point_words_fix.py fix`: 35 HInfo box / target point words of model DTPs (after B306_leftovers, which writes the 4 water wheel words of the same rule) |
+| 28 | B315_eitr | B311 | 1 | `tools/eitr_shader_fix.py fix`: `co_dlc2_goo` Eitr surface 26298 and refraction 26639 / 26640 drawn with pixel shaders translated from the Xbox ones (2712 -> 3432, 2375 -> 3431) instead of the PC surrogates 1594 / 163 (D.eitr) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 

@@ -113,6 +113,10 @@ STEPS = [
     dict(build='B311_modelpoint', parent='B306_leftovers', files=9,
          what='model HInfo box and target point words (35 words; the 4 water wheel words of the same rule are written by B306_leftovers)',
          run=[['tools/model_point_words_fix.py', 'fix', '{cur}', '{o}']]),
+    dict(build='B315_eitr', parent='B311_modelpoint', files=1,
+         what='co_dlc2_goo: Eitr surface 26298 (Xbox PS 2712) and refraction 26639 / 26640 (Xbox PS 2375) translated from '
+              'the Xbox shaders instead of the PC surrogates 1594 / 163 (new libs 3432 / 3431)',
+         run=[['tools/eitr_shader_fix.py', 'fix', '{cur}', '{o}']]),
 ]
 BY = {s['build']: s for s in STEPS}
 

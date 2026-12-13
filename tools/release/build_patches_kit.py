@@ -50,6 +50,37 @@ def tex_md5s(raw_be):
             except Exception: pass
     return out
 
+CACHE_VER = 1                                                  # bump when work() writes other bytes for the same inputs
+
+
+def job_key(job):
+    """key of one file's job: its baseline row, the source of the exe-free inputs, the PC extra parts and the PC index"""
+    r, B, OUT, dirs, pcidx, extra = job
+    return hashlib.md5(json.dumps([CACHE_VER, r, os.path.basename(B), os.path.basename(pcidx or ''), extra],
+                                  sort_keys=True).encode()).hexdigest()
+
+
+def work_cached(job):
+    """work(job), unless patch_cache/ next to the kit folder holds this job's entry from an earlier, interrupted run of
+    the same build (same key) and the patch file it names still has the md5 written then: a long build that stops (a
+    worker out of memory, a restart) goes on from the files it finished. The cache stays outside the kit"""
+    r, B, OUT, dirs, pcidx, extra = job
+    k = job_key(job)
+    cf = os.path.join(os.path.dirname(os.path.abspath(OUT)), 'patch_cache', r['rel'].replace('/', '__') + '.json')
+    try:
+        c = json.load(open(cf))
+        if c['key'] == k and hashlib.md5(open(os.path.join(OUT, c['entry']['patch']), 'rb').read()).hexdigest() == c['patch_md5']:
+            return c['entry']
+    except (OSError, ValueError, KeyError):
+        pass
+    e = work(job)
+    os.makedirs(os.path.dirname(cf), exist_ok=True)
+    pm = hashlib.md5(open(os.path.join(OUT, e['patch']), 'rb').read()).hexdigest()
+    with open(cf + '.tmp', 'w') as f: json.dump(dict(key=k, patch_md5=pm, entry=e), f)
+    os.replace(cf + '.tmp', cf)
+    return e
+
+
 def work(job):
     r, B, OUT, dirs, pcidx, extra = job
     rel = r['rel']; tb = open(os.path.join(B, 'mods', rel), 'rb').read()
@@ -128,7 +159,7 @@ def main():
     import parallel
     prof = os.path.join(os.path.dirname(os.path.abspath(OUT)), 'release_jobs.json')
     nj = parallel.jobs(a.jobs, 'patches', prof, largest=max((r['size'] for r in todo), default=None))
-    for k, e in enumerate(parallel.run(work, [(r, B, OUT, (a.pc, a.dlc), pcidx, extra.get(r['rel'])) for r in todo], nj, 'patches',
+    for k, e in enumerate(parallel.run(work_cached, [(r, B, OUT, (a.pc, a.dlc), pcidx, extra.get(r['rel'])) for r in todo], nj, 'patches',
                                        prof, size=lambda j: j[0]['size'], adaptive=True)):
         man['files'].append(e)
         if k % 20 == 0: print(k, e['rel'], e['mode'], e['aux'], '%.0fs' % (time.time() - t0), flush=True)

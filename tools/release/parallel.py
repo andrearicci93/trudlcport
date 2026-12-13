@@ -152,27 +152,43 @@ def _adaptive_run(fn, items, a, tool, size, initializer, initargs, log):
             return None if a.budget_mb is None else a.budget_mb - want
         held = sum(x for x in (rss_mb(pid) for pid in list(getattr(ex, '_processes', None) or {})) if x)
         return av - RESERVE_MB - max(want - held, 0)
-    with ProcessPoolExecutor(max_workers=a.cpu, initializer=initializer, initargs=initargs) as ex:
-        try:
-            while todo or flight:
-                while todo and len(flight) < a.cpu and (not flight or est(todo[0]) <= headroom(ex, flight)):
-                    it = todo.pop(0); flight[ex.submit(_call, (fn, it))] = (it, est(it))
-                if len(flight) > most:
-                    most = len(flight); h = headroom(ex, flight)
-                    log('%s: up to %d in flight (%s; headroom now %s MB)' % (
-                        tool, most, 'next item %.1f MB, estimate %.0f MB' % (mb(todo[0]), est(todo[0])) if todo else 'no item left',
-                        '?' if h is None else '%.0f' % h)); sys.stdout.flush()
-                done, _ = wait(list(flight), return_when=FIRST_COMPLETED)
+    from concurrent.futures.process import BrokenProcessPool
+    new_pool = lambda: ProcessPoolExecutor(max_workers=a.cpu, initializer=initializer, initargs=initargs)
+    ex = new_pool(); solo = False; broke = {}
+    try:
+        while todo or flight:
+            while todo and len(flight) < (1 if solo else a.cpu) and (not flight or est(todo[0]) <= headroom(ex, flight)):
+                it = todo.pop(0); flight[ex.submit(_call, (fn, it))] = (it, est(it))
+            if len(flight) > most:
+                most = len(flight); h = headroom(ex, flight)
+                log('%s: up to %d in flight (%s; headroom now %s MB)' % (
+                    tool, most, 'next item %.1f MB, estimate %.0f MB' % (mb(todo[0]), est(todo[0])) if todo else 'no item left',
+                    '?' if h is None else '%.0f' % h)); sys.stdout.flush()
+            done, _ = wait(list(flight), return_when=FIRST_COMPLETED)
+            try:
                 for f in done:
-                    it, _ = flight.pop(f)
                     r, p0, p1 = f.result()
+                    it, _ = flight.pop(f)
                     if p0 and p1 and p1 > p0 + 1:                # this item raised its worker's peak: the peak is its own
                         obs.append((mb(it), p1))
                         a.base_mb = min(a.base_mb, p1)
                         a.per_mb = max((p - a.base_mb) / max(m, MIN_LEARN_MB) for m, p in obs)
+                    solo = False
                     yield r, p0, p1, size(it)
-        finally:
-            for f in flight: f.cancel()
+            except BrokenProcessPool:
+                # a worker died (out of memory on this machine, or killed): every item in flight goes back to the
+                # front of the queue, a fresh pool runs them one at a time with a 25% higher per-MB estimate; an item
+                # in flight at a third death stops the run
+                back = [it for it, _ in flight.values()]; flight.clear()
+                for it in back:
+                    broke[id(it)] = broke.get(id(it), 0) + 1
+                    if broke[id(it)] > 2: raise
+                ex.shutdown(wait=True, cancel_futures=True); ex = new_pool()
+                todo[:0] = sorted(back, key=size, reverse=True); solo = True; a.per_mb *= 1.25; a.retried = getattr(a, 'retried', 0) + len(back)
+                log('%s: a worker died; %d item(s) in flight go again, one at a time, estimate x1.25' % (tool, len(back))); sys.stdout.flush()
+    finally:
+        for f in flight: f.cancel()
+        ex.shutdown(wait=False, cancel_futures=True)
     a.most = most
 
 

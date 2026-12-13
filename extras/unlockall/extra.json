@@ -2,8 +2,22 @@
  "id": "unlockall",
  "name": "TruUnlockAll",
  "version": "0.1",
- "category": "enhancement",
- "source": "extras/unlockall/src (this repository), MIT",
+ "category": "cheat",
+ "authors": [
+  {
+   "name": "andrearicci93",
+   "github": "andrearicci93",
+   "role": "plugin and unlock analysis"
+  }
+ ],
+ "license": "MIT",
+ "source": {
+  "repo": "https://github.com/andrearicci93/trudlcport",
+  "commit": "9baa892c25596183f2abba3c8f824b163030e788",
+  "path": "extras/unlockall/src",
+  "asset": null,
+  "note": "this repository; the installer builds or ships the .asi from that commit"
+ },
  "exe": "steamless-56d1ce2d (sites identical in the stage-49 core exe)",
  "tested": [
   {

@@ -1,6 +1,6 @@
 # Unlock all (TruUnlockAll)
 
-Extra `unlockall`, category `enhancement` (the Xbox does not do this). Every outfit, and optionally every music track,
+Extra `unlockall`, category `cheat` (it skips the game's progression; never on by default, listed apart in the installer). Every outfit, and optionally every music track,
 movie and image gallery, reads as unlocked without finishing the game or collecting the rewards. Off by default.
 
 ## How it works

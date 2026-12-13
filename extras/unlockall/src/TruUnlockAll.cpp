@@ -1,6 +1,6 @@
 // TruUnlockAll.asi 0.1 - every unlockable (outfits; optionally music, movies and image galleries) reads as unlocked,
 // without writing anything into the game data, so nothing reaches the save file and removing the plugin restores the
-// game exactly. Extra `unlockall` (enhancement), sites in extras/unlockall/extra.json, gate tools/extras_check.py.
+// game exactly. Extra `unlockall` (cheat), sites in extras/unlockall/extra.json, gate tools/extras_check.py.
 //
 // The game asks one function whether an unlockable is unlocked: 0x5db8a0(index) (cdecl, bool in al). It reads the
 // unlock DTP record (index * 32) and the save block [0xc59264] (game completed bit, reward bits, chapters, collection

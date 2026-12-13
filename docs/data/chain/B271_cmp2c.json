@@ -1,0 +1,9 @@
+{
+  "parent": "B270_acqua",
+  "files": 55,
+  "what": "500 pixel shaders with 2 different constant registers in one instruction (rejected by the native D3D9): mov to a free temporary (constsplit, bit-exact with sm3vm)",
+  "run": [
+    ["tools/win_diag/fix_ps.py", "--game", "{game}"]
+  ],
+  "table": "pixel shaders with 2 different constant registers in one instruction -> `mov` to a free temporary (`tools/win_diag/fix_ps.py`)"
+}

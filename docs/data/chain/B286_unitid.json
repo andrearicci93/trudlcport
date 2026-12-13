@@ -1,0 +1,8 @@
+{
+  "parent": "B285_lukasfix3",
+  "files": 12,
+  "what": "unit / water volume ids through the Symbol map (PR #40)",
+  "run": null,
+  "note": "built with the PR #40 version of tools/unit_intro_id_fix.py; the tool on main has the B287 rule, so replay B286..B287 (or B287 from B285) instead",
+  "table": "`tools/unit_intro_id_fix.py fix` as of #40"
+}

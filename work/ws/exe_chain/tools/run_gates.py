@@ -20,6 +20,9 @@ K2FIX = WS + 'stage_k2fix/43_k2fix.exe'  # stage 43 on stage 42
 DEATH = WS + 'stage_combat/44_death.exe'  # stage 44 on stage 43
 MELEE = WS + 'stage_combat/45_melee.exe'  # stage 45 on stage 44
 CLIMB = WS + 'stage_climb/46_climb.exe'  # stage 46 on stage 45
+PADSHADOW = WS + 'stage_padshadow/47_padshadow.exe'  # stage 47 on stage 46
+HIT = WS + 'stage_combat/48_hit.exe'  # stage 48 on stage 47
+MISSION = WS + 'stage_combat/49_mission.exe'  # stage 49 on stage 48
 LOGF = WS + 'b234/tru_s8n_logf_cs.exe'; ATT = WS + 'b236/tru_s8n_att_cs.exe'; G0 = WS + 'b236/tru_s8n_g0_cs.exe'; FX = WS + 'b236/tru_s8n_fx_cs.exe'
 FX2 = WS + 'b236/tru_s8n_fx2_cs.exe'; KEEP = WS + 'b236/tru_s8n_keep_cs.exe'; GP7 = WS + 'b245_fx/tru_s8n_gp7_cs.exe'; DMG = WS + 'b245_qe/tru_s8n_dmg_cs.exe'
 B245 = WS + 'b245_all/tru_s8n_b245_cs.exe'; FIN = WS + 'b245_fin/tru_s8n_fin_cs.exe'; DTPG = WS + 'b246_crash/tru_s8n_dtpg_cs.exe'
@@ -59,6 +62,22 @@ GATES = [
  ('climb', 'stage_climb/check_climb.py', MELEE, CLIMB, WS + 'stage_climb/46_climb.json', []),  # static (capstone); input = stage 45
  ('climbemu', 'stage_climb/emu_climb.py', MELEE, CLIMB, None, []),  # unicorn: the six sites on stage 45 and 46, bits 0..3 on / off
  ('meleeemu46', 'stage_combat/emu_melee.py', DEATH, CLIMB, None, []),  # unicorn: the stage 45 sites still as stage 45 on stage 46
+ ('padshadow', 'stage_padshadow/check_padshadow.py', CLIMB, PADSHADOW, WS + 'stage_padshadow/47_padshadow.json', []),  # static (capstone); input = stage 46, own block only
+ ('padshadowemu', 'stage_padshadow/emu_padshadow.py', CLIMB, PADSHADOW, None, []),  # unicorn: the call 0x123df5c on stage 46 and 47, pad / Shift / focus / input cases
+ ('climbemu47', 'stage_climb/emu_climb.py', MELEE, PADSHADOW, None, []),  # unicorn: the stage 46 sites still as stage 46 on stage 47
+ ('meleeemu47', 'stage_combat/emu_melee.py', DEATH, PADSHADOW, None, []),  # unicorn: the stage 45 sites still as stage 45 on stage 47
+ ('deathemu47', 'stage_combat/emu_death.py', K2FIX, PADSHADOW, None, []),  # unicorn: the stage 44 sites still as stage 44 on stage 47
+ ('hit', 'stage_combat/check_hit.py', PADSHADOW, HIT, WS + 'stage_combat/48_hit.json', []),  # static (capstone); input = stage 47
+ ('hitemu', 'stage_combat/emu_hit.py', PADSHADOW, HIT, None, []),  # unicorn: the 6 places on stage 47 and 48, bits 16 / 17 / 18 on / off
+ ('climbemu48', 'stage_climb/emu_climb.py', MELEE, HIT, None, []),  # unicorn: the stage 46 sites still as stage 46 on stage 48
+ ('meleeemu48', 'stage_combat/emu_melee.py', DEATH, HIT, None, []),  # unicorn: the stage 45 sites still as stage 45 on stage 48
+ ('deathemu48', 'stage_combat/emu_death.py', K2FIX, HIT, None, []),  # unicorn: the stage 44 sites still as stage 44 on stage 48
+ ('mission', 'stage_combat/check_mission.py', HIT, MISSION, WS + 'stage_combat/49_mission.json', []),  # static (capstone); input = stage 48
+ ('missionemu', 'stage_combat/emu_mission.py', HIT, MISSION, None, []),  # unicorn: case 8 and its tail on stage 48 and 49, bits 19 / 20 and stage 42's bit 7 on / off
+ ('hitemu49', 'stage_combat/emu_hit.py', PADSHADOW, MISSION, None, []),  # unicorn: the stage 48 places still as stage 48 on stage 49
+ ('climbemu49', 'stage_climb/emu_climb.py', MELEE, MISSION, None, []),  # unicorn: the stage 46 sites still as stage 46 on stage 49
+ ('meleeemu49', 'stage_combat/emu_melee.py', DEATH, MISSION, None, []),  # unicorn: the stage 45 sites still as stage 45 on stage 49
+ ('deathemu49', 'stage_combat/emu_death.py', K2FIX, MISSION, None, []),  # unicorn: the stage 44 sites still as stage 44 on stage 49
 ]
 SINGLE = [  # single-exe gates (patched exe)
  ('sap',  'b265_sap/emu_sapctor.py', SAP),
@@ -68,6 +87,15 @@ SINGLE = [  # single-exe gates (patched exe)
  ('k2fix44', 'stage_k2fix/check_k2fix.py', DEATH),  # static (capstone), NEW only: K2 still 474.075 with its one consumer on stage 44
  ('k2fix45', 'stage_k2fix/check_k2fix.py', MELEE),  # static (capstone), NEW only: the same on stage 45
  ('k2fix46', 'stage_k2fix/check_k2fix.py', CLIMB),  # static (capstone), NEW only: K2 still 474.075 with its one consumer on stage 46
+ ('k2fix47', 'stage_k2fix/check_k2fix.py', PADSHADOW),  # static (capstone), NEW only: K2 still 474.075 with its one consumer on stage 47
+ ('fin1008emu47', 'b293_finisher/emu_fin1008.py', PADSHADOW),  # unicorn: the stage 39 finisher handlers still run on stage 47 (code next to ps_held in .tufin)
+ ('fin1008s47', 'b293_finisher/check_fin1008.py', PADSHADOW),  # static: the stage 39 bytes still match on stage 47
+ ('k2fix48', 'stage_k2fix/check_k2fix.py', HIT),  # static (capstone), NEW only: the same on stage 48
+ ('fin1008emu48', 'b293_finisher/emu_fin1008.py', HIT),  # unicorn: the stage 39 finisher handlers still run on stage 48
+ ('fin1008s48', 'b293_finisher/check_fin1008.py', HIT),  # static: the stage 39 bytes still match on stage 48
+ ('k2fix49', 'stage_k2fix/check_k2fix.py', MISSION),  # static (capstone), NEW only: the same on stage 49
+ ('fin1008emu49', 'b293_finisher/emu_fin1008.py', MISSION),  # unicorn: the stage 39 finisher handlers still run on stage 49
+ ('fin1008s49', 'b293_finisher/check_fin1008.py', MISSION),  # static: the stage 39 bytes still match on stage 49
 ]
 
 

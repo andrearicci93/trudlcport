@@ -20,6 +20,23 @@ Detail: `docs/ENGINE.md` 20.1 and 21.1.
 * Header: `+0x28..0x37` tuple of 4 shader lib ids (PS pass 0, PS pass 1, lit PS, VS); `+0x38` blend type (5 = alpha-blend additive `SRCALPHA/ONE`, 6 = reverse-subtract variant, 2–4 and 7–9 other modes; via `FUN_00527a80`); `+0x40` bits 3/7 (`0x88`) = translucent sort class only; `+0x4c..0x53` per-pass bytes (`+0x50..0x52` index the 16-byte MaterialParams records); MaterialParams at the internal reloc `0x5C`, count at `+0x58`, registers start at `c100`.
 * PC and Xbox MaterialParams layouts differ per shader family; the mapping is a per-lib-pair permutation/compaction, derived by role signatures (`param_rules`, `work/ws/visual2/rolefix*.py`, `work/ws/contratti`). Blindly scaling them (B41) produced neon-green planks and red tints.
 * Xbox DXN (2-channel normal) textures become PC DXT5 with `x` in R, `y` in A; the translator has an option `dxn` for materials whose normal sampler isn't named `*_Normal_`.
+* DLC 1 grapple rings (`dlc1_ei_grapple_wall` 21164 / 21093, `dlc1_ei_grapple_ceiling` 20345 / 20344): the PC base ring material 16637 of `ar_ei_grapple_wall` (ShaderLibs 1704-1707, its textures) is the donor; both LODs take it whole, because the base shaders read the texture slots in the base material's roles (tested in game 2026-10-30, our build; `docs/ENGINE.md` 17.4, `tools/rule_owned.py`). B270 / B281 still carry the converted materials (offline: `check` fails on both files).
+
+## Model HInfo boxes and target points (model DTPs, `tools/model_point_fix.py`)
+Catalogue `docs/DATA_FIXES.md` D.modelpoint.
+* HB boxes (68 B) and HC capsules (56 B) in arrays of more than one element sit on a 16-byte stride (0x50 / 0x40 apart):
+  base game HB 163 strided arrays / 0 packed, HC 12 / 0; HS spheres are packed. Walking the stride more than doubles the elements
+  of the 1 057 base Xbox model DTPs (925 -> 2 058); learned on the 1 055 base pairs this gives 40 (kind, word) rules, each with one byte order, 0 against
+  (e.g. HB `+0x30` s16b2 1 491 informative samples, HB `+0x28` s32 634, HB `+0x3c` b2s16 962, HB `+0x40` raw 51,
+  target point `+0x00` u16 pair 58); applied to the real PC bytes of all 1 055 base pairs they change 0 words.
+* `dlc1_uo_pillory` DTP 20626 (24 boxes, all with the same Xbox `+0x30` word `11 00 00 00`): boxes 0..12 are right in B289,
+  boxes 13..23 keep `11 00 00 00`, so the flags read 0x0011. In game on the fork's build (2026-11-28) Lara walked into the
+  pillar exactly on the 165 degree arc of boxes 13..23; with the words fixed the collision holds.
+* Target point word `+0x00` is {u16 seg, u16 TYPE}; the PC reads TYPE with `movzx eax, word [pt+2]` (0x71690d) and
+  `TYPE & 1` gives the target flags. The two DLC 2 switches carry seg 1 / TYPE 0 in B289. In game 2026-12-12 on the
+  fork's build (words fixed) the punch switch's target point reads seg 0 / TYPE 1 in memory and the machine column boxes
+  hold the fixed words; using the switch was not checked yet.
+* The target point id (`+0x1c`) is a platform enum and stays out of these rules (`model_point_fix.SKIP`).
 
 ## Particle and light record bytes
 Detail: `docs/ENGINE.md` 4.1 and 5.1.
@@ -125,6 +142,7 @@ Detail: `docs/ENGINE.md` 13.5.
 Detail: `docs/ENGINE.md` 13.7; catalogue `docs/DATA_FIXES.md`.
 * The `_extension` objects of the DLC 2 thralls (object data type `0x3d`, read by the Xbox title update at 47 places) have no base twin; the converter typed their words by the learned table. Field widths from the TU readers, the embedded hit reaction struct from the base enemies (19 pairs, 9 405 words, 0 contradicting), the move records they point at by the melee record table (offline, `tools/thrall_extension_fix.py proof`). B281: 196 + 33 words in 3 DRMs; `fix` then `scan` pass (offline).
 * Two value faults: the anim id at `+0x3c` of the viking extension went through the object id remap (Xbox 108 = `co_recorder` -> PC 124); the owner id at `+0x08` holds Xbox + 5 in B281 (932 / 936 / 948 instead of 927 / 931 / 943), ids of other objects in the build's own object list. `objlists.build_remap` keeps DLC ids, so the PC value is the Xbox id (offline).
+* The hit records (`+0x28` / `+0x2c`, 0xc4 bytes) have readers only in the title update: the hit structure selector `0x82301dc0` (record + 0xc before the enemy's own table for damage types 0..16) and the knockback `0x822f73a8` (record `+0x40` as force, else 3.0); retail and PC 1.1 have none, so Lara's DLC 2 blows (types 18..27) get no hit structure on the PC (offline, sbs diff retail / TU). Exe stage 48 `hit` adds both readers (`docs/ENGINE.md` 13.15; played 2026-12-12 as stage 47 on stage 46).
 
 ## Jump records of the DLC 2 player (issue #68, goo room)
 Detail: `docs/ENGINE.md` 12.3; catalogue `docs/DATA_FIXES.md` D.jumpflags.
@@ -377,3 +395,24 @@ Tool: `tools/base_twin_check.py TREE` (read-only).
   were wrong in B291 and are covered by `tools/ui_init_fix.py` (B292), not by this check.
 * The harness was sanity-checked on a copy of `dlc_caverns`: one changed word in an unchanged base copy and one u16-swapped
   word in a checked DLC-changed section are each reported (exit 1).
+## Shadow power from the pad (stage 47 `padshadow`, offline, Dec 2026)
+* Offline (TU code): the TU shadow update `0x823d7a10` turns the DLC 2 shadow power on while input record 141 or 145 is
+  held (`0x823d7b6c..0x823d7b98`, bit 4 of `[[[0x8286dd90]+0x18]]` +0x1a70 / +0x1b30), with no window-focus test.
+* Offline (data): records 141 / 145 are bound in the TU to the pad sources of RB / LB (32 / 33); on the PC these sources feed
+  only records 22 / 21 (`work/ws/stage_padshadow/inputmap_evidence.py` 4 / 4).
+* Offline (code): the port's `sh_held` read only the Shift key; exe chain stage 47 `padshadow` adds the pad records 22 / 21
+  without a focus test and keeps Shift with it (`check_padshadow.py`, `emu_padshadow.py`). Not played; ENGINE 21.2.
+
+## Level start from the game: DLC 2 without the outfit selection (stage 49 `mission`, Dec 2026)
+Detail: `docs/ENGINE.md` 13.16, `docs/EXE_PATCHES.md` `ours.mission`, `work/ws/stage_combat/README_mission.md`. Offline
+(TU / retail / PC code reading, static and unicorn gates); played 2026-12-12 with the same code as stage 48 on the first
+hit build (DLC 1 -> DLC 2 from the pause menu without the outfit selection, DLC 2 -> DLC 1 with it); the stage 49 exe
+itself not played. The same translation runs in the fork as a run-time plugin.
+* Pause menu -> DLC -> mission screen -> yes ends in the dialog accept case 8. The TU compares the level name with
+  `dlc_level2_start` .. `dlc_level6_start` (`0x820760f8`) and calls `MainTracker_UILoadLevel(&name, 0 / 1, 0, 1)`
+  (`0x8247f510`): no outfit selection for those units, and the 4th argument 1 runs the new-game block with the reset that
+  zeroes the chosen costume. Retail and PC 1.1 call `(&name, 1, 0, 0)`: the outfit screen appears and a DLC 1 outfit chosen
+  earlier in the session is kept, so DLC 2 started from DLC 1 loads Lara instead of the doppelganger.
+* After the case the TU clears the render hold byte (`0x8247f57c`, PC `0xdb94de`); retail and PC 1.1 do not.
+* The game tracker's doppelganger byte +0x1244 needs no fix: the PC tracker constructor `0x71c2d0` clears it with its
+  memset (0x1310 bytes) as the TU's `0x82413878` (0x1320).

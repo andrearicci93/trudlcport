@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 46 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 49 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`.
@@ -19,7 +19,10 @@ reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain
 | stage 43 (build, not played as a chain exe): type-22 attach drop K2 `.tuext` 0x123d9b4 = 474.075 as the TU (#77), one word | `3c500b5fc9c73f88fb74c979f57bd7a5` | 43 `k2fix` |
 | B301 (not played): the TU's death chain of the DLC 2 thralls (notifications 33 / 34 / 38, regeneration list, Land, T5) in `.tucmb` | `2b8fe4493979c6b4d555f164d9a28eb7` | 44 `death` |
 | B302 (not played): the TU's three changes to the enemy state MeleeAttack (T-M1 / T-M2 / T-M3) in `.tucmb` | `9b92cf01635594c5a9c91c39fd57b61b` | 45 `melee` |
-| current (B304, not played): the TU's three published climbing fixes (ledge corner, jump targets on vertical segments, edge probe) in `.tuclb` | `ff579bbe84db3413b6e8e6a8b2b8bb48` | 46 `climb` |
+| B304 (not played): the TU's three published climbing fixes (ledge corner, jump targets on vertical segments, edge probe) in `.tuclb` | `ff579bbe84db3413b6e8e6a8b2b8bb48` | 46 `climb` |
+| B308 (not played): the DLC 2 shadow power also held with the pad (RB / LB) as the TU, Left Shift unchanged; code in `.tufin` 0x1242f80 | `7c2b414cb52a98e2d877d8efebc1b4e0` | 47 `padshadow` |
+| B309 (the same code played 2026-12-12 on stage 46, this exe not played): the TU's hit structures (K-1) and knockback force from the companion hit records of the DLC 2 thralls in `.tucmb` | `dbea1eb7016484c6507cd391919dd7e1` | 48 `hit` |
+| current (B310, played 2026-12-12): the rest of the TU's dialog accept case 8 (DLC 2 from the game without the outfit selection, new-game block, render-hold clear) in `.tucmb` | `817b2ddc362bb9adc85177b892589704` | 49 `mission` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -75,6 +78,22 @@ Stage 46 `climb` has a static gate `check_climb.py IN45.exe NEW.exe [NEW.json]` 
 NEW.exe` (GATES `climb` / `climbemu`; `meleeemu46` runs the stage 45 unicorn gate on the stage 46 output, the single-exe
 gate `k2fix46` runs `check_k2fix.py NEW.exe`; detail: `work/ws/stage_climb/README_climb.md`). Its script assembles with
 clang (`asmx.py`).
+Stage 47 `padshadow` has a static gate `check_padshadow.py IN46.exe NEW.exe [NEW.json]` and a unicorn gate
+`emu_padshadow.py IN46.exe NEW.exe` (GATES `padshadow` / `padshadowemu`; `climbemu47` / `meleeemu47` / `deathemu47` run
+the stage 46 / 45 / 44 unicorn gates on the stage 47 output, the single-exe gates `k2fix47` / `fin1008emu47` /
+`fin1008s47` the stage 43 / 39 gates; `inputmap_evidence.py` reads the TU / PC input maps). Its script assembles with clang
+(`asmx.py`); it checks free space only for its own block (0x1242f80 + 67 B).
+Stage 48 `hit` has a static gate `check_hit.py IN47.exe NEW.exe` and a unicorn gate `emu_hit.py IN47.exe NEW.exe` (GATES
+`hit` / `hitemu`; `climbemu48` / `meleeemu48` / `deathemu48` run the stage 46 / 45 / 44 unicorn gates on the stage 48
+output, the single-exe gates `k2fix48` / `fin1008emu48` / `fin1008s48` the stage 43 / 39 gates; `emu_padshadow.py` is not
+listed for stage 48: its pad / Shift cases pass there, but two of its checks compare the whole file with its own patch;
+detail: `work/ws/stage_combat/README_hit.md`). Its script assembles with clang (`asmx.py`).
+Stage 49 `mission` has a static gate `check_mission.py IN48.exe NEW.exe` and a unicorn gate `emu_mission.py IN48.exe
+NEW.exe` (GATES `mission` / `missionemu`; `hitemu49` / `climbemu49` / `meleeemu49` / `deathemu49` run the stage 48 / 46 /
+45 / 44 unicorn gates on the stage 49 output, the single-exe gates `k2fix49` / `fin1008emu49` / `fin1008s49` the stage
+43 / 39 gates; detail: `work/ws/stage_combat/README_mission.md`). `emu_difmedium.py` stops at 0x77e8cd, inside the site
+stage 49 replaces, so it does not run on stage 49; `emu_mission.py` part 3 checks the stage 42 fields there. Its script
+assembles with clang (`asmx.py`).
 
 ## Stage scripts
 

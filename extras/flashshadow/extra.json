@@ -3,7 +3,9 @@
  "name": "TruFlashShadow",
  "version": "0.7.4 (sites; the in-game parity test used 0.7.1, not published)",
  "category": "parity",
- "source": "https://github.com/Sevastopol2269/trudefinitiveedition/tree/8f8ce6c177/plugins/TruFlashShadow - Sevastopol2269, MIT; findings PR #9 / #45",
+ "authors": [{"name": "Sevastopol2269", "github": "Sevastopol2269", "role": "plugin and findings (PR #9 / #45)"}],
+ "license": "MIT",
+ "source": {"repo": "https://github.com/Sevastopol2269/trudefinitiveedition", "commit": "8f8ce6c1776a60d4038e205e5646fa337e2360ce", "path": "plugins/TruFlashShadow", "asset": null, "note": "no release yet; 0.7.1 (the in-game parity test) is not published - sites stay inline until the author ships a site list"},
  "exe": "steamless-56d1ce2d (written against GOG 1.1, which normalises to it)",
  "tested": [
   {"build": "gog", "core": "B270_acqua kit + stock-chain exe of that kit", "level": "in game", "note": "0.7.1 with profiles/Xbox.ini (owner, #45)"},

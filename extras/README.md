@@ -13,12 +13,26 @@ plus exe chain); it is mandatory and never depends on an extra. An extra is:
   the core exactly.
 
 Categories (see `AGENTS.md`): `parity` = the Xbox does it and the PC does not, with Xbox evidence (lives on `main`);
-`enhancement` = the Xbox does not do it (lives on the `extras-enhancement` branch, opt-in).
+`qol` = only changes how the PC game is operated (e.g. a frame limiter); `cheat` = skips or changes the game's
+progression or rules (unlocks, invulnerability, weapons): never on by default, shown in a group of its own in the
+installer; `enhancement` = anything else the Xbox does not do. `qol`, `cheat` and `enhancement` live on the
+`extras-enhancement` branch, opt-in.
+
+## One source per extra, and credits
+
+Each extra has **one** source: the repository of its author. The manifest here points to it at a pinned commit
+(`source` below) instead of carrying a second copy of the code that would drift: a new version is a release on the
+author's side and a one-line bump of `source` here. The installer fetches exactly that pinned state (the release asset,
+checked against its SHA-256) and the gate can read the site list from there. Extras written in this repository point
+to this repository (their code is under `extras/<id>/src`).
+
+This repository still lists every extra, so the player sees all of them in one installer, and every manifest names its
+`authors` and `license`: the installer shows them next to each switch, and the release notes credit them.
 
 ## Layout
 
     extras/<id>/extra.json     manifest (below)
-    extras/<id>/src/...        plugin source, ini and README (with the plugin's PR)
+    extras/<id>/src/...        plugin source, ini and README - only for extras whose source is this repository
 
 ## extra.json
 
@@ -26,13 +40,26 @@ Categories (see `AGENTS.md`): `parity` = the Xbox does it and the PC does not, w
 |---|---|
 | `id` | short name, also the folder name |
 | `name`, `version` | plugin name and version the sites were taken from |
-| `category` | `parity` or `enhancement` |
-| `source` | where the code comes from (repository URL at a commit), author, licence |
+| `category` | `parity`, `qol`, `cheat` or `enhancement` |
+| `authors` | who wrote it: list of `{name, github, role}` (at least one); shown by the installer and in the credits |
+| `license` | the plugin's licence (SPDX id, e.g. `MIT`) |
+| `source` | the one place the code lives, pinned (table below) |
 | `exe` | the exe the sites were written against (`steamless-56d1ce2d` = Steam v1.1 Steamless output = normalised GOG) |
 | `tested` | list of `{build, core, level, note}`: game build (`steam` / `gog`), core data + exe it ran on, `in game` / `offline` |
 | `files` | files the installer copies next to `tru.exe` (e.g. `TruFlashShadow.asi`, `TruFlashShadow.ini`) |
 | `registry` | registry values the extra sets (key, name, type, value); the installer records the old value |
-| `sites` | every exe location the plugin reads to decide, or writes |
+| `sites` | every exe location the plugin reads to decide, or writes; may be left out when `source.sites_path` names the list in the author's repository |
+
+`source`:
+
+| Field | Meaning |
+|---|---|
+| `repo` | GitHub repository URL (`https://github.com/<owner>/<name>`) |
+| `commit` | full 40-character commit the manifest is pinned to (tags can move, commits cannot) |
+| `tag` | optional: the release tag of that commit |
+| `path` | folder of the plugin inside the repository |
+| `sites_path` | optional: JSON site list inside the repository (a list of sites, or `{"sites": [...]}`), read at `commit` |
+| `asset` | optional until the author publishes a release: `{name, sha256}` of the release file the installer downloads |
 
 One site:
 
@@ -53,6 +80,12 @@ Only short guard byte strings go into a manifest (instructions, vtable slots), n
     python -I tools/extras_check.py EXE [--extras extras] [--catalog docs/data/exe_patches.json] [--json OUT]
     python -I tools/extras_check.py --selftest
 
+    python -I tools/extras_check.py EXE --fetch      (also download `source.sites_path` lists at their commit)
+
 Per extra and site: does the exe hold `orig` (`match` / `differs` / `absent`), and does a core patch from the exe
 catalogue overlap it (`overlap`) or sit within 16 bytes of it or of a `calls` target (`near`). Exit 0 = every site of
 every extra matches with no overlap. Run it on the core exe (the last exe chain stage) before an extra goes to a test.
+
+A site list named by `source.sites_path` is read from `build/extras_cache/<id>/<commit>/sites.json`; `--fetch`
+downloads it first from `raw.githubusercontent.com` at the pinned commit (parsed as JSON data only, validated like an
+inline list). Without `--fetch` and without a cached copy the extra fails as `unresolved`.

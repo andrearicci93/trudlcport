@@ -44,12 +44,29 @@ Usage (from the repository root; read-only except fix / apply):
         the same, written in place
 TREE: a mods folder of converted PC DRMs. TRUDLC_PACK_FIRST / TRUDLC_EXTRA_XBOX as for tools/convert_dlc.py.
 """
-import sys, os, re, struct, json, hashlib, collections
+import sys, os, re, struct, json, hashlib, collections, importlib
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.normpath(os.path.join(HERE, '..'))
 sys.path[:0] = [HERE, os.path.join(ROOT, 'work', 'ws', 'shader4'), os.path.join(ROOT, 'work', 'ws', 'xenos')]
 import drm_write as DW, drm_reloc as R, shaderlib as SL
-import xenos_xlat as XL, xenos2sm3, sm3asm, sm3dis, sm3vm, f4_lint
+
+
+def _require(name, needed_by):
+    """import a shader helper of work/ws/shader4 or work/ws/xenos: stop with a clear message instead of a bare
+    ModuleNotFoundError (tools/import_audit.py lists these calls as OPTIONAL)"""
+    try:
+        return importlib.import_module(name)
+    except ModuleNotFoundError as e:
+        if e.name != name: raise
+        raise SystemExit('%s needs %s.py of work/ws/shader4 or work/ws/xenos, which is not in this checkout' % (needed_by, name))
+
+
+XL = _require('xenos_xlat', 'the Xbox shader reader')
+xenos2sm3 = _require('xenos2sm3', 'the translation')
+sm3asm = _require('sm3asm', 'the shader assembler')
+sm3dis = _require('sm3dis', 'the shader reader')
+sm3vm = _require('sm3vm', 'the VM proof')
+f4_lint = _require('f4_lint', 'the lint')
 
 NONE = 0xffffffff
 FILE = 'co_dlc2_goo.drm'

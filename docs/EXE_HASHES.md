@@ -33,7 +33,7 @@ and the output of `python -I tools/exe_patches.py check tru.exe` (entry states o
 | `script` | stage script (`builtin laa` = the flag set by `rebuild.py`), or the mask word and value |
 | `note` | `expected md5` = the MD5 that state's `chain.py` expects; number of commits that build it |
 
-Mask rows: stages 44 / 45 / 46 / 48 / 49 keep a run-time mask word in their section (`NEW.json` of the stage:
+Mask rows: stages 44 / 45 / 46 and 48 .. 52 keep a run-time mask word in their section (`NEW.json` of the stage:
 `data.mask_file_offset`, `mask_default`). The list has the exe with that word 0, with one default bit cleared, and
 for masks of up to 4 bits every subset. Such an exe is not a chain output; it means the word was changed in the file.
 
@@ -60,3 +60,7 @@ same bytes), plus 205 mask variants (163 of them of published exes). Every cross
 check, so each stage output depends only on its script version and its input. States before 2026-12-03 have a
 `chain.py` with absolute paths of one machine and do not build in another checkout (`fmod_init_guard.py` not found);
 they end at stage 36 `tu616` anyway.
+
+Added 2026-12-14 without a new full run: stage 51 `threadcap` (#126, `6751d4f8`) and the proposed stage 52 `veincam`
+(#128, `c2b13f5f`), each the output its stage script expects, plus their 48 mask variants (`build_variants.py masks`
+on the two exes: mask word 0, or one of the 22 / 24 default bits cleared). The list now has 272 rows, 271 distinct MD5s.

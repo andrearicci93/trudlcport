@@ -1,0 +1,139 @@
+{
+ "id": "unlockall",
+ "name": "TruUnlockAll",
+ "version": "0.1",
+ "category": "enhancement",
+ "source": "extras/unlockall/src (this repository), MIT",
+ "exe": "steamless-56d1ce2d (sites identical in the stage-49 core exe)",
+ "tested": [
+  {
+   "build": "steam",
+   "core": "exe chain stage 49 (817b2ddc) + stock Steamless exe (56d1ce2d)",
+   "level": "offline",
+   "note": "sites and callers read statically (every caller returns or tests al after add esp,4); not run in game"
+  }
+ ],
+ "files": [
+  "TruUnlockAll.asi",
+  "TruUnlockAll.ini"
+ ],
+ "registry": [],
+ "profile": "TruUnlockAll.ini: Enabled=0 (off by default); Costumes=1 -> sites 1-2; Galleries=1 -> sites 3-9. No game data written, nothing reaches the save file",
+ "sites": [
+  {
+   "va": "0x778993",
+   "len": 5,
+   "orig": "e8082fe6ff",
+   "writes": true,
+   "when": "Costumes=1",
+   "what": "unlockable.IsUnlocked (native 0x79d790): call 0x5db8a0 -> xor eax,eax; inc eax; nop; nop",
+   "calls": [
+    "0x5db8a0"
+   ]
+  },
+  {
+   "va": "0x778c74",
+   "len": 5,
+   "orig": "e8272ce6ff",
+   "writes": true,
+   "when": "Costumes=1",
+   "what": "unlockablecostume.IsUnlocked (native 0x79db30): call 0x5db8a0 -> xor eax,eax; inc eax; nop; nop",
+   "calls": [
+    "0x5db8a0"
+   ]
+  },
+  {
+   "va": "0x7789c4",
+   "len": 5,
+   "orig": "e8d72ee6ff",
+   "writes": true,
+   "when": "Galleries=1",
+   "what": "typed IsUnlocked (record 0x5d6790): call 0x5db8a0 -> xor eax,eax; inc eax; nop; nop",
+   "calls": [
+    "0x5db8a0"
+   ]
+  },
+  {
+   "va": "0x778ab4",
+   "len": 5,
+   "orig": "e8e72de6ff",
+   "writes": true,
+   "when": "Galleries=1",
+   "what": "typed IsUnlocked (record 0x5d6670): call 0x5db8a0 -> xor eax,eax; inc eax; nop; nop",
+   "calls": [
+    "0x5db8a0"
+   ]
+  },
+  {
+   "va": "0x778b84",
+   "len": 5,
+   "orig": "e8172de6ff",
+   "writes": true,
+   "when": "Galleries=1",
+   "what": "typed IsUnlocked (record 0x5d6700): call 0x5db8a0 -> xor eax,eax; inc eax; nop; nop",
+   "calls": [
+    "0x5db8a0"
+   ]
+  },
+  {
+   "va": "0x778cd4",
+   "len": 5,
+   "orig": "e8c72be6ff",
+   "writes": true,
+   "when": "Galleries=1",
+   "what": "typed IsUnlocked (record 0x5d6820): call 0x5db8a0 -> xor eax,eax; inc eax; nop; nop",
+   "calls": [
+    "0x5db8a0"
+   ]
+  },
+  {
+   "va": "0x778dc4",
+   "len": 5,
+   "orig": "e8d72ae6ff",
+   "writes": true,
+   "when": "Galleries=1",
+   "what": "typed IsUnlocked (record 0x5d68b0): call 0x5db8a0 -> xor eax,eax; inc eax; nop; nop",
+   "calls": [
+    "0x5db8a0"
+   ]
+  },
+  {
+   "va": "0x778ec6",
+   "len": 5,
+   "orig": "e8d529e6ff",
+   "writes": true,
+   "when": "Galleries=1",
+   "what": "typed IsUnlocked (record 0x5d6a20): call 0x5db8a0 -> xor eax,eax; inc eax; nop; nop",
+   "calls": [
+    "0x5db8a0"
+   ]
+  },
+  {
+   "va": "0x779004",
+   "len": 5,
+   "orig": "e89728e6ff",
+   "writes": true,
+   "when": "Galleries=1",
+   "what": "unlockablemusic.IsUnlocked (record 0x5d6bc0): call 0x5db8a0 -> xor eax,eax; inc eax; nop; nop",
+   "calls": [
+    "0x5db8a0"
+   ]
+  },
+  {
+   "va": "0x5db8a0",
+   "len": 10,
+   "orig": "515556578b3d38f3e700",
+   "writes": false,
+   "when": "always",
+   "what": "reward check prologue push ecx/ebp/esi/edi; mov edi,[0xe7f338] (guard: the function the sites bypass)"
+  },
+  {
+   "va": "0x5d3426",
+   "len": 5,
+   "orig": "e875840000",
+   "writes": false,
+   "when": "always",
+   "what": "cheat matcher call 0x5db8a0 - left untouched, so Legend cheat codes keep their own unlock gate (guard)"
+  }
+ ]
+}

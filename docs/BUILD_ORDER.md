@@ -16,10 +16,14 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
   offline (gates green); B290 was played, the changed files of B292, B295, B300 and B306 were played on their own, and
   B306 with the stage 46 exe was started and played briefly as a whole (2026-12-12). The numbers in between (B293, B294,
   B297..B299, B301..B304) are exe chain stages, which change no `mods/` file.
+- **B307_ring** is the ring rule of #93 (`tools/rule_owned.py apply`, special command `RING`): the DLC 1 grapple ring
+  materials of `dlc1_ei_grapple_wall` / `dlc1_ei_grapple_ceiling` become the PC base ring material 16637 with its
+  ShaderLibs and textures. `rule_owned.py apply` writes only below `work/rebuild` (its output guard), so the step runs it
+  in `<--repo>/work/rebuild/build_chain_B307_ring` and moves the two files into the tree; the PC base ring is read from
+  the `pcbig` source of `tools/locals.py`. B308..B310 are exe chain stages (47 padshadow, 48 hit, 49 mission).
 - **B311_modelpoint** needs B306_leftovers (#75) before it: on B289 alone it would also write the 4 water wheel words
-  that B306 writes (the same file byte for byte). B307..B310 are taken by open pull requests (#93 ring rule, #104 exe
-  stage 47 and the exe stages 48 / 49), so the number is provisional. The words were read in game in the fork's build
-  (2026-12-12); the step's output was not played as a whole.
+  that B306 writes (the same file byte for byte). Its parent is B307_ring (the two steps change different files). The
+  words were read in game in the fork's build (2026-12-12); the step's output was not played as a whole.
 - **B315_eitr** changes one file (`co_dlc2_goo.drm`) that no other step touches except the fade-slot step (B314,
   provisional): it accepts the refraction materials on 163 or on that step's copy 3603 and writes the same libs after it (tested).
   B312..B314 are taken by open pull requests (#110 PDA port, the exe stage 50, the fade slots), so the number is
@@ -58,8 +62,9 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 24 | B300_jumpflags | B296 | 2 | `tools/jump_flags_fix.py fix`: 34 jump record flag words `+0x2c` in `doppelganger_casual` and `dlc_doppel_costume_a` (D.jumpflags, #68) |
 | 25 | B305_symplace | B300 | 12 | `tools/symbol_placeholder_fix.py fix`: 24 Symbol words (placeholders 42047 / 42048 -> 2108 / 2109) in the DLC 1 copies of script 72 (D.symplace) |
 | 26 | B306_leftovers | B305 | 3 | `tools/model_reclist_stride_fix.py fix` (`dlc_fx_bloom` record list 0x24 -> 0x28), `tools/record_index_word_fix.py fix` (4 water wheel index words), `tools/soundplex_sequence_fix.py fix` (2 crushers Sequence words) |
-| 27 | B311_modelpoint | B306 | 9 | `tools/model_point_words_fix.py fix`: 35 HInfo box / target point words of model DTPs (after B306_leftovers, which writes the 4 water wheel words of the same rule) |
-| 28 | B315_eitr | B311 | 1 | `tools/eitr_shader_fix.py fix`: `co_dlc2_goo` Eitr surface 26298 and refraction 26639 / 26640 drawn with pixel shaders translated from the Xbox ones (2712 -> 3432, 2375 -> 3431) instead of the PC surrogates 1594 / 163 (D.eitr) |
+| 27 | B307_ring | B306 | 2 | `RING` = `tools/rule_owned.py apply`: DLC 1 grapple ring materials 21164 / 21093 (`dlc1_ei_grapple_wall`) and 20345 / 20344 (`dlc1_ei_grapple_ceiling`) = the PC base ring material 16637 with its ShaderLibs 1704-1707 and textures (D.owned.ring, #93) |
+| 28 | B311_modelpoint | B307 | 9 | `tools/model_point_words_fix.py fix`: 35 HInfo box / target point words of model DTPs (after B306_leftovers, which writes the 4 water wheel words of the same rule) |
+| 29 | B315_eitr | B311 | 1 | `tools/eitr_shader_fix.py fix`: `co_dlc2_goo` Eitr surface 26298 and refraction 26639 / 26640 drawn with pixel shaders translated from the Xbox ones (2712 -> 3432, 2375 -> 3431) instead of the PC surrogates 1594 / 163 (D.eitr) |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 
@@ -84,6 +89,7 @@ Replay results (offline, Windows 11, 2026-12-08, tools of `main` at #43 with pat
 | B289_uidebug (from B288; tools of `main` at #49) | 488 files = B289 |
 | B290_texcount (from B289; tools of `main` at #54 + this step) | 488 files = B290 |
 | B291_uitextid (from B290; tools of #55 + this step, 2026-12-10) | 488 files = B291 |
+| B307_ring (stand-in parent: the B289 kit's 289 files; expected = the kit with the two files of a direct `rule_owned.py apply` of 2026-12-12; replay 2026-12-13 on Windows 10, tools of `main` at #109 + this step) | 289 files = expected; `rule_owned.py check` FAIL before, PASS after |
 | sanity: B275 with a step that does nothing | 1 file differs (`dlc2_machine_room.drm`), exit 1 |
 
 ## Hand-made files

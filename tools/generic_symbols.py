@@ -169,6 +169,8 @@ if __name__ == '__main__' and sys.argv[1:2] == ['seed']:   # DESTRUCTIVE: rebuil
     T = G.train(P, names, idm, types=(7, 8))
     hv = harvest(P, idm, T)
     for k, c in sv.items(): hv[k].update({kk: vv * 10 for kk, vv in c.items()})
-    s1 = resolve(hv)
+    # same symbol range guard as raw_votes / bootstrap: without it the harvest round (types 7 + 8) learns the
+    # effect-DTP marker word BE EB BE EB as symbol 0xBEEB -> 0xBEEB (48875), which then is the Xbox symbol maximum
+    s1 = {k: v for k, v in resolve(hv).items() if 0 < k < XS_MAX and 0 < v < PS_MAX}
     print('after harvest', len(s1), 'symbols; seed entries changed:', sum(1 for k in s0 if s1.get(k) != s0[k]))
     save(s1)

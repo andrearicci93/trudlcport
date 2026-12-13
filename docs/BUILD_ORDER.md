@@ -1,4 +1,4 @@
-# Build order (B270 -> B316)
+# Build order (B270 -> B319)
 
 How the current builds are made, step by step. The chain is data in `tools/build_chain.py` (`STEPS`): parent, exact
 commands, number of files changed. This page explains it; `docs/LINEAGE.md` covers the history up to B90.
@@ -38,6 +38,12 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
   except the fade-slot step (B314, provisional): it accepts the refraction materials on 163 or on that step's copy 3603
   and writes the same libs after it (tested). B313 / B314 are the exe stage 50 and the fade slots, so the number is
   provisional. Checked offline (VM, lint, D3DX9, slot and form gates); the step's output was not played.
+- **B319_camdtp** follows B315_eitr (different file; number provisional, B317 / B318 are the exe stages 51 / 52) appends the title
+  update's camera settings of the doppelganger (DTP 21237 / 21238) and their records (DTP 22194) to `generalbank.drm`
+  (`tools/generalbank_tu_data_fix.py fix --rules camera`; the rule is not in the default set, so the B284 step is
+  unchanged). Nothing in the exe reads them before chain stage 52 `veincam`. Not replayed here (no B311 baseline on this
+  PC): the rule ran on the B281 tree (3 sections appended, every other section byte-equal, re-scan 0) and its sections
+  are byte-equal to those of the fork's installed generalbank.
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
   The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`),
   the RC1 test build (B306) the B304 exe (stage 46 `climb`, `ff579bbe`).
@@ -77,6 +83,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 29 | B312_gpda | B311 | 1 (new) | step `GPDA`: pack11 `g_pda.drm` converted (`work/ws/pack_priority/conv.py 11`), `tools/ui_init_fix.py fix`, `tools/gpda_port.py build` (30 gate lines, exit 1 = nothing written), all three with the pinned Symbol map (`docs/data/symbol_base_gpda.json` + `docs/data/symbol_twins.json`) (D.gpda) |
 | 30 | B316_look | B312 | 6 | `tools/look_material_fix.py fix`: the full-screen look materials 24958 / 24356 of the DLC 2 doppelganger and thralls translated from the Xbox (new PS libraries 3610 / 3611, VS 3612 = 406 + vertex colour, 7 Xbox params of 24958) instead of the stand-in 405 (D.look; the black DLC 2 end scene flashback) |
 | 31 | B315_eitr | B316 | 1 | `tools/eitr_shader_fix.py fix`: `co_dlc2_goo` Eitr surface 26298 and refraction 26639 / 26640 drawn with pixel shaders translated from the Xbox ones (2712 -> 3432, 2375 -> 3431) instead of the PC surrogates 1594 / 163 (D.eitr) |
+| 32 | B319_camdtp | B315 | 1 | `tools/generalbank_tu_data_fix.py fix --rules camera`: generalbank DTP 21237 / 21238 / 22194 (the TU camera settings of the doppelganger and their records) appended (D.gbtu.camera); read by exe chain stage 52 `veincam` |
 
 `python -I tools/build_chain.py list` prints the same with the exact commands.
 

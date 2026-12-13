@@ -136,6 +136,7 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Player list | The game keeps a list of player bodies that must stay loaded when an area unloads. The title update adds the DLC 2 player to it; without it a reload in DLC 2 lost the player and crashed. The same fix tool adds it | offline; crash and fix seen in game (our build) | ENGINE 20.1 |
 | Data or exe | Both values are stored in a file the game loads, so the fix belongs into that file; the game program can stay as it is for them | offline | ENGINE 20.1, 21.1 |
 | Difficulty at a DLC start from the main menu | The title update sets the player tailoring (enemy health, ammo, Lara's health, saving grab and a fifth value) back to Medium when a DLC level is started from the main menu; the mission screen script does it. The PC script does not, so with enemy health on Easy the DLC 2 thralls have half their hit points. The same fix tool adds the five calls to the PC script | offline; the same block in game on the fork's tree 2026-12-10 | ENGINE 20.3 |
+| Camera settings of the doppelganger (data) | The title update ships its own camera settings for the doppelganger (it turns back behind her sooner, and only these settings have values for the climbing modes on the veins) as three records in `generalbank.drm`; the PC file has none of them. The same fix tool adds them; on their own they change nothing, the exe reads them from chain stage 52 on | offline | ENGINE 20.3.1, DATA_FIXES D.gbtu.camera |
 
 ## Sound
 

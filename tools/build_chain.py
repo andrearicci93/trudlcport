@@ -1,4 +1,4 @@
-"""The build order B270 -> B316 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
+"""The build order B270 -> B319 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
 
 Every baseline after B270 is its parent plus the files one step changed (tools/baseline_derive.py). STEPS below is that
 chain: parent, the commands (run from the repository root, in order), and the number of files the step changed.
@@ -135,6 +135,9 @@ STEPS = [
          what='co_dlc2_goo: Eitr surface 26298 (Xbox PS 2712) and refraction 26639 / 26640 (Xbox PS 2375) translated from '
               'the Xbox shaders instead of the PC surrogates 1594 / 163 (new libs 3432 / 3431)',
          run=[['tools/eitr_shader_fix.py', 'fix', '{cur}', '{o}']]),
+    dict(build='B319_camdtp', parent='B315_eitr', files=1,
+         what='generalbank rule camera: the TU camera settings of the doppelganger (DTP 21237 / 21238) and their curve records (DTP 22194) appended; read by exe chain stage 52 veincam',
+         run=[['tools/generalbank_tu_data_fix.py', 'fix', '{cur}', '{o}', '--rules', 'camera']]),
 ]
 BY = {s['build']: s for s in STEPS}
 NEW_FILES = {'g_pda.drm'}       # files a step may add to the tree (B270 has none: the game used the PC g_pda before)

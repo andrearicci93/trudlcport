@@ -129,7 +129,7 @@ def main():
     prof = os.path.join(os.path.dirname(os.path.abspath(OUT)), 'release_jobs.json')
     nj = parallel.jobs(a.jobs, 'patches', prof, largest=max((r['size'] for r in todo), default=None))
     for k, e in enumerate(parallel.run(work, [(r, B, OUT, (a.pc, a.dlc), pcidx, extra.get(r['rel'])) for r in todo], nj, 'patches',
-                                       prof, size=lambda j: j[0]['size'])):
+                                       prof, size=lambda j: j[0]['size'], adaptive=True)):
         man['files'].append(e)
         if k % 20 == 0: print(k, e['rel'], e['mode'], e['aux'], '%.0fs' % (time.time() - t0), flush=True)
     if a.update:                                               # second pass: the other files and the exe stay as they are

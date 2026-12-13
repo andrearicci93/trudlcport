@@ -31,8 +31,10 @@ Usage (from the repository root):
   --dlc         folder with the Xbox DLC files (pack10.000, pack11.000 searched recursively); default convert_dlc.R
   --steam-exe   the Steam tru.exe v1.1 (md5 b36da327...) for the install test; default <pc>/tru.exe
   --exe-source  the Steamless output of it (md5 56d1ce2d...); default as build_patches_kit.py
-  --jobs        worker processes of the patch builder, the gate and the installer; auto (default) = min(CPUs, free RAM /
-                the worker peak measured in the last run, OUT/release_jobs.json), see tools/release/parallel.py
+  --jobs        worker processes of the patch builder, the gate and the installer; auto (default): the gate and the
+                installer use min(CPUs, free RAM / the worker peak measured in the last run, OUT/release_jobs.json); the
+                patch builder starts each file while its estimated peak fits the free RAM (adaptive, up to the CPU count),
+                see tools/release/parallel.py
 """
 import sys, os, re, json, glob, time, shutil, hashlib, zipfile, argparse, subprocess, collections
 HERE = os.path.dirname(os.path.abspath(__file__))

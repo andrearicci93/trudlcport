@@ -2,6 +2,12 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## B319_camdtp - Dec 2026 (data only; number provisional; played with stage 52)
+
+| Build | Change | Status |
+|---|---|---|
+| B319_camdtp | B315_eitr + `tools/generalbank_tu_data_fix.py` rule `camera` (`fix --rules camera`; not in the default rule set): the title update's camera settings of the doppelganger, DTP 21237 (Lara camera) and 21238 (combat camera), and the 86 records they reference, DTP 22194, appended to `generalbank.drm`. The TU picks them while the doppelganger plays; only 21237 has values for the climbing modes 60..63 (camera on a rock vein). PC 1.1, the retail Xbox, every DLC pack and B281 lack all three. Word forms from the base pairs retail 21 / PC 20 and 22 / PC 21 (aligned twin words take the PC bytes, single-byte words keep their bytes, the rest u32, id references 31 / 21 / 22 -> 30 / 20 / 21; 22194: u16 pair, 64-byte u8 LUT, u8, the rest u32). Base proof pinned (`proof --rules camera` PROVEN); on the B281 tree: 3 sections appended (+19 896 bytes), every other section byte-equal, re-scan 0; the three sections byte-equal to the fork's installed generalbank. On their own they change nothing in game: the exe reads them from chain stage 52 `veincam` on | played 2026-12-14 with stage 52 (the same three sections, in the fork's generalbank): camera mode 61 on the DLC 2 veins, mode 1 with the stage bits cleared; `build_chain.py` step 32, not replayed (no B311 baseline on this PC) |
+
 ## B315_eitr - Dec 2026 (data, offline)
 
 | Build | Change | Status |

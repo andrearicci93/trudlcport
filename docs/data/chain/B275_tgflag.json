@@ -1,0 +1,9 @@
+{
+  "parent": "B273_typelist2",
+  "files": 1,
+  "what": "machine_room terrain group 14 flag 0x2000",
+  "run": [
+    ["work/ws/machine_room/tgflag_fix.py", "--src", "{parent}", "--out", "{o}"]
+  ],
+  "table": "machine_room terrain group 14 flag (`work/ws/machine_room/tgflag_fix.py`)"
+}

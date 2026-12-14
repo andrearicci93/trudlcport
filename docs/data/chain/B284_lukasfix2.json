@@ -1,0 +1,17 @@
+{
+  "parent": "B283_lukasfix",
+  "files": 25,
+  "what": "PRs #24 #25 #26 #29 #30 #31 #32 + costume clone",
+  "run": [
+    ["tools/uber_record_order_fix.py", "fix", "{cur}", "{o}"],
+    ["CASTMEMBER"],
+    ["tools/halfswap_value_fix.py", "fix", "{cur}", "{o}"],
+    ["tools/markup_poly_fix.py", "fix", "{cur}", "{o}"],
+    ["tools/typed_family_fix.py", "fix", "{cur}", "{o}"],
+    ["tools/dlc2_player_chart_fix.py", "fix", "{cur}", "{o}"],
+    ["tools/generalbank_tu_data_fix.py", "fix", "{cur}", "{o}"],
+    ["tools/particle_light_bytes_fix.py", "fix", "{cur}", "{o}"],
+    ["CLONE"]
+  ],
+  "table": "uber, cast members, halfswap, markup poly, typed families, player chart, generalbank TU data, particle / light bytes, clone (#24-#32)"
+}

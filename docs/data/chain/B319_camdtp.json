@@ -1,0 +1,9 @@
+{
+  "parent": "B315_eitr",
+  "files": 1,
+  "what": "generalbank rule camera: the TU camera settings of the doppelganger (DTP 21237 / 21238) and their curve records (DTP 22194) appended; read by exe chain stage 52 veincam",
+  "run": [
+    ["tools/generalbank_tu_data_fix.py", "fix", "{cur}", "{o}", "--rules", "camera"]
+  ],
+  "table": "`tools/generalbank_tu_data_fix.py fix --rules camera`: generalbank DTP 21237 / 21238 / 22194 (the TU camera settings of the doppelganger and their records) appended (D.gbtu.camera); read by exe chain stage 52 `veincam`"
+}

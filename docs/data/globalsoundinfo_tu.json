@@ -1,5 +1,5 @@
 {
- "about": "Title-update edit of globalsoundinfo.drm (sound DTP PC 792 / Xbox 775: 3 new sound groups for DLC 2) against the player's PC original, learned by tools/globalsoundinfo_build.py learn from the Xbox retail <-> TitleUpdate.000 pair. Offsets are bytes in the PC section before the edit (set_u32, inserts.at) or in the result (new_internal); values are word values as the Xbox reads them; entry set words carry the PC byte form of their field proven on the base entries ([offset, value, form, proof]). Only tu_literal_bytes bytes are TU values; entries are copies of PC entries. not_taken = the other TU changes of the file (left out, as by the B138 kit). kit_form_words = set words the kit wrote in another form (default build = kit).",
+ "about": "Title-update edit of globalsoundinfo.drm (sound DTP PC 792 / Xbox 775: 3 new sound groups for DLC 2) against the player's PC original, learned by tools/globalsoundinfo_build.py learn from the Xbox retail <-> TitleUpdate.000 pair. Offsets are bytes in the PC section before the edit (set_u32, inserts.at) or in the result (new_internal); values are word values as the Xbox reads them; entry set words carry the PC byte form of their field proven on the base entries ([offset, value, form, proof]). Only tu_literal_bytes bytes are TU values; entries are copies of PC entries. not_taken = the other TU changes of the file (left out, as by the B138 kit). kit_form_words = set words the kit wrote in another form (default build = TU form, --kit-form = kit bytes).",
  "schema": 1,
  "file": "globalsoundinfo.drm",
  "pc": {
@@ -227,6 +227,6 @@
     "form": "u16x2"
    }
   ],
-  "why": "the engine reads the group entry field +0x7c as a u16 (0x58de54 cmp word ptr [eax+0x7c], 0; 0x587620 movzx = DSP kind 1..11 -> FMOD DSP type, 0x7b98ea) and the base entries 58 / 59 carry it as u16 halves (retail 00050000 -> PC 05000000); the B138 kit file has these words u32-swapped (00000400 / 00000100: u16 at +0x7c = 0, no DSP for the new groups). Default build = kit bytes (md5 gate), --tu-form = base-rule form"
+  "why": "the engine reads the group entry field +0x7c as a u16 (0x58de54 cmp word ptr [eax+0x7c], 0; 0x587620 movzx = DSP kind 1..11 -> FMOD DSP type, 0x7b98ea) and the base entries 58 / 59 carry it as u16 halves (retail 00050000 -> PC 05000000); the B138 kit file has these words u32-swapped (00000400 / 00000100: u16 at +0x7c = 0, no DSP for the new groups). Default build = base-rule form (TU form, recorded md5), --kit-form = kit bytes (md5 = kit file)"
  }
 }

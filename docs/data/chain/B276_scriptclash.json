@@ -1,0 +1,9 @@
+{
+  "parent": "B275_tgflag",
+  "files": 16,
+  "what": "DLC 2 thrall base script renumbered 26893 + 72 refs (issue #5)",
+  "run": [
+    ["work/ws/b276_scriptclash/scriptclash_fix.py", "--src", "{parent}", "--out", "{o}"]
+  ],
+  "table": "DLC 2 thrall base script renumbered (`work/ws/b276_scriptclash/scriptclash_fix.py`)"
+}

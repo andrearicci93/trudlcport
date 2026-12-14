@@ -1,0 +1,9 @@
+{
+  "parent": "B286_unitid",
+  "files": 5,
+  "what": "rule unitid on every UnderWaterRay record (PR #42)",
+  "run": [
+    ["tools/unit_intro_id_fix.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "the same tool with the UnderWaterRay rule (#42)"
+}

@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """Install the Tomb Raider: Underworld Xbox 360 DLC port (Beneath the Ashes + Lara's Shadow) on the PC game (Steam or GOG).
 
-Kit format 2 (B269 and later). Every output file is rebuilt on YOUR machine from YOUR OWN files:
+Kit format 3 (format 2 kits are still read). Every output file is rebuilt on YOUR machine from YOUR OWN files:
   * the PC game (Steam, v1.1): bigfile.000-003, patch.000 and tru.exe unpacked with Steamless (see README);
     GOG: its tru.exe is used as it is (no Steamless): see gog_to_steamless() below,
   * the Xbox 360 DLC packages: pack10.000 (Beneath the Ashes) and pack11.000 (Lara's Shadow),
   * optionally credits_DLC1.wmv / credits_DLC2.wmv (end credits; converted locally with RAD Video Tools, --credits).
 How: each DRM is decompressed, its Xbox textures are converted on your PC (tex_convert.py), then a binary patch (bsdiff4)
-turns that into the PC file, which is recompressed. Every source, every intermediate and every written file is checked
-against the MD5 in manifest.json. Nothing is deleted: the old mods/ and tru.exe are kept, and --restore puts them back.
+turns that into the PC file, which is recompressed. DRM sections the port takes unchanged from the base game (animations,
+shader libraries, ...) are read from YOUR patch.000 / bigfile.000 (format 3, 'pcsec': only their location is in the kit).
+The menu images are converted from YOUR Xbox files on this PC (image_convert.py, 'img'), so are the meshes and animations
+of the Xbox DRMs ('conv': the repository's mesh_convert.py / terrain_convert.py / convert_generic.py), and files the port takes unchanged
+from the base game are not written at all: the game reads your own copy in bigfile.000 ('pc_original').
+Every source, every intermediate and every written file is checked against the MD5 in manifest.json. Nothing is deleted:
+the old mods/ and tru.exe are kept, and --restore puts them back.
 
 Requirements: Python 3.9+ and   python -m pip install bsdiff4 numpy
 Usage:
@@ -29,7 +34,9 @@ RECORD = 'trudlcport_install.json'
 STEAM_EXE_MD5 = 'b36da327a320eab8b5c8464b27685840'        # Steam tru.exe v1.1 (SteamStub-wrapped)
 GOG_EXE_MD5 = '76b4da2fd9178299065bb83412f324ef'          # GOG tru.exe (no DRM)
 RAD_BINK_MD5 = '2f912c88c18c4aa65b2153339482f320'         # the game's own binkw32.dll (RAD Bink, no ASI loader)
-FORMAT = 2
+FORMAT = 3
+FORMATS_READ = (2, 3)                                     # format 2 = format 3 without 'pcsec'
+KNOWN_AUX = {'tex', 'pc', 'pcsec', 'img', 'conv'}                 # patch source parts this installer can build
 
 
 def gog_to_steamless(b):
@@ -66,7 +73,11 @@ class Archive:
             self.idx.setdefault(h, []).append(dict(size=r[0], offset=r[1], spec=r[2], clen=r[3]))
 
     def read(self, name, spec):
-        for r in self.idx.get(crc(name), []):
+        return self.read_hash(crc(name), spec)
+
+    def read_hash(self, h, spec):
+        """the entry with name hash h and this spec (None if absent)"""
+        for r in self.idx.get(h, []):
             if r['spec'] != spec: continue
             pos = r['offset'] << 11
             part, off = divmod(pos, ALIGN) if self.path.endswith('.000') else (0, pos)
@@ -111,6 +122,20 @@ def cdrm_encode(raw, block=CDRM_BLOCK, level=9):
     return bytes(out)
 
 
+def drm_parts(raw, endian):
+    """(header bytes, [(type, id, relocation bytes, data bytes), ...]) of a decompressed DRM"""
+    e = '>' if endian == 'be' else '<'
+    ver, namesz, padsz, u0, u1, n = struct.unpack(e + 'iiiiii', raw[:24])
+    secs, p = [], 24
+    for _ in range(n):
+        size, typ, pad, vid, packed, sid, spec = struct.unpack(e + 'iBBHIII', raw[p:p + 20]); p += 20
+        secs.append((size, typ, packed >> 8, sid))
+    p += namesz + padsz; head = raw[:p]; out = []
+    for size, typ, rel, sid in secs:
+        out.append((typ, sid, raw[p:p + rel], raw[p + rel:p + rel + size])); p += rel + size
+    return head, out
+
+
 def drm_sections(raw, endian):
     e = '>' if endian == 'be' else '<'
     ver, namesz, padsz, u0, u1, n = struct.unpack(e + 'iiiiii', raw[:24])
@@ -135,16 +160,109 @@ def tex_aux(raw_be):
     return bytes(out)
 
 
-def build_old(entry, src_bytes, pc_bytes):
-    """Patch source for one file (the kit builder calls the very same function)."""
+def pc_sections(entry, arcs):
+    """Format 3: the DRM parts listed in entry['pcsec'], read from the player's own PC archives (patch.000, bigfile.000).
+    entry['pcsec'] = [{archive, hash, spec, parts: [[part, section index, size, md5], ...]}, ...] with part 'h' (the DRM
+    header: section table and names), 'r' (relocation table of a section), 'd' (data of a section) or 's' (size bytes at
+    offset 'section index' of the entry, decompressed if it is a CDRM): the kit holds only these locations (our own
+    metadata), never the bytes. Returns (bytes in list order, None) or (None, error).
+    The kit builder (tools/release/build_patches_kit.py) calls the very same function."""
+    out = bytearray()
+    for g in entry.get('pcsec') or []:
+        a = arcs.get(g['archive'])
+        d = a.read_hash(g['hash'], g['spec']) if a else None
+        if d is None: return None, 'PC archive entry %08x missing in %s' % (g['hash'], g['archive'])
+        raw = cdrm_decode(d, 'le'); head = secs = None
+        for part, i, size, h in g['parts']:
+            if part == 's': b = raw[i:i + size]              # a byte range of the entry (decompressed if CDRM), i = offset
+            else:
+                if head is None: head, secs = drm_parts(raw, 'le')
+                b = head if part == 'h' else (secs[i][2 if part == 'r' else 3] if i < len(secs) else None)
+            if b is None or len(b) != size or md5(b) != h:
+                return None, 'part %s%d of PC archive entry %08x in %s differs (different game version?)' % (part, i, g['hash'], g['archive'])
+            out += b
+    return bytes(out), None
+
+
+CONV_TYPES = (2, 12)                                      # 'conv': animation, render mesh / terrain
+
+
+def converters():
+    """(mesh_convert, terrain_convert, convert_generic) of the repository's tools/ (next to this file or in ../tools), with
+    their tables pinned so that every PC converts alike: the DEC3N table of docs/data/mesh_tables.json, no vertex format
+    hash table (synthetic hashes: 8 bytes per format then come from the patch), no terrain Y-hash table. Not exact
+    conversions: they are a patch source, the patch carries the difference."""
+    if 'conv' not in _CONV:
+        d = next((q for q in (HERE, os.path.join(HERE, '..', 'tools')) if os.path.isfile(os.path.join(q, 'mesh_convert.py'))), None)
+        k = next((q for q in (os.path.join(HERE, 'mesh_tables.json'), os.path.join(HERE, '..', 'docs', 'data', 'mesh_tables.json'))
+                  if os.path.isfile(q)), None)
+        if d is None or k is None:
+            raise RuntimeError('mesh_convert.py (with drm_reloc.py, mesh_tr8.py, terrain_convert.py, convert_generic.py) and '
+                               'mesh_tables.json are needed next to install_dlc.py or in the repository')
+        sys.path.insert(0, os.path.abspath(d))
+        import mesh_convert as MC, terrain_convert as TC, convert_generic as CG
+        MC._DECL = {}; MC._DEC3N_LUT = list(json.load(open(k))['dec3n_lut']); TC._YHASH = {}
+        _CONV['conv'] = (MC, TC, CG)
+    return _CONV['conv']
+
+
+_CONV = {}
+
+
+def section_aux(raw_be):
+    """'conv': the animation and render mesh sections of the player's Xbox DRM converted to the PC layout (data, then
+    relocation table, section by section); a section its converter refuses is left out (the same on every PC)"""
+    MC, TC, CG = converters()
+    out = bytearray()
+    for typ, sid, rel, data in drm_parts(raw_be, 'be')[1]:
+        if typ not in CONV_TYPES or not data: continue
+        try:
+            if typ == 2: d, r = CG.convert(data, 2, rel, lambda t, v: v, sid)
+            elif TC.is_terrain(data): d, r = TC.convert(data, rel)
+            else: d, r = MC.convert(data, rel)
+        except Exception:
+            continue
+        out += d; out += r
+    return bytes(out)
+
+
+def conversions(entry, arcs, src_bytes=None):
+    """Install-time conversions of the player's own Xbox files that join the patch source (issue #106 steps 3 and 4):
+    'img': entry['img'] = {archive, name, spec, md5}, that Xbox '!WAR' image converted to the PC layout (image_convert.py);
+    'conv': section_aux() of the source DRM (src_bytes). Returns (bytes, None) or (None, error). The kit builder calls the
+    very same function."""
+    out = bytearray()
+    if 'conv' in entry['aux']:
+        try: out += section_aux(cdrm_decode(src_bytes, 'be'))
+        except RuntimeError as e: return None, str(e)
+    if 'img' in entry['aux']:
+        q = entry['img']; a = arcs.get(q['archive'])
+        b = a.read(q['name'], q['spec']) if a else None
+        if b is None or md5(b) != q['md5']:
+            return None, 'Xbox image %s in %s %s' % (q['name'], q['archive'], 'missing' if b is None else 'has a different MD5')
+        sys.path.insert(0, HERE)
+        import image_convert as IC
+        out += IC.xbox_to_pc(b)
+    return bytes(out), None
+
+
+def build_old(entry, src_bytes, pc_bytes, pcsec_bytes=None, conv_bytes=None):
+    """Patch source for one file (the kit builder calls the very same function). pcsec_bytes: pc_sections() output,
+    conv_bytes: conversions() output."""
     if entry['mode'] == 'cdrm':
         raw = cdrm_decode(src_bytes, 'be' if entry['source']['kind'] == 'xbox' else 'le')
         old = bytearray(raw)
         if 'tex' in entry['aux']: old += tex_aux(raw)
         if 'pc' in entry['aux'] and pc_bytes is not None: old += cdrm_decode(pc_bytes, 'le')
-        return bytes(old)
-    old = bytearray(src_bytes)
-    if 'pc' in entry['aux'] and pc_bytes is not None: old += pc_bytes
+    else:
+        old = bytearray(src_bytes)
+        if 'pc' in entry['aux'] and pc_bytes is not None: old += pc_bytes
+    if 'img' in entry['aux'] or 'conv' in entry['aux']:
+        if conv_bytes is None: raise ValueError('%s: install-time conversions not made' % entry['rel'])
+        old += conv_bytes
+    if 'pcsec' in entry['aux']:
+        if pcsec_bytes is None: raise ValueError('%s: PC sections not read' % entry['rel'])
+        old += pcsec_bytes
     return bytes(old)
 
 
@@ -184,7 +302,13 @@ def _process_file(f):
         if f.get('pc_also'):
             q = f['pc_also']; pb = arcs[q['archive']].read(q['name'], q['spec'])
             if pb is None or md5(pb) != q['md5']: return dict(rel=f['rel'], err='%s: PC file %s missing or different' % (f['rel'], q['name']))
-        old = build_old(f, sb, pb)                       # also in --check: catches numpy/Python conversion drift before installing
+        xb = None
+        if 'pcsec' in f['aux']:
+            xb, why = pc_sections(f, arcs)
+            if xb is None: return dict(rel=f['rel'], err='%s: %s' % (f['rel'], why))
+        cb, why = conversions(f, arcs, sb)
+        if cb is None: return dict(rel=f['rel'], err='%s: %s' % (f['rel'], why))
+        old = build_old(f, sb, pb, xb, cb)                      # also in --check: catches numpy/Python conversion drift before installing
         if f.get('old_md5') and md5(old) != f['old_md5']:
             why = ''
             if f.get('tex_md5') and 'tex' in f['aux']:
@@ -303,10 +427,14 @@ def main():
     except ImportError:
         sys.exit('Missing module: run   python -m pip install bsdiff4 numpy')
     man = json.load(open(os.path.join(a.kit, 'manifest.json')))
-    if man.get('format') != FORMAT: sys.exit('This installer needs a kit of format %d (this kit: %s). Use the install_dlc.py that came with the kit.' % (FORMAT, man.get('format')))
-    if any('tex' in f['aux'] for f in man['files']):
+    if man.get('format') not in FORMATS_READ: sys.exit('This installer reads kits of format %s (this kit: %s). Use the install_dlc.py that came with the kit.' % (
+        '/'.join(map(str, FORMATS_READ)), man.get('format')))
+    unknown = {k for f in man['files'] for k in f['aux']} - KNOWN_AUX
+    if unknown: sys.exit('This kit needs a newer install_dlc.py (unknown patch sources: %s). Use the install_dlc.py that came with the kit.' % (
+        ', '.join(sorted(unknown))))
+    if any(k in f['aux'] for f in man['files'] for k in ('tex', 'img')):
         try:
-            import numpy  # noqa: F401  (tex_convert.py)
+            import numpy  # noqa: F401  (tex_convert.py, image_convert.py)
         except ImportError:
             sys.exit('Missing module: run   python -m pip install numpy')
     print('Reference build:', man['build'])
@@ -330,6 +458,14 @@ def main():
                  'use --dlc1-only to install without it (UNTESTED).' % a.dlc)
     ts = time.strftime('%Y%m%d_%H%M%S'); stage = os.path.join(g, 'mods.new_' + ts)
     ok = skip = 0; bad = []; equiv = []; res = {}
+    for f in man.get('pc_original') or []:                 # used as the player has it: checked, never written to mods/
+        a0 = Archive(os.path.join(g, f['archive']), 'le')
+        b = a0.read(f['name'], f['spec'])
+        if b is None or md5(b) != f['md5']:
+            bad.append('%s: the game\'s own %s in %s is %s (different game version?)' % (
+                f['rel'], f['name'], f['archive'], 'missing' if b is None else 'different (MD5 %s)' % md5(b)))
+    if man.get('pc_original'): print('%d file(s) come from your PC game unchanged: %s' % (
+        len(man['pc_original']), ', '.join(f['rel'] for f in man['pc_original'])))
     todo = [f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')]
     skip = len(man['files']) - len(todo)
     jobs = a.jobs if a.jobs > 0 else min(os.cpu_count() or 1, 8)
@@ -391,7 +527,7 @@ def main():
         sys.exit(1)
     if a.check:
         print('\nAll inputs OK (%d files verified, %d DLC2 files skipped). Run again without --check to install.' % (ok, skip)); return
-    rec = dict(build=man['build'], kit_format=FORMAT, time=ts, files=written, extra={}, mods_backup=None, exe_backup=None, credits=[],
+    rec = dict(build=man['build'], kit_format=man['format'], time=ts, files=written, extra={}, mods_backup=None, exe_backup=None, credits=[],
                equivalent=equiv, dlc1_only=a.dlc1_only)
     mods = os.path.join(g, 'mods')
     if os.path.isdir(mods):

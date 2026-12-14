@@ -26,7 +26,7 @@
    "build": "steam",
    "core": "data B320_loadscreen (reference costumes b / c / e / f / j / o), Xbox pack1.000 / pack2.000 of the maintainer",
    "level": "offline",
-   "note": "prototype: dlc_costume_k converted with tools/convert_dlc.py (no chain fixes yet) and checked with tools/costume_pack_gate.py against the six DLC 1 costumes; not run in game"
+   "note": "design only: tools/costume_pack_gate.py checked on the six DLC 1 costumes (j PASS, doppelganger_casual EXCESS); dlc_costume_k conversion ran through convert_drm and stopped at the PC shader step (work/render tables missing on this PC): no converted file yet; not run in game"
   }
  ],
  "inputs": [

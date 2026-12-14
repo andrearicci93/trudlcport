@@ -64,7 +64,15 @@ Reference = the six DLC 1 costumes of B320 (all six identical in every count):
 | dlc_fix_scan | `analog` 1 |
 | animinfo_check | 5 `rec` (DTPs 1068 / 2330; the same 5 records in b, j and o, checked) |
 
-`dlc_costume_k`: conversion with `tools/convert_dlc.py` running on the laptop (single core, past 2 h CPU); result in a follow-up commit.
+Gate controls: `dlc_costume_j` against the six -> PASS, exit 0; `doppelganger_casual` (B320, not a costume) against
+`j` -> EXCESS (type histogram, 100 + 120 engine-walk `crash` kinds, animinfo), exit 1. So the gate moves with its input.
+
+`dlc_costume_k` (pack1), `tools/convert_dlc.py` on the laptop (one core, BelowNormal): `dlc_generic.convert_drm` ran
+through **all sections without an error** (2 h 7 min CPU), then the run stopped where the PC shader libraries are
+added (`assemble_dlc.dlc_shader_src`): `work/render/pc_shader_sections.pkl` is not on this PC, and neither are its
+inputs (`dlc_shader_map.json`, `dlc_materials_pc.pkl`, `pairs_render.pkl`, built by `tools/pc_shader_sections.py`),
+nor on the LAN build PC. **No converted file exists yet**; the gate has not seen a candidate costume. Next run: on the
+machine that holds `work/render` (or after rebuilding those tables), then `costume_pack_gate.py`.
 
 ## 5. Install design (proposal)
 
@@ -85,8 +93,10 @@ every source and result.
 
 ## 6. Plan
 
+0. Make `work/render` (PC shader tables) available on a build machine; convert `k` to the end (about 2 h CPU on
+   the laptop).
 1. Replay the DLC 1 costume steps of section 3 as repository tools on `k` until `costume_pack_gate.py` passes; then
-   `p`, `a`, `h` (about 75 - 90 min of conversion each on one core).
+   `p`, `a`, `h` (about 2 h CPU each on the laptop, 75 - 90 min on the Mac).
 2. Audio: `wave_swap.py` with the pack as Xbox source.
 3. Build the kit entries; installer switch; DLC 1 and DLC 2 overlays checked with the four files present (same ids,
    same libs: `gate_stesso_id`, `idref_selfcont`).

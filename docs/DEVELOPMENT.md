@@ -19,6 +19,13 @@ Moved out of the README. Player instructions: [INSTALL.md](INSTALL.md). Paths be
 | `work/crash/` | Crash-diagnosis scripts |
 | `scripts/` | `build_exe.sh`, `make_laa.py`, `check_inputs.py`, `verify_mods.py`, `set_root.sh` |
 
+## Paths: settings file and path audit
+
+Paths that differ per machine (PC game, Xbox files, release kit, output folder) are read through `tools/settings.py` from your own `trudlc.settings.json` (copy `trudlc.settings.example.json`; check it with `python -I tools/settings.py --check`). Many older scripts still have paths written into the source: the `/path/to/` placeholders that `scripts/set_root.sh` rewrites, drive letters, home folders. `tools/path_audit.py` lists them and keeps new ones out:
+
+- `python -I tools/path_audit.py scan [--root tools] [--details] [--markdown]`: per file the fixed paths, the settings key that should replace each one (`REPO` = the checkout itself, `?` = no key fits) and whether the file already imports `settings`. Docstrings, help texts and messages are listed with `--details --all` but not counted.
+- `python -I tools/path_audit.py check`: exit 1 when a file has a fixed path that is not in `docs/data/path_audit_baseline.json`. Run it before a PR that adds or changes tools. After moving paths to the settings file, write the baseline again: `python -I tools/path_audit.py baseline --write docs/data/path_audit_baseline.json`.
+
 ## Rebuilding from scratch (developers)
 
 1. Read [SETUP.md](SETUP.md) and collect the required files.

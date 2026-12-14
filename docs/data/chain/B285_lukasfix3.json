@@ -1,0 +1,12 @@
+{
+  "parent": "B284_lukasfix2",
+  "files": 6,
+  "what": "PRs #35 #36 #38 + costume clone",
+  "run": [
+    ["tools/object_event_lists_fix.py", "fix", "{cur}", "{o}"],
+    ["tools/thrall_extension_fix.py", "fix", "{cur}", "{o}"],
+    ["tools/chunkdoll_owner_fix.py", "fix", "{cur}", "{o}"],
+    ["CLONE"]
+  ],
+  "table": "event lists, thrall extension, chunkdoll owner, clone (#35 #36 #38)"
+}

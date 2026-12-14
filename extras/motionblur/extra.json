@@ -1,6 +1,8 @@
 {
  "id": "motionblur",
  "name": "TruMotionBlur",
+ "title": "Xbox 360 motion blur (test)",
+ "description": "Test build for the per-object motion blur of the Xbox 360: 0.1 changes nothing on screen yet and only writes TruMotionBlur.log. Off by default; for testers.",
  "version": "0.1 (probe: log only, no rendering change)",
  "category": "parity",
  "authors": [{"name": "Andrea Ricci", "github": "andrearicci93", "role": "findings, shaders and plugin"}],

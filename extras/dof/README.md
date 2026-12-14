@@ -31,15 +31,34 @@ Evidence level in brackets, words as in `AGENTS.md` ("offline" = read from the c
    (`0x517510 .. 0x517565`). So the scale is at its maximum from 1280 wide up: 720p is **not** weaker than higher
    resolutions (the hypothesis "the effect does not scale with resolution" is not what the code does), only widths
    below 1280 get less blur.
-4. **Xbox** [offline, base `default.xex`]: the drawable takes the same blended `+0x1310` value times the float at
-   `0x82053830` = **2.0** (`FUN_821c41f0` in the base decompilation; the control constants next to it equal the PC's:
-   clamps 4.0 and 1.0, 524288.0). No registry or resolution term. The title update has the same code (TU
-   decompilation, constant at `0x82053804`); its value was not read, because the TU image is not extracted here
-   [hypothesis: also 2.0]. The Xbox draw that consumes the radius (`0x821c6698`) is not decompiled (VMX128), so that it
-   maps `r` to pyramid levels like the PC is a hypothesis.
+4. **Xbox, base and title update** [offline]: the DoF drawable builder takes the blended `+0x1310` value of the effect
+   times a float **2.0**, with no registry or resolution term:
 
-So, at 1280 wide, the PC radius is 0.75 / 2.0 of the Xbox one: blended `+0x1300` values of 1.5 .. 2.5 (typical in the
-DLC records) give 1.1 .. 1.9 pyramid levels on the PC and 3 .. 4 (the maximum) on the Xbox.
+   | | base `default.xex` | title update (`default.xexp` applied) |
+   |---|---|---|
+   | drawable builder (radius = `[+0x1310] * 2.0`, stored at drawable `+0x8c`) | `0x821c6300` | `0x821c41f0` |
+   | constant 2.0 (`lfs f31`) | `0x82053830` | `0x82053804` |
+   | draw (drawable vtable slot 1) | `0x821c6698` | `0x821c4588` |
+   | radius -> kernel weights (`f1 = [drawable + 0x8c]`) | `0x821c7470` | `0x821c5360` |
+
+   `xbox_dof_check.py` pairs the TU and base functions instruction by instruction: 230 and 402 instructions, every
+   difference is a relocated address, and every relocated float load reads the same value in both images (2.0, 3.0,
+   0.98, 1.0, 0.0, 0.000694). Negative control: a mismatched pair fails (217 shape differences). So the title update
+   uses the same constant, 2.0, in the same code as the base exe.
+5. **The Xbox consumes the radius differently from the PC** [offline, TU code `0x821c5360`, VMX128-free]. The Xbox
+   clamps `r` to [0, 8], splits it into `floor(r)` and a fraction, and blends two rows of a table of one-sided Gaussian
+   weights (`0x8205e2f8`, 8 floats per row, each row sums to 0.5) into 4 bilinear taps per side spaced 2 texels apart
+   (the spacing is the same pooled 2.0 constant). Row `k` has a standard deviation of about 0.6·`k` texels (row 2: 1.1,
+   row 4: 2.5, row 6: 3.4) and saturates at 3.8 texels (rows 8-9, 8 taps). The PC (`0x519f20`) instead clamps `r` to
+   (0, 4], takes `ceil(r)` as a level of a half-resolution pyramid (each level halves the size again) and blends two
+   levels with `(ceil(r) - r) * 255`. So `r` is a kernel width in texels on the Xbox and a pyramid level (a log2 scale)
+   on the PC: the two scale constants, 2.0 and 0.75, are not in the same unit.
+
+So the Xbox blurs DLC records with typical blended values of 1.5 .. 2.5 with `r` = 3 .. 5, a Gaussian of about 1.8 ..
+3.0 texels, on a buffer whose size the Xbox draw sets up and which was not read here. Whether `RadiusScale = 2.0`
+reproduces that look on the PC is a **hypothesis**: if the Xbox buffer is half resolution, a pyramid level `L` is
+about a `2^L`-texel box (standard deviation about `2^L / 3.5`), which would put the matching PC scale nearer 1.0 .. 1.5
+than 2.0. The in-game comparison below decides the value; `RadiusScale` is a setting for that reason.
 
 ## What the extra does
 
@@ -65,9 +84,16 @@ DLC records) give 1.1 .. 1.9 pyramid levels on the PC and 3 .. 4 (the maximum) o
   `Enabled=1` -> operand points into the plugin, value 2.0 (1.5 with `RadiusScale=1.5`); `RadiusScale=9` -> refused,
   nothing written.
 
+- `xbox_dof_check.py BASE.bin TU.bin` (memory images of the player's own `default.xex`, and of it with
+  `default.xexp` applied; file offset = VA - 0x82000000; `tools/ppcdis/ppcdis.c` built as `ppcdis.exe`): `RESULT PASS`,
+  exit 0. With `--pair 821c41f0:821c6698:230` (mismatched functions) it fails, exit 1. The TU image used here has the
+  image size (0x1280000) and entry point (0x82583178, a function start) of the title-update exe (version 0.0.2.3), as
+  read from its XEX header.
+
 ## To check in game (not done yet)
 
 Steam, stage 52 core, 1280x720, registry as above:
 1. `Enabled=0`: a DLC scene with a far background - note the look (screenshot).
 2. `Enabled=1` (restart): log `on: blur radius scale 2.000 ...`; the same spot: the background is clearly softer.
-3. Compare with an Xbox 360 capture of the same spot; `RadiusScale` can be tuned if the TU value turns out different.
+3. Compare with an Xbox 360 capture of the same spot, and try `RadiusScale` 1.0 and 1.5 as well: the Xbox and PC map
+   the radius differently (point 5 above), so 2.0 is the Xbox constant, not a proven PC match.

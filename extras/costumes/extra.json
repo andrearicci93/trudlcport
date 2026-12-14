@@ -1,6 +1,8 @@
 {
  "id": "costumes",
  "name": "TruCostumePacks",
+ "title": "Xbox 360 costume packs",
+ "description": "Adds the four outfits of the Xbox 360 Wetsuit Costume Pack and Classic Costumes to the outfit menu, built from your own pack1.000 / pack2.000. Off by default; a pack you do not have is skipped.",
  "version": "0.1",
  "category": "parity",
  "kind": "data",

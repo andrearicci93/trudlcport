@@ -249,6 +249,10 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
   converted Xbox unit, no DLC unit refers to it), `co_monitor_frame.drm` (object 111, requested only by two base game
   units) and `pr_handgunbullet.drm` (object 59; B270 set the three wrong words of B138 in DTP 2906 back to the PC
   values, so the PC original equals B270 apart from resident script copies and one normal byte; not checked in game).
+* Menu images (`image/*.raw`, 38 files in B306): `raw_image_convert.xbox_to_pc` of the player's Xbox image is
+  byte-equal to the baseline file for all 38 (offline, `build_patches_kit.py` `img`). 37 from the copy the kit maps;
+  `dlc_outfit_costume_n.raw` (format 13, linear) is in pack10 and pack11 with the same pixels but header flags word [4]
+  0x10 (pack10) / 0x70 (pack11): the baseline was converted from the pack10 copy, so that copy is the conversion source.
 * `globalsoundinfo.drm`, group entry `+0x7c` is a u16 DSP kind (`0x58de54` compares a word, `0x587620` reads it with
   `movzx`; base entries 58 / 59 carry it as u16 halves). The kit writes the two new values of groups 77 / 78 (4 / 1)
   swapped as u32, so on PC their u16 reads 0 and the two groups get no DSP effect. `globalsoundinfo_build.py` writes

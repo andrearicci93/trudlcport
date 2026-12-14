@@ -37,6 +37,7 @@ Say exactly what was verified **in game**, what only **offline**, and what is a 
 4. Save findings next to the code: a short note in `docs/FINDINGS.md` (verified facts) or `docs/INVESTIGATION.md` (open questions), plus the script that reproduces them in `tools/` or `work/ws/`. Put raw outputs that are large or derived from game data outside the repo.
 5. Keep commits small and focused; do not reformat unrelated files.
 6. Before a PR that adds or changes Python tools, run `python -I tools/import_audit.py` on the checkout you push: every import, also inside functions, must resolve (exit 0). A test run that reuses cached inputs does not reach every import. A helper that comes with a later PR is loaded through `_require()` (clear message, listed as OPTIONAL).
+7. New tools read machine paths (game, Xbox files, kit, output) through `tools/settings.py`, never written into the source; `python -I tools/path_audit.py check` must stay at exit 0 (see `docs/DEVELOPMENT.md`, "Paths").
 
 ### Build chain and changelog
 - Do not edit `CHANGELOG.md` or the table in `docs/BUILD_ORDER.md` directly; add `changelog.d/<build>.md` and `docs/data/chain/<build>.json` (the table is written by `tools/build_chain.py list --write-doc`, the fragments are folded by `tools/changelog_assemble.py`).

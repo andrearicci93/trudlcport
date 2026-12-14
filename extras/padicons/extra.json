@@ -1,0 +1,93 @@
+{
+ "id": "padicons",
+ "name": "TruPadIcons",
+ "title": "PlayStation, Switch, Deck button icons",
+ "description": "Button prompts show the icons of the pad you hold (Xbox 360, PlayStation, Switch or Steam Deck) instead of English button names. Design stage: nothing to install yet.",
+ "version": "0.0 (design)",
+ "category": "qol",
+ "authors": [
+  {
+   "name": "andrearicci93",
+   "github": "andrearicci93",
+   "role": "design and engine analysis"
+  }
+ ],
+ "license": "MIT",
+ "source": {
+  "repo": "https://github.com/andrearicci93/trudlcport",
+  "commit": "726789ffed40e7deda8592f6bc2e62de2f2c82f3",
+  "path": "extras/padicons",
+  "asset": null,
+  "note": "this repository; design only (README.md). Sites generated and checked by tools/padicons_sites.py. Art planned: Kenney Input Prompts 1.5a, CC0 1.0"
+ },
+ "exe": "steamless-56d1ce2d (sites identical in the stage-52 core exe c2b13f5f and in B270 2b7ee74c)",
+ "tested": [
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f) + stock Steamless exe (56d1ce2d) + B270 (2b7ee74c); PC bigfile and Xbox title update for the font data",
+   "level": "offline",
+   "note": "tools/padicons_sites.py 7 sites + table / bounds / names PASS, --selftest PASS, --data PASS (39 button glyphs, page 110); no plugin yet"
+  }
+ ],
+ "files": [],
+ "registry": [],
+ "profile": "design: layer 1 = a hook at 0x5a7cc8 that lets pad prompt characters reach the font (Xbox 360 pictures, already on the PC font page 110); layer 2 = the page swapped at load for a page built from CC0 art (PlayStation, Switch, Steam Deck); Set=auto|xbox|playstation|switch|deck",
+ "sites": [
+  {
+   "va": "0x5a7c90",
+   "len": 24,
+   "orig": "3b05281685000f82450100003b052c1685000f8339010000",
+   "writes": false,
+   "when": "design",
+   "what": "prompt expansion: a character in [[0x851628], [0x85162c]) = [U+1800, U+18B0) is a button code (guard)"
+  },
+  {
+   "va": "0x5a7cb1",
+   "len": 30,
+   "orig": "8bf081ee001800000f882201000083fe2e0f87190100008b04b5f89e8a00",
+   "writes": false,
+   "when": "design",
+   "what": "index = char - 0x1800, at most 0x2e; engine button code = [0x8a9ef8 + index * 4], -1 = not a button (guard; the planned hook: pass the character through to the font while the pad is in use)"
+  },
+  {
+   "va": "0x5a7d75",
+   "len": 23,
+   "orig": "a1682ba0008b48088b118b04b5f89e8a008b522050ffd2",
+   "writes": false,
+   "when": "design",
+   "what": "name = current input device [[0xa02b68] + 8] vtable +0x20 (button code) (guard)"
+  },
+  {
+   "va": "0x5a7d8c",
+   "len": 28,
+   "orig": "8bf085f674186a1b8bcfe8d520ffff8b0650568bcfe8aa21ffff6a1b",
+   "writes": false,
+   "when": "design",
+   "what": "the name is appended between two ESC (0x1b) characters instead of the code point (guard)"
+  },
+  {
+   "va": "0x5a7de1",
+   "len": 17,
+   "orig": "8d4c2408e8660bffff508bcfe87e20ffff",
+   "writes": false,
+   "when": "design",
+   "what": "any other character is appended as it is (guard)"
+  },
+  {
+   "va": "0x483210",
+   "len": 11,
+   "orig": "8b4424048b448108c20400",
+   "writes": false,
+   "when": "design",
+   "what": "device name lookup: name = [device + 8 + code * 4] (guard)"
+  },
+  {
+   "va": "0x844dec",
+   "len": 4,
+   "orig": "10324800",
+   "writes": false,
+   "when": "design",
+   "what": "PCXInputDevice vtable 0x844dcc slot +0x20 = 0x483210 (guard)"
+  }
+ ]
+}

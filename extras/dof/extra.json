@@ -1,6 +1,8 @@
 {
  "id": "dof",
  "name": "TruDoF",
+ "title": "Xbox 360 depth of field",
+ "description": "Out-of-focus areas blur with the Xbox 360 radius instead of the much weaker PC one. Off by default; it switches on the game's own full-screen effects and depth of field settings (Windows registry).",
  "version": "0.1.1",
  "category": "qol",
  "default": "off",

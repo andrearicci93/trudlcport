@@ -189,4 +189,5 @@ both worked and DLC 2 was played to the credits. Stages 38..45 are not involved 
 **Next:** RC1 (any kit) must ship B306 and #109 together: a B289 install crashes on this switch, and its final-room
 switches cannot be targeted. The white glow inside the punched column is visible with the #109 word and is cosmetic
 (another word of the switch file, not the bloom list). This test applied three files only (the bloom DRM and the two
-switches); the other 8 DRMs of #109 and the other 2 of B306 were not part of it.
+switches); afterwards the remaining 8 DRMs of #109 and the other 2 of B306 were applied on the same install and every
+one reproduced its step's md5 byte for byte, so B306 and #109 now match the repository on a real install.

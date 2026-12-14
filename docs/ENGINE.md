@@ -785,6 +785,19 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | Switches | 39 BoolSettings (vtable `0x841144`), all 0 in `.bss`: `planner_areas` `0x8bf2e5`, `planner_areas_solid` `0x8bf2e6`, `planner_connectivity` `0x8bf2e7`, `area_normals` `0x8bf2ec`, `obstacles` `0x8bf308`, `recent_navprobes` `0x8bf309`, `draw_mover3d_path` `0x8bf006` | offline (code) |
 | Layer mask | `[0x88e454]` (file value 0xffffffff), read only by the planner draw `0x418680`; nothing is drawn unless a navigation layer is in the mask | offline (code) + in game (drawn with the switches and the mask set) |
 | Edge colours | `0x40c3a0`: light blue = edge type 0x200; red = area bit 27 on either side; orange = `+0x34` bits 8..11 > 1; yellow = bits 12..15 > 1; blue = bit 26 differs; magenta = bit 26; else green. Areas are filled with alpha 0.25 | offline (code) + in game (red edges = bit 27 seen in `dlc_yggdrasil_hall02` / `dlc_yggdrasil_end`) |
+
+## 16. Render meshes (type 12)
+
+### 16.1 Vertex format hashes and the DEC3N table (`tools/mesh_tables_build.py`)
+
+| Item | PC | Level |
+|---|---|---|
+| Vertex format | `{u64 hash, u16 n, u8 stride, u8 0, u32 0, elems[n] {u32 semantic, u16 offset, u8 type, u8 0}}` (layout in `tools/mesh_convert.py`). The PC bigfile.000 holds 18 element lists in 1 527 Mesh sections of 1 056 DRMs, each list always with the same hash (0 conflicts); the base pairs give the same 18 lists and hashes. `mesh_convert` looks the hash up by element list (semantic, offset, PC type); an unknown list gets a synthetic md5 hash | offline |
+| DEC3N -> UBYTE4N | Xbox element type `0x11` (three 10-bit two's complement values: `x >> 20`, `x >> 10`, `x`) becomes PC type 5, bytes 0 / 1 / 2 (+ byte 3 = 127). The byte per 10-bit value is a table, not a formula: majority over the base pairs (Mesh sections paired by position, batches of equal vertex count, element `0x11` against type 5 at the same offset, every Xbox Mesh id once): 11 650 581 components, 95.92 % on the majority byte, 0 ties; 127 of 1 024 values differ from `trunc(127.5 + s / 4)`, 1 value never occurs (formula kept) | offline |
+| Files | `mesh_convert` reads `work/render/pc_vdecl_hash.pkl` and `work/render/dec3n_lut.pkl`. `mesh_tables_build.py build` writes both from the PC game alone (format hashes from bigfile.000, DEC3N table from `docs/data/mesh_tables.json`, md5 gate on both); `learn` re-derives both from the base pairs (needs the Xbox layers) and compares them with the recorded file | offline |
+| Effect | DLC Mesh sections converted with these tables against the B289 kit: 331 sections in 230 DRMs, 330 byte-equal outside the id words (texture / material ids, mapped by the id table), relocations 331 / 331 equal. The one left is `co_lights.drm` Mesh 22614 (no batches): the kit keeps 8 header words at `+0x30` .. `+0x4c` in Xbox byte order, `mesh_convert` swaps them - not a table byte. Without the tables 307 of the 331 differ (3 648 hash bytes, 1 120 655 UBYTE4N bytes) | offline |
+| Terrain | `tools/terrain_convert.py` does not read these two tables | offline (code) |
+
 ## 17. Materials and shaders
 
 ### 17.1 Material section (type 10)

@@ -1,28 +1,45 @@
-// TruPhotoMode.asi 0.1 - photo mode (extra `photomode`, enhancement, issue #152). A key freezes the game, hides the
-// HUD, takes Lara's controls away and hands the camera to the player (orbit around Lara, or free flight within a
-// radius); the same key gives everything back exactly as it was. Written from scratch; the engine facts it relies on
-// are in extras/photomode/README.md, each site checked offline by tools/photomode_sites.py.
+// TruPhotoMode.asi 0.2 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
+// freezes the game (or runs it in slow motion), takes Lara's controls away and hands the camera to the player (orbit around Lara, or free flight
+// within a radius); the same key gives everything back exactly as it was. In the photo mode a capture key (or pad A)
+// writes the next frame to a PNG file. Written from scratch; the engine facts it relies on are in
+// extras/photomode/README.md, each site checked offline by tools/photomode_sites.py.
 //
-// The only code write is a 5-byte jmp at GAMELOOP_Process (0x5dfbe0): the photo mode runs once per game loop, on the
-// game thread, before the original loop body (the trampoline replays the 11 original bytes). Everything else is a
-// call into the engine (camera mode, camera restore, matrix build / inverse) or a run-time flag the game itself owns
-// (freeze bit, hide-UI byte, player control byte); the flags are put back to the values they had on entry.
-// Nothing is installed unless every guard site holds the expected bytes (TruPhotoMode_sites.h, generated).
+// Two code writes, both 5-byte jmps with a trampoline that replays the original bytes: GAMELOOP_Process (0x5dfbe0),
+// where the photo mode runs once per game loop on the game thread, and cdc::PCRenderContext::Present (0x524f20),
+// where a requested screenshot reads the finished back buffer just before the swap chain presents it (only with
+// Screenshot=1). Everything else is a call into the engine (camera mode, camera restore, matrix build / inverse) or a
+// run-time flag the game itself owns (freeze bit, hide-UI byte, player control byte); the flags are put back to the
+// values they had on entry. Nothing is installed unless every guard site holds the expected bytes
+// (TruPhotoMode_sites.h, generated).
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <shlobj.h>
+#include <d3d9.h>
+#include <xinput.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
 
 #include "TruPhotoMode_sites.h"
 
+// PNG encoder: stb_image_write (public domain or MIT, see third_party/README.md), compiled into this file only
+#pragma warning(push, 0)
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_STATIC
+#define STBI_WRITE_NO_STDIO
+#include "third_party/stb_image_write.h"
+#pragma warning(pop)
+
 #pragma comment(lib, "user32.lib")
+#pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "ole32.lib")
 
 namespace {
 
-const char kVersion[] = "0.1";
+const char kVersion[] = "0.2";
 const float kPi = 3.14159265f;
 
 // engine (offline: tools/photomode_sites.py)
@@ -40,13 +57,20 @@ const DWORD kMatrixBuild = 0x0049dd70;     // cdc::Matrix::Build(const Euler *),
 const DWORD kInverse = 0x0049be10;         // OrthonormalInverse3x4(Matrix *result, const Matrix *m), cdecl
 const DWORD kHideUi = 0x00cdc9a0;
 const DWORD kPlayerControl = 0x008ab4e6;
+const DWORD kTimeScale = 0x00e7f1d0;      // GameTracker + 0x148: 1.0 at init, multiplies the frame time step
 const DWORD kInstancePos = 0x20;           // player instance position (offline: read by the player switch)
 // camera layout (hypothesis, TRLAU-menu-hook; checked by the first in-game test)
 const DWORD kCamTransform = 0x10;          // 4x4 matrix, column 3 = position
 const DWORD kCamInverse = 0x50;
 const DWORD kCamFov = 0xb0;                // radians
+// present (offline: tools/photomode_sites.py)
+const DWORD kPresent = 0x00524f20;         // cdc::PCRenderContext::Present(src, dst, window), thiscall, ret 0xc
+const DWORD kPresentCopy = 9;              // mov eax, [0xad75e4]; cmp dword ptr [eax + 0x10], 0
+const DWORD kDeviceManager = 0x00ad75e4;   // the present skips while [dm + 0x10] != 0 or byte [dm + 0x15a] != 0
+const DWORD kSwapChain = 0x40;             // render context + 0x40 = IDirect3DSwapChain9 *, presented through vtable +0xc
 
 typedef void(__cdecl *GameLoopFn)(void *);
+typedef int(__fastcall *PresentFn)(void *self, void *unused, RECT *src, RECT *dst, HWND window);
 typedef void(__cdecl *SetModeFn)(int);
 typedef void(__fastcall *RestoreFn)(void *self, void *unused);
 typedef void(__fastcall *MatrixBuildFn)(float *matrix, void *unused, const float *euler);
@@ -58,13 +82,26 @@ struct Config {
     float turnSpeed = 1.2f;     // radians per second
     float fast = 4.0f;
     float slow = 0.25f;
-    float radius = 6.0f;        // limit around Lara, in initial camera distances
+    float radius = 6.0f;        // limit around Lara, in initial camera distances; 0 = no limit
+    float slowMotion = 0.25f;   // time scale of the slow-motion state
+    int timeKey = 'T';
+    int stepKey = 'G';
     int log = 1;
+    int screenshot = 1;
+    int captureKey = VK_F6;
+    float shotScale = 1.0f;     // 1 = full size, never upscaled
+    int pad = 1;
+    int padToggle = XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
+    int padIndex = -1;          // -1 = first connected pad
+    float padLook = 1.0f;
+    int padInvertY = 0;
 };
 
 Config g_cfg;
 char g_logPath[MAX_PATH];
+wchar_t g_shotDir[MAX_PATH];
 GameLoopFn g_original;
+PresentFn g_present;
 bool g_broken;
 
 void Log(int level, const char *fmt, ...) {
@@ -119,6 +156,74 @@ bool GameHasFocus() {
     return pid == GetCurrentProcessId();
 }
 
+// the pad: the game reads it through XInputGetState of xinput9_1_0.dll (resolved at 0x4824f0, read at 0x484b70);
+// the plugin reads the same pad through the same DLL, so on the Steam Deck the Steam Input pad is seen as well
+typedef DWORD(WINAPI *XInputGetStateFn)(DWORD, XINPUT_STATE *);
+
+struct Pad {
+    bool connected = false;
+    WORD buttons = 0, prev = 0;
+    float lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0;
+    int slot = -1;
+    DWORD nextProbe = 0;
+};
+
+Pad g_pad;
+XInputGetStateFn g_xinput;
+
+float Stick(SHORT x, SHORT y, bool second, int deadzone) {
+    float fx = x / 32767.0f, fy = y / 32767.0f;
+    float len = sqrtf(fx * fx + fy * fy), dz = deadzone / 32767.0f;
+    if (len <= dz) return 0;
+    float k = Clamp((len - dz) / (1 - dz), 0, 1) / len;
+    return (second ? fy : fx) * k;
+}
+
+float Trigger(BYTE v) { return Clamp((v - XINPUT_GAMEPAD_TRIGGER_THRESHOLD) / (255.0f - XINPUT_GAMEPAD_TRIGGER_THRESHOLD), 0, 1); }
+
+void PollPad(bool focus) {
+    g_pad.prev = g_pad.buttons;
+    g_pad.buttons = 0;
+    g_pad.lx = g_pad.ly = g_pad.rx = g_pad.ry = g_pad.lt = g_pad.rt = 0;
+    if (!g_cfg.pad) return;
+    if (!g_xinput) {
+        HMODULE dll = GetModuleHandleW(L"xinput9_1_0.dll");
+        if (!dll) return;  // the game has not loaded it yet
+        g_xinput = reinterpret_cast<XInputGetStateFn>(GetProcAddress(dll, "XInputGetState"));
+        if (!g_xinput) return;
+    }
+    XINPUT_STATE st;
+    if (g_pad.slot < 0) {
+        // probing empty slots is slow in XInput: once a second at most
+        DWORD now = GetTickCount();
+        if (static_cast<LONG>(now - g_pad.nextProbe) < 0) return;
+        g_pad.nextProbe = now + 1000;
+        for (int i = 0; i < 4 && g_pad.slot < 0; ++i) {
+            if (g_cfg.padIndex >= 0 && i != g_cfg.padIndex) continue;
+            if (g_xinput(i, &st) == ERROR_SUCCESS) g_pad.slot = i;
+        }
+        if (g_pad.slot < 0) return;
+        Log(1, "pad: XInput slot %d", g_pad.slot);
+    }
+    if (g_xinput(g_pad.slot, &st) != ERROR_SUCCESS) {
+        Log(1, "pad: slot %d disconnected", g_pad.slot);
+        g_pad.slot = -1;
+        return;
+    }
+    if (!focus) return;
+    const XINPUT_GAMEPAD &gp = st.Gamepad;
+    g_pad.buttons = gp.wButtons;
+    g_pad.lx = Stick(gp.sThumbLX, gp.sThumbLY, false, XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE);
+    g_pad.ly = Stick(gp.sThumbLX, gp.sThumbLY, true, XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE);
+    g_pad.rx = Stick(gp.sThumbRX, gp.sThumbRY, false, XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE);
+    g_pad.ry = Stick(gp.sThumbRX, gp.sThumbRY, true, XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE);
+    g_pad.lt = Trigger(gp.bLeftTrigger);
+    g_pad.rt = Trigger(gp.bRightTrigger);
+}
+
+bool PadDown(WORD bits) { return bits && (g_pad.buttons & bits) == bits; }
+bool PadPressed(WORD bits) { return PadDown(bits) && (g_pad.prev & bits) != bits; }
+
 void PollKeys() {
     bool focus = GameHasFocus();
     for (int k = 1; k < 256; ++k) {
@@ -126,6 +231,236 @@ void PollKeys() {
         g_pressed[k] = now && !g_down[k];
         g_down[k] = now;
     }
+    PollPad(focus);
+}
+
+// --------------------------------------------------------------- screenshots
+
+volatile LONG g_shotPending;
+volatile LONG g_shotsSaving;
+
+struct Shot {
+    int w, h;
+    unsigned char *rgb;  // w * h * 3
+};
+
+bool RowToRgb(D3DFORMAT fmt, const BYTE *src, int w, unsigned char *dst) {
+    for (int x = 0; x < w; ++x, dst += 3) {
+        switch (fmt) {
+        case D3DFMT_X8R8G8B8:
+        case D3DFMT_A8R8G8B8:
+            dst[0] = src[4 * x + 2];
+            dst[1] = src[4 * x + 1];
+            dst[2] = src[4 * x];
+            break;
+        case D3DFMT_A2R10G10B10: {
+            DWORD v = reinterpret_cast<const DWORD *>(src)[x];
+            dst[0] = static_cast<unsigned char>(((v >> 20) & 0x3ff) >> 2);
+            dst[1] = static_cast<unsigned char>(((v >> 10) & 0x3ff) >> 2);
+            dst[2] = static_cast<unsigned char>((v & 0x3ff) >> 2);
+            break;
+        }
+        case D3DFMT_R5G6B5: {
+            WORD v = reinterpret_cast<const WORD *>(src)[x];
+            dst[0] = static_cast<unsigned char>(((v >> 11) & 0x1f) * 255 / 31);
+            dst[1] = static_cast<unsigned char>(((v >> 5) & 0x3f) * 255 / 63);
+            dst[2] = static_cast<unsigned char>((v & 0x1f) * 255 / 31);
+            break;
+        }
+        case D3DFMT_X1R5G5B5:
+        case D3DFMT_A1R5G5B5: {
+            WORD v = reinterpret_cast<const WORD *>(src)[x];
+            dst[0] = static_cast<unsigned char>(((v >> 10) & 0x1f) * 255 / 31);
+            dst[1] = static_cast<unsigned char>(((v >> 5) & 0x1f) * 255 / 31);
+            dst[2] = static_cast<unsigned char>((v & 0x1f) * 255 / 31);
+            break;
+        }
+        default:
+            return false;
+        }
+    }
+    return true;
+}
+
+template <typename T> void Release(T *&p) {
+    if (p) p->Release();
+    p = nullptr;
+}
+
+// on the render thread, inside the engine's present, before the swap chain shows the frame: copy the back buffer
+// to system memory (resolving multisampling first) and convert it to RGB
+bool ReadBackBuffer(IDirect3DSwapChain9 *chain, Shot *out) {
+    IDirect3DDevice9 *dev = nullptr;
+    IDirect3DSurface9 *back = nullptr, *resolved = nullptr, *sys = nullptr;
+    bool ok = false;
+    D3DSURFACE_DESC desc = {};
+    D3DLOCKED_RECT lr = {};
+    HRESULT hr = chain->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+    if (SUCCEEDED(hr)) hr = chain->GetDevice(&dev);
+    if (SUCCEEDED(hr)) hr = back->GetDesc(&desc);
+    if (FAILED(hr)) {
+        Log(0, "screenshot: no back buffer (0x%08lx)", hr);
+        goto done;
+    }
+    resolved = back;
+    resolved->AddRef();
+    if (desc.MultiSampleType != D3DMULTISAMPLE_NONE) {
+        Release(resolved);
+        hr = dev->CreateRenderTarget(desc.Width, desc.Height, desc.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &resolved,
+                                     nullptr);
+        if (SUCCEEDED(hr)) hr = dev->StretchRect(back, nullptr, resolved, nullptr, D3DTEXF_NONE);
+    }
+    if (SUCCEEDED(hr)) hr = dev->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format, D3DPOOL_SYSTEMMEM,
+                                                             &sys, nullptr);
+    if (SUCCEEDED(hr)) hr = dev->GetRenderTargetData(resolved, sys);
+    if (SUCCEEDED(hr)) hr = sys->LockRect(&lr, nullptr, D3DLOCK_READONLY);
+    if (FAILED(hr)) {
+        Log(0, "screenshot: copy of the %ux%u back buffer (format %d, msaa %d) failed (0x%08lx)", desc.Width,
+            desc.Height, desc.Format, desc.MultiSampleType, hr);
+        goto done;
+    }
+    out->w = desc.Width;
+    out->h = desc.Height;
+    out->rgb = static_cast<unsigned char *>(malloc(static_cast<size_t>(out->w) * out->h * 3));
+    ok = out->rgb != nullptr;
+    for (int y = 0; ok && y < out->h; ++y) {
+        const BYTE *row = static_cast<const BYTE *>(lr.pBits) + static_cast<size_t>(y) * lr.Pitch;
+        ok = RowToRgb(desc.Format, row, out->w, out->rgb + static_cast<size_t>(y) * out->w * 3);
+    }
+    sys->UnlockRect();
+    if (!ok) {
+        Log(0, "screenshot: back buffer format %d not supported", desc.Format);
+        free(out->rgb);
+        out->rgb = nullptr;
+    }
+done:
+    Release(sys);
+    Release(resolved);
+    Release(back);
+    Release(dev);
+    return ok;
+}
+
+// box filter down to `scale` of the size (the capture is never upscaled)
+void Downscale(Shot *shot, float scale) {
+    int w = static_cast<int>(shot->w * scale), h = static_cast<int>(shot->h * scale);
+    if (scale >= 1.0f || w < 16 || h < 16) return;
+    unsigned char *dst = static_cast<unsigned char *>(malloc(static_cast<size_t>(w) * h * 3));
+    if (!dst) return;
+    for (int y = 0; y < h; ++y) {
+        int y0 = y * shot->h / h, y1 = (y + 1) * shot->h / h;
+        for (int x = 0; x < w; ++x) {
+            int x0 = x * shot->w / w, x1 = (x + 1) * shot->w / w;
+            unsigned sum[3] = {0, 0, 0}, n = 0;
+            for (int sy = y0; sy < y1; ++sy) {
+                const unsigned char *p = shot->rgb + (static_cast<size_t>(sy) * shot->w + x0) * 3;
+                for (int sx = x0; sx < x1; ++sx, p += 3, ++n) {
+                    sum[0] += p[0];
+                    sum[1] += p[1];
+                    sum[2] += p[2];
+                }
+            }
+            unsigned char *d = dst + (static_cast<size_t>(y) * w + x) * 3;
+            for (int c = 0; c < 3; ++c) d[c] = static_cast<unsigned char>(n ? sum[c] / n : 0);
+        }
+    }
+    free(shot->rgb);
+    shot->rgb = dst;
+    shot->w = w;
+    shot->h = h;
+}
+
+void WriteChunk(void *context, void *data, int size) {
+    DWORD written = 0;
+    WriteFile(static_cast<HANDLE>(context), data, static_cast<DWORD>(size), &written, nullptr);
+}
+
+// on a worker thread, so the game does not wait for the PNG encoder
+DWORD WINAPI SaveShot(LPVOID param) {
+    Shot *shot = static_cast<Shot *>(param);
+    Downscale(shot, g_cfg.shotScale);
+    int made = SHCreateDirectoryExW(nullptr, g_shotDir, nullptr);
+    if (made != ERROR_SUCCESS && made != ERROR_ALREADY_EXISTS && made != ERROR_FILE_EXISTS)
+        Log(0, "screenshot: cannot create the folder %ls (%d)", g_shotDir, made);
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t path[MAX_PATH + 64];
+    HANDLE file = INVALID_HANDLE_VALUE;
+    for (int n = 1; n < 100 && file == INVALID_HANDLE_VALUE; ++n) {
+        _snwprintf(path, MAX_PATH + 63, L"%ls\\TRU_%04u-%02u-%02u_%02u-%02u-%02u%ls%.0d.png", g_shotDir, t.wYear,
+                   t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, n > 1 ? L"_" : L"", n > 1 ? n : 0);
+        path[MAX_PATH + 63] = 0;
+        file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE && GetLastError() != ERROR_FILE_EXISTS) break;
+    }
+    if (file == INVALID_HANDLE_VALUE) {
+        Log(0, "screenshot: cannot write in %ls (%lu)", g_shotDir, GetLastError());
+    } else {
+        int ok = stbi_write_png_to_func(WriteChunk, file, shot->w, shot->h, 3, shot->rgb, shot->w * 3);
+        CloseHandle(file);
+        if (ok) {
+            Log(0, "screenshot: %ls (%dx%d)", path, shot->w, shot->h);
+        } else {
+            DeleteFileW(path);
+            Log(0, "screenshot: PNG encoder failed");
+        }
+    }
+    free(shot->rgb);
+    delete shot;
+    InterlockedDecrement(&g_shotsSaving);
+    return 0;
+}
+
+void Capture(BYTE *context) {
+    // the same tests the engine's present makes before it presents: no capture of a frame that is not shown
+    const BYTE *dm = At<const BYTE *>(kDeviceManager);
+    IDirect3DSwapChain9 *chain = *reinterpret_cast<IDirect3DSwapChain9 **>(context + kSwapChain);
+    if (!dm || *reinterpret_cast<const DWORD *>(dm + 0x10) != 0 || dm[0x15a] != 0 || !chain) return;
+    InterlockedExchange(&g_shotPending, 0);
+    Shot *shot = new Shot();
+    if (!ReadBackBuffer(chain, shot)) {
+        delete shot;
+        return;
+    }
+    InterlockedIncrement(&g_shotsSaving);
+    HANDLE th = CreateThread(nullptr, 0, SaveShot, shot, 0, nullptr);
+    if (th) {
+        CloseHandle(th);
+    } else {
+        Log(0, "screenshot: no worker thread (%lu)", GetLastError());
+        free(shot->rgb);
+        delete shot;
+        InterlockedDecrement(&g_shotsSaving);
+    }
+}
+
+void RequestShot() {
+    if (!g_present) return;
+    if (g_shotsSaving > 2) {
+        Log(0, "screenshot: still saving the previous ones, skipped");
+        return;
+    }
+    InterlockedExchange(&g_shotPending, 1);
+}
+
+int CaptureFilter(unsigned code) {
+    Log(0, "exception 0x%08x in the screenshot: screenshots switched off for this session", code);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+bool g_shotBroken;
+
+void SafeCapture(BYTE *context) {
+    __try {
+        Capture(context);
+    } __except (CaptureFilter(GetExceptionCode())) {
+        g_shotBroken = true;
+    }
+}
+
+int __fastcall PresentDetour(void *self, void *unused, RECT *src, RECT *dst, HWND window) {
+    if (g_shotPending && !g_shotBroken) SafeCapture(static_cast<BYTE *>(self));
+    return g_present(self, unused, src, dst, window);
 }
 
 // --------------------------------------------------------------- photo mode
@@ -134,10 +469,13 @@ struct PhotoMode {
     bool active = false;
     bool orbit = true;
     bool hudHidden = true;
+    int time = 0;              // 0 = frozen, 1 = slow motion, 2 = normal speed
+    bool step = false;         // frozen: let one game loop run
     // entry state, put back on exit
     DWORD freezeWas = 0;
     BYTE hideUiWas = 0;
     BYTE controlWas = 0;
+    float timeScaleWas = 1;
     void *player = nullptr;
     // camera, engine euler convention: x = pitch (-pi/2 = level, 0 = straight up), z = yaw; roll is applied here
     float pitch = -kPi / 2, yaw = 0, roll = 0, fov = kPi / 4;
@@ -230,6 +568,9 @@ void Enter() {
     g_pm.freezeWas = At<DWORD>(kStreamFlags) & kFreezeBit;
     g_pm.hideUiWas = At<BYTE>(kHideUi);
     g_pm.controlWas = At<BYTE>(kPlayerControl);
+    g_pm.timeScaleWas = At<float>(kTimeScale);
+    g_pm.time = 0;
+    g_pm.step = false;
     reinterpret_cast<SetModeFn>(kSetMode)(11);
     Log(1, "enter: camera mode 11, active camera now %p (debug camera %08lx)", At<void *>(kActiveCamera), kDebugCamera);
     QueryPerformanceCounter(&g_pm.last);
@@ -242,16 +583,33 @@ void Leave(const char *why) {
     At<DWORD>(kStreamFlags) = (At<DWORD>(kStreamFlags) & ~kFreezeBit) | g_pm.freezeWas;
     At<BYTE>(kHideUi) = g_pm.hideUiWas;
     At<BYTE>(kPlayerControl) = g_pm.controlWas;
+    At<float>(kTimeScale) = g_pm.timeScaleWas;
     Log(1, "leave (%s): active camera %p", why, At<void *>(kActiveCamera));
 }
 
+float Key(int vk) { return g_down[vk] ? 1.0f : 0.0f; }
+
+float PadKey(WORD bit) { return (g_pad.buttons & bit) ? 1.0f : 0.0f; }
+
 void Control(float dt) {
-    float speed = g_down[VK_SHIFT] ? g_cfg.fast : (g_down[VK_CONTROL] ? g_cfg.slow : 1.0f);
+    // keys give -1 / 0 / 1, the pad adds its analog values (Start and Back stay with the game)
+    bool fast = g_down[VK_SHIFT] || PadDown(XINPUT_GAMEPAD_RIGHT_SHOULDER);
+    bool slow = g_down[VK_CONTROL] || PadDown(XINPUT_GAMEPAD_LEFT_SHOULDER);
+    float speed = fast ? g_cfg.fast : (slow ? g_cfg.slow : 1.0f);
     float move = g_cfg.moveSpeed * g_pm.unit * speed * dt;
     float turn = g_cfg.turnSpeed * speed * dt;
-    float limit = g_cfg.radius * g_pm.unit;
+    float limit = g_cfg.radius > 0 ? g_cfg.radius * g_pm.unit : 1e9f;
+    float look = g_cfg.padLook * (g_pad.ry * (g_cfg.padInvertY ? -1.0f : 1.0f));
+    float forward = Key('W') - Key('S') + g_pad.ly;
+    float sideways = Key('D') - Key('A') + g_pad.lx;
+    float up = Key('E') - Key('Q') + g_pad.rt - g_pad.lt;
+    float yaw = Key(VK_LEFT) - Key(VK_RIGHT) - g_cfg.padLook * g_pad.rx;
+    float pitch = Key(VK_UP) - Key(VK_DOWN) + look;
+    float roll = Key('C') - Key('Z') + PadKey(XINPUT_GAMEPAD_DPAD_RIGHT) - PadKey(XINPUT_GAMEPAD_DPAD_LEFT);
+    float zoom = Key(VK_NEXT) + Key(VK_SUBTRACT) - Key(VK_PRIOR) - Key(VK_ADD) + PadKey(XINPUT_GAMEPAD_DPAD_DOWN) -
+                 PadKey(XINPUT_GAMEPAD_DPAD_UP);
 
-    if (g_pressed[VK_TAB]) {
+    if (g_pressed[VK_TAB] || PadPressed(XINPUT_GAMEPAD_Y)) {
         // keep the view where it is when switching mode
         Vec3 target = Add(PlayerPos(), {0, 0, 1}, g_pm.lift);
         if (g_pm.orbit) {
@@ -264,18 +622,20 @@ void Control(float dt) {
         g_pm.orbit = !g_pm.orbit;
         Log(1, "mode %s", g_pm.orbit ? "orbit" : "free");
     }
-    if (g_pressed[VK_BACK]) LoadEntry();
+    if (g_pressed[VK_BACK] || PadPressed(XINPUT_GAMEPAD_X)) LoadEntry();
+    if (g_pressed[g_cfg.captureKey] || PadPressed(XINPUT_GAMEPAD_A)) RequestShot();
 
-    if (g_down[VK_LEFT]) g_pm.yaw += turn;
-    if (g_down[VK_RIGHT]) g_pm.yaw -= turn;
-    if (g_down[VK_UP]) g_pm.pitch += turn;
-    if (g_down[VK_DOWN]) g_pm.pitch -= turn;
+    g_pm.yaw += turn * yaw;
+    g_pm.pitch += turn * pitch;
     g_pm.pitch = Clamp(g_pm.pitch, -kPi + 0.05f, -0.05f);
-    if (g_down['Z']) g_pm.roll -= turn * 0.5f;
-    if (g_down['C']) g_pm.roll += turn * 0.5f;
+    g_pm.roll += turn * 0.5f * roll;
     if (g_pressed['X']) g_pm.roll = 0;
-    if (g_down[VK_PRIOR] || g_down[VK_ADD]) g_pm.fov -= turn * 0.5f;
-    if (g_down[VK_NEXT] || g_down[VK_SUBTRACT]) g_pm.fov += turn * 0.5f;
+    if (g_pressed[g_cfg.timeKey] || PadPressed(XINPUT_GAMEPAD_B)) {
+        g_pm.time = (g_pm.time + 1) % 3;
+        Log(1, "time: %s", g_pm.time == 0 ? "frozen" : (g_pm.time == 1 ? "slow motion" : "normal speed"));
+    }
+    if (g_pressed[g_cfg.stepKey] && g_pm.time == 0) g_pm.step = true;
+    g_pm.fov += turn * 0.5f * zoom;
     g_pm.fov = Clamp(g_pm.fov, 0.1f, 2.6f);
     if (g_pressed['H']) g_pm.hudHidden = !g_pm.hudHidden;
 
@@ -283,23 +643,17 @@ void Control(float dt) {
     Vec3 right = {cosf(g_pm.yaw), sinf(g_pm.yaw), 0};  // matrix column 0 at roll 0
     Vec3 lara = PlayerPos();
     if (g_pm.orbit) {
-        // W/S: closer / farther; A/D: around Lara; Q/E: target down / up
-        if (g_down['W']) g_pm.distance -= move;
-        if (g_down['S']) g_pm.distance += move;
-        if (g_down['A']) g_pm.yaw -= turn;
-        if (g_down['D']) g_pm.yaw += turn;
-        if (g_down['Q']) g_pm.lift -= move;
-        if (g_down['E']) g_pm.lift += move;
+        // forward: closer / farther; sideways: around Lara; up: target up / down
+        g_pm.distance -= move * forward;
+        g_pm.yaw += turn * sideways;
+        g_pm.lift += move * up;
         g_pm.lift = Clamp(g_pm.lift, -limit * 0.5f, limit * 0.5f);
         g_pm.distance = Clamp(g_pm.distance, g_pm.unit * 0.1f, limit - fabsf(g_pm.lift));
         g_pm.pos = Add(Add(lara, {0, 0, 1}, g_pm.lift), Forward(g_pm.pitch, g_pm.yaw), -g_pm.distance);
     } else {
-        if (g_down['W']) g_pm.pos = Add(g_pm.pos, fwd, move);
-        if (g_down['S']) g_pm.pos = Add(g_pm.pos, fwd, -move);
-        if (g_down['A']) g_pm.pos = Add(g_pm.pos, right, -move);
-        if (g_down['D']) g_pm.pos = Add(g_pm.pos, right, move);
-        if (g_down['Q']) g_pm.pos.z -= move;
-        if (g_down['E']) g_pm.pos.z += move;
+        g_pm.pos = Add(g_pm.pos, fwd, move * forward);
+        g_pm.pos = Add(g_pm.pos, right, move * sideways);
+        g_pm.pos.z += move * up;
         Vec3 off = Add(g_pm.pos, lara, -1);
         float len = Length(off);
         if (len > limit) g_pm.pos = Add(lara, off, limit / len);
@@ -327,7 +681,7 @@ void Apply() {
 
 void OnLoop() {
     PollKeys();
-    if (g_pressed[g_cfg.toggleKey]) {
+    if (g_pressed[g_cfg.toggleKey] || PadPressed(static_cast<WORD>(g_cfg.padToggle))) {
         if (g_pm.active) Leave("key");
         else Enter();
     }
@@ -336,8 +690,14 @@ void OnLoop() {
         Leave("the player instance changed");
         return;
     }
-    // the game clears the freeze bit on its own in some paths: re-assert every loop
-    At<DWORD>(kStreamFlags) |= kFreezeBit;
+    // the game clears the freeze bit on its own in some paths: re-assert every loop. Slow motion and normal speed
+    // let the world run (Lara keeps no control) with the engine's own time scale; a game that was already frozen on
+    // entry stays frozen
+    bool run = g_pm.time != 0 || g_pm.step;
+    g_pm.step = false;
+    if (run && !g_pm.freezeWas) At<DWORD>(kStreamFlags) &= ~kFreezeBit;
+    else At<DWORD>(kStreamFlags) |= kFreezeBit;
+    At<float>(kTimeScale) = g_pm.time == 1 ? g_pm.timeScaleWas * g_cfg.slowMotion : g_pm.timeScaleWas;
     At<BYTE>(kPlayerControl) = 0;
     At<BYTE>(kHideUi) = g_pm.hudHidden ? 1 : g_pm.hideUiWas;
     if (At<DWORD>(kActiveCamera) != kDebugCamera) {
@@ -371,29 +731,63 @@ void __cdecl GameLoopDetour(void *tracker) {
     g_original(tracker);
 }
 
-bool Hook() {
+// 5-byte jmp at `va` to `detour`; the trampoline returned replays the `copy` original bytes (position independent at
+// both sites: no relative operand) and jumps back to va + copy
+void *Hook(DWORD va, DWORD copy, void *detour) {
     BYTE *tramp = static_cast<BYTE *>(VirtualAlloc(nullptr, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
-    if (!tramp) return false;
-    memcpy(tramp, reinterpret_cast<void *>(kGameLoop), kGameLoopCopy);  // position independent: push, test [abs]
-    tramp[kGameLoopCopy] = 0xe9;
-    *reinterpret_cast<DWORD *>(tramp + kGameLoopCopy + 1) =
-        (kGameLoop + kGameLoopCopy) - (reinterpret_cast<DWORD>(tramp) + kGameLoopCopy + 5);
+    if (!tramp) return nullptr;
+    memcpy(tramp, reinterpret_cast<void *>(va), copy);
+    tramp[copy] = 0xe9;
+    *reinterpret_cast<DWORD *>(tramp + copy + 1) = (va + copy) - (reinterpret_cast<DWORD>(tramp) + copy + 5);
     FlushInstructionCache(GetCurrentProcess(), tramp, 32);
-    g_original = reinterpret_cast<GameLoopFn>(tramp);
 
-    BYTE jmp[kGameLoopCopy];
+    BYTE jmp[16];
     memset(jmp, 0x90, sizeof(jmp));
     jmp[0] = 0xe9;
-    *reinterpret_cast<DWORD *>(jmp + 1) = reinterpret_cast<DWORD>(&GameLoopDetour) - (kGameLoop + 5);
-    return Write(kGameLoop, jmp, sizeof(jmp));
+    *reinterpret_cast<DWORD *>(jmp + 1) = reinterpret_cast<DWORD>(detour) - (va + 5);
+    if (!Write(va, jmp, copy)) {
+        VirtualFree(tramp, 0, MEM_RELEASE);
+        return nullptr;
+    }
+    return tramp;
 }
 
-float IniFloat(const char *ini, const char *key, float def) {
+// the folder for the PNG files: ScreenshotDir (environment variables expanded, relative = the game folder), or
+// <Pictures>\Tomb Raider Underworld\PhotoMode; under Proton, Pictures is the one inside the game's Wine prefix
+void ShotFolder(const wchar_t *ini) {
+    wchar_t game[MAX_PATH], raw[MAX_PATH], expanded[MAX_PATH];
+    DWORD len = GetModuleFileNameW(nullptr, game, MAX_PATH);
+    wchar_t *slash = (len && len < MAX_PATH) ? wcsrchr(game, L'\\') : nullptr;
+    if (slash) *slash = 0;
+    else wcscpy(game, L".");
+    GetPrivateProfileStringW(L"PhotoMode", L"ScreenshotDir", L"", raw, MAX_PATH, ini);
+    if (raw[0]) {
+        DWORD n = ExpandEnvironmentStringsW(raw, expanded, MAX_PATH);
+        if (n == 0 || n > MAX_PATH) wcscpy(expanded, raw);
+        bool absolute = (expanded[0] && expanded[1] == L':') || (expanded[0] == L'\\' && expanded[1] == L'\\');
+        if (absolute) wcscpy(g_shotDir, expanded);
+        else _snwprintf(g_shotDir, MAX_PATH - 1, L"%ls\\%ls", game, expanded);
+    } else {
+        // FOLDERID_Pictures, spelled out so no import library is needed for it
+        const GUID pictures = {0x33e28130, 0x4e1e, 0x4676, {0x83, 0x5a, 0x98, 0x39, 0x5c, 0x3b, 0xc3, 0xbb}};
+        PWSTR base = nullptr;
+        if (SUCCEEDED(SHGetKnownFolderPath(pictures, 0, nullptr, &base)) && base)
+            _snwprintf(g_shotDir, MAX_PATH - 1, L"%ls\\Tomb Raider Underworld\\PhotoMode", base);
+        else
+            _snwprintf(g_shotDir, MAX_PATH - 1, L"%ls\\PhotoMode", game);
+        CoTaskMemFree(base);
+    }
+    g_shotDir[MAX_PATH - 1] = 0;
+    size_t n = wcslen(g_shotDir);
+    while (n > 3 && (g_shotDir[n - 1] == L'\\' || g_shotDir[n - 1] == L'/')) g_shotDir[--n] = 0;
+}
+
+float IniFloat(const char *ini, const char *key, float def, bool zero = false) {
     char buf[32], defs[32];
     sprintf(defs, "%g", def);
     GetPrivateProfileStringA("PhotoMode", key, defs, buf, sizeof(buf), ini);
     float v = static_cast<float>(atof(buf));
-    return v > 0 ? v : def;
+    return (v > 0 || (zero && v == 0)) ? v : def;
 }
 
 void Install(HMODULE self) {
@@ -412,9 +806,23 @@ void Install(HMODULE self) {
     g_cfg.turnSpeed = IniFloat(ini, "TurnSpeed", g_cfg.turnSpeed);
     g_cfg.fast = IniFloat(ini, "FastFactor", g_cfg.fast);
     g_cfg.slow = IniFloat(ini, "SlowFactor", g_cfg.slow);
-    g_cfg.radius = IniFloat(ini, "Radius", g_cfg.radius);
+    g_cfg.radius = IniFloat(ini, "Radius", g_cfg.radius, true);
+    g_cfg.slowMotion = Clamp(IniFloat(ini, "SlowMotion", g_cfg.slowMotion), 0.01f, 1.0f);
+    g_cfg.timeKey = GetPrivateProfileIntA("PhotoMode", "TimeKey", 'T', ini) & 0xff;
+    g_cfg.stepKey = GetPrivateProfileIntA("PhotoMode", "StepKey", 'G', ini) & 0xff;
     g_cfg.log = GetPrivateProfileIntA("PhotoMode", "LogLevel", 1, ini);
-    Log(0, "TruPhotoMode %s - Enabled %d ToggleKey 0x%02x", kVersion, enabled, g_cfg.toggleKey);
+    g_cfg.screenshot = GetPrivateProfileIntA("PhotoMode", "Screenshot", 1, ini);
+    g_cfg.captureKey = GetPrivateProfileIntA("PhotoMode", "CaptureKey", VK_F6, ini) & 0xff;
+    g_cfg.shotScale = Clamp(IniFloat(ini, "ScreenshotScale", g_cfg.shotScale), 0.1f, 1.0f);
+    g_cfg.pad = GetPrivateProfileIntA("PhotoMode", "Pad", 1, ini);
+    g_cfg.padToggle = GetPrivateProfileIntA("PhotoMode", "PadToggle", g_cfg.padToggle, ini) & 0xffff;
+    g_cfg.padIndex = GetPrivateProfileIntA("PhotoMode", "PadIndex", -1, ini);
+    g_cfg.padLook = IniFloat(ini, "PadLookSpeed", g_cfg.padLook);
+    g_cfg.padInvertY = GetPrivateProfileIntA("PhotoMode", "PadInvertY", 0, ini);
+    wchar_t iniW[MAX_PATH];
+    if (MultiByteToWideChar(CP_ACP, 0, ini, -1, iniW, MAX_PATH)) ShotFolder(iniW);
+    Log(0, "TruPhotoMode %s - Enabled %d ToggleKey 0x%02x Screenshot %d CaptureKey 0x%02x Pad %d PadToggle 0x%04x",
+        kVersion, enabled, g_cfg.toggleKey, g_cfg.screenshot, g_cfg.captureKey, g_cfg.pad, g_cfg.padToggle);
     if (!enabled) {
         Log(0, "disabled in the ini - nothing installed");
         return;
@@ -430,9 +838,15 @@ void Install(HMODULE self) {
             return;
         }
     }
-    if (!Hook()) {
+    g_original = reinterpret_cast<GameLoopFn>(Hook(kGameLoop, kGameLoopCopy, reinterpret_cast<void *>(&GameLoopDetour)));
+    if (!g_original) {
         Log(0, "refused: could not install the game loop hook (%lu)", GetLastError());
         return;
+    }
+    if (g_cfg.screenshot) {
+        g_present = reinterpret_cast<PresentFn>(Hook(kPresent, kPresentCopy, reinterpret_cast<void *>(&PresentDetour)));
+        if (g_present) Log(0, "screenshots to %ls", g_shotDir);
+        else Log(0, "no screenshots: could not install the present hook (%lu)", GetLastError());
     }
     Log(0, "installed: press 0x%02x in game", g_cfg.toggleKey);
 }

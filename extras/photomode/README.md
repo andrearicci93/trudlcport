@@ -4,35 +4,100 @@ Optional extra, category `enhancement` (the Xbox has no photo mode): off by defa
 Written from scratch; TRLAU-menu-hook (GPL-3) only pointed at addresses, which are re-verified here, and no code is
 taken from it.
 
-Status: **0.1 (MVP)**: checked offline, and run once in game (Steam, core exe stage 49 `817b2ddc`): enter / leave,
-freeze, camera controls and FOV work as described; **H (HUD) has no effect** (see the HUD rows below).
+Status: **0.2**: offline only. 0.1 was checked offline and run once in game (Steam, core exe stage 49 `817b2ddc`):
+enter / leave, freeze, camera controls and FOV work; **H (HUD) has no effect** (see the HUD rows below). 0.2 adds
+screenshots to PNG, slow motion and a one-frame step, the pad (XInput, so also the Steam Deck), an optional radius
+limit and a key map that stays off the TRLAU-menu-hook / TruMenu keys; none of that has run in game yet.
 
-## 0.1 controls (`TruPhotoMode.ini`, `Enabled=1`)
+## Controls (`TruPhotoMode.ini`, `Enabled=1`)
 
-| Key | Action |
-|---|---|
-| F10 (`ToggleKey`) | enter / leave the photo mode |
-| Tab | orbit around Lara <-> free camera (the view stays where it is) |
-| W / S | orbit: closer / farther; free: forward / back |
-| A / D | orbit: around Lara; free: left / right |
-| Q / E | orbit: target down / up; free: down / up |
-| arrows | look (yaw / pitch) |
-| Z / C, X | roll, reset roll |
-| PgUp / PgDn (or numpad + / -) | narrower / wider field of view |
-| Shift / Ctrl | fast / slow |
-| H | HUD on / off - **no effect in 0.1** (wrong flag, see below) |
-| Backspace | back to the framing at entry |
+The default keys avoid TRLAU-menu-hook / TruMenu (F2-F5, F8, F9, F11) and Steam's screenshot key (F12). While the
+photo mode is on, Lara takes no input (player control byte off), so the other keys do not reach her.
+
+| Key | Pad (XInput) | Action |
+|---|---|---|
+| F10 (`ToggleKey`) | L3 + R3 together (`PadToggle`) | enter / leave the photo mode |
+| F6 (`CaptureKey`) | A | screenshot: the next frame to a PNG file (below) |
+| T (`TimeKey`) | B | time: frozen -> slow motion (`SlowMotion`, 0.25) -> normal speed -> frozen |
+| G (`StepKey`) | - | while frozen: let the game run one frame |
+| Tab | Y | orbit around Lara <-> free camera (the view stays where it is) |
+| W / S | left stick up / down | orbit: closer / farther; free: forward / back |
+| A / D | left stick left / right | orbit: around Lara; free: left / right |
+| Q / E | LT / RT (analog) | orbit: target down / up; free: down / up |
+| arrows | right stick | look (yaw / pitch); `PadInvertY`, `PadLookSpeed` |
+| Z / C | D-pad left / right | roll |
+| X | - | reset roll |
+| PgUp / PgDn (or numpad + / -) | D-pad up / down | narrower / wider field of view |
+| Shift / Ctrl | RB / LB (held) | fast / slow |
+| Backspace | X | back to the framing at entry (roll 0) |
+| H | - | HUD on / off - **no effect** (wrong flag, see below) |
+
+Start and Back are left to the game: in the photo mode they would still open the pause menu / map. The pad toggle
+L3 + R3 also reaches the game for that one frame (in gameplay L3 and R3 are actions 23 / 24 of the PC input map,
+set 1); whether that does anything visible is an in-game check. `PadToggle=0` turns the pad toggle off (the pad still
+works inside the photo mode).
 
 Speeds and the radius limit are measured in "initial camera distances" (the gameplay camera's distance from Lara on
-entry), so no engine unit has to be known. Screenshots in 0.1: the plugin draws nothing, so Steam (F12) or the Windows
-capture take clean shots; an own capture comes later. Outfits come with 0.2.
+entry), so no engine unit has to be known. `Radius=0` turns the limit off; far views can reach areas the game has not
+streamed in. Outfits come with a later version.
+
+## Screenshots
+
+Two ways, both without anything of the photo mode on the picture (the plugin draws nothing):
+
+| | Own PNG (`CaptureKey` F6, pad A) | Steam screenshot |
+|---|---|---|
+| Windows | `Pictures\Tomb Raider Underworld\PhotoMode\TRU_<date>_<time>.png` (the user's Pictures folder, `SHGetKnownFolderPath`) | F12 (Steam overlay on): Steam's screenshot library |
+| Steam Deck / Linux (Proton) | the same path inside the game's Wine prefix: `~/.local/share/Steam/steamapps/compatdata/8140/pfx/drive_c/users/steamuser/Pictures/Tomb Raider Underworld/PhotoMode/` (`8140` = the game's Steam app id) - hypothesis, not yet seen on a Deck | Steam + R1 on the Deck, or F12: Steam's screenshot library (the Deck's gallery and upload) |
+
+- `ScreenshotDir=` moves the PNG files: an absolute path, or a path relative to the game folder; `%VARIABLES%` are
+  expanded. On a Deck a folder outside the prefix can be reached through Wine's `Z:` drive, e.g.
+  `ScreenshotDir=Z:\home\deck\Pictures\TRU`.
+- `ScreenshotScale` (0.1 .. 1.0) writes a smaller picture (box filter). A picture larger than the window is not
+  possible: the capture is the frame the game renders (supersampling would need a device reset; not attempted).
+- How: the capture key sets a request in the game loop; the hook on the engine's present (`0x524f20`) copies the back
+  buffer of the swap chain it is about to present (`GetBackBuffer`, `StretchRect` first if multisampled,
+  `GetRenderTargetData` into system memory), converts it to RGB and hands it to a worker thread that writes the PNG
+  (stb_image_write, MIT / public domain, see `src/third_party/README.md`). Back buffer formats: X8R8G8B8, A8R8G8B8,
+  A2R10G10B10, R5G6B5, X1R5G5B5, A1R5G5B5; any other is refused with a log line.
+- The game's HUD is on the picture when the game draws it (the HUD switch is still open, see the HUD rows).
+- **Steam API (offline)**: the PC `tru.exe` (Steamless `56d1ce2d`, core stage 52 `c2b13f5f`) imports no
+  `steam_api.dll` and holds no `Steam*` string: the Steam build is wrapped by SteamStub only. `ISteamScreenshots`
+  (`TriggerScreenshot` / `WriteScreenshot`) is therefore not reachable from the game, and starting the Steam API from a
+  plugin is out of scope. Steam's library gets only the overlay's own shots (F12, Steam + R1); on the Deck one back
+  button bound to both the PNG key and Steam's screenshot gives both (layout below).
+- The game has its own `Screenshots::*` tasks (Xbox Live sharing, `Screenshot%i.raw`); they are not used here.
+
+## Steam Deck / Steam Input
+
+The game reads the pad through XInput (`XInputGetState` of `xinput9_1_0.dll`, resolved at `0x4824f0`, read at
+`0x484b70` for every pad, no focus test) [offline]. Steam Input on the Deck presents an Xbox 360 pad to the game, so
+the pad bindings above work on the Deck as on a Windows PC with an Xbox pad. The plugin reads the same pad through the
+same DLL (no new DLL; `PadIndex=-1` takes the first connected slot, probed at most once a second).
+
+Recommended layout (XInput does not see the back buttons, so nothing in the game uses them):
+
+| Deck control | Binding | Why |
+|---|---|---|
+| sticks, ABXY, D-pad, bumpers, triggers, View, Menu | Xbox 360 pad (Steam's "Gamepad" template) | the game's own bindings |
+| L4 | keyboard F10 | photo mode on / off without L3 + R3 |
+| R4 | keyboard F6 **and** "Take screenshot" (Steam system action) | one press writes the PNG and puts the shot into Steam's library |
+| L5 | keyboard T | time: frozen / slow / normal |
+| R5 | keyboard G | one frame |
+| right trackpad | mouse (click = left button) | the game's first-run / launcher dialogs |
+
+`steam_input/tru_photomode_deck.vdf` is that layout as a Steam Input config for the Deck (`controller_neptune`). It
+is a **template written offline and not yet imported on a Deck** (hypothesis): copy it into
+`~/.local/share/Steam/steamapps/common/Steam Controller Configs/<account id>/config/8140/`, or build the same layout by
+hand in the game's controller settings (no file needed). Steam Input is reported to break the game on Proton for at
+least one user; with Steam Input off, an XInput pad works with the plugin's pad map and the keyboard keys.
 
 ## What the photo mode does (plan)
 
 A configurable key (and a pad combo) freezes the game, hides the HUD and hands the camera to the player; leaving
 restores everything exactly. Camera: orbit around Lara (default) and free, with a radius limit, roll, FOV, speed,
-reset. Image: depth of field, rule-of-thirds grid, letterbox. Lara: outfit switch (only inside the photo mode, restored
-on exit), show / hide, single-frame step. Screenshot without the photo mode UI.
+reset. Time: frozen, slow motion, normal, one frame. Image: depth of field, rule-of-thirds grid, letterbox. Lara:
+outfit switch (only inside the photo mode, restored on exit), show / hide. Screenshot without the photo mode UI.
 
 Outfits offered = every outfit the game reports as unlocked (`IsUnlocked`). An outfit unlocked by a cheat (for example
 TruUnlockAll, #120) is offered too; the photo mode itself never bypasses an unlock. DLC 2 (player =
@@ -45,10 +110,13 @@ TruUnlockAll, #120) is offered too; the photo mode itself never bypasses an unlo
 
 | Topic | Fact | Level |
 |---|---|---|
-| per-frame hook | `GAMELOOP_Process` 0x5dfbe0; the plugin hooks its first 11 bytes (the only code write) | offline |
+| per-frame hook | `GAMELOOP_Process` 0x5dfbe0; the plugin hooks its first 11 bytes | offline |
 | freeze | GameTracker 0xe7f088 + 0x30 = streamFlags; bit 0x1000 skips the timer step (0x5dfc2c) | offline |
 | freeze | the game clears bit 0x1000 itself (0x5d479b, 0x5d4810): the plugin must re-assert it while active | offline |
 | freeze | what it stops on screen (hair, cloth, particles, water) | hypothesis |
+| time | GameTracker + 0x148 = `[0xe7f1d0]`: time scale, 1.0 at level init (0x5d3d25, its only write), multiplied into the frame time step `timeMult` `[0xe7f188]` in all three branches of the time step (0x5da3a0, 0x5da412, 0x5da49a); slow motion writes `SlowMotion` x the entry value and puts the entry value back | offline |
+| time | slow motion and normal speed clear the freeze bit (Lara keeps no control); a game already frozen on entry stays frozen | offline (plugin logic) |
+| time | what slow motion looks like (animation, physics, particles, sound) | hypothesis |
 | outfits | costume database `[0xe7f338]`: count `+0x40`, 12-byte records at `[+0x44]` (+4 unlock id, -1 = always; +8 u16 object id) | offline |
 | outfits | `IsUnlocked` 0x778c60 (native 0x79db30); the guard stops before 0x778c74, the TruUnlockAll site, so the two do not clash | offline |
 | outfits | `SwitchPlayerCostume` 0x778ca0 (native 0x79db50) sets altPlayerObjectID `[0xe7f1cc]` = record +8 and jumps to the player switch 0x6f0a90 | offline |
@@ -61,26 +129,32 @@ TruUnlockAll, #120) is offered too; the photo mode itself never bypasses an unlo
 | camera | `Matrix::Build(euler)` 0x49dd70 is thiscall with one argument (`ret 4`), `OrthonormalInverse3x4(result, m)` 0x49be10 is cdecl; called on the core exe with the plugin's function types: stack balanced, orthonormal result, exact inverse | offline (`test/engine_math.cmd`) |
 | camera | camera frame of that matrix: column 0 right, column 1 down, column 2 = view direction; euler x = pitch (-pi/2 level, 0 up), z = yaw; the engine's y angle also tilts the view, so the plugin rolls about column 2 itself | offline (`test/engine_math.cmd`) |
 | player | player instance position = instance +0x20 (read by the player switch at 0x6f0b13) | offline |
+| present | `cdc::PCRenderContext::Present(src, dst, window)` 0x524f20, thiscall, `ret 0xc`, reached only through the vtable slot 0x84b864; it presents only while `[[0xad75e4] + 0x10]` == 0 and byte `[[0xad75e4] + 0x15a]` == 0, through the swap chain at `this + 0x40` (vtable +0xc = `IDirect3DSwapChain9::Present`); the plugin hooks its first 9 bytes and captures only when the same tests pass | offline |
+| present | that swap chain's back buffer holds the finished frame at that point (HUD included) | hypothesis (in-game check) |
+| pad | XInput bits -> engine pad codes (tables 0x844e40 / 0x844e78): Y 0, X 1, B 2, A 3, LB 6, RB 7, L3 8, R3 9, Start 10, Back 11, D-pad 12..15; the PC input map (generalbank DTP 47) binds every one of them (set 1 gameplay: A/B/X/Y = actions 14/13/12/11, LB/RB 21/22, L3 23, R3 24, R3 held 39; set 0: Start 9, Back 10; set 2: D-pad) | offline (data, code) |
 | HUD | byte `[0xcdc9a0]` != 0 skips the draw function 0x5a4340; the game sets it itself at 0x774ac5 | offline |
 | HUD | 0x5a4340 is the HUD draw | **refuted**: its only caller is the frame pump 0x5c5a30 and H changed nothing in game |
 | HUD | the gameplay HUD is script driven (`hudscreenmgr`, `NtHUDScreenMgr`); how to hide it | open |
 | player control | byte `[0x8ab4e6]` (1 = on, set at 0x5d5f45, cleared at 0x5d5f60) | offline |
 
-Checks (offline): 29 sites PASS on Steamless `56d1ce2d`, core stage 52 `c2b13f5f` and B270 `2b7ee74c`; 24/24 FAIL on
-the encrypted Steam exe; `--selftest` PASS (a changed byte turns a site red). `tools/extras_check.py` on the core exe:
-OK, no overlap with the 153 patched core sites, no clash with the other open extras (aspect, dof, flashshadow,
-motionblur, qol, skipintro, unlockall).
+Checks (offline): 36 sites PASS on Steamless `56d1ce2d`, core stage 52 `c2b13f5f` and B270 `2b7ee74c`; `--selftest`
+PASS (a changed byte turns a site red); each of the 7 sites new in 0.2 also turns red with one changed byte.
+`tools/extras_check.py` on the core exe: see the PR.
 
 ## Known clash outside the manifests
 
-TRLAU-menu-hook hooks the same `GAMELOOP_Process` and installs its own D3D9 / ImGui hook. The plugin will detect it
-and stay off rather than run two overlays.
+TRLAU-menu-hook hooks the same `GAMELOOP_Process` and installs its own D3D9 / ImGui hook. The plugin detects it and
+stays off rather than run two camera tools.
 
-Plugin checks (offline): builds with `/W4 /WX` (`extrasuild_plugin.cmd photomode TruPhotoMode`), imports only
-KERNEL32 and USER32; loaded in a process that is not `tru.exe` it refuses at the first guard and installs nothing;
-with `Enabled=0` it installs nothing. The guard table `src/TruPhotoMode_sites.h` is generated by
-`tools/photomode_sites.py --header`, so the plugin and the manifest cannot disagree.
+Plugin checks (offline): builds with `/W4 /WX` (`extras\build_plugin.cmd photomode TruPhotoMode`); imports KERNEL32,
+USER32, SHELL32 (`SHGetKnownFolderPath`, `SHCreateDirectoryExW`) and ole32 (`CoTaskMemFree`), all already imported by
+`tru.exe`; Direct3D 9 is used only through the interfaces the game created and XInput through the DLL the game loaded,
+so no new DLL is loaded. With `Enabled=0` it installs nothing. The guard table `src/TruPhotoMode_sites.h` is generated
+by `tools/photomode_sites.py --header`, so the plugin and the manifest cannot disagree.
 `test/engine_math.cmd EXE`: PASS on core stage 52 and Steamless; with the view sign flipped it reports FAIL.
+`test/capture_png.cmd`: the screenshot path after the back buffer copy (format conversion X8R8G8B8 / R5G6B5, box
+filter, PNG writer) on a synthetic frame, decoded and compared by `capture_png.py`: 3 / 3 PASS; with red and blue
+swapped in the expected pattern 3 / 3 FAIL (harness check). The back buffer copy itself (D3D9) needs the game.
 
 ## In-game test of 0.1 (owner, Steam, core exe stage 49 `817b2ddc`)
 
@@ -91,9 +165,21 @@ with `Enabled=0` it installs nothing. The guard table `src/TruPhotoMode_sites.h`
 - H: no visible effect (the flag is not the HUD).
 - still open: what the freeze stops on screen (hair, cloth, particles, water).
 
+## In-game checks for 0.2 (to do)
+
+1. F6 in the photo mode: a PNG appears in `Pictures\Tomb Raider Underworld\PhotoMode` and the log names it; the
+   picture is the frame on screen (not black or stale, colours right). With dgVoodoo and with native D3D9.
+2. T / pad B: slow motion runs the world at about a quarter speed; then normal speed; then frozen again; F10 leaves
+   with the game at normal speed. G while frozen advances one frame.
+3. Pad: L3 + R3 enters and leaves; does L3 + R3 trigger anything in gameplay (actions 23 / 24)? Sticks, triggers,
+   D-pad and A / B / X / Y as in the table; does the view jitter (that would mean the debug camera reads the pad too)?
+4. Steam Deck (when available): the Steam Input template imports; L4 / R4 work; the PNG lands in the prefix path.
+
 ## Next steps
 
-1. 0.2: a mouse panel (Dear ImGui, MIT) instead of most keys, and the real HUD switch.
-2. Outfit switch on DLC 1 / base game with restore on exit. One in-game check.
-3. DoF, grid, letterbox, pad.
-4. DLC 2 doppelganger, after a dedicated analysis.
+1. The real HUD switch (the gameplay HUD is script driven, `hudscreenmgr`).
+2. Depth of field in the photo mode (focus distance, strength) on top of TruDoF (#143): the radius comes from the
+   active camera / scene record (+0x1300, gated by +0x130e) times TruDoF's scale `[effect + 0x1330]`; a photo-mode
+   control must push its own record or scale without writing the TruDoF site. Design first.
+3. Outfit switch on DLC 1 / base game (only outfits `IsUnlocked` reports), restored on exit. One in-game check.
+4. Grid / letterbox; DLC 2 doppelganger after a dedicated analysis.

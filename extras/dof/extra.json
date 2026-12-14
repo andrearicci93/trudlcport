@@ -1,7 +1,7 @@
 {
  "id": "dof",
  "name": "TruDoF",
- "version": "0.1",
+ "version": "0.1.1",
  "category": "qol",
  "default": "off",
  "authors": [
@@ -55,7 +55,7 @@
    "why": "with 1 the post-effect manager is not created (+0x18d)"
   }
  ],
- "profile": "TruDoF.ini: Enabled=0 (off by default); Enabled=1 -> site 1 written after guards 2-3 match; the registry values apply with the extra installed, with or without Enabled",
+ "profile": "TruDoF.ini: Enabled=0 (off by default); Enabled=1 -> site 1 written after guards 2-3 match; the registry values apply with the extra installed, with or without Enabled; Probe=1 (diagnostic, independent of Enabled) -> sites 4-6, log only",
  "sites": [
   {
    "va": "0x517559",
@@ -80,6 +80,39 @@
    "writes": false,
    "when": "Enabled=1",
    "what": "draw: fld [edi+0x20]; mov edx,[edi+0x10]; fmul [edx+0x1330] - the radius times the scale (guard)"
+  },
+  {
+   "va": "0x517d60",
+   "len": 6,
+   "orig": "568bf1803e00",
+   "writes": true,
+   "when": "Probe=1",
+   "what": "post-effect manager apply record (push esi; mov esi,ecx; cmp byte [esi],0) -> jmp probe stub (counts, manager byte, record flag +0x130e)",
+   "calls": [
+    "0x517d66"
+   ]
+  },
+  {
+   "va": "0x516e70",
+   "len": 7,
+   "orig": "5156578b7c2410",
+   "writes": true,
+   "when": "Probe=1",
+   "what": "DoF effect update (push ecx/esi/edi; mov edi,[esp+10h]) -> jmp probe stub (gates: record +0x130e, device manager +0x182 / +0x181)",
+   "calls": [
+    "0x516e77"
+   ]
+  },
+  {
+   "va": "0x5177e0",
+   "len": 6,
+   "orig": "558bec83e4f0",
+   "writes": true,
+   "when": "Probe=1",
+   "what": "DoF draw, vtable 0x849c14 (push ebp; mov ebp,esp; and esp,-16) -> jmp probe stub (radius = [this+0x20] * [effect+0x1330])",
+   "calls": [
+    "0x5177e6"
+   ]
   }
  ],
  "runtime": [

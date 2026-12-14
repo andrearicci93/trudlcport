@@ -1,6 +1,8 @@
 {
  "id": "unlockall",
  "name": "TruUnlockAll",
+ "title": "Unlock all outfits",
+ "description": "Every outfit in the outfit menu reads as unlocked without earning it. Cheat: never on by default.",
  "version": "0.1",
  "category": "cheat",
  "authors": [

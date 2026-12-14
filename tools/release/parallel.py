@@ -48,6 +48,12 @@ def available_mb():
         elif os.path.exists('/proc/meminfo'):
             for ln in open('/proc/meminfo'):
                 if ln.startswith('MemAvailable:'): return int(ln.split()[1]) / 1024
+        elif sys.platform == 'darwin':                   # free + inactive + speculative pages (vm_stat)
+            import subprocess, re
+            out = subprocess.run(['vm_stat'], capture_output=True, text=True, timeout=10).stdout
+            page = int(re.search(r'page size of (\d+) bytes', out).group(1))
+            pages = {k: int(v) for k, v in re.findall(r'^Pages (free|inactive|speculative):\s+(\d+)', out, re.M)}
+            if pages: return sum(pages.values()) * page / 2 ** 20
     except Exception:
         pass
     return None
@@ -149,7 +155,7 @@ def _adaptive_run(fn, items, a, tool, size, initializer, initargs, log):
         want = sum(e for _, e in flight.values())
         av = available_mb()
         if av is None:
-            return None if a.budget_mb is None else a.budget_mb - want
+            return float('inf') if a.budget_mb is None else a.budget_mb - want   # no RAM figure: the CPU count limits
         held = sum(x for x in (rss_mb(pid) for pid in list(getattr(ex, '_processes', None) or {})) if x)
         return av - RESERVE_MB - max(want - held, 0)
     from concurrent.futures.process import BrokenProcessPool

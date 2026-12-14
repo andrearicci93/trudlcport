@@ -41,7 +41,7 @@ GOG_EXE_MD5 = '76b4da2fd9178299065bb83412f324ef'          # GOG tru.exe (no DRM)
 RAD_BINK_MD5 = '2f912c88c18c4aa65b2153339482f320'         # the game's own binkw32.dll (RAD Bink, no ASI loader)
 FORMAT = 3
 FORMATS_READ = (2, 3)                                     # format 2 = format 3 without 'pcsec'
-KNOWN_AUX = {'tex', 'pc', 'pcsec', 'img', 'conv', 'audio'}        # patch source parts this installer can build
+KNOWN_AUX = {'tex', 'pc', 'pcsec', 'img', 'conv', 'audio', 'mulconv'}   # patch source parts this installer can build
 AUDIO_ZEROS = 1 << 20                                     # 'audio': zeros appended to the patch source (the muted audio is copied from them)
 
 
@@ -235,12 +235,20 @@ def section_aux(raw_be):
 def conversions(entry, arcs, src_bytes=None):
     """Install-time conversions of the player's own Xbox files that join the patch source (issue #106 steps 3 and 4):
     'img': entry['img'] = {archive, name, spec, md5}, that Xbox '!WAR' image converted to the PC layout (image_convert.py);
-    'conv': section_aux() of the source DRM (src_bytes). Returns (bytes, None) or (None, error). The kit builder calls the
-    very same function."""
+    'conv': section_aux() of the source DRM (src_bytes); 'mulconv': entry['mulconv'] = {archive, name, spec, md5}, a
+    cutscene .mul converted to a silent PC container (tools/lang_variants_build.stub_of: mul_convert.convert with the
+    pinned unit ids of #142). Returns (bytes, None) or (None, error). The kit builder calls the very same function."""
     out = bytearray()
     if 'conv' in entry['aux']:
         try: out += section_aux(cdrm_decode(src_bytes, 'be'))
         except RuntimeError as e: return None, str(e)
+    if 'mulconv' in entry['aux']:                          # a cutscene .mul: its Xbox record as a silent PC container
+        q = entry['mulconv']; a = arcs.get(q['archive'])
+        b = a.read(q['name'], q['spec']) if a else None
+        if b is None or md5(b) != q['md5']:
+            return None, 'Xbox stream %s in %s %s' % (q['name'], q['archive'], 'missing' if b is None else 'has a different MD5')
+        try: out += lang_tools().stub_of(entry['rel'], b)
+        except (RuntimeError, ImportError) as e: return None, str(e)
     if 'img' in entry['aux']:
         q = entry['img']; a = arcs.get(q['archive'])
         b = a.read(q['name'], q['spec']) if a else None
@@ -333,7 +341,7 @@ def build_old(entry, src_bytes, pc_bytes, pcsec_bytes=None, conv_bytes=None):
     else:
         old = bytearray(src_bytes)
         if 'pc' in entry['aux'] and pc_bytes is not None: old += pc_bytes
-    if 'img' in entry['aux'] or 'conv' in entry['aux']:
+    if any(k in entry['aux'] for k in ('img', 'conv', 'mulconv')):
         if conv_bytes is None: raise ValueError('%s: install-time conversions not made' % entry['rel'])
         old += conv_bytes
     if 'pcsec' in entry['aux']:

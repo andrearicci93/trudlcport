@@ -88,6 +88,7 @@ def job_key(job):
     r, B, OUT, dirs, pcidx, extra = job
     k = [CACHE_VER, CONV, r, os.path.basename(B), os.path.basename(pcidx or ''), extra]
     if audio_candidate(r['rel'], B): k.append(['audio', 1])          # only these keys change: the other cached patches stay valid
+    if mulconv_candidate(r['rel']): k.append(['mulconv', 1])
     return hashlib.md5(json.dumps(k, sort_keys=True).encode()).hexdigest()
 
 
@@ -146,6 +147,11 @@ def image_source(r, tb, dirs):
     return first
 
 
+def mulconv_candidate(rel):
+    """a cutscene .mul: its converted silent container joins the patch source ('mulconv'; the cinematic blocks)"""
+    return AUDIO and rel.lower().startswith('cinstream/') and rel.lower().endswith('.mul')
+
+
 def audio_entry(e, r, tb, new, sb, dirs):
     """issue #106 step 2: the audio of this file muted in the patch target, rebuilt by the installer. Returns the new
     patch target (new unchanged when the file has no audio the installer can rebuild)."""
@@ -197,6 +203,11 @@ def work(job):
                 e['aux'].insert(0, 'tex')
                 if CONV and any(t in I.CONV_TYPES for t, *_ in I.drm_parts(I.cdrm_decode(sb, 'be'), 'be')[1]): e['aux'].append('conv')
     new = audio_entry(e, r, tb, new, sb, dirs)
+    if mulconv_candidate(rel) and r['source']['kind'] == 'xbox':
+        rec = audio_fill().xbox_mul_record(arcs(dirs), rel)
+        if rec:
+            xd = arcs(dirs)[rec[0]].read(rec[1], rec[2]); e['aux'].append('mulconv')
+            e['mulconv'] = dict(archive=rec[0], name=rec[1], spec=rec[2], md5=hashlib.md5(xd).hexdigest())
     xb = None
     if pcidx and (e['mode'] == 'cdrm' or extra):              # PC-copy source: parts the user's PC archives already hold
         have = set()

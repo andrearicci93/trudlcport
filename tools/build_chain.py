@@ -1,14 +1,22 @@
-"""The build order B270 -> B319 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
+"""The build order from B270 as data: which step makes which baseline, with the exact commands, and a replay that proves it.
 
-Every baseline after B270 is its parent plus the files one step changed (tools/baseline_derive.py). STEPS below is that
-chain: parent, the commands (run from the repository root, in order), and the number of files the step changed.
+Every baseline after B270 is its parent plus the files one step changed (tools/baseline_derive.py). The chain is one
+file per step, docs/data/chain/<build>.json: "parent" (the build it was made on), "files" (the number of files the step
+changed), "what", "run" (the commands, run from the repository root, in order; null = no replay of its own, then "note"
+says why), optional "note", "new_files" (files the step adds to the tree), "table" (the Step cell of the table in
+docs/BUILD_ORDER.md) and "comment" (for readers only). The order comes from the parents: one line from the root, every
+step the only child of its parent. A missing parent, two steps on the same parent, two steps with the same B number or
+a cycle stop the tool with a message that names the "parent" (or the number) to change.
 B270 is the root: the result of B1..B270 (conversion + overlays), recorded file by file in its manifest.tsv (origin column).
 
-  python -I tools/build_chain.py list
-        the chain, one line per step
+  python -I tools/build_chain.py list [--markdown | --write-doc | --check-doc]
+        the chain, one line per step; --markdown: the table of docs/BUILD_ORDER.md; --write-doc: write that table into
+        docs/BUILD_ORDER.md between its two markers (nothing else changes); --check-doc: exit 1 if the table there differs
+  python -I tools/build_chain.py selftest
+        the ordering rules on small made-up chains in a temporary folder (no baseline, no game file)
   python -I tools/build_chain.py check [--baselines DIR]
         for every step whose two baselines exist under DIR (default <repo>/work/baseline): the files that differ between
-        the parent's and the child's manifest.tsv must be the step's files (BASELINE.md "File cambiati" list, count of STEPS)
+        the parent's and the child's manifest.tsv must be the step's files (BASELINE.md "File cambiati" list, its "files")
   python -I tools/build_chain.py replay BUILD[..BUILD] [--baselines DIR] [--work DIR] [--pc DIR] [--repo DIR] [--keep]
         copies the parent baseline's mods/ to WORK/<build>/game/mods (a copy: no step can touch the baseline), runs the
         commands of each step in order, puts the files each command wrote into the tree, and compares the final tree file
@@ -29,118 +37,87 @@ pack11 g_pda.drm converted fresh with work/ws/pack_priority/conv.py, its UI init
 tools/gpda_port.py build with its gates, all three with TRUDLC_SYM_BASE=docs/data/symbol_base_gpda.json and
 TRUDLC_SYM_TWINS=docs/data/symbol_twins.json, the Symbol map the knowledge of tools/gpda_port.py was learned with, pinned
 so that the local work/generic/idmap.json does not change the file; the locals map is dlc_generic.locmap_path() for
-both readers; g_pda.drm is new in the tree, NEW_FILES).
+both readers; g_pda.drm is new in the tree, "new_files").
 Inputs the tools need (Xbox DLC packages, Xbox base layers, PC game files) are found the way each tool finds them.
 """
 import sys, os, re, json, glob, shutil, hashlib, argparse, subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.dirname(HERE)
-PACK_NAMES = ['dlc_fx_goo_dun_ist.drm', 'dlc_fx_goo_tres_ist.drm', 'dlc_fx_goo_tres_line_ist.drm', 'dlc_fx_cine_thrall_death.drm',
-              'co_dlc_knight_thrall.drm', 'co_dlc_earphonecam.drm', 'co_dlc_eitr_stone.drm', 'co_dlc_knight_thrall_pieces.drm',
-              'co_lights.drm']
 WS = 'work/ws/'
-STEPS = [
-    dict(build='B271_cmp2c', parent='B270_acqua', files=55,
-         what='500 pixel shaders with 2 different constant registers in one instruction (rejected by the native D3D9): '
-              'mov to a free temporary (constsplit, bit-exact with sm3vm)',
-         run=[['tools/win_diag/fix_ps.py', '--game', '{game}']]),
-    dict(build='B272_typelist', parent='B271_cmp2c', files=2, what='u8 type lists of the mode filters, DTP 20212 (doppelganger)',
-         run=[[WS + 'dlc2_tuport/data_fix/typelist_fix.py', '--src', '{parent}', '--out', '{o}']]),
-    dict(build='B273_typelist2', parent='B272_typelist', files=2, what='profile-level type list of modes 44/46/106/117',
-         run=[[WS + 'dlc2_tuport/data_fix/typelist_fix2.py', '--src', '{parent}', '--out', '{o}']]),
-    dict(build='B275_tgflag', parent='B273_typelist2', files=1, what='machine_room terrain group 14 flag 0x2000',
-         run=[[WS + 'machine_room/tgflag_fix.py', '--src', '{parent}', '--out', '{o}']]),
-    dict(build='B276_scriptclash', parent='B275_tgflag', files=16, what='DLC 2 thrall base script renumbered 26893 + 72 refs (issue #5)',
-         run=[[WS + 'b276_scriptclash/scriptclash_fix.py', '--src', '{parent}', '--out', '{o}']]),
-    dict(build='B277_lukas', parent='B276_scriptclash', files=22, what='42 words from the community fork\'s rules',
-         run=[[WS + 'b277_lukas/b277_fix.py', '--src', '{parent}', '--out', '{o}']]),
-    dict(build='B278_relayout', parent='B277_lukas', files=6, what='6 DLC 2 FX record tables, stride 0x24 -> 0x28',
-         run=[[WS + 'b278_relayout/b278_fix.py', '--src', '{parent}', '--out', '{o}']]),
-    dict(build='B279_unitcurve', parent='B278_relayout', files=4, what='283 words of the u16[64] unit curves',
-         run=[[WS + 'b279_unitcurve/b279_fix.py', '--src', '{parent}', '--out', '{o}']]),
-    dict(build='B280_markup', parent='B279_unitcurve', files=3, what='14 MarkUp record words (+0x2c, +0x48)',
-         run=[[WS + 'b280_markup/b280_fix.py', '--src', '{parent}', '--out', '{o}']]),
-    dict(build='B281_natnull', parent='B280_markup', files=8, what='11 calls to achievement natives missing on PC neutralised',
-         run=[[WS + 'b281_natnull/b281_fix.py', '--src', '{parent}', '--out', '{o}']]),
-    dict(build='B282_waterlink', parent='B281_natnull', files=11, what='water volume u16-pair words (PR #14)',
-         run=[['tools/watervolume_ids.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B283_lukasfix', parent='B282_waterlink', files=47,
-         what='PRs #18 (silent waves, costume clone) #20 (SoundPlex wave ids) #19 (sonar map meshes) #22 (melee records)',
-         run=[['tools/wave_swap.py', '{cur}', '{o}', 'doppelganger_casual.drm', 'lara_doppelganger.drm',
-               'player_tru_dlc2_extension.drm', 'wp_dlc_handgun.drm'],
-              ['WAVEID'], ['tools/map_mesh_fix.py', 'fix', '{o}', '{cur}'], ['tools/melee_link_record_fix.py', 'fix', '{cur}', '{o}'],
-              ['CLONE']]),
-    dict(build='B284_lukasfix2', parent='B283_lukasfix', files=25,
-         what='PRs #24 #25 #26 #29 #30 #31 #32 + costume clone',
-         run=[['tools/uber_record_order_fix.py', 'fix', '{cur}', '{o}'], ['CASTMEMBER'],
-              ['tools/halfswap_value_fix.py', 'fix', '{cur}', '{o}'], ['tools/markup_poly_fix.py', 'fix', '{cur}', '{o}'],
-              ['tools/typed_family_fix.py', 'fix', '{cur}', '{o}'], ['tools/dlc2_player_chart_fix.py', 'fix', '{cur}', '{o}'],
-              ['tools/generalbank_tu_data_fix.py', 'fix', '{cur}', '{o}'], ['tools/particle_light_bytes_fix.py', 'fix', '{cur}', '{o}'],
-              ['CLONE']]),
-    dict(build='B285_lukasfix3', parent='B284_lukasfix2', files=6, what='PRs #35 #36 #38 + costume clone',
-         run=[['tools/object_event_lists_fix.py', 'fix', '{cur}', '{o}'], ['tools/thrall_extension_fix.py', 'fix', '{cur}', '{o}'],
-              ['tools/chunkdoll_owner_fix.py', 'fix', '{cur}', '{o}'], ['CLONE']]),
-    dict(build='B286_unitid', parent='B285_lukasfix3', files=12, what='unit / water volume ids through the Symbol map (PR #40)',
-         run=None, note='built with the PR #40 version of tools/unit_intro_id_fix.py; the tool on main has the B287 rule, '
-                        'so replay B286..B287 (or B287 from B285) instead'),
-    dict(build='B287_rays', parent='B286_unitid', files=5, what='rule unitid on every UnderWaterRay record (PR #42)',
-         run=[['tools/unit_intro_id_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B288_pack11', parent='B287_rays', files=9, what='names in pack10 and pack11 taken from pack11 (PR #43)',
-         run=[[WS + 'pack_priority/conv.py', '10', '{tmp}/f10', '--shaders', '{cur}', '--work-fallback', '{wf}'] + PACK_NAMES,
-              [WS + 'pack_priority/conv.py', '11', '{tmp}/f11', '--shaders', '{cur}', '--work-fallback', '{wf}'] + PACK_NAMES,
-              [WS + 'pack_priority/build.py', '{tmp}/f10', '{tmp}/f11', '{cur}', '{o}'] + PACK_NAMES]),
-    dict(build='B289_uidebug', parent='B288_pack11', files=24,
-         what='uidebugtext init words: golden shotgun unlock screen, title-update error countdown (PR #48)',
-         run=[['tools/uidebugtext_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B290_texcount', parent='B289_uidebug', files=1,
-         what='object texture list group count left in Xbox byte order (pack11 copy of B288): crash 0x52b4a0',
-         run=[['tools/texlist_count_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B291_uitextid', parent='B290_texcount', files=26,
-         what='uitext text ids written through the Symbol map: 993 ids set to the text map of the Xbox id (both DLCs)',
-         run=[['tools/uitext_id_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B292_uiinit', parent='B291_uitextid', files=26,   # 26 on the maintainer's baselines, 24 on the fork's tree (#62)
-         what='UI element init words of DLC scripts from the Xbox original: 2387 words, caption screen 26728 timeline flags (black screen)',
-         run=[['tools/ui_init_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B295_rottarget', parent='B292_uiinit', files=16,
-         what='camera orientation records (rotationtarget, gamebase f54) of DLC scripts: 49 flag words in Xbox order, 7 yaw targets from the Xbox original',
-         run=[['tools/rottarget_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B296_tailoring', parent='B295_rottarget', files=1,
-         what='generalbank rule tailoring: the player tailoring reset to Medium at a DLC start from the main menu, as the TU script 134',
-         run=[['tools/generalbank_tu_data_fix.py', 'fix', '{cur}', '{o}', '--rules', 'tailoring']]),
-    dict(build='B300_jumpflags', parent='B296_tailoring', files=2,
-         what='jump record flag word +0x2c of the DLC 2 player and its costume clone from the Xbox original: 34 words (issue #68)',
-         run=[['tools/jump_flags_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B305_symplace', parent='B300_jumpflags', files=12,
-         what='Symbol placeholders 42047 / 42048 in the DLC 1 copies of script 72 -> PC Symbols 2108 / 2109: 24 words',
-         run=[['tools/symbol_placeholder_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B306_leftovers', parent='B305_symplace', files=3,
-         what='small leftovers: dlc_fx_bloom record list 0x24 -> 0x28, water wheel index words (4), crushers Sequence words (2)',
-         run=[['tools/model_reclist_stride_fix.py', 'fix', '{cur}', '{o}'], ['tools/record_index_word_fix.py', 'fix', '{cur}', '{o}'],
-              ['tools/soundplex_sequence_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B307_ring', parent='B306_leftovers', files=2,
-         what='DLC 1 grapple rings: materials 21164 / 21093 and 20345 / 20344 = the PC base ring material 16637 with its ShaderLibs and textures (#93)',
-         run=[['RING']]),
-    dict(build='B311_modelpoint', parent='B307_ring', files=9,
-         what='model HInfo box and target point words (35 words; the 4 water wheel words of the same rule are written by B306_leftovers)',
-         run=[['tools/model_point_words_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B312_gpda', parent='B311_modelpoint', files=1,
-         what='the PDA: g_pda.drm ported from pack11 (tools/gpda_port.py, 30 gate lines), new in the tree - DLC 2 journal PDA, '
-              'inventory A button, journal pages; the u16 Symbol paths of its scripts are never touched by uidebug',
-         run=[['GPDA']]),
-    dict(build='B316_look', parent='B312_gpda', files=6,
-         what='full-screen look materials 24958 / 24356 of the DLC 2 doppelganger and thralls translated from the Xbox '
-              '(PS 3610 / 3611, VS 3612 with the vertex colour, Xbox params) instead of the stand-in 405 (black end scene flashback)',
-         run=[['tools/look_material_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B315_eitr', parent='B316_look', files=1,
-         what='co_dlc2_goo: Eitr surface 26298 (Xbox PS 2712) and refraction 26639 / 26640 (Xbox PS 2375) translated from '
-              'the Xbox shaders instead of the PC surrogates 1594 / 163 (new libs 3432 / 3431)',
-         run=[['tools/eitr_shader_fix.py', 'fix', '{cur}', '{o}']]),
-    dict(build='B319_camdtp', parent='B315_eitr', files=1,
-         what='generalbank rule camera: the TU camera settings of the doppelganger (DTP 21237 / 21238) and their curve records (DTP 22194) appended; read by exe chain stage 52 veincam',
-         run=[['tools/generalbank_tu_data_fix.py', 'fix', '{cur}', '{o}', '--rules', 'camera']]),
-]
-BY = {s['build']: s for s in STEPS}
-NEW_FILES = {'g_pda.drm'}       # files a step may add to the tree (B270 has none: the game used the PC g_pda before)
+CHAIN = os.path.join(REPO, 'docs', 'data', 'chain')    # one <build>.json per step
+ROOT = 'B270_acqua'                                     # the parent of the first step (a baseline, not a step)
+DOC = os.path.join(REPO, 'docs', 'BUILD_ORDER.md')
+MARK_BEGIN = '<!-- chain table: generated by tools/build_chain.py list --write-doc from docs/data/chain/; do not edit by hand -->'
+MARK_END = '<!-- end of the generated chain table -->'
+KEYS = dict(parent=str, files=int, what=str, run=(list, type(None)), note=str, new_files=list, table=str, comment=str)
+NEED = ('parent', 'files', 'what', 'run', 'table')
+
+
+class ChainError(Exception):
+    pass
+
+
+def read_step(p):
+    """one step file -> dict with 'build' = the file name; every key checked, unknown keys refused (typos)"""
+    build = os.path.splitext(os.path.basename(p))[0]
+    try:
+        with open(p, encoding='utf-8') as f: s = json.load(f)
+    except ValueError as e:
+        raise ChainError('%s: not valid JSON (%s)' % (p, e))
+    if not isinstance(s, dict): raise ChainError('%s: must be one JSON object' % p)
+    bad = sorted(set(s) - set(KEYS)); miss = [k for k in NEED if k not in s]
+    if bad or miss: raise ChainError('%s: unknown keys %s, missing keys %s (keys: %s)' % (p, bad, miss, ', '.join(KEYS)))
+    for k, v in s.items():
+        if not isinstance(v, KEYS[k]) or (k == 'files' and isinstance(v, bool)):
+            raise ChainError('%s: "%s" has the wrong type (%s)' % (p, k, type(v).__name__))
+    for c in s['run'] or []:
+        if not (isinstance(c, list) and c and all(isinstance(x, str) for x in c)):
+            raise ChainError('%s: every command in "run" is a non-empty list of strings' % p)
+    if not s['run'] and not s.get('note'): raise ChainError('%s: "run" is null, so "note" must say how the build was made' % p)
+    if not re.match(r'B\d+_\w+$', build): raise ChainError('%s: the file name must be B<number>_<name>.json' % p)
+    return dict(s, build=build)
+
+
+def order_steps(steps, root=ROOT):
+    """the steps in chain order (root -> newest). Exactly one line: every parent is the root or a step, no B number twice,
+    no parent with two children, every step reached from the root (else a cycle)"""
+    by = {s['build']: s for s in steps}
+    nums = {}
+    for b in sorted(by): nums.setdefault(int(re.match(r'B(\d+)_', b).group(1)), []).append(b)
+    for n, bs in sorted(nums.items()):
+        if len(bs) > 1:
+            raise ChainError('B%d is used by %s: the number is fixed at merge - give the step merged later the next free '
+                             'number (rename its file and the "parent" of its child, if any)' % (n, ' and '.join(bs)))
+    kids = {}
+    for b in sorted(by, key=lambda x: int(re.match(r'B(\d+)_', x).group(1))):
+        p = by[b]['parent']
+        if p != root and p not in by:
+            raise ChainError('%s.json: parent %s is neither a step of the chain folder nor the root %s - set "parent" to the '
+                             'step it was built on' % (b, p, root))
+        kids.setdefault(p, []).append(b)
+    for p, ks in sorted(kids.items()):
+        if len(ks) > 1:
+            raise ChainError('%s all have parent %s, but the chain is one line: set "parent" of %s.json to %s (the step '
+                             'merged before it), and so on' % (', '.join(ks), p, ks[1], ks[0]))
+    out = []; cur = root
+    while cur in kids:
+        cur = kids[cur][0]; out.append(by[cur])
+    if len(out) != len(by):
+        rest = sorted(set(by) - {s['build'] for s in out})
+        raise ChainError('%s are not reached from the root %s (their parents form a cycle): set "parent" of one of them to %s, '
+                         'the last step of the chain' % (', '.join(rest), root, out[-1]['build'] if out else root))
+    return out
+
+
+def load_chain(d=CHAIN, root=ROOT):
+    paths = sorted(glob.glob(os.path.join(d, '*.json')))
+    if not paths: raise ChainError('no step files (*.json) in %s' % d)
+    return order_steps([read_step(p) for p in paths], root)
+
+
+def new_files(steps):
+    """files a step may add to the tree (B270 has none: the game used the PC g_pda before)"""
+    return {f.lower() for s in steps for f in s.get('new_files', [])}
 
 
 def md5(p):
@@ -170,16 +147,78 @@ def listed_files(b):
 
 
 def cmd_list(a):
-    for i, s in enumerate(STEPS, 1):
+    if a.markdown or a.write_doc or a.check_doc: return list_doc(a)
+    for i, s in enumerate(a.steps, 1):
         print('%2d  %-17s <- %-17s %3d files  %s' % (i, s['build'], s['parent'], s['files'], s['what']))
         for c in s['run'] or []: print('        ' + ' '.join(c))
         if s.get('note'): print('        (' + s['note'] + ')')
     return 0
 
 
+def markdown(steps):
+    """the table of docs/BUILD_ORDER.md: parents of steps by their B number, the root by its full name"""
+    names = {s['build'] for s in steps}
+    rows = ['| # | Build | Parent | Files | Step |', '|---|---|---|---|---|']
+    for i, s in enumerate(steps, 1):
+        p = s['parent'].split('_')[0] if s['parent'] in names else s['parent']
+        n = '%d (new)' % s['files'] if s.get('new_files') else str(s['files'])
+        rows.append('| %d | %s | %s | %s | %s |' % (i, s['build'], p, n, s['table']))
+    return rows
+
+
+def list_doc(a):
+    rows = markdown(a.steps)
+    if a.markdown:
+        print('\n'.join(rows)); return 0
+    with open(a.doc, encoding='utf-8', newline='') as f: text = f.read()
+    nl = '\r\n' if '\r\n' in text else '\n'
+    lines = text.split(nl)
+    if lines.count(MARK_BEGIN) != 1 or lines.count(MARK_END) != 1 or lines.index(MARK_BEGIN) > lines.index(MARK_END):
+        sys.exit('%s: needs the two marker lines once each, in order:\n  %s\n  %s' % (a.doc, MARK_BEGIN, MARK_END))
+    i, j = lines.index(MARK_BEGIN), lines.index(MARK_END)
+    if lines[i + 1:j] == rows:
+        print('%s: the chain table is up to date (%d steps)' % (a.doc, len(a.steps))); return 0
+    if a.check_doc:
+        print('%s: the chain table differs from docs/data/chain (%d steps): run tools/build_chain.py list --write-doc'
+              % (a.doc, len(a.steps))); return 1
+    with open(a.doc, 'w', encoding='utf-8', newline='') as f: f.write(nl.join(lines[:i + 1] + rows + lines[j:]))
+    print('%s: chain table written (%d steps)' % (a.doc, len(a.steps)))
+    return 0
+
+
+def cmd_selftest(a):
+    """the ordering rules on made-up chains: each case writes step files into a temporary folder and loads it"""
+    import tempfile
+    def step(parent, run=(('tools/x.py', 'fix', '{cur}', '{o}'),)):
+        return dict(parent=parent, files=1, what='w', run=[list(c) for c in run], table='t')
+    good = {'B2_a': step('B1_root'), 'B3_b': step('B2_a'), 'B5_c': step('B3_b')}
+    cases = [('in order', dict(good), '=B2_a -> B3_b -> B5_c'),
+             ('order from the parents, not the numbers', dict(good, B3_b=step('B5_c'), B5_c=step('B2_a')), '=B2_a -> B5_c -> B3_b'),
+             ('missing parent', dict(good, B3_b=step('B9_gone')), 'parent B9_gone is neither a step'),
+             ('two steps on one parent', dict(good, B6_d=step('B5_c'), B7_e=step('B5_c')), 'set "parent" of B7_e.json to B6_d'),
+             ('same number twice', dict(good, B5_d=step('B5_c')), 'B5 is used by B5_c and B5_d'),
+             ('cycle', dict(good, B3_b=step('B5_c'), B5_c=step('B3_b')), 'B3_b, B5_c are not reached from the root B1_root'),
+             ('no replay without note', dict(good, B5_c=dict(step('B3_b'), run=None)), '"note" must say'),
+             ('unknown key', dict(good, B5_c=dict(step('B3_b'), prent='B3_b')), "unknown keys ['prent']")]
+    bad = 0
+    for name, files, want in cases:
+        with tempfile.TemporaryDirectory() as d:
+            for b, s in files.items():
+                with open(os.path.join(d, b + '.json'), 'w', encoding='utf-8') as f: json.dump(s, f)
+            try:
+                got = ' -> '.join(s['build'] for s in load_chain(d, 'B1_root')); err = None
+            except ChainError as e:
+                got, err = None, str(e)
+        ok = got == want[1:] if want.startswith('=') else (err is not None and want in err)
+        bad += not ok
+        print('%s  %-40s %s' % ('ok ' if ok else 'BAD', name, got or err.replace(d, '<dir>')))
+    print('selftest: %d cases, %d bad' % (len(cases), bad))
+    return 1 if bad else 0
+
+
 def cmd_check(a):
     bad = done = 0
-    for s in STEPS:
+    for s in a.steps:
         c, p = find_baseline(a.baselines, s['build']), find_baseline(a.baselines, s['parent'])
         if not (c and p): print('%-17s skipped (baseline missing under %s)' % (s['build'], a.baselines)); continue
         mc, mp = manifest(c), manifest(p)
@@ -197,9 +236,9 @@ def cmd_check(a):
     return 1 if bad or not done else 0
 
 
-def put(cur, o):
+def put(cur, o, new=frozenset()):
     """files written to o replace the tree's file of the same relative path, else of the same (unique) file name; a file
-    of NEW_FILES that the tree does not have yet is added at the same relative path"""
+    of new (the steps' "new_files") that the tree does not have yet is added at the same relative path"""
     by = {}
     for dp, dn, fn in os.walk(cur):
         for f in fn: by.setdefault(f.lower(), []).append(os.path.join(dp, f))
@@ -208,7 +247,7 @@ def put(cur, o):
         for f in fn:
             if f.lower().endswith(('.json', '.txt', '.tsv', '.xbox', '.log')): continue
             src = os.path.join(dp, f); t = os.path.join(cur, os.path.relpath(src, o))
-            if not os.path.isfile(t) and not (f.lower() in NEW_FILES and not by.get(f.lower())):
+            if not os.path.isfile(t) and not (f.lower() in new and not by.get(f.lower())):
                 hit = by.get(f.lower(), [])
                 if len(hit) != 1: sys.exit('output %s: no single file of that name in the tree (%d)' % (src, len(hit)))
                 t = hit[0]
@@ -246,7 +285,7 @@ def run_step(a, s, game, k):
             gpda(py, a.repo, log, cur, tmp, sub['wf'], o)
         else:
             call(py + [x.format(**sub) for x in c], a.repo, log)
-        print('    %s s%d %-45s -> %d files into the tree' % (s['build'], j, c[0][-45:], put(cur, o)), flush=True)
+        print('    %s s%d %-45s -> %d files into the tree' % (s['build'], j, c[0][-45:], put(cur, o, a.new_files)), flush=True)
 
 
 def gpda(py, repo, log, cur, tmp, wf, o):
@@ -288,9 +327,9 @@ def call(cmd, cwd, log, ok=(0,), env=None):
 
 def cmd_replay(a):
     first, _, last = a.range.partition('..'); last = last or first
-    names = [s['build'] for s in STEPS]
-    if first not in BY or last not in BY or names.index(first) > names.index(last): sys.exit('unknown range ' + a.range)
-    steps = STEPS[names.index(first):names.index(last) + 1]
+    names = [s['build'] for s in a.steps]
+    if first not in names or last not in names or names.index(first) > names.index(last): sys.exit('unknown range ' + a.range)
+    steps = a.steps[names.index(first):names.index(last) + 1]
     for s in steps:
         if not s['run']:
             sys.exit('%s has no replay of its own: %s' % (s['build'], s['note']))
@@ -314,14 +353,26 @@ def cmd_replay(a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('mode', choices=('list', 'check', 'replay')); ap.add_argument('range', nargs='?')
+    ap.add_argument('mode', choices=('list', 'check', 'replay', 'selftest')); ap.add_argument('range', nargs='?')
     ap.add_argument('--baselines', default=os.path.join(REPO, 'work', 'baseline'))
     ap.add_argument('--work', default=os.path.join(REPO, 'out', 'build_chain'))
     ap.add_argument('--pc'); ap.add_argument('--repo', default=REPO)
     ap.add_argument('--keep', action='store_true'); ap.add_argument('--work-fallback')
+    ap.add_argument('--chain', default=CHAIN, help='the folder of the step files (default docs/data/chain)')
+    ap.add_argument('--doc', default=DOC, help='the page with the chain table (default docs/BUILD_ORDER.md)')
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument('--markdown', action='store_true'); g.add_argument('--write-doc', action='store_true')
+    g.add_argument('--check-doc', action='store_true')
     a = ap.parse_args()
     a.work = os.path.abspath(a.work); a.pc = a.pc or os.path.join(a.repo, 'pc')
     if a.mode == 'replay' and not a.range: ap.error('replay needs BUILD or BUILD..BUILD')
+    if a.mode != 'list' and (a.markdown or a.write_doc or a.check_doc): ap.error('--markdown / --write-doc / --check-doc go with list')
+    if a.mode == 'selftest': return cmd_selftest(a)
+    try:
+        a.steps = load_chain(a.chain)
+    except ChainError as e:
+        sys.exit('build_chain: ' + str(e))
+    a.new_files = new_files(a.steps)
     return dict(list=cmd_list, check=cmd_check, replay=cmd_replay)[a.mode](a)
 
 

@@ -1,0 +1,9 @@
+{
+  "parent": "B272_typelist",
+  "files": 2,
+  "what": "profile-level type list of modes 44/46/106/117",
+  "run": [
+    ["work/ws/dlc2_tuport/data_fix/typelist_fix2.py", "--src", "{parent}", "--out", "{o}"]
+  ],
+  "table": "profile-level type list of modes 44/46/106/117 (`typelist_fix2.py`)"
+}

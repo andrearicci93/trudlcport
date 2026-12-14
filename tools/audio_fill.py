@@ -183,6 +183,12 @@ def fill_waves(muted, raw_xb, pairs):
     return bytes(out), snr
 
 
+def _snr_vs(ref, got):
+    """SNR of got against ref (inf when equal)"""
+    x = MN.metrics(ref, got)['snr_db']
+    return x if x == float('inf') else round(float(x), 2)
+
+
 def compare(entry, ref_bytes, got_bytes):
     """kit install test: an installed file of an 'audio' entry against the baseline file. Returns (same_structure,
     SNR per channel / Wave of the installed audio against the baseline audio, each decoded as the game decodes it)."""
@@ -190,11 +196,11 @@ def compare(entry, ref_bytes, got_bytes):
     if q['kind'] == 'mul':
         same = md5(mute_mul(got_bytes)) == q['muted_md5']
         a, b = MN.plane_blocks(ref_bytes), MN.plane_blocks(got_bytes)
-        return same, [round_db(MN.metrics(MN.decode_game(x), MN.decode_game(y))['snr_db']) for x, y in zip(a, b)]
+        return same, [_snr_vs(MN.decode_game(x), MN.decode_game(y)) for x, y in zip(a, b)]
     ra, rb = drm.cdrm_decode(ref_bytes, 'le'), drm.cdrm_decode(got_bytes, 'le')
     same = md5(mute_waves(rb, q['waves'])) == q['muted_md5']
     wa, wb = waves(ra, 'le'), waves(rb, 'le')
-    return same, [round_db(MN.metrics(AP.ima_decode_fsb(wa[k]['data'][WAVE_HDR:]), AP.ima_decode_fsb(wb[k]['data'][WAVE_HDR:]))['snr_db'])
+    return same, [_snr_vs(AP.ima_decode_fsb(wa[k]['data'][WAVE_HDR:]), AP.ima_decode_fsb(wb[k]['data'][WAVE_HDR:]))
                   for k, xk, ref in q['waves']]
 
 

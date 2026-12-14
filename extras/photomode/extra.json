@@ -13,7 +13,7 @@
  "license": "MIT",
  "source": {
   "repo": "https://github.com/andrearicci93/trudlcport",
-  "commit": "b8ef2a2627c8fdaf7fbb823dc8a672a8296cf731",
+  "commit": "3f13c123c56b4ca37e825d48782a0932b05ce0e6",
   "path": "extras/photomode/src",
   "asset": null,
   "note": "this repository; written from scratch (TRLAU-menu-hook only pointed at addresses, no code taken). Sites generated and checked by tools/photomode_sites.py"

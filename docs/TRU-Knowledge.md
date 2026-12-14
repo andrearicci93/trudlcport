@@ -149,6 +149,8 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | In game | That the sounds are back is not yet confirmed in game | hypothesis | ENGINE 18.1 |
 | Music and cutscene audio (`.mul`) | The game plays these streams with its own small decoder, not with the sound library it uses for the other sounds. That decoder limits how far the sound may move from one sample to the next. Audio encoded without knowing this limit clicks in loud, sharp parts such as "s" sounds; an encoder that knows the decoder avoids most of it | offline; clicks heard in game in the DLC 1 intro | ENGINE 18.5 |
 | Layers of a stream | Every Xbox audio stream of a `.mul` (mono voice lines, layered music with 4 or 6 layers) has its own channel slot in the PC file, in the same order | offline | ENGINE 18.5 |
+| Languages of cutscenes and voice lines | The Xbox DLC keeps the DLC cutscenes, Lara's and Zip's radio calls and the doppelganger's lines once per language (English, French, German, Italian, Spanish). The PC game picks a language version by a number added to the file name (`_004` = German); without these files it plays the English one. They are built on the player's PC from the player's Xbox files, nothing of them is in a release | offline; German DLC 1 intro heard in game | ENGINE 18.6 |
+| Dutch and other languages | There is no Dutch (or Polish, Russian ...) speech in the Xbox files; such a game plays the English file, as the Xbox does | offline | ENGINE 18.6 |
 
 ## Effects and lights
 

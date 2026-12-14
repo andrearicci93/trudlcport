@@ -143,7 +143,8 @@ so the loaded bloom bytes cannot be read back from them. The section has no relo
    reports 0 wrong words and the soundplex scan 0 wrong in 294 DRMs.
 
 B306 and #109 have to ship together: without #109 the punch does not connect (no crash), and without
-B306 the effect primitive crashes once it does. The white glow inside the punched column is visible
+B306 the effect primitive crashes once it does. Both are already merged in `main` (B306 with #75, #109
+as `b618757`), so a build from `main` carries both. The white glow inside the punched column is visible
 with the #109 word and is cosmetic (another word of the switch file, not the bloom list).
 
 If a build with both steps ever crashes again, the same counter-check still applies: log at `0x535cc0`

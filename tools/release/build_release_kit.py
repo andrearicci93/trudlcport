@@ -13,7 +13,9 @@ Steps (each one stops the build when it fails):
                    kit gate (kit_gate): no file of map_sources_kit.PC_ORIGINAL in the patches, all of them listed as
                    'pc_original' (the player's own copy), every menu image converted byte-equal to the baseline
                    (issue #106 steps 4 and 5); Xbox DRMs get their meshes, terrain and animations converted at install
-                   time as source ('conv', step 3)
+                   time as source ('conv', step 3); the audio (.mul audio blocks, Wave sections) is muted in the patch
+                   targets and built by the installer from the player's Xbox files ('audio', step 2, tools/audio_fill.py):
+                   the kit gate stops the build when a .mul with audio is not muted
   4. audit + gate  patch_audit.py --pc: literal share and PC-copy share of the patches, and the PC-literal gate: no literal run
                    may share 128+ bytes with the content of the player's PC archives (stretches of 64+ are reported;
                    converter step 1 of issue #106). When it fails, the PC byte ranges found in the failing files ('pcsec'
@@ -23,7 +25,10 @@ Steps (each one stops the build when it fails):
                    bytes or the gate still fails after the last pass
   5. install test  scripts/install_dlc.py into a scratch game folder (PC archives hard-linked, Steam tru.exe + Steamless copy),
                    then --verify, then every installed file and tru.exe compared by md5 with the baseline and --exe;
-                   a PC_ORIGINAL file must be absent from mods/ (the game reads the player's own copy)
+                   a PC_ORIGINAL file must be absent from mods/ (the game reads the player's own copy); a file with
+                   'audio' whose md5 differs must have every byte outside the audio equal to the baseline (its muted md5),
+                   and the SNR of its audio against the baseline audio is reported (logs/5_audio.tsv; the installer
+                   already checked it against the Xbox streams)
   6. zip           OUT/trudlcport-kit-<B>.zip (folder kit/) + its md5
   7. manifest      with --copy-manifest: OUT/kit/manifest.json -> docs/data/<build>.kit_manifest.json
 
@@ -124,13 +129,28 @@ def kit_gate(kit, logs):
     img = [f for f in man['files'] if f['rel'].lower().endswith('.raw') and f['source'] and f['source']['kind'] == 'xbox']
     bad += ['%s: menu image without a byte-equal conversion (%s)' % (f['rel'], 'no img source' if 'img' not in f['aux'] else
             'conversion differs') for f in img if not ('img' in f['aux'] and f['img'].get('exact'))]
+    mul = [f for f in man['files'] if f['rel'].lower().endswith('.mul') and f['source'] and f['source']['kind'] == 'xbox']
+    bad += ['%s: .mul with audio carried in the patch (not muted)' % f['rel'] for f in mul if 'audio' not in f['aux']
+            and mul_has_audio(f['rel'])]
+    wv = [f['audio'].get('stats', {}) for f in man['files'] if f.get('audio', {}).get('kind') == 'wave']
     msg = ('kit gate: %d PC originals, %d menu images converted at install time (%d byte-equal), %d DRMs with sections '
-           'converted at install time, %d problems') % (
+           'converted at install time, audio built at install time: %d .mul, %d Wave sections in %d DRMs (%d Wave sections '
+           'not paired, %d silent), %d problems') % (
         len(listed), sum('img' in f['aux'] for f in img), sum(bool(f.get('img', {}).get('exact')) for f in img),
-        sum('conv' in f['aux'] for f in man['files']), len(bad))
+        sum('conv' in f['aux'] for f in man['files']), sum('audio' in f['aux'] for f in mul), sum(w.get('taken', 0) for w in wv),
+        len(wv), sum(w.get('other', 0) for w in wv), sum(w.get('silent', 0) for w in wv), len(bad))
     open(os.path.join(logs, '3_kit_gate.txt'), 'w').write(msg + '\n' + '\n'.join(bad) + '\n')
     print('  ' + msg)
     if bad: sys.exit('STOP: ' + msg + ' (log 3_kit_gate.txt)')
+
+
+def mul_has_audio(rel):
+    """set by install_test / main: does the baseline .mul have audio blocks with data"""
+    import audio_fill as AF
+    return any(n for o, n in AF.mul_spans(open(os.path.join(BASE[0], 'mods', rel), 'rb').read()))
+
+
+BASE = []
 
 
 def link_or_copy(src, dst):
@@ -149,7 +169,8 @@ def install_test(a, B, kit, logs):
     run('5_install', PY + [inst, '--game', G, '--dlc', a.dlc, '--kit', kit, '--jobs', '0' if a.jobs == 'auto' else str(a.jobs)], logs)
     run('5_verify', PY + [inst, '--game', G, '--verify'], logs)
     import map_sources_kit as M
-    bad, n, npc = [], 0, 0
+    man = {f['rel']: f for f in json.load(open(os.path.join(kit, 'manifest.json')))['files']}
+    bad, n, npc = [], 0, 0; aud = []
     for p in glob.glob(B + '/mods/**/*', recursive=True):
         if not os.path.isfile(p) or p.lower().endswith(('.md', '.log')): continue
         rel = os.path.relpath(p, B + '/mods'); q = os.path.join(G, 'mods', rel)
@@ -158,11 +179,26 @@ def install_test(a, B, kit, logs):
             if os.path.exists(q): bad.append('written although PC original ' + rel)
             continue
         n += 1
+        e = man.get(rel.replace(os.sep, '/'))
         if not os.path.isfile(q): bad.append('missing ' + rel)
+        elif e and 'audio' in e['aux']:                   # audio built by the installer: structure exact, SNR reported
+            import audio_fill as AF
+            if md5_file(q) == md5_file(p): aud.append((rel, 'exact', [])); continue
+            same, snr = AF.compare(e, open(p, 'rb').read(), open(q, 'rb').read())
+            if not same: bad.append('differs outside the audio ' + rel)
+            aud.append((rel, 'audio', snr))
         elif md5_file(q) != md5_file(p): bad.append('differs ' + rel)
     exe = md5_file(os.path.join(G, 'tru.exe'))
     if exe != a.exe_md5: bad.append('tru.exe md5 %s != %s' % (exe, a.exe_md5))
-    msg = 'install test: %d baseline files + tru.exe compared, %d PC originals left to the game, %d problems' % (n, npc, len(bad))
+    with open(os.path.join(logs, '5_audio.tsv'), 'w') as f:
+        f.write('rel\tstatus\tSNR against the baseline audio (dB, per channel / Wave)\n')
+        for rel, st, snr in aud: f.write('%s\t%s\t%s\n' % (rel, st, ' '.join(str(x) for x in snr)))
+    every = sorted(x for r in aud for x in r[2] if x is not None and x != float('inf'))
+    msg = ('install test: %d baseline files + tru.exe compared, %d PC originals left to the game, audio built at install '
+           'time: %d files md5-equal to the baseline, %d with other audio bytes (SNR against the baseline audio: min %s, '
+           'median %s dB over %d channels / Wave sections), %d problems') % (
+        n, npc, sum(r[1] == 'exact' for r in aud), sum(r[1] == 'audio' for r in aud), every[0] if every else '-',
+        every[len(every) // 2] if every else '-', len(every), len(bad))
     open(os.path.join(logs, '5_compare.txt'), 'w').write(msg + '\n' + '\n'.join(bad) + '\n')
     print('  ' + msg)
     if bad: sys.exit('STOP: ' + msg + ' (log 5_compare.txt)')
@@ -180,7 +216,7 @@ def main():
     ap.add_argument('--copy-manifest', action='store_true')
     ap.add_argument('--resume', action='store_true', help='go on in an existing --out after an interruption (step 3 reuses the finished patches through patch_cache)')
     a = ap.parse_args()
-    B = M.resolve_baseline(a.baseline).replace(os.sep, '/'); build = os.path.basename(B).split('-')[0]
+    B = M.resolve_baseline(a.baseline).replace(os.sep, '/'); build = os.path.basename(B).split('-')[0]; BASE.append(B)
     a.out = os.path.abspath(a.out or os.path.join(T, 'out', 'release', build)); a.steam_exe = a.steam_exe or os.path.join(a.pc, 'tru.exe')
     logs = os.path.join(a.out, 'logs'); kit = os.path.join(a.out, 'kit'); os.makedirs(logs, exist_ok=True)
     for p, want in ((a.exe, a.exe_md5), (a.exe_source, P.EXE_SRC_MD5), (a.steam_exe, None)):

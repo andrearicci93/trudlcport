@@ -11,7 +11,7 @@ of its own; it only finds, asks and explains. Every question has a flag (--game,
 and --yes takes the default answer, so the wizard also runs unattended (tests, Steam Deck Game Mode scripts).
 
   python -I scripts/install_dlc.py --wizard [--game G] [--dlc D] [--kit K] [--action install|check|verify|extras|restore]
-         [--extra ID] [--no-extra ID] [--allow-cheats] [--extras-dir DIR] [--jobs N] [--credits] [--ffmpeg F] [--yes] [--tk]
+         [--extra ID] [--no-extra ID] [--allow-cheats] [--extras-dir DIR] [--jobs N] [--credits] [--ffmpeg F] [--yes]
   python -I scripts/tru_wizard.py --selftest      end to end on a synthetic game, DLC, kit and extra (no game data)
 """
 import argparse, json, os, subprocess, sys, textwrap
@@ -242,7 +242,6 @@ def parser():
     ap.add_argument('--jobs', type=int, default=0); ap.add_argument('--credits', action='store_true'); ap.add_argument('--rad')
     ap.add_argument('--ffmpeg'); ap.add_argument('--dlc1-only', action='store_true')
     ap.add_argument('--yes', action='store_true', help='take the default answer of every question (unattended)')
-    ap.add_argument('--tk', action='store_true', help='small window (needs Tk; falls back to the text mode without it)')
     ap.add_argument('--selftest', action='store_true')
     return ap
 
@@ -250,12 +249,6 @@ def parser():
 def main(argv=None):
     a = parser().parse_args(argv)
     if a.selftest: return selftest()
-    if a.tk:
-        try:
-            import tru_wizard_tk
-            return tru_wizard_tk.main(a)
-        except ImportError as e:
-            print('No Tk here (%s): text mode.' % e)
     ui = Ui(a.yes)
     try:
         return wizard(a, ui)

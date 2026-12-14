@@ -48,8 +48,8 @@ bytes the kit checks), and numpy 2.5 has wheels for CPython 3.12 - 3.14 only.
 7. `install_dlc.py --check`, a last question, the install, `install_dlc.py --verify`; how to undo.
 
 Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `--no-extra`, `--jobs`, `--credits`,
-`--ffmpeg` ...) and `--yes` takes the default answers, so the same wizard runs unattended. `--tk` asks for a small
-window; without Tk it falls back to the text mode (not built yet, see open points).
+`--ffmpeg` ...) and `--yes` takes the default answers, so the same wizard runs unattended. A window (Tk when present,
+text otherwise) is not built yet: a front end only has to drive these same flags.
 
 ## Linux and the Steam Deck
 

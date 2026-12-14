@@ -58,7 +58,7 @@ if [ ! -f "$VENV/.trudlcport-ready" ]; then
         echo "No usable Python 3.12 - 3.14 with venv: uv sets up a private Python $UV_PYTHON"
         uv=$(get_uv)
         export UV_PYTHON_INSTALL_DIR="$WORK/python"
-        "$uv" python install "$UV_PYTHON"
+        "$uv" python install --no-bin --no-registry "$UV_PYTHON"   # no shim in ~/.local/bin, no registry entry
         "$uv" venv --allow-existing --python "$UV_PYTHON" "$VENV"
         "$uv" pip install --python "$VENV/bin/python" --require-hashes -r "$REQ"
     fi

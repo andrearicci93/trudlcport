@@ -82,7 +82,7 @@ if (-not (Test-Path $Ready)) {
         Write-Host "No usable Python 3.12 - 3.14 (or its venv / pip failed): uv sets up a private Python $UvPython"
         $uv = Get-Uv
         $env:UV_PYTHON_INSTALL_DIR = Join-Path $Work 'python'
-        & $uv python install $UvPython; if ($LASTEXITCODE) { throw 'uv python install failed' }
+        & $uv python install --no-bin --no-registry $UvPython; if ($LASTEXITCODE) { throw 'uv python install failed' }
         & $uv venv --allow-existing --python $UvPython $Venv; if ($LASTEXITCODE) { throw 'uv venv failed' }
         & $uv pip install --python $VenvPy --require-hashes -r $Req; if ($LASTEXITCODE) { throw 'uv pip install failed' }
     }

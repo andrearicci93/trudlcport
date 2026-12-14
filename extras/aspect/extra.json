@@ -1,6 +1,8 @@
 {
  "id": "aspect",
  "name": "TruAspect",
+ "title": "Ultrawide support",
+ "description": "Plays at ultrawide and other wide resolutions with the right field of view, and fixes the menus, the PDA background and the aiming reticle that are stretched otherwise. Off by default.",
  "version": "1.0 (TruAspectVersion() string; D-4 v24g, last change to plugins/TruAspect at the pinned commit)",
  "category": "enhancement",
  "authors": [

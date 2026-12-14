@@ -5,7 +5,8 @@ The Xbox 360 costume packs `pack1.000` (Wetsuit Costume Pack: `dlc_costume_k`, `
 core does for `pack10` / `pack11`. No game bytes are shipped. `pack20` (`dlc_costume_l` / `m`) is not part of it.
 Levels as in `AGENTS.md`: **offline** = read from the data or the code, **in game** = seen, **hypothesis**.
 
-**Status: design + one prototype conversion. Not installable yet, not played.**
+**Status: the four outfits convert and pass the offline gate (section 4). Not installable yet (no kit entries, no
+installer switch), not played.**
 
 ## 1. What the packs hold [offline]
 
@@ -45,34 +46,78 @@ Each pack is a cdcEngine bigfile with 13 records (names from `work/generic/dlc_n
 | B176 | costume override table counter | yes |
 | B207 / B211 | 186 + 30 words from the base player chart oracle (Xbox 12647 / PC 850) | yes: every costume carries the full player chart |
 
-Most of these steps were run by scripts under `work/ws` (not in the repository). Porting them as one replayable recipe
-is the bulk of the work (section 6).
+Most of these steps were run by scripts under `work/ws` (not in the repository). `tools/costume_fixes.py` now replays
+them as rules (section 4).
 
-## 4. Prototype: `dlc_costume_k` [offline]
+## 4. Conversion recipe and results [offline, Mac M5, 2026-12-14]
 
-Gate: `tools/costume_pack_gate.py CAND_DIR REF_DIR` runs the per-file and per-overlay checks of `tools/dlc1_gate.py`
-(which cannot run on Windows) on each candidate DRM alone and compares it with reference costumes; a finding kind a
-candidate has more often than the worst reference is an EXCESS (exit 1).
+Recipe (each step a repository tool; the commands are in section 6):
 
-Reference = the six DLC 1 costumes of B320 (all six identical in every count):
+1. `tools/render_tables_build.py` - rebuilds `work/render/` (materials, shader libs, mesh / terrain tables). Three of
+   its tables had no generator ("Finding 28"); a second run gives the same 14 files byte for byte.
+2. `tools/convert_dlc.py OUT dlc_costume_<x>.drm` - 13 - 20 min per pack costume, about 20 s per DLC 1 costume.
+3. `tools/costume_fixes.py fix` - the structural fixes the core made to the DLC 1 costumes, as rules (B175 u16model,
+   B176 override, the player chart's state records, B90 texture 259, and the dtp_audit FP / IDR words).
+4. `tools/engine_walk_check.py --dir D --fix OUT` - anim event lists and animinfo counts (its fixers, proved on the
+   base pairs: 0 PC words changed).
+5. `tools/costume_fixes.py fix` again (nothing left to fix on all four) and `tools/wave_swap.py` (real audio).
+6. `tools/costume_pack_gate.py CAND ref6 --tree B320/mods`.
 
-| Check | b / c / e / f / j / o |
-|---|---|
-| struct (PC vs Xbox sections) | PC +1 section (texture 259 appended in B90), histogram +1 type-5 |
-| engine_walk_check | 34 `idref/nonlocal_5/info` (textures held by other DRMs) |
-| dtp_audit, model_point_fix, hinfo_audit, model_validate | 0 |
-| dlc_fix_scan | `analog` 1 |
-| animinfo_check | 5 `rec` (DTPs 1068 / 2330; the same 5 records in b, j and o, checked) |
+**Oracle (proof that the recipe reproduces the core).** The six DLC 1 costumes put through the same recipe equal the
+core's files (baseline B320) in every section - textures (incl. the appended 259), audio, materials, shader libs,
+meshes, DTPs - except:
 
-Gate controls: `dlc_costume_j` against the six -> PASS, exit 0; `doppelganger_casual` (B320, not a costume) against
-`j` -> EXCESS (type histogram, 100 + 120 engine-walk `crash` kinds, animinfo), exit 1. So the gate moves with its input.
+| Costume | Differences to B320 | Core step not in the recipe |
+|---|---|---|
+| b, c, e, o | 1 word of the player chart DTP (`+0x7584c`) | B211, oracle 12647 / 850 with shifted blocks |
+| f | the same word, 1 material (2 words), 2 / 3 shader libs | B83 / B133 / B271 shader fixes |
+| j | the same word, 1 material (9 words) | B41 MaterialParams |
 
-`dlc_costume_k` (pack1), `tools/convert_dlc.py` on the laptop (one core, BelowNormal): `dlc_generic.convert_drm` ran
-through **all sections without an error** (2 h 7 min CPU), then the run stopped where the PC shader libraries are
-added (`assemble_dlc.dlc_shader_src`): `work/render/pc_shader_sections.pkl` is not on this PC, and neither are its
-inputs (`dlc_shader_map.json`, `dlc_materials_pc.pkl`, `pairs_render.pkl`, built by `tools/pc_shader_sections.py`),
-nor on the LAN build PC. **No converted file exists yet**; the gate has not seen a candidate costume. Next run: on the
-machine that holds `work/render` (or after rebuilding those tables), then `costume_pack_gate.py`.
+The recipe needs none of these for the pack costumes: their materials that share an id with the core are byte-equal
+to it (`sameid`), and their chart is not a PC template (see "Not covered").
+
+**Gate** (`costume_pack_gate.py`, reference = the six DLC 1 costumes of B320, all six identical in every count: 34
+`nonlocal_5` info, `analog` 1, 5 animinfo `rec`, 0 elsewhere; `--tree` = same id -> same bytes over all of B320):
+
+| Costume | Gate | Sections (PC / Xbox) | Notes |
+|---|---|---|---|
+| `dlc_costume_k` (pack1) | PASS | 4264 / 4264 | new ids: 5 libs, 13 materials |
+| `dlc_costume_p` (pack1) | PASS | 4221 / 4221 | new ids: 9 libs, 17 materials |
+| `dlc_costume_a` (pack2) | PASS | 4168 / 4168 | new ids: 1 lib, 8 materials |
+| `dlc_costume_h` (pack2) | PASS | 4191 / 4192 | texture 259 appended; 2 shader libs fewer (two Xbox libs map to PC libs the DRM already has); new ids: 1 lib, 5 materials |
+
+All four: engine_walk 34 `nonlocal_5` info (as the reference), dtp_audit 0, model_point_fix 0, hinfo 0, animinfo 5
+`rec` (the reference's DTP 1068 records), model_validate 0, sameid 0. The new-material counts are the ones
+`docs/COSTUMES.md` predicted for an index without the costume packs (k 13, p 17, a 8, h 5); `work/idx_dlc.json` lists
+pack1 / pack2 after pack10 / pack11, so the core's records keep their order. The DLC 1 costumes through the same gate
+(as reconverted, without the core's later material fixes): b, c, e, o PASS; f, j EXCESS `sameid` (the B41 / B83
+materials) - as expected.
+
+Controls: `dlc_costume_j` vs the six -> PASS; `doppelganger_casual` -> EXCESS (exit 1); `dlc_costume_j` without the
+core's B41 material fix -> EXCESS `sameid:different_bytes_10` (exit 1). The gate moves with its input.
+
+What the fixes found in the pack costumes (k / p / a / h):
+
+| Step | k | p | a | h |
+|---|---|---|---|---|
+| u16model (u16 pairs) | 10 | 0 | 1212 | 1266 |
+| statechart (state record headers + transition lists, the chart DTP of 1 252 760 bytes) | 9162 | 9162 | 9162 | 9162 |
+| dtp_audit FP words / IDR ids | 667 / 111 | 605 / 127 | 582 / 158 | 582 / 158 |
+| evlist / animinfo (engine_walk_check fix) | 37 / 15 | 37 / 15 | 37 / 15 | 37 / 15 |
+| texture 259 appended | - | - | - | yes |
+| audio waves replaced | 556 | 496 | 493 | 493 |
+
+Before the fixes `k` failed the gate (37 + 1 engine-walk `crash` findings, 667 FP + 111 IDR, chart: 1404 of 1418 state
+records wrong); `docs/COSTUMES.md` expected about 118 crash candidates per pack costume.
+
+**Not covered (open):**
+- The player chart of the pack costumes (DTP 1 252 760 bytes, 1418 state records = base 12647) has no base pair of the
+  same size, so `dtp_audit` has no rule for its other words: only the state records are checked. On the DLC 1
+  costumes the core changed exactly one chart word by its 12647 / 850 oracle (B211); that oracle was not run on the
+  pack charts [hypothesis: words outside the state records may still be in the wrong byte order].
+- The core's shader fixes (B83 one lib per material, B133 / B271 native D3D9) were made on port-translated shaders;
+  the pack costumes use PC shader libs only (`pc_shader_sections`, new ids: k 5, p 9, a 1, h 1) [hypothesis: nothing
+  to fix; to confirm on the native D3D9 path].
 
 ## 5. Install design (proposal)
 
@@ -91,16 +136,17 @@ every source and result.
 - Gate before a release: `tools/costume_pack_gate.py` (section 4) PASS against the six DLC 1 costumes, plus the
   overlay gates of the chain on core + extra.
 
-## 6. Plan
+## 6. Commands (repository root, `main`; paths as in `tools/pairs.py` / `tools/convert_dlc.py`)
 
-0. Make `work/render` (PC shader tables) available on a build machine; convert `k` to the end (about 2 h CPU on
-   the laptop).
-1. Replay the DLC 1 costume steps of section 3 as repository tools on `k` until `costume_pack_gate.py` passes; then
-   `p`, `a`, `h` (about 2 h CPU each on the laptop, 75 - 90 min on the Mac).
-2. Audio: `wave_swap.py` with the pack as Xbox source.
-3. Build the kit entries; installer switch; DLC 1 and DLC 2 overlays checked with the four files present (same ids,
-   same libs: `gate_stesso_id`, `idref_selfcont`).
-4. In game (maintainer): see below.
+    python -I tools/render_tables_build.py                              # once: work/render/
+    python -I tools/convert_dlc.py OUT dlc_costume_k.drm                # also p, a, h
+    python -I tools/costume_fixes.py fix OUT/dlc_costume_k.drm S1/dlc_costume_k.drm
+    python -I tools/engine_walk_check.py --dir S1 --fix S2              # writes S2/dir/<file> when it fixes something
+    python -I tools/costume_fixes.py fix S2/dir/dlc_costume_k.drm S3/dlc_costume_k.drm --name dlc_costume_k.drm
+    python -I tools/wave_swap.py S3 FINAL dlc_costume_k.drm
+    python -I tools/costume_pack_gate.py FINAL REF6 --tree <core mods>  # REF6 = the six DLC 1 costumes of the core
+
+Next: kit entries and installer switch (section 5); the open points of section 4; in game (section 7).
 
 ## 7. To check in game (not done)
 

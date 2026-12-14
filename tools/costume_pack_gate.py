@@ -16,9 +16,12 @@ Checks per file (the file is copied alone into a temporary folder, so dir-level 
   hinfo_audit       check (VIOLATIONS)
   animinfo_check    BAD records (the tool prints at most 8)
   model_validate    words a model fix would change
+  sameid            (with --tree) ShaderLib / Material sections whose id is also in the tree must have the same bytes
+                    there, and every shader lib a material names (+0x28..+0x37) must be a section of the DRM
+                    (the rule of work/ws/shader4/gate_stesso_id.py: same id = same bytes in every DRM)
 
 Usage (repository root; the tools read work/generic, work/script, work/chain_aim, pc/ as dlc1_gate does):
-  python -I tools/costume_pack_gate.py CAND_DIR REF_DIR [--json OUT] [--keep TMP]
+  python -I tools/costume_pack_gate.py CAND_DIR REF_DIR [--tree MODS] [--json OUT] [--keep TMP]
 Nothing is written outside a temporary folder (and OUT).
 """
 import argparse
@@ -67,7 +70,46 @@ def struct_check(path):
     return out, notes
 
 
-def checks(path, tmp):
+def tree_index(tree):
+    """{(type, id): {md5 of data|reloc}} for ShaderLib (9) and Material (10) sections of every DRM under tree"""
+    import glob
+    import hashlib
+    import drm_write as DW
+    world = collections.defaultdict(set)
+    for p in glob.glob(os.path.join(tree, '**', '*.drm'), recursive=True):
+        try:
+            D = DW.read(open(p, 'rb').read(), 'le')
+        except Exception:
+            continue
+        for s in D.sections:
+            if s.type in (9, 10):
+                world[(s.type, s.id)].add(hashlib.md5(s.data + b'|' + s.reloc).hexdigest())
+    return world
+
+
+def sameid(path, world):
+    import hashlib
+    import struct
+    import drm_write as DW
+    D = DW.read(open(path, 'rb').read(), 'le')
+    have9 = {s.id for s in D.sections if s.type == 9}
+    out, new = collections.Counter(), collections.Counter()
+    for s in D.sections:
+        if s.type not in (9, 10):
+            continue
+        w = world.get((s.type, s.id))
+        if not w:
+            new[s.type] += 1
+        elif hashlib.md5(s.data + b'|' + s.reloc).hexdigest() not in w:
+            out['different_bytes_%d' % s.type] += 1
+        if s.type == 10:
+            for v in struct.unpack_from('<4I', s.data, 0x28):
+                if v and v not in have9:
+                    out['lib_missing'] += 1
+    return dict(out), 'new ids: %d libs, %d materials' % (new[9], new[10])
+
+
+def checks(path, tmp, world=None):
     """{tool: {kind: count}}, {tool: note}"""
     name = os.path.basename(path)
     d = os.path.join(tmp, os.path.splitext(name)[0])
@@ -127,6 +169,9 @@ def checks(path, tmp):
     w = sum(int(m.group(1)) for m in re.finditer(r'^\S+ DTP \d+ words fixed (\d+)', out, re.M))
     res['model_validate'] = {'words': w} if rc == 0 else {'tool_error': 1}
     notes['model_validate'] = '%ss' % sec
+
+    if world is not None:
+        res['sameid'], notes['sameid'] = sameid(one, world)
     return res, notes
 
 
@@ -135,8 +180,10 @@ def main():
     ap.add_argument('cand')
     ap.add_argument('ref')
     ap.add_argument('--json')
+    ap.add_argument('--tree', help='mods tree of the core (e.g. a baseline): same id = same bytes for libs / materials')
     ap.add_argument('--keep', help='use this folder for the per-file copies and keep it')
     a = ap.parse_args()
+    world = tree_index(a.tree) if a.tree else None
     tmp = a.keep or tempfile.mkdtemp(prefix='costume_gate_')
     try:
         files = {}
@@ -144,7 +191,7 @@ def main():
             for n in sorted(os.listdir(folder)):
                 if n.lower().endswith('.drm'):
                     print('[%s] %s ...' % (role, n), flush=True)
-                    res, notes = checks(os.path.join(folder, n), os.path.join(tmp, role))
+                    res, notes = checks(os.path.join(folder, n), os.path.join(tmp, role), world if role == 'cand' else None)
                     files[role, n] = res
                     for tool in res:
                         print('  %-18s %-40s %s' % (tool, json.dumps(res[tool], sort_keys=True)[:200], notes.get(tool, '')),

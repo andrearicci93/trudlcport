@@ -1,16 +1,20 @@
 # DLC 2 punch switch: the hit lands, then the game crashes in the primitive build
 
-Status: the crash and its call chain are **in game** (two runs) and **offline** (two identical dumps
-plus the code). The crashing record is **offline** the `dlc_fx_bloom` DTP 26699 record 3 read at the PC
-stride: the value is byte for byte the one the dump shows. That the switch's effect object is the bloom
-object is the remaining **hypothesis**: the dumps do not contain the process heap, so the loaded record
-could not be read back.
+Status: **verified in game** (2026-12-14). The crash and its call chain are **in game** (three runs, the
+third on the chain exe) and **offline** (three identical dumps plus the code). The crashing record is
+**offline** the `dlc_fx_bloom` DTP 26699 record 3 read at the PC stride: the value is byte for byte the
+one the dump shows. The bloom link is no longer a hypothesis: on the same exe and save, replacing only
+`dlc_fx_bloom.drm` with the B306 output (`12bf3fff…` -> `f89f1a9e…`) removes the crash and the three
+machine-room switches punch; the two final-room switches then needed the second target-point word of
+#109 (`dlc2_uo_capsuleadren_switch`, `71b4f0df…` -> `20a83397…`) and DLC 2 was played to the credits.
+The dumps still do not contain the process heap, so the loaded record could not be read back from them;
+the in-game A/B is what settles it.
 
 ## Result
 
 With the model-point word of PR #109 applied to `dlc2_uo_punch_switch` (DTP 25557, `+0x520`,
 `841a3236…` -> `50b4018e…`), Lara locks onto the switch and the punch connects. Within about one second
-the game freezes and then exits with an access violation. Two runs, two dumps, identical fault.
+the game freezes and then exits with an access violation. Three runs, three dumps, identical fault.
 
 The installed DRM was byte-identical to PR #109's "after" file (md5 `50b4018e…`), so this is not a bad
 patch: the target-point fix does exactly what the PR says. It exposes a **pre-existing data bug** that
@@ -112,22 +116,38 @@ The switch's own object-data DTP (24400) does have a correct list (`+0x34` count
 crash. The two other 0x28 reads in the bloom section that also land on a `1` (`k = 10`, `k = 14`) are
 past the 4-record list; index 3 is the in-range one.
 
-The installed `dlc_fx_bloom.drm` is `12bf3fff…`, the pre-B306 file. B306_leftovers (#75,
-`tools/model_reclist_stride_fix.py`) re-spaces this list to 0x28, widens the section 1 064 -> 1 080
-bytes, moves the later pointers, and was tested in game on 2026-12-11 (loads, no visible change).
+The `dlc_fx_bloom.drm` installed at the time of the crash runs was `12bf3fff…`, the pre-B306 file.
+B306_leftovers (#75, `tools/model_reclist_stride_fix.py`) re-spaces this list to 0x28, widens the
+section 1 064 -> 1 080 bytes and moves the later pointers; it was tested in game on 2026-12-11
+(loads, no visible change) and again on 2026-12-14, where it removed the crash.
 
 The dumps are Windows minidumps without the process heap (the record at `0x0574e180` is not present),
 so the loaded bloom bytes cannot be read back from them. The section has no relocations inside
 `0xa0..0x160`, so if the bloom object exists, the in-memory list is the file's list.
 
-## What is still to confirm
+## Confirmed in game (2026-12-14)
 
-1. Install the B306 data (RC1) or just the fixed bloom DRM, then punch the switch again. With the
-   re-spaced record, `+0x1c` is `0` and the node is skipped instead of dereferenced; the crash should
-   be gone.
-2. If it still crashes, log at `0x535cc0` the object, `[object+0x34]` count, `[object+0x38]` table,
-   the index and the selected record. That settles whether the object is the bloom object or a
-   runtime table that is not a DTP list.
+1. With the chain exe (`rebuild.py catena` on `main` `7d06a81`, md5 `c2b13f5f…`, stage 52; `exe_patches.py
+   check` reports profile `b318`) and the B289 bloom data, the same save and switch crash exactly as
+   above (`c0000005` at `005031ee`, `eax = 1`, bytes `8b 48 04`). Stages 38..45 are therefore not the
+   cause.
+2. Replacing only `dlc_fx_bloom.drm` with the B306 output (`12bf3fff…` -> `f89f1a9e…`, produced with
+   `tools/model_reclist_stride_fix.py`, byte-equal to the md5 of the B306 commit), nothing else changed:
+   no crash, and the three machine-room switches punched.
+3. The final room holds two instances of `dlc2_uo_capsuleadren_switch` (DTP 25840 `+0x51c`, the second
+   target-point word of #109, `71b4f0df…` -> `20a83397…`). Both carried the seg 1 / TYPE 0 word and were
+   not targetable at all; with the word both worked and DLC 2 was played to the credits.
+4. Afterwards the remaining 8 DRMs of #109 and the other 2 of B306 were applied on the same install;
+   every file reproduced the md5 of its step byte for byte (`356a5089`, `c09d128c`, `6392717c`,
+   `962f6f9f`, `82f6a2dc`, `f3a459b3`, `66a12bda`, `9ddf0087`, `66f47950`), and the model-point scan
+   reports 0 wrong words and the soundplex scan 0 wrong in 294 DRMs.
+
+B306 and #109 have to ship together: without #109 the punch does not connect (no crash), and without
+B306 the effect primitive crashes once it does. The white glow inside the punched column is visible
+with the #109 word and is cosmetic (another word of the switch file, not the bloom list).
+
+If a build with both steps ever crashes again, the same counter-check still applies: log at `0x535cc0`
+the object, `[object+0x34]` count, `[object+0x38]` table, the index and the selected record.
 
 ## Reproducing the checks
 

@@ -1,0 +1,126 @@
+{
+ "id": "skipintro",
+ "name": "TruSkipIntro",
+ "version": "0.1",
+ "category": "qol",
+ "default": "off",
+ "authors": [
+  {
+   "name": "andrearicci93",
+   "github": "andrearicci93",
+   "role": "plugin"
+  },
+  {
+   "name": "LukasKurthRocks",
+   "github": "LukasKurthRocks",
+   "role": "movie path analysis (TruQoL 0.1.2 SkipIntro)"
+  }
+ ],
+ "license": "MIT",
+ "source": {
+  "repo": "https://github.com/andrearicci93/trudlcport",
+  "commit": "3e9f52b27b6e506ca23ea4ce48691520946223d2",
+  "path": "extras/skipintro/src",
+  "asset": null,
+  "note": "this repository; the installer builds the .asi from that commit (extras/build_plugin.cmd skipintro TruSkipIntro)"
+ },
+ "exe": "steamless-56d1ce2d (sites identical in the stage-52 core exe)",
+ "tested": [
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f)",
+   "level": "offline",
+   "note": "sites and the movie path read statically; built with VS 2022 Build Tools (x86, /W4 /WX), no warnings; extras/maptest.c on the stage-52 image: hook installed, intro skipped, other movies passed on to 0x4a12b0; not run in game"
+  }
+ ],
+ "files": [
+  "TruSkipIntro.asi",
+  "TruSkipIntro.ini"
+ ],
+ "registry": [],
+ "profile": "TruSkipIntro.ini: Enabled=0 (off by default); Enabled=1 -> site 1 written after guards 2-6 match",
+ "coexistence": "TruAspect hooks the player entry 0x4a12b0 (UltrawideCrop): this plugin does not compare those bytes and calls 0x4a12b0 for every movie it does not skip, so both can be on (TruQoL 0.1.8 SkipIntro compared them and refused or clashed)",
+ "sites": [
+  {
+   "va": "0x77bc7b",
+   "len": 5,
+   "orig": "e83056d2ff",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "call 0x4a12b0 (video player) in PlayMovie -> call MovieHook (rel32 only); unskipped movies are passed on to 0x4a12b0",
+   "calls": [
+    "0x4a12b0"
+   ]
+  },
+  {
+   "va": "0x77bc60",
+   "len": 43,
+   "orig": "568b7424088b0685c0741e50e82f9becffe8aaa7e7ff8b066a0050e83056d2ff83c40c5ee9179becff5ec3",
+   "writes": false,
+   "when": "Enabled=1",
+   "what": "PlayMovie 0x77bc60 (guard; only caller 0x7a0cf5)"
+  },
+  {
+   "va": "0x7a0cf0",
+   "len": 12,
+   "orig": "8b44240c50e866affdff59c3",
+   "writes": false,
+   "when": "Enabled=1",
+   "what": "uigamedata native f21 -> call 0x77bc60, no result (guard)"
+  },
+  {
+   "va": "0x7af1f3",
+   "len": 7,
+   "orig": "68f00c7a006a15",
+   "writes": false,
+   "when": "Enabled=1",
+   "what": "binder 0x7af0c0: push 0x7a0cf0; push 0x15 (guard)"
+  },
+  {
+   "va": "0x77bbe0",
+   "len": 6,
+   "orig": "a0dae8fa00c3",
+   "writes": false,
+   "when": "Enabled=1",
+   "what": "front-end state getter mov al,[0xfae8da] (guard: the state MovieHook reads)"
+  },
+  {
+   "va": "0x5dae86",
+   "len": 13,
+   "orig": "51e814a906006a02e82d0d1a00",
+   "writes": false,
+   "when": "Enabled=1",
+   "what": "front-end state 1 handler: SetFrontEndState(2) by itself (guard)"
+  }
+ ],
+ "bss": [
+  {
+   "va": "0xfae8da",
+   "len": 1,
+   "writes": false,
+   "when": "Enabled=1",
+   "what": "front-end state byte (0 LegalScreens, 1 IntroMovie, 2 PressStart, ...)"
+  },
+  {
+   "va": "0xe7ed60",
+   "len": 4,
+   "writes": false,
+   "when": "Enabled=1",
+   "what": "main state (1 level, 2 level load, 9 outfit selection)"
+  },
+  {
+   "va": "0xa039b8",
+   "len": 1,
+   "writes": true,
+   "when": "Enabled=1, skipped movie",
+   "what": "player stop byte = 0 (the player's own entry write)"
+  },
+  {
+   "va": "0xa039dc",
+   "len": 2,
+   "writes": true,
+   "when": "Enabled=1, skipped movie",
+   "what": "player loop byte = loop, pause byte = 0 (the player's own entry writes)"
+  }
+ ]
+}

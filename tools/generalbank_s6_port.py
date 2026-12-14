@@ -48,6 +48,7 @@ member or none).
 Usage (from the repository root):
   python -I tools/generalbank_s6_port.py OUT_DIR --pc PC_GENERALBANK [--locmap LOCMAP_JSON] [--symbols FILE]
                                          [--converted FILE] [--rows 5|6] [--work DIR]
+                                         [--sym-twins FILE] [--sym-base FILE]
       OUT_DIR      new or empty folder; result OUT_DIR/generalbank.drm, log OUT_DIR/build_log.txt
       --pc         the PC generalbank.drm to port into (e.g. the one of your tree); read only
       --locmap     locmap_xbox_to_pc.json written by `tools/locals.py build` (Xbox TU string id -> PC string id);
@@ -63,6 +64,10 @@ Usage (from the repository root):
                    docs/data/symbol_twins.json): exact Xbox -> PC Symbols of the base script pairs before any guess.
                    Without it the converter's guess swaps look-alike names that script 6 uses (Xbox 550 / 551 = PC
                    553 / 552 by the twins; guessed the other way round in 45 words of 8:6)
+      --sym-base   run every step with TRUDLC_SYM_BASE=FILE (tools/dlc_generic.py opt-in, md5-checked; the chain step
+                   passes docs/data/symbol_base_gpda.json, as step GPDA does): the pinned Symbol base map instead of the
+                   Symbol part of the local work/generic/idmap.json. Without it a differently learned idmap leaves calls
+                   into script 63 unresolved and step 7 stops at the start-list count (+0x11b20)
   python -I tools/generalbank_s6_port.py check DRM [--rows 5|6]
       only step 8 on a finished file (read only)
 Exit: 0 = built and checked, 1 = a step failed or a word differs, 2 = usage.
@@ -231,7 +236,7 @@ def main(argv):
         return 1 if check(argv[1], rows) else 0
     pc, locmap = arg(argv, '--pc'), arg(argv, '--locmap')
     symbols, converted, work = arg(argv, '--symbols'), arg(argv, '--converted'), arg(argv, '--work')
-    twins = arg(argv, '--sym-twins')
+    twins, sym_base = arg(argv, '--sym-twins'), arg(argv, '--sym-base')
     if len(argv) != 1 or not pc:
         print('need OUT_DIR and --pc (unknown or missing: %s)\n  see: python -I tools/generalbank_s6_port.py '
               '--help' % ' '.join(argv))
@@ -240,7 +245,7 @@ def main(argv):
         import dlc_generic as DG
         locmap = DG.locmap_path()
     for path, what in ((pc, '--pc'), (locmap, '--locmap'), (symbols, '--symbols'), (converted, '--converted'),
-                       (twins, '--sym-twins')):
+                       (twins, '--sym-twins'), (sym_base, '--sym-base')):
         if path and not os.path.isfile(path):
             print('%s not found: %s' % (what, path))
             return 2
@@ -252,7 +257,8 @@ def main(argv):
     os.makedirs(outdir, exist_ok=True)
     os.makedirs(steps_dir, exist_ok=True)
     out = os.path.join(outdir, 'generalbank.drm')
-    env = dict(os.environ, TRUDLC_SYM_TWINS=os.path.abspath(twins)) if twins else None
+    pins = {k: os.path.abspath(v) for k, v in (('TRUDLC_SYM_TWINS', twins), ('TRUDLC_SYM_BASE', sym_base)) if v}
+    env = dict(os.environ, **pins) if pins else None
     with open(os.path.join(outdir, 'build_log.txt'), 'a', encoding='utf-8') as log:
         log.write('=== generalbank_s6_port %s pc %s (md5 %s) rows %d sym-twins %s\n'
                   % (time.strftime('%Y-%m-%d %H:%M:%S'), pc, md5(pc), rows, twins or '-'))

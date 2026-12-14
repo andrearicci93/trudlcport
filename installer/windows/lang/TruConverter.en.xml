@@ -1,0 +1,143 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Window texts of the trudlcport converter (Show-TruConverter.ps1). REFERENCE LANGUAGE: this file is complete and
+  decides which keys exist. Another language = a copy named TruConverter.<code>.xml (code = two letters, e.g. fr) with
+  the texts translated; no code change, the window offers every file it finds as a flag. A key missing in another
+  language shows the English text and writes one "missing key" line into the window log.
+  Placeholders {0}, {1}, ... must stay the same in every language. A line break is written as &#10;.
+  Flag: <flag stripes="horizontal|vertical" colors="#RRGGBB #RRGGBB ..."/> or <flag pattern="union-jack"/>; without a
+  flag the button shows the language code.
+  Build steps: one key Step.<id> per step id of converter\steps.psd1 (a step without it shows the English title of the
+  step file); Chain.<state> are the states of a step.
+  Check all files against this one: powershell -NoProfile -File Show-TruConverter.ps1 -CheckLanguages
+-->
+<language code="en" name="English" reference="true">
+  <flag pattern="union-jack"/>
+  <text key="Title">trudlcport converter</text>
+  <text key="Subtitle">Xbox 360 DLCs for Tomb Raider: Underworld on PC - check, set up the tools, build and install (working name)</text>
+  <text key="GameLabel">Game folder</text>
+  <text key="GameConfirm">confirmed</text>
+  <text key="DlcLabel">DLC folder</text>
+  <text key="WorkLabel">Work folder (optional)</text>
+  <text key="Browse">Choose...</text>
+  <text key="ToolsHeader">Tools</text>
+  <text key="LogHeader">Log</text>
+  <text key="SummaryHeader">Summary</text>
+  <text key="ColItem">Item</text>
+  <text key="ColState">State</text>
+  <text key="ColDetail">Detail</text>
+  <text key="Check">Check</text>
+  <text key="Verify">Verify install</text>
+  <text key="Restore">Restore</text>
+  <text key="Apply">Apply</text>
+  <text key="Close">Close</text>
+  <text key="StepsHeader">Build steps</text>
+  <text key="ColStep">Step</text>
+  <text key="Chain.pending">waiting</text>
+  <text key="Chain.running">running</text>
+  <text key="Chain.done">done</text>
+  <text key="Chain.failed">failed</text>
+  <text key="Chain.blocked">blocked</text>
+  <text key="Chain.skipped">skipped</text>
+  <text key="Chain.planned">planned</text>
+  <text key="Chain.todo">not built yet</text>
+  <text key="Step.dlc-files">DLC packages: md5 of pack10 / pack11</text>
+  <text key="Step.game-files">PC game files: sizes</text>
+  <text key="Step.exe-source">tru.exe: copy the original</text>
+  <text key="Step.exe-steamless">tru.exe: Steamless (Steam)</text>
+  <text key="Step.exe-gog">tru.exe: GOG exe normalised</text>
+  <text key="Step.exe-unpacked">tru.exe: Steamless output found</text>
+  <text key="Step.exe-port">tru.exe: port exe (LAA + crash guards)</text>
+  <text key="Step.exe-title-update">tru.exe: DLC 2 title-update code</text>
+  <text key="Step.dlc-pc-copy">DLC files: parts from the PC archives</text>
+  <text key="Step.dlc-audio">DLC files: audio</text>
+  <text key="Step.dlc-mesh-tables">Mesh tables from the PC game</text>
+  <text key="Step.dlc-anim-mesh">DLC files: animations and meshes</text>
+  <text key="Step.dlc-menu-images">DLC files: menu images</text>
+  <text key="Step.dlc-shaders">DLC files: shader libraries</text>
+  <text key="Step.dlc-assemble">DLC files: build mods\</text>
+  <text key="Step.kit-check">Old release kit: check</text>
+  <text key="Step.credits-dlc1">End credits DLC 1</text>
+  <text key="Step.credits-dlc2">End credits DLC 2</text>
+  <text key="Step.install">Install into the game folder</text>
+  <text key="Step.install-verify">Check the installed files</text>
+  <text key="Step.install-verify-upstream">Check with install_dlc.py --verify</text>
+  <text key="ToolButton">Install / Path</text>
+  <text key="MenuInstall">Install (on Apply)</text>
+  <text key="MenuPath">Use a path...</text>
+  <text key="MenuSkip">Skip</text>
+  <text key="MenuAsk">Ask during Apply</text>
+  <text key="ChoiceAsk">Apply: ask</text>
+  <text key="ChoiceInstall">Apply: install</text>
+  <text key="ChoiceSkip">Apply: skip</text>
+  <text key="ChoicePath">Apply: path</text>
+  <text key="State.ready">ready</text>
+  <text key="State.missing">missing</text>
+  <text key="State.warning">warning</text>
+  <text key="State.info">info</text>
+  <text key="State.none">not checked</text>
+  <text key="Tool.Python">Python</text>
+  <text key="Tool.Packages">Python packages</text>
+  <text key="Tool.Ffmpeg">ffmpeg</text>
+  <text key="Tool.Steamless">Steamless</text>
+  <text key="Tool.RadVideo">RAD Video Tools (credits)</text>
+  <text key="Tool.ModLoader">ModLoader</text>
+  <text key="Idle">Ready. "Check" changes nothing.</text>
+  <text key="Searching">Looking for the game (Steam, GOG) ...</text>
+  <text key="Running">running</text>
+  <text key="Finished">finished, exit code {0}</text>
+  <text key="Failed">Error: {0}</text>
+  <text key="VerdictReady">READY - ready {0}, missing {1}, warning {2}</text>
+  <text key="VerdictMissing">NOT READY: something is missing - ready {0}, missing {1}, warning {2}</text>
+  <text key="Stopped"> (stopped by the user)</text>
+  <text key="GameFound">found: {0}</text>
+  <text key="GameNone">no Steam or GOG install found - choose the folder</text>
+  <text key="GameUnconfirmed">Game folder not confirmed: the converter asks during the run.</text>
+  <text key="ApplyConfirm">Apply installs missing tools as chosen per row (winget, GitHub release, Python packages into a venv in the work folder) and runs the build steps in the work folder. Before anything goes into the game folder you are asked again; every replaced file is kept with a time suffix, "Restore" undoes it. Go on?</text>
+  <text key="ChoiceQuestion">{0} is missing.&#10;&#10;Yes = install, No = skip, Cancel = stop.&#10;(Choose a path before Apply with the button of the row.)</text>
+  <text key="QuestionTitle">Question of the converter</text>
+  <text key="CloseBusy">A run is still active. Close anyway? Running installs (winget, pip) are not ended.</text>
+  <text key="EngineMissing">Invoke-TruConverter.ps1 is missing next to this script: {0}</text>
+  <text key="NeedSta">Please start the window with -STA:&#10;&#10;powershell.exe -NoProfile -STA -File "{0}"</text>
+  <text key="ThemeToDark">Dark mode</text>
+  <text key="ThemeToLight">Light mode</text>
+  <text key="Diagnose">Troubleshooting</text>
+  <text key="DiagnoseTip">Collects a troubleshooting report (system, game folder, saves, crashes, frame rate while the game runs) and a zip to send. Changes nothing.</text>
+  <text key="DiagnoseOpen">Open folder</text>
+  <text key="DiagnoseCamera">The game is running: switch to it now and move the camera the whole time (the report records the game window for 15 s).</text>
+  <text key="DiagnoseDone">Report: {0}</text>
+  <text key="ExtrasHeader">Extras (optional)</text>
+  <text key="ExtrasCheck">Check</text>
+  <text key="ExtrasInstall">Install</text>
+  <text key="ExtrasVerify">Verify</text>
+  <text key="ExtrasRemove">Remove</text>
+  <text key="ExtrasFound">{0} extra(s): tick to choose; "Check" tests them against the installed tru.exe.</text>
+  <text key="ExtrasNone">No extras found in {0} (they come with the repository state that has the extras folder).</text>
+  <text key="ExtrasNoneSelected">Tick at least one extra first.</text>
+  <text key="ExtrasDefaultOn">default: on</text>
+  <text key="ExtrasDefaultOff">default: off</text>
+  <text key="ExtrasTipTested">Tested (as the manifest says):</text>
+  <text key="ExtrasTipSource">Source:</text>
+  <text key="ExtrasTipFiles">Files next to tru.exe:</text>
+  <text key="ExtrasTipPayload">Download of the plugin files (source.asset): not built yet.</text>
+  <text key="ExtrasBy">by {0}, licence {1}; {2}</text>
+  <text key="ExtrasTipAuthor">Author:</text>
+  <text key="ExtrasCheatHeader">Cheats (never on by default)</text>
+  <text key="ExtraCategory.parity">as on Xbox</text>
+  <text key="ExtraCategory.qol">comfort</text>
+  <text key="ExtraCategory.cheat">cheat</text>
+  <text key="ExtraCategory.enhancement">enhancement</text>
+  <text key="ExtraState.none">not checked</text>
+  <text key="ExtraState.released">released</text>
+  <text key="ExtraState.blocked">blocked</text>
+  <text key="ExtraState.unchecked">not checkable</text>
+  <text key="ExtraState.installed">installed</text>
+  <text key="ExtraState.notinstalled">not installed</text>
+  <text key="ExtraState.removed">removed</text>
+  <text key="ExtraState.ok">files OK</text>
+  <text key="ExtraState.changed">changed</text>
+  <text key="ExtraState.planned">planned</text>
+  <text key="ExtraState.todo">not built yet</text>
+  <text key="ExtraState.refused">refused</text>
+  <text key="ExtraState.broken">manifest broken</text>
+</language>

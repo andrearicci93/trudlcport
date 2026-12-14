@@ -1,0 +1,128 @@
+{
+ "id": "dof",
+ "name": "TruDoF",
+ "title": "Xbox 360 depth of field",
+ "description": "Out-of-focus areas blur with the Xbox 360 radius instead of the much weaker PC one. Off by default; it switches on the game's own full-screen effects and depth of field settings (Windows registry).",
+ "version": "0.1.1",
+ "category": "qol",
+ "default": "off",
+ "authors": [
+  {
+   "name": "andrearicci93",
+   "github": "andrearicci93",
+   "role": "plugin and depth-of-field analysis"
+  }
+ ],
+ "license": "MIT",
+ "source": {
+  "repo": "https://github.com/andrearicci93/trudlcport",
+  "commit": "0b70d3b9a7702a444f2b37b57065c75a1ca7c2be",
+  "path": "extras/dof/src",
+  "asset": null,
+  "note": "this repository; the installer builds the .asi from that commit (extras/build_plugin.cmd dof TruDoF)"
+ },
+ "exe": "steamless-56d1ce2d (sites identical in the stage-52 core exe)",
+ "tested": [
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f)",
+   "level": "offline",
+   "note": "gates and radius read statically; Xbox constant 2.0 in the base default.xex (0x82053830) and in the title update (0x82053804), same code in both (xbox_dof_check.py PASS); the Xbox maps the radius to a Gaussian kernel, the PC to pyramid levels, so 2.0 is not proven to match the Xbox look on the PC; built with VS 2022 Build Tools (x86, /W4 /WX), no warnings; extras/maptest.c on the stage-52 image: operand -> RadiusScale, refused outside (0, 4]; not run in game"
+  }
+ ],
+ "files": [
+  "TruDoF.asi",
+  "TruDoF.ini"
+ ],
+ "registry": [
+  {
+   "key": "HKCU\\Software\\Crystal Dynamics\\Tomb Raider: Underworld\\Graphics",
+   "name": "EnableFullscreenEffects",
+   "type": "REG_DWORD",
+   "value": 1,
+   "why": "post-effect manager and the effect update need it (device manager +0x181)"
+  },
+  {
+   "key": "HKCU\\Software\\Crystal Dynamics\\Tomb Raider: Underworld\\Graphics",
+   "name": "EnableDepthOfField",
+   "type": "REG_DWORD",
+   "value": 1,
+   "why": "effect update and its textures need it (+0x182)"
+  },
+  {
+   "key": "HKCU\\Software\\Crystal Dynamics\\Tomb Raider: Underworld\\Graphics",
+   "name": "DisableNonPow2Textures",
+   "type": "REG_DWORD",
+   "value": 0,
+   "why": "with 1 the post-effect manager is not created (+0x18d)"
+  }
+ ],
+ "profile": "TruDoF.ini: Enabled=0 (off by default); Enabled=1 -> site 1 written after guards 2-3 match; the registry values apply with the extra installed, with or without Enabled; Probe=1 (diagnostic, independent of Enabled) -> sites 4-6, log only",
+ "sites": [
+  {
+   "va": "0x517559",
+   "len": 19,
+   "orig": "d94424088bc6dc0dc0308400d99e301300005e",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "effect ctor tail fld [esp+8]; mov eax,esi; fmul qword [0x8430c0]; fstp [esi+0x1330]; pop esi -> fmul operand (4 bytes at 0x517561) = &RadiusScale"
+  },
+  {
+   "va": "0x8430c0",
+   "len": 8,
+   "orig": "000000000000e83f",
+   "writes": false,
+   "when": "Enabled=1",
+   "what": "double 0.75, the PC radius scale (guard; not written, other code may read it)"
+  },
+  {
+   "va": "0x517948",
+   "len": 12,
+   "orig": "d947208b5710d88a30130000",
+   "writes": false,
+   "when": "Enabled=1",
+   "what": "draw: fld [edi+0x20]; mov edx,[edi+0x10]; fmul [edx+0x1330] - the radius times the scale (guard)"
+  },
+  {
+   "va": "0x517d60",
+   "len": 6,
+   "orig": "568bf1803e00",
+   "writes": true,
+   "when": "Probe=1",
+   "what": "post-effect manager apply record (push esi; mov esi,ecx; cmp byte [esi],0) -> jmp probe stub (counts, manager byte, record flag +0x130e)",
+   "calls": [
+    "0x517d66"
+   ]
+  },
+  {
+   "va": "0x516e70",
+   "len": 7,
+   "orig": "5156578b7c2410",
+   "writes": true,
+   "when": "Probe=1",
+   "what": "DoF effect update (push ecx/esi/edi; mov edi,[esp+10h]) -> jmp probe stub (gates: record +0x130e, device manager +0x182 / +0x181)",
+   "calls": [
+    "0x516e77"
+   ]
+  },
+  {
+   "va": "0x5177e0",
+   "len": 6,
+   "orig": "558bec83e4f0",
+   "writes": true,
+   "when": "Probe=1",
+   "what": "DoF draw, vtable 0x849c14 (push ebp; mov ebp,esp; and esp,-16) -> jmp probe stub (radius = [this+0x20] * [effect+0x1330])",
+   "calls": [
+    "0x5177e6"
+   ]
+  }
+ ],
+ "runtime": [
+  {
+   "base": "PCColorDOFEffect (vtable 0x849c2c), two per post-effect manager",
+   "offset": "0x1330",
+   "what": "radius scale = RadiusScale * min(1, sqrt(width / 1280)) instead of 0.75 * ..., written by the game's own constructor",
+   "when": "Enabled=1"
+  }
+ ]
+}

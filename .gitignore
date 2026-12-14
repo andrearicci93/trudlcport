@@ -11,3 +11,8 @@ __pycache__/
 work/baseline/
 trudlc.settings.json
 out/
+
+# build outputs of the extras plugins (binaries are never committed)
+build/
+*.asi
+*.obj

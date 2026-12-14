@@ -1,0 +1,23 @@
+{
+ "id": "motionblur",
+ "name": "TruMotionBlur",
+ "version": "0.1 (probe: log only, no rendering change)",
+ "category": "parity",
+ "authors": [{"name": "Andrea Ricci", "github": "andrearicci93", "role": "findings, shaders and plugin"}],
+ "license": "MIT",
+ "source": {"repo": "https://github.com/andrearicci93/trudlcport", "commit": "f9bb8c0cb820c6fb42062e027358496bf6183c4a", "path": "extras/motionblur/src", "asset": null, "note": "source in this repository"},
+ "exe": "steamless-56d1ce2d",
+ "tested": [
+  {"build": "steam", "core": "-", "level": "offline", "note": "sites compared with the Steamless exe; GateStub stack test (x86); not run in game"}
+ ],
+ "files": ["TruMotionBlur.asi", "TruMotionBlur.ini"],
+ "registry": [],
+ "sites": [
+  {"va": "0x5bbbd5", "len": 5, "orig": "83c40c6a00", "writes": true, "when": "always", "what": "add esp,0Ch / push 0 before RenderModelInstance slot 0x34 (SetMotionBlur) in InstanceDrawable::Draw -> call GateStub (pushes 0 unless ApplyFlag=1)"},
+  {"va": "0x5bbe2a", "len": 5, "orig": "83c40c6a00", "writes": true, "when": "always", "what": "the same for attachments"},
+  {"va": "0x5bfe00", "len": 10, "orig": "8a442404a238a88a00c3", "writes": true, "when": "always", "what": "NtGlobalEffect bool setter (byte 0x8aa838) -> jmp logger that stores the same byte"},
+  {"va": "0x50f4a0", "len": 9, "orig": "83ec0c8b15e475ad00", "writes": true, "when": "always", "what": "PCModelDrawable per-pass draw prologue -> jmp detour (counts flagged batches)", "calls": ["0x50f4a9"]},
+  {"va": "0x5269b0", "len": 5, "orig": "0fb754240c", "writes": true, "when": "always", "what": "SetVertexShaderConstantF wrapper prologue -> jmp detour (skin palette size)", "calls": ["0x5269b5"]},
+  {"va": "0x512f30", "len": 5, "orig": "a1e475ad00", "writes": true, "when": "always", "what": "scene list 0x400 prologue -> jmp detour (per-frame summary, DepthBuffer check)", "calls": ["0x512f35"]}
+ ]
+}

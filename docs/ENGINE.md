@@ -822,6 +822,24 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | In game | rings drawn flat yellow before the rule; with the rule the DLC 1 grapple rings look like the base game's rings (tested in game 2026-10-30, our build) | in game |
 | Not covered | the switch rings of `dlc1_uo_bend_switches` (pillory) are other materials and not part of this rule | offline |
 
+### 17.5 Per-object motion blur (Xbox render pass 0x10, missing on PC)
+
+The Xbox draws flagged characters and weapons a second time in pass 0x10, stretched back along their motion, and blurs
+them against a resolved copy of the scene. The PC has the setters and the data flag but no pass. Shaders of the
+`motionblur` extra: `tools/motion_blur_shaders.py` (own assembly, proven equal to the Xbox shaders).
+
+| Item | Xbox / PC | Level |
+|---|---|---|
+| Who | `InstanceDrawable::Draw` (Xbox `0x82276fe0`, PC `0x5bba90`) calls `RenderModelInstance` slot `0x34` (SetMotionBlur, Xbox `0x8219cbc0`, PC `0x4f55b0`) before the draw, again for attachments. Xbox argument = `G1 && !G2 && [gameTracker+0x138] == 0 && (flags & 0x80)`; PC: constant `push 0` at `0x5bbbd8` and `0x5bbe2d`. Retail exe: same code (`0x8227a200`) | offline (code) |
+| Object flag | `flags` = u32 `[[instance+0x10]+0]+8` = word `+8` of the object's root DTP (type-11 section `+0`), bit 7. Set on 43 / 794 base objects (Lara's costumes, enemies, weapons, PDA / binoculars / flashlight, motorcycle), identical in the PC base data; DLC: costumes, doppelganger, knight / viking thralls, DLC weapons; kept by the converter | offline (data) |
+| Switches | `G1` = byte `0x827548b2`, 0 at boot, set only by script native `NtGlobalEffect` method #16 (handler `0x824a4858`, table `0x824a4338`); PC: the last bool method of the `NtGlobalEffect` wrappers (`0x798970` -> `0x5bfe00`) writes byte `0x8aa838` (init 1) that nothing reads. `G2` = byte `0x829bffd8` (zeroes a time step: paused); `[gameTracker+0x138]` (PC `0xe7f1c0`): an active sequence object | offline (code); meanings: hypothesis |
+| Extras block | 0x90 bytes, allocated by the setters: `+0x88` enable, `+0x84` strength (default 1.0, slot `0x38`, PC `0x4f5620`), `+0x80` (default 0, slot `0x44`, PC `0x4f56a0`) | offline (code) |
+| Pass | post block `0x821c3280`: textures s12 = resolved colour, s13 = depth; `VelocityScale` (PS c5) = (RT width / 2, -height / 2); render state = the opaque scene's (z test, z func as the opaque pass, z write on, no blend, no alpha test: blend mode 0 of `0x821caa80`); then list 0x10, then list 0x400. Per draw (`0x821b97d8` case 0x10): VS c160 `MotionBlurStrength` = min(1, 1 / (30 dt)) * extras `+0x84` (dt at renderer `+0xfa40`); rigid batches get the previous world matrix (block `[drawable+0x20]+0x40`) in VS c0-c3 | offline (code) |
+| VS | rigid `0x82742858`: p = world now, q = world one frame ago, cur = ViewProject(p), prev = PrevViewProject(q), full = cur + s (prev - cur); oPos = dot(world normal, p - q) > 0 ? cur : full; oT0 = (cur.xy / cur.w - full.xy / full.w, cur.z, cur.w). Skinned `0x82742bb0`: bone palette by vertex fetch (constant 93, 32 dwords per bone: current rows at dwords 0 / 4 / 8, previous rows at 16 / 20 / 24), same tail. `0x827433f8` / `0x82743594`: degenerate (formats not blurred) | offline (rigid: proven against the Xbox shader; skinned: read from the code) |
+| PS | `0x82743a9c`: P = pixel, v = oT0.xy * VelocityScale / 16; out = sum a_k (16 - k) / 16 C(P + k v) / sum a_k (16 - k) / 16 over k = 0 .. 15, unnormalised fetches at (pos + 0.5) / size; a_0 = 1, a_k = W(D(P + k v)) > oT0.w - 100 with W(d) = 1 / max(d DepthToW.x + DepthToW.y, 1e-6) | offline (proven against the Xbox shader) |
+| PC model draw | `0x50f4a0` = twin of `0x821b97d8` (passes 1, 2, 0x80, 0x200, 0x400, 0x800; no 0x10). Every model goes through the skin palette: `0x50f0e0` uploads, per batch, `SkinMatrices` VS c85 + 4 per bone (rows 0 - 2 of the bone's world matrix; at most 42 bones) from the instance matrix block (count `+0`, 4x4 matrices from `+4`) and the batch's bone list; no previous matrices exist. Model VS input: SHORT4 normal decoded as (floor(v / 256) + 128) / 127 - 128 / 127, blend indices x 255 + 0.5, up to 4 weights | offline (code, PC shader libs) |
+| Insertion point | Xbox draws 0x10 right before 0x400; PC `PCScene::Draw 0x5150e0` calls the 0x400 list in `0x512f30` | offline (code) |
+
 ## 18. Sound
 
 ### 18.1 SoundPlex Wave leaves

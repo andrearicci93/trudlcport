@@ -105,6 +105,8 @@
   <text key="DiagnoseTip">Collects a troubleshooting report (system, game folder, saves, crashes, frame rate while the game runs) and a zip to send. Changes nothing.</text>
   <text key="DiagnoseOpen">Open folder</text>
   <text key="DiagnoseCamera">The game is running: switch to it now and move the camera the whole time (the report records the game window for 15 s).</text>
+  <text key="GameRunning">The game is running from the game folder: the installer asks whether to close it before it writes there.</text>
+  <text key="GameClosing">Closing the game (as its window would), waiting up to 15 s ...</text>
   <text key="DiagnoseDone">Report: {0}</text>
   <text key="ExtrasHeader">Extras (optional)</text>
   <text key="ExtrasCheck">Check</text>

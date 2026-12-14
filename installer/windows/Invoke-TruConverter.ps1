@@ -44,6 +44,14 @@
     folder, python), so the Python tools started later by hand find the same folders. Other keys of an existing file
     stay as they are; the file before the change is kept as trudlc.settings.json.before_trudlcport_<time>.
 
+    The running game: before the game folder is written (install, restore, extras install / remove), a tru.exe that
+    runs from that folder is closed after a question (as its window would close, up to 15 s with a line every 3 s);
+    only if it still runs, a second question ends exactly that PID with Stop-Process. No other process is touched: a
+    tru.exe of another folder is only reported, one whose path cannot be read is reported and nothing is written.
+    -WhatIf only says it. The installer's own tool processes (winget, pip, Python) keep their rule: a silent or slow
+    one is reported, never ended. Test mode: the game process is simulated by the mock ("gameProcess"), a real one is
+    never closed or ended.
+
     The Python side stays as it is: every Python tool (scripts/install_dlc.py, the guards of scripts/build_exe.sh,
     tools/mesh_tables_build.py, ...) runs as its own process with a log, its exit code and a watchdog; this script
     only finds the tools, asks, starts, checks and records.
@@ -198,7 +206,8 @@
     confirms files without a source sum. Never accepts a source SHA-256 mismatch.
 .PARAMETER TestMock
     Tests only: a JSON file that replaces winget, the GitHub API, downloads and answers ("testGameRoots": the only
-    folders a test run may write into).
+    folders a test run may write into; "gameProcess": a simulated running tru.exe with pid, path, closes,
+    forceWorks; "confirm": closegame / forcegame answer the two questions).
 .PARAMETER Trace
     PowerShell line trace (Set-PSDebug -Trace 1).
 .PARAMETER WhatIf

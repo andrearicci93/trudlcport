@@ -94,6 +94,8 @@
   <text key="DiagnoseTip">Raccoglie un rapporto per la risoluzione dei problemi (sistema, cartella del gioco, salvataggi, crash, frame rate a gioco avviato) e uno zip da inviare. Non modifica nulla.</text>
   <text key="DiagnoseOpen">Apri cartella</text>
   <text key="DiagnoseCamera">Il gioco è avviato: passa ora al gioco e muovi la telecamera per tutto il tempo (il rapporto registra la finestra del gioco per 15 s).</text>
+  <text key="GameRunning">Il gioco è avviato dalla cartella del gioco: l'installer chiede se chiuderlo prima di scriverci.</text>
+  <text key="GameClosing">Chiusura del gioco (come dalla sua finestra), attesa fino a 15 s ...</text>
   <text key="DiagnoseDone">Rapporto: {0}</text>
   <text key="ExtrasHeader">Extra (opzionali)</text>
   <text key="ExtrasCheck">Verifica</text>

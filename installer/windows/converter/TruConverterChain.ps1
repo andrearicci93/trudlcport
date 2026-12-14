@@ -839,9 +839,144 @@ function Get-TruInstallRefusal {
     # test mode (-TestMock): only test game folders (engine, Get-TruTestWriteRefusal)
     $TestRefusal = Get-TruTestWriteRefusal -Path $Game
     if ($TestRefusal) { return $TestRefusal }
-    $Running = @(Get-Process -Name 'tru' -ErrorAction SilentlyContinue)
-    if ($Running.Count) { return ('the game is running (tru.exe, PID {0}): close it first; the converter ends no process' -f (@($Running | ForEach-Object { $_.Id }) -join ', ')) }
+    return (Close-TruRunningGame -Game $Game)
+}
+
+# ---- the running game (tru.exe of the chosen game folder) ----------------------------------------------------------
+# Before the game folder is written (install, restore, extras install / remove), a tru.exe that runs FROM THAT FOLDER
+# is closed after a question: CloseMainWindow, then up to $GameCloseSeconds of waiting; only if it still runs, a second
+# question, then Stop-Process of exactly that PID. No other process is ever touched: a tru.exe of another folder is
+# only reported, one whose path cannot be read is reported and stops the change. The installer's own tool processes
+# (winget, pip, Python) keep their rule: reported, never ended. Test mode (-TestMock): the process part is simulated by
+# the mock ("gameProcess"); a real process is never closed or ended there (safety catch in Close-TruGameWindow /
+# Stop-TruGameProcess).
+function Get-TruGameCloseSeconds { return 15 }
+
+function Close-TruRunningGame {
+    # '' = nothing runs from the game folder (any more); else the reason not to write
+    param([string]$Game)
+    foreach ($Process in @(Get-TruGameProcesses)) {
+        $Why = Close-TruGameProcess -Process $Process -Game $Game
+        if ($Why) { return $Why }
+    }
     return ''
+}
+
+function Get-TruGameProcesses {
+    # every running tru.exe as Id / Path ('' = not readable) / Real / Process; in test mode also the simulated one of
+    # the mock (section "gameProcess": pid, path relative to the mock or '' for "not readable", closes, forceWorks)
+    $List = New-Object System.Collections.Generic.List[object]
+    foreach ($Process in @(Get-Process -Name 'tru' -ErrorAction SilentlyContinue)) {
+        $List.Add([pscustomobject]@{ Id = $Process.Id; Path = (Get-TruProcessPath -Process $Process); Real = $true; Process = $Process; Mock = $null })
+    }
+    $Simulated = Get-TruMockGameProcess
+    if ($Simulated) { $List.Add($Simulated) }
+    return $List.ToArray()
+}
+
+function Get-TruProcessPath {
+    param([System.Diagnostics.Process]$Process)
+    try {
+        if ($Process.Path) { return [string]$Process.Path }
+        return [string]$Process.MainModule.FileName
+    }
+    catch { return '' }
+}
+
+function Get-TruMockGameProcess {
+    # the simulated tru.exe of the mock, unless it was closed in this run already
+    if (!(Test-TruMockActive)) { return $null }
+    $Mock = Get-TruMockValue 'gameProcess'
+    if (!$Mock) { return $null }
+    if (!(Test-Path variable:Script:MockGameClosed)) { $Script:MockGameClosed = @{} }
+    $ProcessId = [int]$Mock.pid
+    if ($Script:MockGameClosed.ContainsKey($ProcessId)) { return $null }
+    $Path = if ([string]$Mock.path) { Resolve-TruMockPath ([string]$Mock.path) } else { '' }
+    return [pscustomobject]@{ Id = $ProcessId; Path = $Path; Real = $false; Process = $null; Mock = $Mock }
+}
+
+function Test-TruSameGameFolder {
+    param([string]$ExePath, [string]$Game)
+    $ExeFolder = [IO.Path]::GetFullPath((Split-Path -Parent $ExePath)).TrimEnd('\')
+    return ($ExeFolder -ieq [IO.Path]::GetFullPath($Game).TrimEnd('\'))
+}
+
+function Close-TruGameProcess {
+    # one tru.exe: another folder = report only; not readable = stop; from the game folder = question, close, maybe force
+    param([pscustomobject]$Process, [string]$Game)
+    $Name = 'tru.exe (PID {0})' -f $Process.Id
+    if (!$Process.Path) { return ('{0} is running and its path cannot be read, so the installer does not touch it: close the game yourself, then start again; nothing was changed' -f $Name) }
+    if (!(Test-TruSameGameFolder -ExePath $Process.Path -Game $Game)) {
+        Write-TruLog ('  {0} runs from another folder ({1}): not touched' -f $Name, $Process.Path)
+        return ''
+    }
+    if ($WhatIfPreference) { return ('-WhatIf: {0} runs from the game folder; it would be closed after a question; nothing was changed' -f $Name) }
+    if ($Process.Real -and (Test-TruMockActive)) { return ('TEST MOCK safety catch: a real {0} runs from the game folder - the test mode never closes or ends a real process; nothing written' -f $Name) }
+    Send-TruUiEvent -Kind 'hint' -Data ([pscustomobject]@{ Key = 'GameRunning' })
+    $Question = 'The game is running from this game folder ({0}). Close it now? Progress that is not saved is lost.' -f $Name
+    if (!(Confirm-TruChoice -Question $Question -DefaultYes $false -AllowAutoYes $false -MockKey 'closegame')) { return ('the game is running ({0}) and was not closed: close it, then start again; nothing was changed' -f $Name) }
+    if (!(Confirm-TruShouldProcess -Target $Name -Action 'close the game')) { return ('not confirmed: {0} was not closed; nothing was changed' -f $Name) }
+    if (Close-TruGameWindow -Process $Process) { return '' }
+    $Force = '{0} did not close within {1} s. End it by force (Stop-Process of this PID)? Progress that is not saved is lost.' -f $Name, (Get-TruGameCloseSeconds)
+    if (!(Confirm-TruChoice -Question $Force -DefaultYes $false -AllowAutoYes $false -MockKey 'forcegame')) { return ('{0} is still running (not ended): close it, then start again; nothing was changed' -f $Name) }
+    if (Stop-TruGameProcess -Process $Process) { return '' }
+    return ('{0} could not be ended: close it yourself, then start again; nothing was changed' -f $Name)
+}
+
+function Close-TruGameWindow {
+    # CloseMainWindow (the game saves its settings and ends as if closed by its window), then wait with a line every
+    # 3 s; $true = ended. Never called for a real process in test mode.
+    param([pscustomobject]$Process)
+    Send-TruUiEvent -Kind 'hint' -Data ([pscustomobject]@{ Key = 'GameClosing' })
+    if (!$Process.Real) { return (Close-TruMockGame -Process $Process) }
+    if (Test-TruMockActive) { throw ('TEST MOCK safety catch: CloseMainWindow on the real tru.exe (PID {0}) refused' -f $Process.Id) }
+    $Limit = Get-TruGameCloseSeconds
+    Write-TruLog ('  closing tru.exe (PID {0}) like its window would (CloseMainWindow), waiting up to {1} s' -f $Process.Id, $Limit)
+    [void]$Process.Process.CloseMainWindow()
+    for ($Second = 1; $Second -le $Limit; $Second++) {
+        if ($Process.Process.WaitForExit(1000)) {
+            Write-TruLog ('  tru.exe (PID {0}) closed after {1} s' -f $Process.Id, $Second) -Color Green
+            return $true
+        }
+        if ($Second % 3 -eq 0) { Write-TruLog ('  waiting for tru.exe (PID {0}) to close: {1} of {2} s' -f $Process.Id, $Second, $Limit) }
+    }
+    Write-TruLog ('  tru.exe (PID {0}) still runs after {1} s' -f $Process.Id, $Limit) -Level WARN
+    return $false
+}
+
+function Stop-TruGameProcess {
+    # Stop-Process of exactly this PID after the second question; $true = ended. Never for a real process in test mode.
+    param([pscustomobject]$Process)
+    if (!$Process.Real) { return (Stop-TruMockGame -Process $Process) }
+    if (Test-TruMockActive) { throw ('TEST MOCK safety catch: Stop-Process on the real tru.exe (PID {0}) refused' -f $Process.Id) }
+    Write-TruLog ('  ending tru.exe (PID {0}) by force (Stop-Process)' -f $Process.Id) -Level WARN
+    Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue -WhatIf:$false
+    $Ended = $Process.Process.WaitForExit(5000)
+    Write-TruLog ('  tru.exe (PID {0}) {1}' -f $Process.Id, $(if ($Ended) { 'ended' } else { 'still runs' }))
+    return $Ended
+}
+
+function Close-TruMockGame {
+    # simulated CloseMainWindow: the mock says whether the game closes; the wait is only written, not waited
+    param([pscustomobject]$Process)
+    $Limit = Get-TruGameCloseSeconds
+    Write-TruLog ('  closing tru.exe (PID {0}) like its window would (CloseMainWindow, simulated by the test mock), waiting up to {1} s' -f $Process.Id, $Limit)
+    if ([bool]$Process.Mock.closes) {
+        Write-TruLog ('  tru.exe (PID {0}) closed after 2 s (simulated)' -f $Process.Id) -Color Green
+        $Script:MockGameClosed[$Process.Id] = 'closed'
+        return $true
+    }
+    for ($Second = 3; $Second -le $Limit; $Second += 3) { Write-TruLog ('  waiting for tru.exe (PID {0}) to close: {1} of {2} s (simulated)' -f $Process.Id, $Second, $Limit) }
+    Write-TruLog ('  tru.exe (PID {0}) still runs after {1} s (simulated)' -f $Process.Id, $Limit) -Level WARN
+    return $false
+}
+
+function Stop-TruMockGame {
+    param([pscustomobject]$Process)
+    Write-TruLog ('  ending tru.exe (PID {0}) by force (Stop-Process, simulated by the test mock)' -f $Process.Id) -Level WARN
+    if (![bool]$Process.Mock.forceWorks) { return $false }
+    $Script:MockGameClosed[$Process.Id] = 'ended'
+    return $true
 }
 
 function New-TruInstallRecord {

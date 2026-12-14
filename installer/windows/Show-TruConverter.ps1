@@ -1536,12 +1536,13 @@ function Start-GuiExtrasRun {
 
 # ---- troubleshooting (engine -Diagnose = Get-TruDiagnosis.ps1) ------------------------------------------------------
 function Set-GuiHint {
-    # event "hint" of the engine: a line for the person in front of the window (e.g. move the camera while the
-    # troubleshooting report records the game window)
+    # event "hint" of the engine: a line for the person in front of the window (move the camera while the
+    # troubleshooting report records the game window; the game runs from the game folder / is being closed)
     param([pscustomobject]$Data)
-    if ([string]$Data.Key -ne 'DiagnoseCamera') { return }
-    Set-GuiBoundText -Control 'ProgressText' -Key 'DiagnoseCamera'
-    Add-GuiLogLine (Get-GuiText 'DiagnoseCamera')
+    $Key = [string]$Data.Key
+    if (@('DiagnoseCamera', 'GameRunning', 'GameClosing') -notcontains $Key) { return }
+    Set-GuiBoundText -Control 'ProgressText' -Key $Key
+    Add-GuiLogLine (Get-GuiText $Key)
 }
 
 function Set-GuiDiagnosis {

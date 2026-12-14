@@ -94,6 +94,8 @@
   <text key="DiagnoseTip">Sammelt einen Bericht zur Fehlersuche (System, Spielordner, Spielstände, Abstürze, Bildrate bei laufendem Spiel) und eine Zip zum Verschicken. Ändert nichts.</text>
   <text key="DiagnoseOpen">Ordner öffnen</text>
   <text key="DiagnoseCamera">Das Spiel läuft: jetzt ins Spiel wechseln und die ganze Zeit die Kamera bewegen (der Bericht nimmt 15 s das Spielfenster auf).</text>
+  <text key="GameRunning">Das Spiel läuft aus dem Spielordner: der Installer fragt, ob er es schließen soll, bevor er dort schreibt.</text>
+  <text key="GameClosing">Spiel wird geschlossen (wie über sein Fenster), bis zu 15 s warten ...</text>
   <text key="DiagnoseDone">Bericht: {0}</text>
   <text key="ExtrasHeader">Extras (optional)</text>
   <text key="ExtrasCheck">Prüfen</text>

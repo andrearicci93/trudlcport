@@ -38,6 +38,11 @@ records, and it never replaces a Python tool.
   replaced file is kept with a time suffix, `-Restore` undoes it, `-Verify` checks it. The install record is
   `trudlcport_install.json` in the format of `scripts/install_dlc.py`, so `install_dlc.py --verify` / `--restore`
   work on it too.
+- **The running game**: before the game folder is written (install, restore, extras install / remove), a `tru.exe`
+  that runs from that folder is closed after a question (as its window would close; up to 15 s, a line every 3 s).
+  Only if it still runs, a second question ends exactly that PID (`Stop-Process`). No other process is touched: a
+  `tru.exe` of another folder is only reported; one whose path cannot be read is reported and nothing is written.
+  `-WhatIf` only says it. The rule for the installer's own tool processes stays: reported, never ended (above).
 
 Modes: no switch = check + plan (nothing runs); `-Build` = run the build steps in the work folder; `-Install` =
 `-Build` + install; `-Apply` = install missing tools + `-Install`.

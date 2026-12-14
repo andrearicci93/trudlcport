@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""Guided install (install_dlc.py --wizard): the same steps on Windows, Linux and the Steam Deck.
+
+  1. Python and the pinned modules      5. checks: ModLoader, tru.exe, ffmpeg with XMA, free space, credits tools
+  2. the game (Steam / GOG libraries)  6. extras: what they do, defaults (60 fps limiter on), cheats only when asked
+  3. what to do (install / verify /    7. install_dlc.py --check, then the install, then --verify; the install record
+     extras / restore)                    is written by install_dlc.py, and --restore undoes it
+  4. the Xbox DLC folder and the kit
+Every step runs install_dlc.py as a process with the options a player could type, so the wizard holds no install logic
+of its own; it only finds, asks and explains. Every question has a flag (--game, --dlc, --kit, --extra, --action ...)
+and --yes takes the default answer, so the wizard also runs unattended (tests, Steam Deck Game Mode scripts).
+
+  python -I scripts/install_dlc.py --wizard [--game G] [--dlc D] [--kit K] [--action install|check|verify|extras|restore]
+         [--extra ID] [--no-extra ID] [--allow-cheats] [--extras-dir DIR] [--jobs N] [--credits] [--ffmpeg F] [--yes] [--tk]
+  python -I scripts/tru_wizard.py --selftest      end to end on a synthetic game, DLC, kit and extra (no game data)
+"""
+import argparse, json, os, subprocess, sys, textwrap
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import tru_find as F  # noqa: E402
+
+INSTALLER = os.path.join(HERE, 'install_dlc.py')
+RECORD = 'trudlcport_install.json'
+FREE_GB = 6
+
+
+class Stop(Exception):
+    pass
+
+
+class Ui:
+    """text questions; with yes=True every question takes its default (unattended)"""
+    def __init__(self, yes=False, out=print, inp=input):
+        self.yes, self.out, self.inp = yes, out, inp
+        self.n = 0
+
+    def step(self, title):
+        self.n += 1; self.out('\n== %d. %s' % (self.n, title))
+
+    def say(self, text, indent='   '):
+        for para in str(text).split('\n'):
+            self.out(textwrap.fill(para, 100, initial_indent=indent, subsequent_indent=indent) if para else '')
+
+    def ask(self, question, default=''):
+        if self.yes:
+            self.out('   %s [%s] -> %s (--yes)' % (question, default, default)); return default
+        try: a = self.inp('   %s [%s]: ' % (question, default)).strip()
+        except EOFError: a = ''
+        return a or default
+
+    def yesno(self, question, default=True):
+        return self.ask(question + ' (y/n)', 'y' if default else 'n').lower().startswith('y')
+
+    def pick(self, question, options, default=1):
+        """options: list of labels; returns the 0-based index, or None for 'other'"""
+        for i, o in enumerate(options, 1): self.out('   %d) %s' % (i, o))
+        while True:
+            a = self.ask(question + ' (number, or a path)', str(default))
+            if a.isdigit() and 1 <= int(a) <= len(options): return int(a) - 1
+            return a
+
+
+def run(args, ui, label):
+    """install_dlc.py as a process, output shown live; returns the exit code"""
+    cmd = [sys.executable, '-u', '-I', INSTALLER] + args
+    ui.out('   > install_dlc.py %s' % ' '.join(('"%s"' % c if ' ' in c else c) for c in cmd[4:]))
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
+    for ln in p.stdout: ui.out('   | ' + ln.rstrip())
+    rc = p.wait()
+    ui.say('%s: %s' % (label, 'OK' if rc == 0 else 'FAILED (exit %d)' % rc))
+    return rc
+
+
+def choose_game(a, ui):
+    if a.game:
+        if not F.is_game(a.game): raise Stop('Not a Tomb Raider: Underworld folder (tru.exe, bigfile.000, patch.000): %s' % a.game)
+        return a.game
+    found = F.games()
+    if not found: ui.say('No Steam or GOG install found automatically.')
+    labels = ['[%s] %s%s' % (g['store'], g['path'], ' (Proton)' if g['proton_prefix'] else '') for g in found]
+    while True:
+        r = ui.pick('Game folder', labels) if labels else ui.ask('Path of the game folder (with tru.exe)', '')
+        g = found[r]['path'] if isinstance(r, int) else r
+        if F.is_game(g): return g
+        if ui.yes or not g: raise Stop('No game folder chosen (pass --game)')
+        ui.say('That folder has no tru.exe / bigfile.000 / patch.000; try again.')
+
+
+def choose_kit(a, ui):
+    if a.kit: return a.kit
+    ks = F.kits()
+    r = ui.pick('Kit folder (manifest.json + patches/)', ks) if ks else ui.ask('Path of the kit folder (manifest.json + patches/)', '')
+    k = ks[r] if isinstance(r, int) else r
+    if not k or not os.path.isfile(os.path.join(k, 'manifest.json')): raise Stop('No kit (folder with manifest.json) chosen: pass --kit')
+    return k
+
+
+def checks(a, ui, g, kit):
+    """environment checks before the install; returns False when something blocks"""
+    ok = True
+    have, why = F.modloader(g)
+    ui.say('ModLoader: %s' % why)
+    if not have: ui.say('-> ' + F.hint('modloader'))
+    h, state = F.exe_state(g)
+    ui.say('tru.exe: %s (md5 %s)' % (state, h))
+    if state.startswith('Steam original') and not os.path.isfile(os.path.join(g, 'tru.exe.unpacked.exe')):
+        ui.say('-> ' + F.hint('steamless'))
+    free = F.free_gb(g)
+    if free is not None:
+        ui.say('Free space on the game drive: %.1f GB%s' % (free, '' if free >= FREE_GB else '  (LOW: about %d GB are needed)' % FREE_GB))
+    aux = F.kit_aux(kit) or []
+    ff, ver, xma = F.ffmpeg(a.ffmpeg)
+    need = 'audio' in aux
+    ui.say('ffmpeg: %s%s' % ('%s (%s), XMA decoder %s' % (ff, ver.split(' Copyright')[0], 'yes' if xma else 'NO') if ff else 'not found',
+                             '' if need else '  (not needed by this kit)'))
+    if need and not xma:
+        ui.say('-> ' + F.hint('ffmpeg')); ok = False
+    if a.credits:
+        sys.path.insert(0, HERE)
+        try:
+            import credits_convert
+            rad = credits_convert.find_rad(a.rad) if os.name == 'nt' else None
+        except SystemExit:
+            rad = None
+        ui.say('RAD Video Tools (end credits): %s' % (rad or 'not found'))
+        if not rad: ui.say('-> ' + F.hint('rad'))
+    return ok
+
+
+def choose_extras(a, ui, start=None):
+    """(rows, ids switched on) after showing the extras; start = the ids on at first (default: the "default": "on" ones),
+    then --extra / --no-extra apply"""
+    sys.path.insert(0, HERE)
+    import tru_extras as X
+    try:
+        ex = X.load(a.extras_manifests or X.EXTRAS)
+    except Exception as e:
+        ui.say('Extras not available (%s): the DLC installs without them.' % e); return [], set(start or ())
+    rows = [r for r in X.rows(ex, None, None, a.extras_dir) if r['category'] != 'cheat' or a.allow_cheats]
+    on = {r['id'] for r in rows if r['default'] == 'on'} if start is None else set(start)
+    on = (on | set(a.extra)) - set(a.no_extra)
+    while True:
+        for i, r in enumerate(rows, 1):
+            ui.out('   %2d) [%s] %-30s %-11s %s' % (i, 'x' if r['id'] in on else ' ', r['title'], r['category'], r['available']))
+            ui.say(r['description'] + ' By %s.' % r['authors'], '          ')
+        if not a.allow_cheats: ui.say('Cheat extras are hidden (start with --allow-cheats to see them).')
+        r = ui.ask('Numbers to switch on / off (e.g. "2 5"), Enter to go on', '')
+        if not r: break
+        for t in r.replace(',', ' ').split():
+            if t.isdigit() and 1 <= int(t) <= len(rows): on ^= {rows[int(t) - 1]['id']}
+    return rows, on
+
+
+def common(a):
+    o = []
+    for k in ('extras_dir', 'extras_manifests'):
+        if getattr(a, k): o += ['--' + k.replace('_', '-'), getattr(a, k)]
+    if a.allow_cheats: o.append('--allow-cheats')
+    if a.offline: o.append('--offline')
+    return o
+
+
+def wizard(a, ui):
+    ui.out('Tomb Raider: Underworld - Xbox 360 DLC port, guided install')
+    ui.step('Python')
+    st = F.python_state()
+    ui.say('Python %s (%s)' % (st['python'], st['executable']))
+    miss = [m for m, (have, want) in st['modules'].items() if not have]
+    for m, (have, want) in st['modules'].items(): ui.say('%-8s %s%s' % (m, have or 'MISSING', '' if have == want else ' (pinned %s)' % want))
+    if miss: raise Stop('Missing modules %s: start the installer with install.bat (Windows) or install.sh (Linux / Steam Deck), '
+                        'which sets them up, or run: python -m pip install --require-hashes -r scripts/requirements-installer.txt' % ', '.join(miss))
+    ui.step('Game')
+    g = choose_game(a, ui)
+    rec = json.load(open(os.path.join(g, RECORD))) if os.path.isfile(os.path.join(g, RECORD)) else None
+    ui.say('%s\ntru.exe: %s' % (g, F.exe_state(g, rec)[1]))
+    ui.step('What to do')
+    acts = ['install', 'check', 'verify', 'extras', 'restore', 'quit']
+    if rec:
+        ui.say('Installed: build %s%s' % (rec.get('build'), ', extras: %s' % ', '.join(sorted(rec['extras'])) if rec.get('extras') else ''))
+    if a.action: act = a.action
+    elif ui.yes: act = 'verify' if rec else 'install'
+    else:
+        r = ui.pick('Action', ['install (or install again)', 'check only (writes nothing)', 'verify the installed files',
+                               'add / remove extras', 'restore (undo the install)', 'quit'], 3 if rec else 1)
+        act = acts[r] if isinstance(r, int) else r
+    if act not in acts: raise Stop('Unknown action %r' % act)
+    ui.say('-> %s' % act)
+    if act == 'quit': return 0
+    if act == 'verify': return run(['--game', g, '--verify'], ui, 'Verify')
+    if act == 'restore':
+        if not rec: raise Stop('Nothing to restore: no install record in %s' % g)
+        if not ui.yesno('Undo the install (old mods/ and tru.exe back, extras out; nothing is deleted)?', True): return 0
+        return run(['--game', g, '--restore'], ui, 'Restore')
+    if act == 'extras':
+        if not rec: raise Stop('Install the DLC first (no install record in %s)' % g)
+        ui.step('Extras')
+        installed = set(rec.get('extras', {}))
+        rows, on = choose_extras(a, ui, installed)
+        args = sum((['--extra', i] for i in sorted(on - installed)), []) + sum((['--no-extra', i] for i in sorted(installed - on)), [])
+        if not args: ui.say('Nothing to change.'); return 0
+        return run(['--game', g, '--extras-only'] + args + common(a) + (['--dlc', a.dlc] if a.dlc else []), ui, 'Extras')
+    ui.step('Xbox 360 DLC files and kit')
+    dlc = a.dlc or ui.ask('Folder with the Xbox 360 DLC files (searched below it for pack10.000 / pack11.000)', '')
+    found = F.dlc_files(dlc)
+    for n in F.DLC_FILES: ui.out('   %-17s %s' % (n, ('%s (%.0f MB)' % (found[n], os.path.getsize(found[n]) / 1e6)) if n in found else '- ' + F.DLC_ROLE[n]))
+    if 'pack10.000' not in found or ('pack11.000' not in found and not a.dlc1_only):
+        raise Stop('pack10.000 and pack11.000 are needed under %r (your Xbox 360 DLC files)' % dlc)
+    kit = choose_kit(a, ui)
+    man = json.load(open(os.path.join(kit, 'manifest.json'), encoding='utf-8'))
+    ui.say('kit: %s (build %s, %d files)' % (kit, man.get('build'), len(man.get('files', []))))
+    ui.step('Checks')
+    if not checks(a, ui, g, kit): raise Stop('Fix the problems above, then start again')
+    ui.step('Extras')
+    rows, on = choose_extras(a, ui)
+    xo = []
+    for r in rows:
+        if r['id'] in on and r['default'] != 'on': xo += ['--extra', r['id']]
+        if r['id'] not in on and r['default'] == 'on': xo += ['--no-extra', r['id']]
+    ui.step('Check, install, verify')
+    base = ['--game', g, '--dlc', dlc, '--kit', kit] + (['--jobs', str(a.jobs)] if a.jobs else []) + xo + common(a)
+    for k in ('ffmpeg', 'rad'):
+        if getattr(a, k): base += ['--' + k, getattr(a, k)]
+    if a.dlc1_only: base.append('--dlc1-only')
+    if run(base + ['--check'], ui, 'Check (nothing written)'): raise Stop('The check found problems (listed above); nothing was changed')
+    if act == 'check': return 0
+    if not ui.yesno('Install into %s now (the old mods/ and tru.exe are kept)?' % g, True): return 0
+    if run(base + (['--credits'] if a.credits else []), ui, 'Install'): raise Stop('The install failed (see above)')
+    rc = run(['--game', g, '--verify'], ui, 'Verify')
+    ui.say('\nDone. Start the game from Steam / GOG as usual. To undo: run the installer again and choose "restore", or\n'
+           '  python install_dlc.py --game "%s" --restore' % g)
+    return rc
+
+
+def parser():
+    ap = argparse.ArgumentParser(prog='install_dlc.py --wizard', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--game'); ap.add_argument('--dlc'); ap.add_argument('--kit')
+    ap.add_argument('--action', choices=('install', 'check', 'verify', 'extras', 'restore', 'quit'))
+    ap.add_argument('--extra', action='append', default=[]); ap.add_argument('--no-extra', action='append', default=[])
+    ap.add_argument('--allow-cheats', action='store_true'); ap.add_argument('--extras-dir'); ap.add_argument('--offline', action='store_true')
+    ap.add_argument('--extras-manifests', help=argparse.SUPPRESS)
+    ap.add_argument('--jobs', type=int, default=0); ap.add_argument('--credits', action='store_true'); ap.add_argument('--rad')
+    ap.add_argument('--ffmpeg'); ap.add_argument('--dlc1-only', action='store_true')
+    ap.add_argument('--yes', action='store_true', help='take the default answer of every question (unattended)')
+    ap.add_argument('--tk', action='store_true', help='small window (needs Tk; falls back to the text mode without it)')
+    ap.add_argument('--selftest', action='store_true')
+    return ap
+
+
+def main(argv=None):
+    a = parser().parse_args(argv)
+    if a.selftest: return selftest()
+    if a.tk:
+        try:
+            import tru_wizard_tk
+            return tru_wizard_tk.main(a)
+        except ImportError as e:
+            print('No Tk here (%s): text mode.' % e)
+    ui = Ui(a.yes)
+    try:
+        return wizard(a, ui)
+    except Stop as e:
+        ui.out('\nSTOPPED: %s' % e); return 1
+    except KeyboardInterrupt:
+        ui.out('\nInterrupted: nothing more is written.'); return 1
+
+
+# ------------------------------------------------------------------ self test (end to end, synthetic data)
+def selftest():
+    import hashlib, shutil, struct, tempfile, time
+    import bsdiff4, tru_extras as X
+    ec = X._ec()
+    fails = []
+    md5 = lambda b: hashlib.md5(b).hexdigest()
+    lines, log = [], []
+    with tempfile.TemporaryDirectory() as tmp:
+        g, dlc, kit, man_dir, local = (os.path.join(tmp, n) for n in ('game', 'dlc', 'kit', 'manifests', 'local'))
+        for d in (g, os.path.join(dlc, 'Content', '534307EC', '00000002', 'A'), os.path.join(kit, 'patches'), os.path.join(man_dir, 'demo'), local):
+            os.makedirs(d)
+        X._bigfile(os.path.join(g, 'patch.000'), {}, '<'); X._bigfile(os.path.join(g, 'bigfile.000'), {}, '<')
+        code_a = bytearray(0x100); code_a[0x40:0x42] = b'\x75\x12'
+        code_b = bytearray(code_a); code_b[0x40:0x42] = b'\x74\x12'                     # the core patch makes the site the extra wants
+        exe_a, exe_b = ec._synthetic_pe(bytes(code_a)), ec._synthetic_pe(bytes(code_b))
+        open(os.path.join(g, 'tru.exe'), 'wb').write(b'steam-like original')
+        open(os.path.join(g, 'tru.exe.unpacked.exe'), 'wb').write(exe_a)
+        for n in ('ModLoader.asi', 'binkw32.dll'): open(os.path.join(g, n), 'wb').write(n.encode())
+        os.makedirs(os.path.join(g, 'mods')); open(os.path.join(g, 'mods', 'old.txt'), 'wb').write(b'old mods')
+        src = {'pack10.000': (b'dlc1 xbox' * 40, b'dlc1 pc' * 50, 'dlc1'), 'pack11.000': (b'dlc2 xbox' * 40, b'dlc2 pc' * 50, 'dlc2')}
+        files = []
+        for pack, (xs, pc, d) in src.items():
+            X._bigfile(os.path.join(dlc, 'Content', '534307EC', '00000002', 'A', pack), {d + '.drm': (0xffffffff, xs)})
+            open(os.path.join(kit, 'patches', d + '.bsdiff'), 'wb').write(bsdiff4.diff(xs, pc))
+            files.append({'rel': 'pc-w/%s.drm' % d, 'md5': md5(pc), 'mode': 'raw', 'aux': [], 'patch': 'patches/%s.bsdiff' % d, 'dlc': d,
+                          'source': {'kind': 'xbox', 'archive': pack, 'name': d + '.drm', 'spec': 0xffffffff, 'md5': md5(xs)}})
+        open(os.path.join(kit, 'patches', 'tru.exe.bsdiff'), 'wb').write(bsdiff4.diff(exe_a, exe_b))
+        json.dump({'format': 3, 'build': 'SYNTH', 'files': files,
+                   'exe': {'md5': md5(exe_b), 'source': {'md5': md5(exe_a)}, 'patch': 'patches/tru.exe.bsdiff'}}, open(os.path.join(kit, 'manifest.json'), 'w'))
+        m = X._manifest('demo', default='on', sites=[{'va': '0x401040', 'len': 2, 'orig': '7412', 'writes': True}])
+        json.dump(m, open(os.path.join(man_dir, 'demo', 'extra.json'), 'w'))
+        for n in m['files']: open(os.path.join(local, n), 'wb').write(n.encode())
+        open(os.path.join(g, 'TruDemo.ini'), 'wb').write(b'player settings')
+        before = {n: md5(open(os.path.join(g, n), 'rb').read()) for n in ('tru.exe', 'TruDemo.ini')}
+
+        def wiz(*args):
+            ui = Ui(True, out=lambda t: (lines.append(t), log.append(t)))
+            try: return wizard(parser().parse_args(list(args) + ['--extras-manifests', man_dir, '--extras-dir', local, '--offline']), ui)
+            except Stop as e: lines.append('STOPPED: %s' % e); return 1
+
+        # a pack with other bytes: the check stops it, nothing is written
+        good = open(os.path.join(dlc, 'Content', '534307EC', '00000002', 'A', 'pack11.000'), 'rb').read()
+        open(os.path.join(dlc, 'Content', '534307EC', '00000002', 'A', 'pack11.000'), 'wb').write(good[:2050] + b'!' + good[2051:])   # entry data
+        if wiz('--game', g, '--dlc', dlc, '--kit', kit, '--jobs', '1') == 0 or os.path.isfile(os.path.join(g, RECORD)) \
+                or not any('different MD5' in ln for ln in lines):
+            fails.append('a changed DLC pack must stop the install before anything is written')
+        open(os.path.join(dlc, 'Content', '534307EC', '00000002', 'A', 'pack11.000'), 'wb').write(good)
+        lines.clear()
+        rc = wiz('--game', g, '--dlc', dlc, '--kit', kit, '--jobs', '1')
+        rec = json.load(open(os.path.join(g, RECORD))) if os.path.isfile(os.path.join(g, RECORD)) else {}
+        if rc or sorted(rec.get('files', {})) != ['pc-w/dlc1.drm', 'pc-w/dlc2.drm'] or sorted(rec.get('extras', {})) != ['demo'] \
+                or md5(open(os.path.join(g, 'tru.exe'), 'rb').read()) != md5(exe_b):
+            fails.append('install (core + default extra): rc %s, record %s' % (rc, {k: rec.get(k) for k in ('files', 'extras')}))
+        if not any('extra "Demo demo"' in ln and 'installed' in ln for ln in lines): fails.append('the extra install line is missing')
+        if list(rec.get('extras', {}).get('demo', {}).get('backups', {})) != ['TruDemo.ini']:
+            fails.append('the player ini must be kept as a backup')
+        open(os.path.join(g, 'TruDemo.asi'), 'ab').write(b'!')
+        lines.clear()
+        if wiz('--game', g, '--action', 'verify') == 0 or not any('changed: TruDemo.asi' in ln for ln in lines):
+            fails.append('verify must see a changed extra file')
+        open(os.path.join(g, 'TruDemo.asi'), 'wb').write(b'TruDemo.asi')
+        lines.clear()
+        if wiz('--game', g, '--action', 'verify'): fails.append('verify after putting the file back: %s' % lines[-5:])
+        time.sleep(1.1)                                                                       # time stamps in backup names
+        if wiz('--game', g, '--action', 'extras', '--no-extra', 'demo') or json.load(open(os.path.join(g, RECORD))).get('extras'):
+            fails.append('--action extras --no-extra must take the extra out: %s' % lines[-6:])
+        if open(os.path.join(g, 'TruDemo.ini'), 'rb').read() != b'player settings': fails.append('removing the extra must put the player ini back')
+        time.sleep(1.1)
+        if wiz('--game', g, '--action', 'extras', '--extra', 'demo') or 'demo' not in json.load(open(os.path.join(g, RECORD))).get('extras', {}):
+            fails.append('--action extras --extra must install it again')
+        time.sleep(1.1)
+        lines.clear()
+        if wiz('--game', g, '--action', 'restore'): fails.append('restore: %s' % lines[-6:])
+        after = {n: md5(open(os.path.join(g, n), 'rb').read()) for n in ('tru.exe', 'TruDemo.ini')}
+        if after != before or open(os.path.join(g, 'mods', 'old.txt'), 'rb').read() != b'old mods' or os.path.isfile(os.path.join(g, RECORD)) \
+                or os.path.isfile(os.path.join(g, 'TruDemo.asi')):
+            fails.append('restore must give the folder back (tru.exe, player ini, old mods/, no record, no plugin)')
+    for f in fails: print('FAIL', f)
+    if fails and os.environ.get('TRU_SELFTEST_LOG'):
+        open(os.environ['TRU_SELFTEST_LOG'], 'w', encoding='utf-8').write('\n'.join(log))
+    print('tru_wizard selftest', 'FAIL' if fails else 'pass')
+    return 1 if fails else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1,6 +1,8 @@
 {
  "id": "skipintro",
  "name": "TruSkipIntro",
+ "title": "Skip intro videos",
+ "description": "Skips the start-up intro movie: the game goes from the legal screens straight to \"press start\". Every other movie plays as before. Off by default.",
  "version": "0.1",
  "category": "qol",
  "default": "off",

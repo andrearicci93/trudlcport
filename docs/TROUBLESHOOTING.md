@@ -1,5 +1,8 @@
 # Troubleshooting (players)
 
+Steam Deck or Linux (Proton): see [STEAM_DECK.md](STEAM_DECK.md) (launch options, Steam Input, 60 fps, paths; not
+yet tested with the port).
+
 ## Lock the game to 60 fps
 
 Tomb Raider: Underworld ties physics and camera to the frame rate (variable time step, one physics step per frame). Above 60 fps

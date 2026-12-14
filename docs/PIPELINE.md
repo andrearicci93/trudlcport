@@ -24,7 +24,7 @@ Each is small, evidence-driven, and listed in LINEAGE.md. Examples:
 * Raft/grapple rings: record tag `0x404`, enable byte raw (`work/ws/raftring/`).
 * Cutscene command lists: `work/ws/cine/build_cine.py`, `cine_cmd.py` (106/106 base DTPs reproduced exactly).
 * Streamgroup names, ids, padshock, locals: `tools/streamname_fix.py`, `padshock_convert.py`, `locals*.py`.
-* Real audio: `tools/wave_swap.py` (8 227 Wave sections, in place, same size), `tools/mul_audio_batch.py` (XMA → IMA stereo for `.mul` streams).
+* Real audio: `tools/wave_swap.py` (8 227 Wave sections, in place, same size), `tools/mul_audio_batch.py` (XMA → IMA for `.mul` streams, one channel per Xbox stream, encoded for the game's own decoder by `tools/mul_audio_nch.py`; `--jobs N` processes, same bytes for every N; `docs/ENGINE.md` 18.5).
 
 ## Stage 3 — shaders and materials (the long tail)
 PC pixel shaders cannot be copied from Xbox microcode, so the Xbox shader libs are **translated**:

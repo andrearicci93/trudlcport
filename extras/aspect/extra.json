@@ -1,0 +1,338 @@
+{
+ "id": "aspect",
+ "name": "TruAspect",
+ "title": "Ultrawide support",
+ "description": "Plays at ultrawide and other wide resolutions with the right field of view, and fixes the menus, the PDA background and the aiming reticle that are stretched otherwise. Off by default.",
+ "version": "1.0 (TruAspectVersion() string; D-4 v24g, last change to plugins/TruAspect at the pinned commit)",
+ "category": "enhancement",
+ "authors": [
+  {
+   "name": "Sevastopol2269",
+   "github": "Sevastopol2269",
+   "role": "plugin and findings"
+  }
+ ],
+ "license": "MIT",
+ "source": {
+  "repo": "https://github.com/Sevastopol2269/trudefinitiveedition",
+  "commit": "28fc70ee1833365b99da2b7a8c2dae23bbcd9172",
+  "path": "plugins/TruAspect",
+  "asset": null,
+  "note": "no release yet; sites inline until the author ships a site list (plugins/TruAspect is unchanged from 28fc70ee to main 98707755)"
+ },
+ "exe": "steamless-56d1ce2d (written against GOG 1.1, which normalises to it)",
+ "tested": [
+  {
+   "build": "gog",
+   "core": "base game, GOG 1.1 tru.exe (no port core; D-4 tests)",
+   "level": "in game",
+   "note": "owner (Sevastopol2269, plugin README): all FMVs, pause/sub-menu dim incl. tailoring and concept-art menus at 21:9 and 32:9; Steam exe not validated"
+  }
+ ],
+ "files": [
+  "TruAspect.asi",
+  "TruAspect.ini"
+ ],
+ "files_note": "TruAspect\\PDA\\pda_21x9.png and TruAspect\\PDA\\pda_stock_1280x720.png are user-supplied and never shipped; without them the PDA art swap stays off",
+ "registry": [],
+ "registry_note": "the plugin sets no registry value itself; picking 21:9 / 32:9 makes the game store AspectRatio = 23703 / 35556, which stays after the plugin is removed",
+ "profile": "shipped TruAspect.ini: UltrawideCrop=1 PerFrameFovMonitor=1 SortAscending=1 RememberUltrawide=1 PdaBackground.Enable=1 LogTextures=0 Reticle.Fix=1 MenuDim.Fix=1 LegalScreen.Fix=1 -> every site except 0x502ff0 and 0x502cb0; without an ini the code default of PerFrameFovMonitor is 0",
+ "sites": [
+  {
+   "va": "0x6dcb40",
+   "len": 28,
+   "orig": "833d18eaed00027308830518eaed0001c3c70518eaed0000000000c3",
+   "writes": true,
+   "when": "always",
+   "what": "aspect-choice next routine (cmp [0xedea18],2; jae; add; ret; mov 0; ret), guard 28 B; +6 imm 2->4 always; +0 5 B -> jmp AspectCycleNext if SortAscending=1"
+  },
+  {
+   "va": "0x6dcb60",
+   "len": 28,
+   "orig": "833d18eaed00007608832d18eaed0001c3c70518eaed0002000000c3",
+   "writes": true,
+   "when": "always",
+   "what": "aspect-choice previous routine, guard 28 B; +0x17 wrap imm 2->4 always; +0 5 B -> jmp AspectCyclePrevious if SortAscending=1"
+  },
+  {
+   "va": "0x6dcbe0",
+   "len": 5,
+   "orig": "a118eaed00",
+   "writes": true,
+   "when": "always",
+   "what": "mov eax,[0xedea18] at aspect label getter -> jmp AspectChoiceLabel (returns 0x84a47c/84/8c or plugin strings)"
+  },
+  {
+   "va": "0x479b13",
+   "len": 42,
+   "orig": "2bc3741e83e801740f83e801751cc744242c803e0000eb12c744242c71450000eb08c744242c15340000",
+   "writes": true,
+   "when": "always",
+   "what": "sub eax,ebx + 3-way index->ratio map (16000/17777/13333) -> jmp AspectApplyMap + 37 nop",
+   "calls": [
+    "0x479b3d"
+   ]
+  },
+  {
+   "va": "0x51f13f",
+   "len": 9,
+   "orig": "56e81be5ffff83c434",
+   "writes": true,
+   "when": "always",
+   "what": "push esi; call 0x51d660; add esp,34h at setup aspect combo tail -> jmp AddSetupAspectChoices + 4 nop",
+   "calls": [
+    "0x51e030",
+    "0x51d660",
+    "0x51f148"
+   ]
+  },
+  {
+   "va": "0x51f100",
+   "len": 57,
+   "orig": "6815340000688ca48400681704000056e81befffff68724500006884a48400681704000056e806efffff68803e0000687ca484006817040000",
+   "writes": true,
+   "when": "SortAscending=1",
+   "what": "setup combo push imm (ratio, label) for 4:3/16:9/16:10: swap the 16:9 and 16:10 immediates (only after the menu hooks installed)"
+  },
+  {
+   "va": "0x478250",
+   "len": 5,
+   "orig": "83ec0cd905",
+   "writes": true,
+   "when": "RememberUltrawide=1",
+   "what": "sub esp,0Ch; fld [..] at ratio->selector index (FUN_00478250) -> jmp AspectIndexNearest (full replacement; only after the menu hooks installed)"
+  },
+  {
+   "va": "0x5a6f90",
+   "len": 6,
+   "orig": "81ec94000000",
+   "writes": true,
+   "when": "always",
+   "what": "sub esp,94h at UIRenderImage bind -> jmp UiRenderImageBindHook + nop (trampoline replays it; objects checked against vtable 0x852e1c)",
+   "calls": [
+    "0x5a6f96"
+   ]
+  },
+  {
+   "va": "0x527840",
+   "len": 5,
+   "orig": "538b5c2408",
+   "writes": true,
+   "when": "PdaBackground.Enable=1",
+   "what": "push ebx; mov ebx,[esp+8] at engine texture bind -> jmp stub (PDA art swap; replayed)",
+   "calls": [
+    "0x527845"
+   ]
+  },
+  {
+   "va": "0x502820",
+   "len": 6,
+   "orig": "558bec83e4f0",
+   "writes": true,
+   "when": "Reticle.Fix=1 or MenuDim.Fix=1 or LogTextures=1",
+   "what": "push ebp; mov ebp,esp; and esp,-10h at batch constructor -> jmp stub (reticle / dim quad X scale; replayed)",
+   "calls": [
+    "0x502826"
+   ]
+  },
+  {
+   "va": "0x502ff0",
+   "len": 6,
+   "orig": "558bec83e4f0",
+   "writes": true,
+   "when": "LogTextures=1",
+   "what": "same prologue at batch constructor B -> jmp stub (debug signature log; replayed)",
+   "calls": [
+    "0x502ff6"
+   ]
+  },
+  {
+   "va": "0x502cb0",
+   "len": 6,
+   "orig": "558bec83e4f0",
+   "writes": true,
+   "when": "LogTextures=1",
+   "what": "same prologue at batch draw submit -> jmp stub (debug: remember batch; replayed)",
+   "calls": [
+    "0x502cb6"
+   ]
+  },
+  {
+   "va": "0x5cb0a8",
+   "len": 5,
+   "orig": "e823c80100",
+   "writes": true,
+   "when": "PerFrameFovMonitor=1",
+   "what": "call 0x5e78d0 (camera FOV getter) in projection refresh -> call CutsceneProjectionFovHook",
+   "calls": [
+    "0x5e78d0"
+   ]
+  },
+  {
+   "va": "0x5e78d0",
+   "len": 29,
+   "orig": "803dc8eee800007407d905c0eee800c38b0d3405e8008b018b5040ffe2",
+   "writes": false,
+   "when": "PerFrameFovMonitor=1",
+   "what": "camera FOV getter body (cmp byte [0xe8eec8]; fld [0xe8eec0]; jmp [[0xe80534]]+40h) (guard; also called by both hooks)"
+  },
+  {
+   "va": "0x513e2b",
+   "len": 5,
+   "orig": "e8a0ebffff",
+   "writes": true,
+   "when": "PerFrameFovMonitor=1",
+   "what": "call 0x5129d0 (perspective matrix builder) -> call CutsceneProjectionMatrixHook",
+   "calls": [
+    "0x5129d0",
+    "0x5e78d0"
+   ]
+  },
+  {
+   "va": "0x4a12b0",
+   "len": 8,
+   "orig": "8b4c24048a442408",
+   "writes": true,
+   "when": "UltrawideCrop=1",
+   "what": "mov ecx,[esp+4]; mov al,[esp+8] at movie open -> jmp stub (record name; replayed)",
+   "calls": [
+    "0x4a12b8"
+   ]
+  },
+  {
+   "va": "0x4a128d",
+   "len": 14,
+   "orig": "6a0151526800200000e865e91100",
+   "writes": true,
+   "when": "UltrawideCrop=1",
+   "what": "push 1/ecx/edx/2000h; call 0x5bfc00 (movie quad draw) -> jmp stub (crop quad V; replayed)",
+   "calls": [
+    "0x5bfc00",
+    "0x4a129b"
+   ]
+  },
+  {
+   "va": "0x84a47c",
+   "len": 16,
+   "orig": "31363a313000000031363a3900000000",
+   "writes": false,
+   "when": "always",
+   "what": "\"16:10\" / \"16:9\" label strings returned by AspectChoiceLabel (NOT compared by the plugin; orig from stock Steamless exe)"
+  },
+  {
+   "va": "0x84a48c",
+   "len": 4,
+   "orig": "343a3300",
+   "writes": false,
+   "when": "always",
+   "what": "\"4:3\" label string returned by AspectChoiceLabel (NOT compared by the plugin; orig from stock Steamless exe)"
+  }
+ ],
+ "bss": [
+  {
+   "va": "0xa039b4",
+   "len": 4,
+   "writes": true,
+   "when": "UltrawideCrop=1",
+   "what": "display aspect float (movie path): saved at clip start, set to the configured ratio each movie draw; no file bytes (uninitialised .data), gate cannot compare"
+  },
+  {
+   "va": "0xa039c4",
+   "len": 4,
+   "writes": true,
+   "when": "UltrawideCrop=1",
+   "what": "movie aspect float: saved at clip start, set to configured ratio (64:27 bits at >=3.0) or restored; no file bytes"
+  },
+  {
+   "va": "0xedea18",
+   "len": 4,
+   "writes": true,
+   "when": "SortAscending=1 (write); always (read)",
+   "what": "aspect choice index 0..4: written by AspectCycleNext/Previous (the stock routines write it too), read by AspectChoiceLabel"
+  },
+  {
+   "va": "0xad75e4",
+   "len": 4,
+   "writes": false,
+   "when": "always",
+   "what": "PCDeviceManager pointer (graphics config); base of the runtime reads/writes below"
+  },
+  {
+   "va": "0xe80534",
+   "len": 4,
+   "writes": false,
+   "when": "PerFrameFovMonitor=1",
+   "what": "current camera pointer; compared with 0xe80de0 (cutscene camera) and [0xe81070] (gameplay camera)"
+  },
+  {
+   "va": "0xe81070",
+   "len": 4,
+   "writes": false,
+   "when": "PerFrameFovMonitor=1",
+   "what": "gameplay camera (camera manager + 0xb80)"
+  }
+ ],
+ "runtime": [
+  {
+   "base": "[0xad75e4]",
+   "offset": "0x170",
+   "what": "configured AspectRatio (int, 1/10000): READ only, by every feature to decide 4:3..32:9",
+   "when": "always"
+  },
+  {
+   "base": "UIRenderImage object (this of 0x5a6f90, vtable 0x852e1c, name at +0x390 'loading_bg_*')",
+   "offset": "0xe4",
+   "what": "float = 1.5 every 16 ms (crop) when ratio >= 30000",
+   "when": "always"
+  },
+  {
+   "base": "UIRenderImage object, name 'outfit_*' / 'dlc_outfit_*'",
+   "offset": "0xe0",
+   "what": "float = 0.16 * (16:9)/aspect every 16 ms (0.16 on non-wide ratios)",
+   "when": "always"
+  },
+  {
+   "base": "UIRenderImage object, name 'legal_*'",
+   "offset": "0xe0",
+   "what": "float = (16:9)/aspect on wider ratios, else 1.0, every 16 ms",
+   "when": "LegalScreen.Fix=1"
+  },
+  {
+   "base": "UIRenderImage object, name 'pda_bg_1280'",
+   "offset": "0xe0",
+   "what": "float = (16:9)/aspect, or 23703/ratio / 1.0 with the external art, every 16 ms",
+   "when": "always"
+  },
+  {
+   "base": "movie quad (ecx at 0x4a128d, argument of 0x5bfc00)",
+   "offset": "0x14, 0x34, 0x54, 0x74",
+   "what": "vertex V floats: 0.125/0.875 on ultrawide, 0/1 otherwise, for prevontr/medsea_loop/intro/explode only",
+   "when": "UltrawideCrop=1"
+  },
+  {
+   "base": "stack arguments of 0x502820 (entry esp)",
+   "offset": "0x8",
+   "what": "vertex source pointer replaced by a plugin buffer with X scaled (reticle quad, pause/sub-menu dim quads, debug quad-patch rules)",
+   "when": "Reticle.Fix=1 or MenuDim.Fix=1 or LogTextures=1"
+  },
+  {
+   "base": "IDirect3DTexture9 1280x720 found by content match while the PDA is open",
+   "offset": "level 0 pixels",
+   "what": "LockRect + overwrite with the external PNG, stock copy restored on non-ultrawide ratios",
+   "when": "PdaBackground.Enable=1 and both PNGs present"
+  },
+  {
+   "base": "D3D9 device vtable of [[0xad75e4]+0x20] and [[[0xad75e4]+0x284]+0xc]",
+   "offset": "0x144..0x150 (slots 81-84)",
+   "what": "DrawPrimitive / DrawIndexedPrimitive / DrawPrimitiveUP / DrawIndexedPrimitiveUP -> debug counters (vtable lives in d3d9.dll, not tru.exe)",
+   "when": "LogTextures=1"
+  },
+  {
+   "base": "D3D9 device vtable of [[0xad75e4]+0x20]",
+   "offset": "0x104 (slot 65, SetTexture)",
+   "what": "dead code: PdaHookThread is never started in this source",
+   "when": "never"
+  }
+ ],
+ "coexistence": "Gate of all extras on exe chain stage 52 (c2b13f5f): no clash with TruFlashShadow 0.7.4, TruQoL 0.1.1, TruShadowRes 0.3, TruUnlockAll 0.1, TruSkipIntro 0.1, TruDoF 0.1. The clashes listed in #115 were with TruQoL 0.1.8 (FOV call 0x5cb0a8, SkipIntro guard on 0x4a12b0); TruQoL 0.1.1 (#135) has neither, and TruSkipIntro hooks the script PlayMovie call 0x77bc7b instead and calls through whatever sits at 0x4a12b0, so TruAspect's movie hook keeps working for every movie that plays."
+}

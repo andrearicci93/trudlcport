@@ -15,6 +15,10 @@ A project by **[andrearicci93](https://github.com/andrearicci93)** and **[LukasK
 |---|---|---|
 | ![The cobwebbed bridge](docs/screenshots/dlc1_webbed_bridge_2576.jpg) | ![The water wheel hall](docs/screenshots/dlc1_water_wheel_1080p.jpg) | ![The doppelganger in the ceremony room](docs/screenshots/dlc2_ceremony_room_1080p.jpg) |
 
+<!-- RC1 SCREENSHOTS (maintainer): add the RC1 shots here, same table layout, files in docs/screenshots/.
+     Keep the three above. Suggested: a Lara's Shadow wall-run on a rock vein, the end sequence (Eitr / goo),
+     a Beneath the Ashes dungeon with water. -->
+
 ## What it is
 
 In 2009 Crystal Dynamics released two story chapters for *Tomb Raider: Underworld* on Xbox 360 only. **trudlcport**
@@ -24,8 +28,7 @@ brings them to the PC game:
 - **Lara's Shadow** (DLC 2): you play Natla's doppelganger, with her own moves, shadow powers and combat.
 
 It is a **converter**, not a download of game files. You give it the PC game you own and the Xbox 360 DLC you own; it
-rebuilds the DLC for the PC **on your computer**. Nothing from the game is distributed, by this repository or by a
-release.
+rebuilds the DLC for the PC **on your computer**. The release carries code, tables and patches only, no game data.
 
 ```mermaid
 flowchart LR
@@ -64,12 +67,17 @@ When you install, you choose what you want:
 
 | Extra | What it does | Kind | Author | State |
 |---|---|---|---|---|
-| **Frame limiter** (TruQoL) | Caps the game at 60 fps, which its physics needs (see [Settings](#settings)). Turns itself off where it is not needed. | quality of life | LukasKurthRocks | on by default; awaiting a test above 60 fps |
+| **Frame limiter** (TruQoL) | Caps the game at 60 fps, which its physics needs (see [Settings](#settings)). Turns itself off where it is not needed. | quality of life | LukasKurthRocks | on by default; the cap still needs a test on a PC that runs above 60 fps |
 | **Flashlight shadows** (TruFlashShadow) | The real-time flashlight shadows of the Xbox 360 version, which the PC version lacks. | Xbox parity | Sevastopol2269 | played on GOG; Steam test pending |
-| **Depth of field** (TruDoF) | A stronger depth-of-field blur, as in the Xbox 360 version: the PC version uses a much weaker one. | quality of life | trudlcport | checked offline; in-game test pending |
-| **Skip intro** (TruSkipIntro) | Skips the start-up videos. | quality of life | trudlcport | checked offline; in-game test pending |
-| **Ultrawide** (TruAspect) | Correct picture and field of view on 21:9 and wider screens. | enhancement | Sevastopol2269 | checked offline with the port |
-| **Shadow resolution** (TruShadowRes) | Sharper shadows than either console or PC shipped with. | enhancement | Sevastopol2269 | checked offline with the port |
+| **Motion blur** (TruMotionBlur) | The Xbox 360 per-object motion blur, which the PC version lacks. | Xbox parity | andrearicci93 | in development |
+| **Depth of field** (TruDoF) | The Xbox 360 depth-of-field blur, stronger than the PC one. | quality of life | andrearicci93 | checked offline; in-game test pending |
+| **Skip intro** (TruSkipIntro) | Skips the start-up videos. | quality of life | andrearicci93 | checked offline; in-game test pending |
+| **Ultrawide** (TruAspect) | Correct picture and field of view on 21:9 and wider screens. | enhancement | Sevastopol2269 | new version from its author pending |
+| **Shadow resolution** (TruShadowHD) | Sharper shadows than either console or PC shipped with. Replaces TruShadowRes. | enhancement | Sevastopol2269 | pending |
+| **Photo mode** (TruPhotoMode) | Freezes the game and frees the camera for screenshots. | enhancement | andrearicci93 | first in-game run on Steam; work in progress |
+| **Xbox costume packs** | The outfits of the two Xbox 360 costume packs, built from your own `pack1` / `pack2`. A data extra, no plugin. | Xbox parity | andrearicci93 | converted and checked offline; not installable yet |
+
+<!-- RC1 SCREENSHOTS (maintainer): optional row of extras shots here (flashlight shadows, photo mode, a costume). -->
 
 Every extra is checked against the port's patched game, and the installer will not offer two extras that touch the
 same code. Each one is pinned to an exact release of its author's own repository and
@@ -80,12 +88,26 @@ credited in the installer.
 ## What you will need
 
 - **Tomb Raider: Underworld for PC**: the Steam version (exe v1.1). The GOG version is supported but less tested.
-- **Your own Xbox 360 DLC files**: `pack10.000` (Beneath the Ashes) and `pack11.000` (Lara's Shadow), plus
-  `credits_DLC1.wmv` and `credits_DLC2.wmv` for the end credits. These come from the DLC installed on your Xbox 360.
-- **Windows.** Linux and the Steam Deck are a goal: the converter's tools already run on Linux.
+- **Your own Xbox 360 DLC files**, from the DLC installed on your Xbox 360:
+  - `pack10.000` (Beneath the Ashes) and `pack11.000` (Lara's Shadow);
+  - `credits_DLC1.wmv` and `credits_DLC2.wmv` for the end credits;
+  - optional, for the costume extra: `pack1.000` and `pack2.000` (the two Xbox 360 costume packs).
+- **ffmpeg with the XMA decoder.** The converter decodes the Xbox audio with it; it is not shipped with the release.
+  - Windows: `winget install Gyan.FFmpeg`, or a full build from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/).
+  - Linux: your distribution's `ffmpeg` package, or a static build from [BtbN](https://github.com/BtbN/FFmpeg-Builds/releases).
+  - Check it: `ffmpeg -hide_banner -decoders` must list `xma1`.
+- **Time.** The install converts everything on your PC, and re-encoding the audio takes most of it: from about
+  30 minutes to 2 hours, depending on your CPU (28 minutes measured on a 10-core Apple M5; 4-8 core PCs are an
+  estimate).
+
+**Platforms.** Windows. Linux and the Steam Deck are a goal, with the same Python installer: a proposal is being
+prepared.
+
+## Install
 
 The installer checks every input before it changes anything, keeps a backup of what it replaces, verifies every file
-it writes and can undo the install. The step-by-step guide comes with the release.
+it writes and can undo the install. Its final form is still being decided, so **the step-by-step guide comes with the
+release**.
 
 ## Settings
 
@@ -103,6 +125,13 @@ More help: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 data, so that a release carries no game data at all ([#106](https://github.com/andrearicci93/trudlcport/issues/106)).
 The earlier test kits were withdrawn for that reason. Progress towards RC1:
 [#113](https://github.com/andrearicci93/trudlcport/issues/113).
+
+How much of the release kit is still game data (measured offline):
+
+- **23.25 %** with what is merged today: PC copies, meshes, animations and menu images are made on your PC.
+- **In progress**: the audio ([#149](https://github.com/andrearicci93/trudlcport/pull/149)), then shaders and the
+  remaining sections with a gate that refuses any unlisted game byte
+  ([#151](https://github.com/andrearicci93/trudlcport/pull/151)), then the last bytes. The goal is zero.
 
 Played on the Steam PC game:
 

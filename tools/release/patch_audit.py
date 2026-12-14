@@ -25,7 +25,11 @@ unrelated audio frames, texture blocks and data tables share by chance, which a 
 reported, not failed; a real copy of a part (a section, a relocation table, a header) is longer. --min-run / --find-run
 override both.
 
-usage: python -I patch_audit.py KIT_DIR [--top 30] [--json out.json] [--pc PC_DIR [--min-run 128] [--find-run 64] [--max-pc-bytes 0]
+--baseline DIR: the literal share by DRM section type (the EXTRA runs of a DRM patch mapped onto the parts of the
+decompressed baseline file: header, relocation tables, section data by type), other files by extension; this is how the
+install-time conversions of issue #106 steps 3 and 4 are measured.
+
+usage: python -I patch_audit.py KIT_DIR [--top 30] [--json out.json] [--baseline B_DIR] [--pc PC_DIR [--min-run 128] [--find-run 64] [--max-pc-bytes 0]
        [--jobs N] [--fail-fast]]   --jobs: worker processes over the PC entries; --fail-fast: stop at the first failing stretch
 exit 1 when --pc is given and more than --max-pc-bytes literal bytes equal PC archive content in stretches of --min-run+.
 """
@@ -146,6 +150,30 @@ def _parts(raw):
 
 
 def _log(*a): print(*a, flush=True)
+
+
+def by_section_type(B, ents, kit):
+    """{label: [output bytes, EXTRA bytes]}: the DRM parts of the baseline files (mode cdrm) by section type, the other
+    files by extension; EXTRA runs counted on the part they fall in"""
+    import bisect
+    import install_dlc as I
+    out = collections.defaultdict(lambda: [0, 0])
+    for e in ents:
+        p = os.path.join(B, 'mods', e['rel'])
+        if not os.path.isfile(p): continue
+        runs = parse(os.path.join(kit, e['patch']))['runs']
+        parts = _parts(I.cdrm_decode(open(p, 'rb').read(), 'le')) if e.get('mode') == 'cdrm' else []
+        if not parts:
+            k = os.path.splitext(e['rel'])[1].lower() or e['rel']
+            out[k][0] += e['size']; out[k][1] += sum(r[2] for r in runs); continue
+        starts = [q[0] for q in parts]
+        for a0, b0, lab, *_ in parts: out[lab][0] += b0 - a0
+        for pos, _, n in runs:
+            while n > 0:
+                i = max(0, bisect.bisect_right(starts, pos) - 1); a0, b0, lab = parts[i][:3]
+                k = min(n, b0 - pos) if pos < b0 else n
+                out[lab][1] += k; pos += k; n -= k
+    return out
 
 
 def pc_gate(kit, ents, pc_dir, min_run, tmp, log=_log, jobs=1, stop_at=None, profile=None):
@@ -299,6 +327,7 @@ def main():
     ap.add_argument('--max-pc-bytes', type=int, default=0)
     ap.add_argument('--jobs', default='auto', help='gate worker processes, or auto (parallel.py: CPUs and free RAM; default)')
     ap.add_argument('--fail-fast', action='store_true', help='gate: stop at the first stretch of --min-run+ bytes and exit 1')
+    ap.add_argument('--baseline', help='baseline folder (mods/): literal share by DRM section type')
     a = ap.parse_args()
     man = json.load(open(os.path.join(a.kit, 'manifest.json')))
     rows = []; by = collections.defaultdict(lambda: [0, 0, 0, 0, 0])
@@ -327,6 +356,12 @@ def main():
     for r in sorted(rows, key=lambda r: -r['extra'])[:a.top]:
         print('  %6.1f%%  %10d  %s' % (r['extra_pct'], r['extra'], r['rel']))
     out = dict(total=T, extra=X, diff_nonzero=Z, pcsec=PCS, rows=rows)
+    if a.baseline:
+        bt = by_section_type(a.baseline, [e for e in pent if e['rel'] != 'tru.exe'], a.kit)
+        print('\nby DRM part type (baseline %s): MB_output  MB_extra  %%extra' % os.path.basename(os.path.normpath(a.baseline)))
+        for k, (n, x) in sorted(bt.items(), key=lambda kv: -kv[1][1]):
+            if x or n > 1e6: print('  %-22s %9.1f %9.1f %6.1f' % (k, n / 1e6, x / 1e6, 100.0 * x / max(1, n)))
+        out['by_type'] = {k: v for k, v in bt.items()}
     fail = False
     if a.pc:
         if a.find_run > a.min_run: sys.exit('--find-run must not exceed --min-run')

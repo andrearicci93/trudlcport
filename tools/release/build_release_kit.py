@@ -8,7 +8,12 @@ Steps (each one stops the build when it fails):
                    MD5.txt may have none (it is copied as it is), any other file without a source stops the build
   3. patches       build_patches_kit.py: one bsdiff4 patch per file (+ tru.exe from the Steamless output), each verified exact;
                    DRM parts the player's PC archives already hold are referenced ('pcsec', pc_copies.py), not carried;
-                   literal runs the patch source already holds are turned into copies (bsdiff_refine.py)
+                   literal runs the patch source already holds are turned into copies (bsdiff_refine.py);
+                   menu images get the player's Xbox image converted at install time as source ('img');
+                   kit gate (kit_gate): no file of map_sources_kit.PC_ORIGINAL in the patches, all of them listed as
+                   'pc_original' (the player's own copy), every menu image converted byte-equal to the baseline
+                   (issue #106 steps 4 and 5); Xbox DRMs get their meshes, terrain and animations converted at install
+                   time as source ('conv', step 3)
   4. audit + gate  patch_audit.py --pc: literal share and PC-copy share of the patches, and the PC-literal gate: no literal run
                    may share 128+ bytes with the content of the player's PC archives (stretches of 64+ are reported;
                    converter step 1 of issue #106). When it fails, the PC byte ranges found in the failing files ('pcsec'
@@ -17,7 +22,8 @@ Steps (each one stops the build when it fails):
                    again (4b_audit), at most FEEDBACK_PASSES times; the build stops when a pass does not halve the failing
                    bytes or the gate still fails after the last pass
   5. install test  scripts/install_dlc.py into a scratch game folder (PC archives hard-linked, Steam tru.exe + Steamless copy),
-                   then --verify, then every installed file and tru.exe compared by md5 with the baseline and --exe
+                   then --verify, then every installed file and tru.exe compared by md5 with the baseline and --exe;
+                   a PC_ORIGINAL file must be absent from mods/ (the game reads the player's own copy)
   6. zip           OUT/trudlcport-kit-<B>.zip (folder kit/) + its md5
   7. manifest      with --copy-manifest: OUT/kit/manifest.json -> docs/data/<build>.kit_manifest.json
 
@@ -107,6 +113,26 @@ def extra_ranges(matches, whole=SMALL_PART):
     return dict(extra)
 
 
+def kit_gate(kit, logs):
+    """issue #106 steps 4 and 5 on the kit manifest: no file of PC_ORIGINAL comes back as a patch, all of them are listed
+    as 'pc_original', and every menu image is rebuilt from a byte-equal conversion of the player's Xbox image"""
+    import map_sources_kit as M
+    man = json.load(open(os.path.join(kit, 'manifest.json'))); bad = []
+    bad += ['%s: in the patches, must be the PC original of the player' % f['rel'] for f in man['files'] if f['rel'].lower() in M.PC_ORIGINAL]
+    listed = {f['rel'].lower() for f in man.get('pc_original') or []}
+    bad += ['%s: not listed as pc_original' % r for r in sorted(set(M.PC_ORIGINAL) - listed)]
+    img = [f for f in man['files'] if f['rel'].lower().endswith('.raw') and f['source'] and f['source']['kind'] == 'xbox']
+    bad += ['%s: menu image without a byte-equal conversion (%s)' % (f['rel'], 'no img source' if 'img' not in f['aux'] else
+            'conversion differs') for f in img if not ('img' in f['aux'] and f['img'].get('exact'))]
+    msg = ('kit gate: %d PC originals, %d menu images converted at install time (%d byte-equal), %d DRMs with sections '
+           'converted at install time, %d problems') % (
+        len(listed), sum('img' in f['aux'] for f in img), sum(bool(f.get('img', {}).get('exact')) for f in img),
+        sum('conv' in f['aux'] for f in man['files']), len(bad))
+    open(os.path.join(logs, '3_kit_gate.txt'), 'w').write(msg + '\n' + '\n'.join(bad) + '\n')
+    print('  ' + msg)
+    if bad: sys.exit('STOP: ' + msg + ' (log 3_kit_gate.txt)')
+
+
 def link_or_copy(src, dst):
     try: os.link(src, dst)
     except OSError: shutil.copy2(src, dst)
@@ -122,15 +148,21 @@ def install_test(a, B, kit, logs):
     inst = os.path.join(T, 'scripts', 'install_dlc.py')
     run('5_install', PY + [inst, '--game', G, '--dlc', a.dlc, '--kit', kit, '--jobs', '0' if a.jobs == 'auto' else str(a.jobs)], logs)
     run('5_verify', PY + [inst, '--game', G, '--verify'], logs)
-    bad, n = [], 0
+    import map_sources_kit as M
+    bad, n, npc = [], 0, 0
     for p in glob.glob(B + '/mods/**/*', recursive=True):
         if not os.path.isfile(p) or p.lower().endswith(('.md', '.log')): continue
-        rel = os.path.relpath(p, B + '/mods'); q = os.path.join(G, 'mods', rel); n += 1
+        rel = os.path.relpath(p, B + '/mods'); q = os.path.join(G, 'mods', rel)
+        if rel.replace(os.sep, '/').lower() in M.PC_ORIGINAL:   # the installer checked the player's copy; nothing in mods/
+            npc += 1
+            if os.path.exists(q): bad.append('written although PC original ' + rel)
+            continue
+        n += 1
         if not os.path.isfile(q): bad.append('missing ' + rel)
         elif md5_file(q) != md5_file(p): bad.append('differs ' + rel)
     exe = md5_file(os.path.join(G, 'tru.exe'))
     if exe != a.exe_md5: bad.append('tru.exe md5 %s != %s' % (exe, a.exe_md5))
-    msg = 'install test: %d baseline files + tru.exe compared, %d problems' % (n, len(bad))
+    msg = 'install test: %d baseline files + tru.exe compared, %d PC originals left to the game, %d problems' % (n, npc, len(bad))
     open(os.path.join(logs, '5_compare.txt'), 'w').write(msg + '\n' + '\n'.join(bad) + '\n')
     print('  ' + msg)
     if bad: sys.exit('STOP: ' + msg + ' (log 5_compare.txt)')
@@ -167,6 +199,7 @@ def main():
     pk = PY + [os.path.join(HERE, 'build_patches_kit.py'), '--baseline', B, '--sources', src, '--out', kit, '--exe', a.exe,
                '--exe-md5', a.exe_md5, '--exe-source', a.exe_source, '--pc', a.pc, '--dlc', a.dlc, '--jobs', str(a.jobs)]
     run('3_patches', pk, logs)
+    kit_gate(kit, logs)
     aj = os.path.join(a.out, 'audit_%s.json' % build)
     rc = audit(kit, a, aj, '4_audit', logs); cum = {}; last = None
     for n in range(1, FEEDBACK_PASSES + 1):        # gate failed: feed its PC parts back, patch only those files again
@@ -184,6 +217,7 @@ def main():
         run('3%s_patches' % 'bcdefgh'[n - 1], pk + ['--only', ','.join(sorted(new)), '--update', '--extra-parts', xp], logs)
         rc = audit(kit, a, aj, '4%s_audit' % 'bcdefgh'[n - 1], logs)
     if rc: sys.exit('STOP: PC-literal gate failed after %d feedback passes (logs 4*_audit.txt)' % FEEDBACK_PASSES)
+    kit_gate(kit, logs)                            # again on the manifest the feedback passes rewrote
     install_test(a, B, kit, logs)
     if not a.no_zip:
         z = os.path.join(a.out, 'trudlcport-kit-%s.zip' % build.split('_')[0])

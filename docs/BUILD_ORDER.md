@@ -44,6 +44,12 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
   unchanged). Nothing in the exe reads them before chain stage 52 `veincam`. Not replayed here (no B311 baseline on this
   PC): the rule ran on the B281 tree (3 sections appended, every other section byte-equal, re-scan 0) and its sections
   are byte-equal to those of the fork's installed generalbank.
+- **B320_loadscreen** follows B319_camdtp (same file `generalbank.drm`, other sections; number provisional) ports the
+  title update's loading-screen script 6 into the tree's generalbank (8:6 replaced, 8:20082 added) and adds the two DLC
+  loading backgrounds (`image/loading_bg_dlc1.raw` / `_dlc2.raw` and their `_004` copies, new in the tree). Step 1 of
+  `tools/generalbank_s6_port.py` runs the converter on the TU generalbank (generic store, minutes, about 16 GB of
+  memory). Not replayed here (no B319 baseline on this PC): the step's commands ran on a B319-state generalbank, see the
+  pull request for the numbers.
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
   The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`),
   the RC1 test build (B306) the B304 exe (stage 46 `climb`, `ff579bbe`).
@@ -85,6 +91,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 30 | B316_look | B312 | 6 | `tools/look_material_fix.py fix`: the full-screen look materials 24958 / 24356 of the DLC 2 doppelganger and thralls translated from the Xbox (new PS libraries 3610 / 3611, VS 3612 = 406 + vertex colour, 7 Xbox params of 24958) instead of the stand-in 405 (D.look; the black DLC 2 end scene flashback) |
 | 31 | B315_eitr | B316 | 1 | `tools/eitr_shader_fix.py fix`: `co_dlc2_goo` Eitr surface 26298 and refraction 26639 / 26640 drawn with pixel shaders translated from the Xbox ones (2712 -> 3432, 2375 -> 3431) instead of the PC surrogates 1594 / 163 (D.eitr) |
 | 32 | B319_camdtp | B315 | 1 | `tools/generalbank_tu_data_fix.py fix --rules camera`: generalbank DTP 21237 / 21238 / 22194 (the TU camera settings of the doppelganger and their records) appended (D.gbtu.camera); read by exe chain stage 52 `veincam` |
+| 33 | B320_loadscreen | B319 | 5 (new) | `tools/generalbank_s6_port.py --rows 5` (Symbol twins + `docs/data/generalbank_s6_symbols.json`): TU generalbank script 6 converted and ported into the tree's generalbank (8:6 replaced, 8:20082 added; 5 checked words, start-list count 193), `tools/script_count_gate.py` against the TU, `tools/loadscreen_images.py`: `image/loading_bg_dlc1.raw` / `_dlc2.raw` from pack11 + `_004` copies (D.loadscreen) |
 <!-- end of the generated chain table -->
 
 The table is generated from the step files: `python -I tools/build_chain.py list --write-doc` writes it, `list

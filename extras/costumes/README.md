@@ -64,7 +64,7 @@ Reference = the six DLC 1 costumes of B320 (all six identical in every count):
 | dlc_fix_scan | `analog` 1 |
 | animinfo_check | 5 `rec` (DTPs 1068 / 2330; the same 5 records in b, j and o, checked) |
 
-`dlc_costume_k`: CONVERSION_RESULT
+`dlc_costume_k`: conversion with `tools/convert_dlc.py` running on the laptop (single core, past 2 h CPU); result in a follow-up commit.
 
 ## 5. Install design (proposal)
 

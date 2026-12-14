@@ -1,0 +1,54 @@
+{
+ "id": "costumes",
+ "name": "TruCostumePacks",
+ "version": "0.0-design",
+ "category": "parity",
+ "default": "off",
+ "authors": [
+  {
+   "name": "andrearicci93",
+   "github": "andrearicci93",
+   "role": "costume pack conversion design and gate"
+  }
+ ],
+ "license": "MIT",
+ "source": {
+  "repo": "https://github.com/andrearicci93/trudlcport",
+  "commit": "931f3b2ab46c35ebcddd39bb9c7762f6617229b0",
+  "path": "extras/costumes",
+  "asset": null,
+  "note": "data-only extra: no plugin. Pinned to the design commit (gate + README); bumped when the conversion recipe is final. The installer then builds the four DRMs from the player's own pack1.000 / pack2.000 with patches from a release asset of the owner, as the core does for pack10 / pack11"
+ },
+ "exe": "steamless-56d1ce2d (no exe site: the outfit menu and the level load already handle objects 20 - 35, docs/COSTUMES.md)",
+ "tested": [
+  {
+   "build": "steam",
+   "core": "data B320_loadscreen (reference costumes b / c / e / f / j / o), Xbox pack1.000 / pack2.000 of the maintainer",
+   "level": "offline",
+   "note": "prototype: dlc_costume_k converted with tools/convert_dlc.py (no chain fixes yet) and checked with tools/costume_pack_gate.py against the six DLC 1 costumes; not run in game"
+  }
+ ],
+ "inputs": [
+  {
+   "pack": "pack1.000",
+   "content": "Content/534307EC/00000002/E5AFB2B959A72C52120D73678AED11BD8752686753",
+   "official_name": "Wetsuit Costume Pack",
+   "drm": ["dlc_costume_k.drm", "dlc_costume_p.drm"]
+  },
+  {
+   "pack": "pack2.000",
+   "content": "Content/534307EC/00000002/9FDDD06617D1016DE468ACF53AC663E8BA2AD41853",
+   "official_name": "Classic Costumes",
+   "drm": ["dlc_costume_a.drm", "dlc_costume_h.drm"]
+  }
+ ],
+ "files": [
+  "mods/dlc_costume_a.drm",
+  "mods/dlc_costume_h.drm",
+  "mods/dlc_costume_k.drm",
+  "mods/dlc_costume_p.drm"
+ ],
+ "registry": [],
+ "profile": "installer switch only (off by default); a pack that is not found is skipped with its two outfits",
+ "sites": []
+}

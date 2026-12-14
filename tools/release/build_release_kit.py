@@ -12,7 +12,8 @@ Steps (each one stops the build when it fails):
                    menu images get the player's Xbox image converted at install time as source ('img');
                    kit gate (kit_gate): no file of map_sources_kit.PC_ORIGINAL in the patches, all of them listed as
                    'pc_original' (the player's own copy), every menu image converted byte-equal to the baseline
-                   (issue #106 steps 4 and 5)
+                   (issue #106 steps 4 and 5); Xbox DRMs get their meshes, terrain and animations converted at install
+                   time as source ('conv', step 3)
   4. audit + gate  patch_audit.py --pc: literal share and PC-copy share of the patches, and the PC-literal gate: no literal run
                    may share 128+ bytes with the content of the player's PC archives (stretches of 64+ are reported;
                    converter step 1 of issue #106). When it fails, the PC byte ranges found in the failing files ('pcsec'
@@ -123,8 +124,10 @@ def kit_gate(kit, logs):
     img = [f for f in man['files'] if f['rel'].lower().endswith('.raw') and f['source'] and f['source']['kind'] == 'xbox']
     bad += ['%s: menu image without a byte-equal conversion (%s)' % (f['rel'], 'no img source' if 'img' not in f['aux'] else
             'conversion differs') for f in img if not ('img' in f['aux'] and f['img'].get('exact'))]
-    msg = 'kit gate: %d PC originals, %d menu images converted at install time (%d byte-equal), %d problems' % (
-        len(listed), sum('img' in f['aux'] for f in img), sum(bool(f.get('img', {}).get('exact')) for f in img), len(bad))
+    msg = ('kit gate: %d PC originals, %d menu images converted at install time (%d byte-equal), %d DRMs with sections '
+           'converted at install time, %d problems') % (
+        len(listed), sum('img' in f['aux'] for f in img), sum(bool(f.get('img', {}).get('exact')) for f in img),
+        sum('conv' in f['aux'] for f in man['files']), len(bad))
     open(os.path.join(logs, '3_kit_gate.txt'), 'w').write(msg + '\n' + '\n'.join(bad) + '\n')
     print('  ' + msg)
     if bad: sys.exit('STOP: ' + msg + ' (log 3_kit_gate.txt)')

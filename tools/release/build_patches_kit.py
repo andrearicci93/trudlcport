@@ -6,6 +6,10 @@
 #    the manifest ('pcsec', pc_copies.py); the installer reads them from the user's archives and appends them to the source
 #    (format 3, converter step 1 of issue #106). Every patch then goes through bsdiff_refine.py: a literal run holding 64+
 #    bytes that the source has is rewritten as a copy from the source (same bsdiff4 format, checked like any patch).
+#  - menu images ('!WAR' .raw): the player's Xbox image converted to the PC layout at install time (image_convert.py) joins
+#    the source ('img', issue #106 step 4); the Xbox copy whose conversion equals the baseline file is chosen.
+#  - files in map_sources_kit.PC_ORIGINAL (issue #106 step 5) are not in the kit: the manifest lists them under 'pc_original'
+#    and the installer checks the player's own copy.
 #  - tru.exe: patch dall'exe Steam sbustato con Steamless (md5 56d1ce2d...), non dall'exe Steam cifrato (che darebbe il codice in chiaro).
 #  - niente .bik (i crediti li genera l'utente con credits_convert.py / RAD Video Tools).
 # Copia parametrizzata di ../../build_patches.py (l'originale non e' toccato). Le funzioni build_old/finish/pc_sections sono QUELLE dell'installatore.
@@ -50,7 +54,7 @@ def tex_md5s(raw_be):
             except Exception: pass
     return out
 
-CACHE_VER = 1                                                  # bump when work() writes other bytes for the same inputs
+CACHE_VER = 2                                                  # bump when work() writes other bytes for the same inputs
 
 
 def job_key(job):
@@ -81,6 +85,26 @@ def work_cached(job):
     return e
 
 
+def image_source(r, tb, dirs):
+    """'img' entry for a menu image: the Xbox copy (the source, then the same name in the other DLC pack) whose conversion
+    equals the baseline file; else the source with exact=False. A name can sit in both packs with other header words
+    (dlc_outfit_costume_n: flags 0x70 in pack11, 0x10 in pack10, same pixels), so the pixel source and the patch source
+    may differ"""
+    import image_convert as IC
+    s = r['source']; cands = [(s['archive'], s['spec'])]
+    cands += [(p.split('/')[-1], s['spec']) for p in M.KIT_PACKS if p.split('/')[-1] != s['archive']]
+    first = None
+    for an, spec in cands:
+        b = arcs(dirs)[an].read(s['name'], spec)
+        if b is None: continue
+        try: cv = IC.xbox_to_pc(b)
+        except ValueError: continue
+        q = dict(archive=an, name=s['name'], spec=spec, md5=hashlib.md5(b).hexdigest(), exact=cv == tb)
+        if q['exact']: return q
+        first = first or q
+    return first
+
+
 def work(job):
     r, B, OUT, dirs, pcidx, extra = job
     rel = r['rel']; tb = open(os.path.join(B, 'mods', rel), 'rb').read()
@@ -93,6 +117,9 @@ def work(job):
     sb = entry_bytes(r['source'], dirs); e['source'] = dict(r['source'], md5=hashlib.md5(sb).hexdigest())
     pb = entry_bytes(r.get('pc_also'), dirs)
     if pb is not None: e['pc_also'] = dict(r['pc_also'], md5=hashlib.md5(pb).hexdigest()); e['aux'].append('pc')
+    if r['source']['kind'] == 'xbox' and tb[:4] == b'!WAR' and sb[:4] == b'!WAR':
+        q = image_source(r, tb, dirs)
+        if q: e['aux'].append('img'); e['img'] = q
     new = tb
     if tb[:4] == b'CDRM' and sb[:4] == b'CDRM':
         raw = I.cdrm_decode(tb, 'le')
@@ -113,7 +140,9 @@ def work(job):
             e['aux'].append('pcsec'); e['pcsec'] = ps
             xb, why = I.pc_sections(e, arcs(dirs))               # the installer's own reader
             if xb is None: raise RuntimeError('%s: %s' % (rel, why))
-    old = I.build_old(e, sb, pb, xb); e['old_md5'] = hashlib.md5(old).hexdigest()
+    cb, why = I.conversions(e, arcs(dirs))                    # the installer's own conversions (menu images)
+    if cb is None: raise RuntimeError('%s: %s' % (rel, why))
+    old = I.build_old(e, sb, pb, xb, cb); e['old_md5'] = hashlib.md5(old).hexdigest()
     if 'tex' in e['aux']: e['tex_md5'] = hashlib.md5(I.tex_aux(I.cdrm_decode(sb, 'be'))).hexdigest()   # diagnosi deriva numpy
     d = bsdiff4.diff(old, new)
     d, mv = BR.refine(old, new, d)                            # literal stretches the source holds -> copies (gate of #106)
@@ -150,11 +179,14 @@ def main():
         t1 = time.time(); pcidx = PCC.index(a.pc, os.path.dirname(os.path.abspath(OUT)))
         print('PC-copy index ready (%.0fs): %s' % (time.time() - t1, pcidx), flush=True)
     rows = src['rows']
+    back = sorted(r['rel'] for r in rows if r['rel'].lower() in M.PC_ORIGINAL)
+    if back: sys.exit('STOP: %s must come from the PC archives of the player (map_sources_kit.PC_ORIGINAL), not from a patch' % ', '.join(back))
     if a.only: keep = set(a.only.split(',')); rows = [r for r in rows if r['rel'] in keep]
     if a.update and not a.only: sys.exit('--update needs --only')
     extra = json.load(open(a.extra_parts)) if a.extra_parts else {}
     man = dict(format=I.FORMAT, build=os.path.basename(B), files=[], exe=None,
-               notes='Binary patches against the user\'s own files; no game data, no .bik. Built by build_patches_kit.py')
+               notes='Binary patches against the user\'s own files; no game data, no .bik. Built by build_patches_kit.py',
+               pc_original=[{k: v for k, v in x.items() if k != 'baseline_md5'} for x in src.get('pc_original') or []])
     t0 = time.time(); todo = sorted(rows, key=lambda r: -r['size'])
     import parallel
     prof = os.path.join(os.path.dirname(os.path.abspath(OUT)), 'release_jobs.json')
@@ -165,7 +197,8 @@ def main():
         if k % 20 == 0: print(k, e['rel'], e['mode'], e['aux'], '%.0fs' % (time.time() - t0), flush=True)
     if a.update:                                               # second pass: the other files and the exe stay as they are
         old = json.load(open(OUT + '/manifest.json')); done = {e['rel'] for e in man['files']}
-        man['files'] += [e for e in old['files'] if e['rel'] not in done]; man['exe'] = old.get('exe')
+        man['files'] += [e for e in old['files'] if e['rel'] not in done and e['rel'].lower() not in M.PC_ORIGINAL]
+        man['exe'] = old.get('exe')
     man['files'].sort(key=lambda e: e['rel'])
     man['pcsec_bytes'] = sum(p[2] for e in man['files'] for g in e.get('pcsec') or [] for p in g['parts'])
     print("PC-copy source: %d files, %d parts, %.1f MB read from the user's PC archives at install time" % (

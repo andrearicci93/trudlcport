@@ -9,6 +9,8 @@ Kit format 3 (format 2 kits are still read). Every output file is rebuilt on YOU
 How: each DRM is decompressed, its Xbox textures are converted on your PC (tex_convert.py), then a binary patch (bsdiff4)
 turns that into the PC file, which is recompressed. DRM sections the port takes unchanged from the base game (animations,
 shader libraries, ...) are read from YOUR patch.000 / bigfile.000 (format 3, 'pcsec': only their location is in the kit).
+The menu images are converted from YOUR Xbox files on this PC (image_convert.py, 'img'), and files the port takes unchanged
+from the base game are not written at all: the game reads your own copy in bigfile.000 ('pc_original').
 Every source, every intermediate and every written file is checked against the MD5 in manifest.json. Nothing is deleted:
 the old mods/ and tru.exe are kept, and --restore puts them back.
 
@@ -33,6 +35,7 @@ GOG_EXE_MD5 = '76b4da2fd9178299065bb83412f324ef'          # GOG tru.exe (no DRM)
 RAD_BINK_MD5 = '2f912c88c18c4aa65b2153339482f320'         # the game's own binkw32.dll (RAD Bink, no ASI loader)
 FORMAT = 3
 FORMATS_READ = (2, 3)                                     # format 2 = format 3 without 'pcsec'
+KNOWN_AUX = {'tex', 'pc', 'pcsec', 'img'}                 # patch source parts this installer can build
 
 
 def gog_to_steamless(b):
@@ -180,8 +183,25 @@ def pc_sections(entry, arcs):
     return bytes(out), None
 
 
-def build_old(entry, src_bytes, pc_bytes, pcsec_bytes=None):
-    """Patch source for one file (the kit builder calls the very same function). pcsec_bytes: pc_sections() output."""
+def conversions(entry, arcs):
+    """Install-time conversions of the player's own Xbox files that join the patch source (issue #106 step 4):
+    'img': entry['img'] = {archive, name, spec, md5}, that Xbox '!WAR' image converted to the PC layout (image_convert.py).
+    Returns (bytes, None) or (None, error). The kit builder calls the very same function."""
+    out = bytearray()
+    if 'img' in entry['aux']:
+        q = entry['img']; a = arcs.get(q['archive'])
+        b = a.read(q['name'], q['spec']) if a else None
+        if b is None or md5(b) != q['md5']:
+            return None, 'Xbox image %s in %s %s' % (q['name'], q['archive'], 'missing' if b is None else 'has a different MD5')
+        sys.path.insert(0, HERE)
+        import image_convert as IC
+        out += IC.xbox_to_pc(b)
+    return bytes(out), None
+
+
+def build_old(entry, src_bytes, pc_bytes, pcsec_bytes=None, conv_bytes=None):
+    """Patch source for one file (the kit builder calls the very same function). pcsec_bytes: pc_sections() output,
+    conv_bytes: conversions() output."""
     if entry['mode'] == 'cdrm':
         raw = cdrm_decode(src_bytes, 'be' if entry['source']['kind'] == 'xbox' else 'le')
         old = bytearray(raw)
@@ -190,6 +210,9 @@ def build_old(entry, src_bytes, pc_bytes, pcsec_bytes=None):
     else:
         old = bytearray(src_bytes)
         if 'pc' in entry['aux'] and pc_bytes is not None: old += pc_bytes
+    if 'img' in entry['aux']:
+        if conv_bytes is None: raise ValueError('%s: install-time conversions not made' % entry['rel'])
+        old += conv_bytes
     if 'pcsec' in entry['aux']:
         if pcsec_bytes is None: raise ValueError('%s: PC sections not read' % entry['rel'])
         old += pcsec_bytes
@@ -236,7 +259,9 @@ def _process_file(f):
         if 'pcsec' in f['aux']:
             xb, why = pc_sections(f, arcs)
             if xb is None: return dict(rel=f['rel'], err='%s: %s' % (f['rel'], why))
-        old = build_old(f, sb, pb, xb)                      # also in --check: catches numpy/Python conversion drift before installing
+        cb, why = conversions(f, arcs)
+        if cb is None: return dict(rel=f['rel'], err='%s: %s' % (f['rel'], why))
+        old = build_old(f, sb, pb, xb, cb)                      # also in --check: catches numpy/Python conversion drift before installing
         if f.get('old_md5') and md5(old) != f['old_md5']:
             why = ''
             if f.get('tex_md5') and 'tex' in f['aux']:
@@ -357,9 +382,12 @@ def main():
     man = json.load(open(os.path.join(a.kit, 'manifest.json')))
     if man.get('format') not in FORMATS_READ: sys.exit('This installer reads kits of format %s (this kit: %s). Use the install_dlc.py that came with the kit.' % (
         '/'.join(map(str, FORMATS_READ)), man.get('format')))
-    if any('tex' in f['aux'] for f in man['files']):
+    unknown = {k for f in man['files'] for k in f['aux']} - KNOWN_AUX
+    if unknown: sys.exit('This kit needs a newer install_dlc.py (unknown patch sources: %s). Use the install_dlc.py that came with the kit.' % (
+        ', '.join(sorted(unknown))))
+    if any(k in f['aux'] for f in man['files'] for k in ('tex', 'img')):
         try:
-            import numpy  # noqa: F401  (tex_convert.py)
+            import numpy  # noqa: F401  (tex_convert.py, image_convert.py)
         except ImportError:
             sys.exit('Missing module: run   python -m pip install numpy')
     print('Reference build:', man['build'])
@@ -383,6 +411,14 @@ def main():
                  'use --dlc1-only to install without it (UNTESTED).' % a.dlc)
     ts = time.strftime('%Y%m%d_%H%M%S'); stage = os.path.join(g, 'mods.new_' + ts)
     ok = skip = 0; bad = []; equiv = []; res = {}
+    for f in man.get('pc_original') or []:                 # used as the player has it: checked, never written to mods/
+        a0 = Archive(os.path.join(g, f['archive']), 'le')
+        b = a0.read(f['name'], f['spec'])
+        if b is None or md5(b) != f['md5']:
+            bad.append('%s: the game\'s own %s in %s is %s (different game version?)' % (
+                f['rel'], f['name'], f['archive'], 'missing' if b is None else 'different (MD5 %s)' % md5(b)))
+    if man.get('pc_original'): print('%d file(s) come from your PC game unchanged: %s' % (
+        len(man['pc_original']), ', '.join(f['rel'] for f in man['pc_original'])))
     todo = [f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')]
     skip = len(man['files']) - len(todo)
     jobs = a.jobs if a.jobs > 0 else min(os.cpu_count() or 1, 8)

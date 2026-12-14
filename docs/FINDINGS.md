@@ -251,6 +251,10 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
   converted Xbox unit, no DLC unit refers to it), `co_monitor_frame.drm` (object 111, requested only by two base game
   units) and `pr_handgunbullet.drm` (object 59; B270 set the three wrong words of B138 in DTP 2906 back to the PC
   values, so the PC original equals B270 apart from resident script copies and one normal byte; not checked in game).
+* Menu images (`image/*.raw`, 38 files in B306): `raw_image_convert.xbox_to_pc` of the player's Xbox image is
+  byte-equal to the baseline file for all 38 (offline, `build_patches_kit.py` `img`). 37 from the copy the kit maps;
+  `dlc_outfit_costume_n.raw` (format 13, linear) is in pack10 and pack11 with the same pixels but header flags word [4]
+  0x10 (pack10) / 0x70 (pack11): the baseline was converted from the pack10 copy, so that copy is the conversion source.
 * `globalsoundinfo.drm`, group entry `+0x7c` is a u16 DSP kind (`0x58de54` compares a word, `0x587620` reads it with
   `movzx`; base entries 58 / 59 carry it as u16 halves). The kit writes the two new values of groups 77 / 78 (4 / 1)
   swapped as u32, so on PC their u16 reads 0 and the two groups get no DSP effect. `globalsoundinfo_build.py` writes
@@ -348,7 +352,7 @@ Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.
 
 **Loading screen check list** (title-update version of generalbank script 6 only). PC 1.1 and B281 carry the PC
 script 6, which has no golden-shotgun entry, so nothing changes in B281. A port of the TU script 6 should end with
-these four words in section 8:6 (offsets of the fork's port, 75 348 bytes; "first port" = what the fork's first
+these five words in section 8:6 (offsets of the fork's port, 75 348 bytes; "first port" = what the fork's first
 conversion wrote):
 
 | Offset | Word | TU | first port | should be | Why |
@@ -357,6 +361,7 @@ conversion wrote):
 | `+0x10cfc` | label binding path | [16417, 361] | [16417, 363] | [16897, 363] | 16897 = the PC name of the label member (DLC Symbol shift), field 361 -> 363 |
 | `+0xeda4` | binding count | 1 | 0 | 1 | the first port took the count for a glyph-list count and zeroed it |
 | `+0xed20` | menu row word | 6 (TU `+0xed1c`) | 5 | 6 | the PC menu block has one word more in front; 5 came with the PC init block |
+| `+0x11b20` | start-list count (construction list) | 193 | 182 | 193 | the PC init block before it brings the PC count; with 182 eleven entries (six base-game backgrounds) get no parent and stay black (fork, in game) |
 
 The first three are in the fork's tree and were seen in game. `+0xed20` = 6 is the TU value and was **not tested in
 game** (the fork still has 5). The words matter only with the TU script 6; the fork's build steps for that port can

@@ -168,6 +168,9 @@ def locate(arcs, archive, h, spec, part, i, size=None):
     return (archive, h, spec, part, i, len(b), hashlib.md5(b).hexdigest())
 
 
+HEADS = 3                                            # PC DRM headers added to a 'pcsec' list (each one is read at install)
+
+
 def plan(raw, have, idx, extra=()):
     """'pcsec' list for the decompressed PC DRM raw (None: not a DRM, only the extra parts):
     [{archive, hash, spec, parts: [[part, index, size, md5], ...]}, ...]; extra = full locations (locate()) to add"""
@@ -203,8 +206,7 @@ def plan(raw, have, idx, extra=()):
     for c in want:
         c = [l for l in c if bytes.fromhex(l[6]) not in have]       # a near part may already be in the source
         if c: add(min(c, key=rank))
-    if cover:                                        # the header of the PC DRM giving most parts (its section table)
-        main = min(cover, key=lambda e: (-cover[e], PC_ARCHIVES.index(e[0]), e[1], e[2]))
-        hd = idx.head(main)
-        if hd: add(main + ('h', 0) + hd)
+    for e in sorted(cover, key=lambda e: (-cover[e], PC_ARCHIVES.index(e[0]), e[1], e[2]))[:HEADS]:
+        hd = idx.head(e)                             # the headers of the PC DRMs giving most parts (their section tables;
+        if hd: add(e + ('h', 0) + hd)                # #106: the port's tables mix their entries)
     return list(groups.values())

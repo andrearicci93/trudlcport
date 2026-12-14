@@ -164,7 +164,7 @@ reverted in the same build) and test it in game on a base-game load, the DLC 1 s
 ## 20. DLC 2 punch switch: the hit lands, then a crash in the primitive build
 **Symptom:** with the #109 target-point word in `dlc2_uo_punch_switch` (DTP 25557 `+0x520`) Lara locks onto the switch
 and the punch connects, then the game freezes and exits (**in game**, three runs, the third on the chain exe).
-**Facts (offline, two identical dumps):** `c0000005` at `005031ee` (`mov ecx,[eax+4]`, `eax = 1`), inside the
+**Facts (offline, three identical dumps):** `c0000005` at `005031ee` (`mov ecx,[eax+4]`, `eax = 1`), inside the
 `cdc::PCNGAPrimitive` constructor (vtable `0x848f14`). The constructor stores its first argument at `[record+0x14]` and the
 argument is the `[node+0x4c]` word of an effect node (`0x535cc0` copies `record+0x1c` to `node+0x4c`); the draw path
 `0x546340 -> 0x53ef30 -> 0x502750 -> 0x503fa0 -> 0x503990 -> 0x502ff0` passes it straight through. `0x546340` draws the

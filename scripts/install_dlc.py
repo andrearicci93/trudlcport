@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Install the Tomb Raider: Underworld Xbox 360 DLC port (Beneath the Ashes + Lara's Shadow) on the PC game (Steam or GOG).
 
-Kit format 2 (B269 and later). Every output file is rebuilt on YOUR machine from YOUR OWN files:
+Kit format 3 (format 2 kits are still read). Every output file is rebuilt on YOUR machine from YOUR OWN files:
   * the PC game (Steam, v1.1): bigfile.000-003, patch.000 and tru.exe unpacked with Steamless (see README);
     GOG: its tru.exe is used as it is (no Steamless): see gog_to_steamless() below,
   * the Xbox 360 DLC packages: pack10.000 (Beneath the Ashes) and pack11.000 (Lara's Shadow),
   * optionally credits_DLC1.wmv / credits_DLC2.wmv (end credits; converted locally with RAD Video Tools, --credits).
 How: each DRM is decompressed, its Xbox textures are converted on your PC (tex_convert.py), then a binary patch (bsdiff4)
-turns that into the PC file, which is recompressed. Every source, every intermediate and every written file is checked
-against the MD5 in manifest.json. Nothing is deleted: the old mods/ and tru.exe are kept, and --restore puts them back.
+turns that into the PC file, which is recompressed. DRM sections the port takes unchanged from the base game (animations,
+shader libraries, ...) are read from YOUR patch.000 / bigfile.000 (format 3, 'pcsec': only their location is in the kit).
+Every source, every intermediate and every written file is checked against the MD5 in manifest.json. Nothing is deleted:
+the old mods/ and tru.exe are kept, and --restore puts them back.
 
 Requirements: Python 3.9+ and   python -m pip install bsdiff4 numpy
 Usage:
@@ -29,7 +31,8 @@ RECORD = 'trudlcport_install.json'
 STEAM_EXE_MD5 = 'b36da327a320eab8b5c8464b27685840'        # Steam tru.exe v1.1 (SteamStub-wrapped)
 GOG_EXE_MD5 = '76b4da2fd9178299065bb83412f324ef'          # GOG tru.exe (no DRM)
 RAD_BINK_MD5 = '2f912c88c18c4aa65b2153339482f320'         # the game's own binkw32.dll (RAD Bink, no ASI loader)
-FORMAT = 2
+FORMAT = 3
+FORMATS_READ = (2, 3)                                     # format 2 = format 3 without 'pcsec'
 
 
 def gog_to_steamless(b):
@@ -66,7 +69,11 @@ class Archive:
             self.idx.setdefault(h, []).append(dict(size=r[0], offset=r[1], spec=r[2], clen=r[3]))
 
     def read(self, name, spec):
-        for r in self.idx.get(crc(name), []):
+        return self.read_hash(crc(name), spec)
+
+    def read_hash(self, h, spec):
+        """the entry with name hash h and this spec (None if absent)"""
+        for r in self.idx.get(h, []):
             if r['spec'] != spec: continue
             pos = r['offset'] << 11
             part, off = divmod(pos, ALIGN) if self.path.endswith('.000') else (0, pos)
@@ -111,6 +118,20 @@ def cdrm_encode(raw, block=CDRM_BLOCK, level=9):
     return bytes(out)
 
 
+def drm_parts(raw, endian):
+    """(header bytes, [(type, id, relocation bytes, data bytes), ...]) of a decompressed DRM"""
+    e = '>' if endian == 'be' else '<'
+    ver, namesz, padsz, u0, u1, n = struct.unpack(e + 'iiiiii', raw[:24])
+    secs, p = [], 24
+    for _ in range(n):
+        size, typ, pad, vid, packed, sid, spec = struct.unpack(e + 'iBBHIII', raw[p:p + 20]); p += 20
+        secs.append((size, typ, packed >> 8, sid))
+    p += namesz + padsz; head = raw[:p]; out = []
+    for size, typ, rel, sid in secs:
+        out.append((typ, sid, raw[p:p + rel], raw[p + rel:p + rel + size])); p += rel + size
+    return head, out
+
+
 def drm_sections(raw, endian):
     e = '>' if endian == 'be' else '<'
     ver, namesz, padsz, u0, u1, n = struct.unpack(e + 'iiiiii', raw[:24])
@@ -135,16 +156,43 @@ def tex_aux(raw_be):
     return bytes(out)
 
 
-def build_old(entry, src_bytes, pc_bytes):
-    """Patch source for one file (the kit builder calls the very same function)."""
+def pc_sections(entry, arcs):
+    """Format 3: the DRM parts listed in entry['pcsec'], read from the player's own PC archives (patch.000, bigfile.000).
+    entry['pcsec'] = [{archive, hash, spec, parts: [[part, section index, size, md5], ...]}, ...] with part 'h' (the DRM
+    header: section table and names), 'r' (relocation table of a section), 'd' (data of a section) or 's' (size bytes at
+    offset 'section index' of the entry, decompressed if it is a CDRM): the kit holds only these locations (our own
+    metadata), never the bytes. Returns (bytes in list order, None) or (None, error).
+    The kit builder (tools/release/build_patches_kit.py) calls the very same function."""
+    out = bytearray()
+    for g in entry.get('pcsec') or []:
+        a = arcs.get(g['archive'])
+        d = a.read_hash(g['hash'], g['spec']) if a else None
+        if d is None: return None, 'PC archive entry %08x missing in %s' % (g['hash'], g['archive'])
+        raw = cdrm_decode(d, 'le'); head = secs = None
+        for part, i, size, h in g['parts']:
+            if part == 's': b = raw[i:i + size]              # a byte range of the entry (decompressed if CDRM), i = offset
+            else:
+                if head is None: head, secs = drm_parts(raw, 'le')
+                b = head if part == 'h' else (secs[i][2 if part == 'r' else 3] if i < len(secs) else None)
+            if b is None or len(b) != size or md5(b) != h:
+                return None, 'part %s%d of PC archive entry %08x in %s differs (different game version?)' % (part, i, g['hash'], g['archive'])
+            out += b
+    return bytes(out), None
+
+
+def build_old(entry, src_bytes, pc_bytes, pcsec_bytes=None):
+    """Patch source for one file (the kit builder calls the very same function). pcsec_bytes: pc_sections() output."""
     if entry['mode'] == 'cdrm':
         raw = cdrm_decode(src_bytes, 'be' if entry['source']['kind'] == 'xbox' else 'le')
         old = bytearray(raw)
         if 'tex' in entry['aux']: old += tex_aux(raw)
         if 'pc' in entry['aux'] and pc_bytes is not None: old += cdrm_decode(pc_bytes, 'le')
-        return bytes(old)
-    old = bytearray(src_bytes)
-    if 'pc' in entry['aux'] and pc_bytes is not None: old += pc_bytes
+    else:
+        old = bytearray(src_bytes)
+        if 'pc' in entry['aux'] and pc_bytes is not None: old += pc_bytes
+    if 'pcsec' in entry['aux']:
+        if pcsec_bytes is None: raise ValueError('%s: PC sections not read' % entry['rel'])
+        old += pcsec_bytes
     return bytes(old)
 
 
@@ -184,7 +232,11 @@ def _process_file(f):
         if f.get('pc_also'):
             q = f['pc_also']; pb = arcs[q['archive']].read(q['name'], q['spec'])
             if pb is None or md5(pb) != q['md5']: return dict(rel=f['rel'], err='%s: PC file %s missing or different' % (f['rel'], q['name']))
-        old = build_old(f, sb, pb)                       # also in --check: catches numpy/Python conversion drift before installing
+        xb = None
+        if 'pcsec' in f['aux']:
+            xb, why = pc_sections(f, arcs)
+            if xb is None: return dict(rel=f['rel'], err='%s: %s' % (f['rel'], why))
+        old = build_old(f, sb, pb, xb)                      # also in --check: catches numpy/Python conversion drift before installing
         if f.get('old_md5') and md5(old) != f['old_md5']:
             why = ''
             if f.get('tex_md5') and 'tex' in f['aux']:
@@ -303,7 +355,8 @@ def main():
     except ImportError:
         sys.exit('Missing module: run   python -m pip install bsdiff4 numpy')
     man = json.load(open(os.path.join(a.kit, 'manifest.json')))
-    if man.get('format') != FORMAT: sys.exit('This installer needs a kit of format %d (this kit: %s). Use the install_dlc.py that came with the kit.' % (FORMAT, man.get('format')))
+    if man.get('format') not in FORMATS_READ: sys.exit('This installer reads kits of format %s (this kit: %s). Use the install_dlc.py that came with the kit.' % (
+        '/'.join(map(str, FORMATS_READ)), man.get('format')))
     if any('tex' in f['aux'] for f in man['files']):
         try:
             import numpy  # noqa: F401  (tex_convert.py)
@@ -391,7 +444,7 @@ def main():
         sys.exit(1)
     if a.check:
         print('\nAll inputs OK (%d files verified, %d DLC2 files skipped). Run again without --check to install.' % (ok, skip)); return
-    rec = dict(build=man['build'], kit_format=FORMAT, time=ts, files=written, extra={}, mods_backup=None, exe_backup=None, credits=[],
+    rec = dict(build=man['build'], kit_format=man['format'], time=ts, files=written, extra={}, mods_backup=None, exe_backup=None, credits=[],
                equivalent=equiv, dlc1_only=a.dlc1_only)
     mods = os.path.join(g, 'mods')
     if os.path.isdir(mods):

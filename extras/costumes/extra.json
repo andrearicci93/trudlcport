@@ -3,6 +3,7 @@
  "name": "TruCostumePacks",
  "version": "0.0-design",
  "category": "parity",
+ "kind": "data",
  "default": "off",
  "authors": [
   {

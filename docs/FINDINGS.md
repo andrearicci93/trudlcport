@@ -350,7 +350,7 @@ Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.
 
 **Loading screen check list** (title-update version of generalbank script 6 only). PC 1.1 and B281 carry the PC
 script 6, which has no golden-shotgun entry, so nothing changes in B281. A port of the TU script 6 should end with
-these four words in section 8:6 (offsets of the fork's port, 75 348 bytes; "first port" = what the fork's first
+these five words in section 8:6 (offsets of the fork's port, 75 348 bytes; "first port" = what the fork's first
 conversion wrote):
 
 | Offset | Word | TU | first port | should be | Why |
@@ -359,6 +359,7 @@ conversion wrote):
 | `+0x10cfc` | label binding path | [16417, 361] | [16417, 363] | [16897, 363] | 16897 = the PC name of the label member (DLC Symbol shift), field 361 -> 363 |
 | `+0xeda4` | binding count | 1 | 0 | 1 | the first port took the count for a glyph-list count and zeroed it |
 | `+0xed20` | menu row word | 6 (TU `+0xed1c`) | 5 | 6 | the PC menu block has one word more in front; 5 came with the PC init block |
+| `+0x11b20` | start-list count (construction list) | 193 | 182 | 193 | the PC init block before it brings the PC count; with 182 eleven entries (six base-game backgrounds) get no parent and stay black (fork, in game) |
 
 The first three are in the fork's tree and were seen in game. `+0xed20` = 6 is the TU value and was **not tested in
 game** (the fork still has 5). The words matter only with the TU script 6; the fork's build steps for that port can

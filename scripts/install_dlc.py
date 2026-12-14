@@ -22,8 +22,12 @@ Usage:
   python install_dlc.py --game ... --dlc ... --kit kit --credits --rad "<...\\radvideo64.exe>"   + end credits (Windows);
                                                        if this build is already installed and intact, only the credits are built
   python install_dlc.py --game ... --verify                                  re-check the installed files against the record
-  python install_dlc.py --game ... --restore                                 undo the last install (mods/, tru.exe, credits)
+  python install_dlc.py --game ... --restore                                 undo the last install (mods/, tru.exe, credits, extras)
+  python install_dlc.py --wizard                                             guided mode: finds the game, asks, checks, installs
 Options: --no-exe (keep tru.exe), --dlc1-only (UNTESTED: skip DLC2 files, pack11.000 not needed).
+Extras (tru_extras.py, extras/README.md): --list-extras [--game ...] shows them with their state; an install also installs
+the extras marked default "on" (the 60 fps limiter) and every --extra <id>, minus --no-extra <id>; --extras-only adds or
+removes extras on an installed build; --allow-cheats for the cheat ones; --extras-dir for local files; --no-extras skips them.
 """
 import argparse, hashlib, json, os, shutil, struct, subprocess, sys, time, zlib
 
@@ -352,13 +356,22 @@ def verify(g, rec):
     for rel, h in rec.get('extra', {}).items():
         p = os.path.join(g, rel)
         if not os.path.isfile(p) or md5_file(p) != h: bad.append('missing/changed: ' + rel)
+    if rec.get('extras'): bad += extras_module().verify(g, rec)
     return bad
+
+
+def extras_module():
+    sys.path.insert(0, HERE)
+    import tru_extras
+    return tru_extras
 
 
 def restore(g):
     rec = load_record(g)
     if not rec: sys.exit('No %s in %s: nothing to restore (or it was not installed with this installer).' % (RECORD, g))
     ts = time.strftime('%Y%m%d_%H%M%S')
+    if rec.get('extras'):
+        for ln in extras_module().remove(g, rec, sorted(rec['extras']), ts): print(ln)
     mods = os.path.join(g, 'mods')
     if os.path.isdir(mods):
         os.rename(mods, os.path.join(g, 'mods_removed_' + ts)); print('installed mods/ moved to mods_removed_' + ts)
@@ -396,9 +409,66 @@ def run_credits(a, g):
     return made
 
 
+def plan_extras(a, exe_bytes, defaults=True):
+    """(tru_extras, ready, notes, problems): the extras of this run fetched and checked against exe_bytes, nothing
+    written. Without the extras folder (installer used outside the repository) only an explicit --extra is a problem."""
+    if a.no_extras: return None, [], [], []
+    try:
+        X = extras_module()
+        ex = X.load(a.extras_manifests or X.EXTRAS, fetch=not a.offline)
+    except Exception as e:
+        why = 'extras not available here (%s)' % e
+        return None, [], ([] if a.extra else [why]), ([why] if a.extra else [])
+    try:
+        chosen = X.choose(ex, a.extra, a.no_extra, a.allow_cheats, defaults)
+        ready, notes, bad = X.prepare(chosen, set(a.extra), exe_bytes, a.extras_dir, download=not a.offline, dlc=a.dlc)
+    except X.Problem as e:
+        return X, [], [], [str(e)]
+    return X, ready, notes, bad
+
+
+def list_extras(a):
+    X = extras_module()
+    try: ex = X.load(a.extras_manifests or X.EXTRAS, fetch=not a.offline)
+    except Exception as e: sys.exit('extras: %s' % e)
+    exe = rec = None
+    if a.game:
+        p = os.path.join(a.game, 'tru.exe')
+        exe = open(p, 'rb').read() if os.path.isfile(p) else None; rec = load_record(a.game)
+        print('Gate against %s (md5 %s)' % (p, md5(exe)) if exe else 'No tru.exe in %s: no gate' % a.game)
+    for ln in X.format_rows(X.rows(ex, rec, exe, a.extras_dir), a.allow_cheats): print(ln)
+
+
+def extras_only(a, g):
+    """--extras-only: add (--extra) or remove (--no-extra) extras on an installed, intact build"""
+    rec = load_record(g)
+    if not rec: sys.exit('No install record (%s) in %s: install the DLC first' % (RECORD, g))
+    if not a.extra and not a.no_extra: sys.exit('--extras-only needs --extra <id> and/or --no-extra <id>')
+    a.no_extra, drop = [], a.no_extra
+    exe = open(os.path.join(g, 'tru.exe'), 'rb').read()
+    X, ready, notes, bad = plan_extras(a, exe, defaults=False) if a.extra else (extras_module(), [], [], [])
+    for n in notes: print('note:', n)
+    bad += [b for b in verify(g, rec) if '(extra ' not in b]
+    if not bad and a.check: bad += X.check_data(ready, g)
+    if bad:
+        print('\nPROBLEMS (nothing has been changed in the game folder):'); [print('  ' + b) for b in bad]; sys.exit(1)
+    if a.check: print('Extras OK: %s' % (', '.join(r['extra']['id'] for r in ready) or 'nothing to install')); return
+    ts = time.strftime('%Y%m%d_%H%M%S')
+    for ln in X.remove(g, rec, [i for i in drop if i in rec.get('extras', {})], ts) + X.install(g, rec, ready, ts): print(ln)
+    json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
+    bad2 = verify(g, rec)
+    print('Final check of the installed files:', 'OK' if not bad2 else '%d problems: %s' % (len(bad2), bad2[:5]))
+    sys.exit(1 if bad2 else 0)
+
+
 def main():
+    if '--wizard' in sys.argv[1:]:
+        sys.path.insert(0, HERE)
+        import tru_wizard
+        return tru_wizard.main([x for x in sys.argv[1:] if x != '--wizard'])
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--game', required=True, help='PC game folder (contains tru.exe, bigfile.000, patch.000)')
+    ap.add_argument('--wizard', action='store_true', help='guided mode (tru_wizard.py): finds the game, asks for the folders, checks, installs')
+    ap.add_argument('--game', help='PC game folder (contains tru.exe, bigfile.000, patch.000)')
     ap.add_argument('--dlc', help='folder with the Xbox 360 DLC files (searched recursively for pack10.000, pack11.000, credits_DLC*.wmv)')
     ap.add_argument('--kit', default=os.path.join(HERE, 'kit'), help='folder with manifest.json and patches/')
     ap.add_argument('--check', action='store_true', help='verify all inputs, write nothing')
@@ -410,15 +480,29 @@ def main():
     ap.add_argument('--jobs', '-j', type=int, default=0, help='parallel worker processes (default: CPU cores, max 8; 1 = sequential). Lower it if the PC runs out of RAM')
     ap.add_argument('--reinstall', action='store_true', help='install again even if the same build is installed and intact')
     ap.add_argument('--verify', action='store_true', help='re-check the installed files against the install record')
-    ap.add_argument('--restore', action='store_true', help='undo the last install (old mods/, tru.exe; credits renamed)')
+    ap.add_argument('--restore', action='store_true', help='undo the last install (old mods/, tru.exe; credits renamed; extras taken out)')
+    ap.add_argument('--list-extras', action='store_true', help='list the extras (with --game: gate against its tru.exe, installed ones)')
+    ap.add_argument('--extra', action='append', default=[], metavar='ID', help='install this extra too (repeatable)')
+    ap.add_argument('--no-extra', action='append', default=[], metavar='ID', help='do not install this extra, also a default one (repeatable); with --extras-only: remove it')
+    ap.add_argument('--no-extras', action='store_true', help='no extras at all, not even the default ones')
+    ap.add_argument('--extras-only', action='store_true', help='only add / remove extras on an installed build (needs --extra / --no-extra)')
+    ap.add_argument('--extras-dir', help='folder with extras files: release files (checked against their SHA-256) or local builds')
+    ap.add_argument('--allow-cheats', action='store_true', help='allow extras of the cheat category')
+    ap.add_argument('--offline', action='store_true', help='never download (extras only from --extras-dir or the cache)')
+    ap.add_argument('--extras-manifests', help=argparse.SUPPRESS)          # tests: another folder of extra.json manifests
     a = ap.parse_args()
     g = a.game
+    if a.list_extras: return list_extras(a)
+    if not g: ap.error('--game is required (or --wizard / --list-extras)')
     if a.restore: return restore(g)
+    if a.extras_only: return extras_only(a, g)
     if a.verify:
         rec = load_record(g)
         if not rec: sys.exit('No install record (%s) in %s' % (RECORD, g))
         bad = verify(g, rec)
-        print('Installed build %s: %d files checked, %s' % (rec['build'], len(rec['files']) + len(rec.get('extra', {})), 'all OK' if not bad else '%d problems' % len(bad)))
+        n = len(rec['files']) + len(rec.get('extra', {})) + sum(len(x['files']) for x in rec.get('extras', {}).values())
+        print('Installed build %s: %d files checked%s, %s' % (rec['build'], n, ' (extras: %s)' % ', '.join(sorted(rec['extras'])) if rec.get('extras') else '',
+                                                          'all OK' if not bad else '%d problems' % len(bad)))
         for b in bad[:50]: print('  ' + b)
         sys.exit(1 if bad else 0)
     if not a.dlc: sys.exit('--dlc is required to install')
@@ -492,7 +576,7 @@ def main():
         if not a.check:
             written[f['rel']] = r['h']
             if r['st'] == 'equivalent': equiv.append(f['rel'])
-    exe_out = None
+    exe_out = exe_new = None
     x = man.get('exe')
     if x and not a.no_exe:
         cur = md5_file(os.path.join(g, 'tru.exe'))
@@ -516,17 +600,24 @@ def main():
                            'Steam: run Steamless on tru.exe with default options (it writes tru.exe.unpacked.exe next to it) and '
                            'start again, or use --no-exe.' % (
                                x['source']['md5'], GOG_EXE_MD5, cur, ' (the Steam original, as expected)' if cur == STEAM_EXE_MD5 else ''))
-            elif not a.check:
+            else:                                          # also in --check: the extras gate needs the exe this install leaves
                 tb = bsdiff4.patch(sb, open(os.path.join(a.kit, x['patch']), 'rb').read())
                 if md5(tb) != x['md5']: bad.append('tru.exe: result MD5 mismatch')
+                elif a.check: exe_new = tb; ok += 1
                 else: exe_out = tb
-            else: ok += 1
+    exe_after = exe_out or exe_new or open(os.path.join(g, 'tru.exe'), 'rb').read()
+    X, xready, xnotes, xbad = plan_extras(a, exe_after)
+    for n in xnotes: print('note:', n)
+    bad += xbad
+    if X and a.check and not bad: bad += X.check_data(xready, g)
     if bad:
         print('\nPROBLEMS (nothing has been changed in the game folder):'); [print('  ' + b) for b in bad]
         if os.path.isdir(stage): shutil.rmtree(stage)
         sys.exit(1)
     if a.check:
-        print('\nAll inputs OK (%d files verified, %d DLC2 files skipped). Run again without --check to install.' % (ok, skip)); return
+        print('\nAll inputs OK (%d files verified, %d DLC2 files skipped%s). Run again without --check to install.' % (
+            ok, skip, '; extras ready: %s' % ', '.join(r['extra']['id'] for r in xready) if xready else '')); return
+    old = rec
     rec = dict(build=man['build'], kit_format=man['format'], time=ts, files=written, extra={}, mods_backup=None, exe_backup=None, credits=[],
                equivalent=equiv, dlc1_only=a.dlc1_only)
     mods = os.path.join(g, 'mods')
@@ -542,6 +633,14 @@ def main():
         if md5_file(os.path.join(g, 'tru.exe')) != x['md5']: print('WARNING: tru.exe on disk differs after writing (antivirus?)')
         rec['extra']['tru.exe'] = x['md5']; print('tru.exe patched (previous one kept as %s)' % bk)
     json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
+    if old and old.get('extras'):                          # the extras of the previous install are taken out, then this run's go in
+        for ln in extras_module().remove(g, old, sorted(old['extras']), ts): print(ln)
+    if X and xready:
+        rec['extras'] = {}
+        try:
+            for ln in X.install(g, rec, xready, ts): print(ln)
+        except OSError as e: print('EXTRAS FAILED: %s (the core install is complete; --restore takes everything out)' % e)
+        json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
     if a.credits:
         rec['credits'] = run_credits(a, g)
         json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)

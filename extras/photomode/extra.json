@@ -1,6 +1,8 @@
 {
  "id": "photomode",
  "name": "TruPhotoMode",
+ "title": "Photo mode",
+ "description": "Press F10 to freeze the game and move a free camera with its own field of view for screenshots. Off by default; hiding the HUD does not work yet in 0.1.",
  "version": "0.1",
  "category": "enhancement",
  "authors": [

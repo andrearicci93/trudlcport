@@ -22,6 +22,12 @@
  "tested": [
   {
    "build": "steam",
+   "core": "exe chain stage 49 (817b2ddc), the owner's install",
+   "level": "in game",
+   "note": "0.1 by the owner: enter / leave, freeze, camera and FOV work; H (hide HUD) has no effect - the flag is not the HUD"
+  },
+  {
+   "build": "steam",
    "core": "exe chain stage 52 (c2b13f5f) + stock Steamless exe (56d1ce2d)",
    "level": "offline",
    "note": "tools/photomode_sites.py 29 sites PASS; test/engine_math.cmd PASS (engine math called with the plugin types); plugin refuses on a non-game process; not run in game"

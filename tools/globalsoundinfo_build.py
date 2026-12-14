@@ -16,24 +16,27 @@ What the title update changed (learned from the Xbox retail <-> TU pair, docs/da
   The relocation list is written sorted by offset, as the B138 kit file has it (PC retail / TU keep two pointers at
   the end; the order is not known to matter - kept for the md5 gate).
 
-Gate: the raw (decompressed) DRM is md5-equal to the B138 kit file (= B270): raw md5 94a70736...; with --kit also
-section by section. The CDRM md5 of the kit (444484..., docs/data/B138.kit_manifest.json) is reported, not gated: it
+Gate: the raw (decompressed) DRM is md5-equal to the recorded md5 of its form: TU form (default) 99834881..., kit
+form (--kit-form) = the B138 kit file (= B270) 94a70736...; with --kit also section by section. The CDRM md5 of the
+kit (444484..., docs/data/B138.kit_manifest.json) is reported for the kit form, not gated: it
 depends on the zlib build - the project venv's zlib-ng 1.3.1 does not re-encode even the PC original byte-equal
 (measured: ours 17 704 B, kit 17 698 B, same content).
 
 One field is not u32: group entry +0x7c is a u16 DSP kind (engine 0x58de54 / 0x587620; base entries 58 / 59 =
 u16 halves). The kit wrote the two new values (groups 77 / 78: 4 / 1) u32-swapped, so on PC their u16 reads 0 (no
-DSP effect). Default build = the kit bytes (md5 gate, the file B138 / B270 players run); --tu-form writes those 2
-words in the base-rule form (gate: recorded md5, and against --kit exactly these 2 words differ). Which one a build
-installs is still open (live sound check of the DLC 2 groups 77 / 78 first).
+DSP effect). Default build = the TU form: those 2 words in the base-rule form, so group 77 gets its echo and group
+78 its chorus as with the Xbox title update (gate: the recorded md5, and against --kit exactly these 2 words differ).
+--kit-form writes the kit bytes instead (gate: raw md5 = the kit file, the file B138 / B270 players run); --tu-form is
+still accepted and changes nothing. The report names the recorded form a raw DRM has (matches: tu_form / kit / null),
+so --check FILE also tells which form an installed file is.
 
 Usage (from the repository root; default paths from tools/settings.py):
-  python -I tools/globalsoundinfo_build.py build [OUT_DIR] [--game DIR] [--tu-form] [--knowledge JSON]
+  python -I tools/globalsoundinfo_build.py build [OUT_DIR] [--game DIR] [--kit-form] [--knowledge JSON]
         -> OUT_DIR/mods/globalsoundinfo.drm (default <out_dir>/globalsound, setting out_dir)
            + OUT_DIR/globalsound_check.json; exit 1 (nothing written) when the PC original or the result does not
            match the recorded md5. --game: the PC game folder (patch.000, bigfile.000; read only), default: the
            setting game_dir
-  python -I tools/globalsoundinfo_build.py --check [FILE] [--game DIR] [--tu-form] [--kit KIT_FILE] [--knowledge JSON]
+  python -I tools/globalsoundinfo_build.py --check [FILE] [--game DIR] [--kit-form] [--kit KIT_FILE] [--knowledge JSON]
         build in memory (or read FILE) and run the gate; --kit also compares section by section with a kit file
   python -I tools/globalsoundinfo_build.py learn [--write] [--game DIR] [--xbox-game DIR] [--knowledge JSON]
         (developer: Xbox data) derive the edit from Xbox retail + TitleUpdate.000 (+ PC for the layout / byte-order
@@ -131,7 +134,7 @@ def block_bytes(x, pc_data, tu_form):
     raise SystemExit('unknown insert kind: %s' % sorted(x))
 
 
-def apply_edit(data, reloc, K, tu_form=False):
+def apply_edit(data, reloc, K, tu_form=True):
     """PC section data / reloc + knowledge -> new data / reloc"""
     E = K['edit']
     if len(data) != E['size_pc']: raise SystemExit('PC section size %d, knowledge expects %d' % (len(data), E['size_pc']))
@@ -156,8 +159,8 @@ def apply_edit(data, reloc, K, tu_form=False):
     return bytes(out), R.write(r, 'le')
 
 
-def build(K, tu_form=False):
-    """-> (raw DRM, CDRM bytes, info) from the player's PC original (tu_form: see block_bytes)"""
+def build(K, tu_form=True):
+    """-> (raw DRM, CDRM bytes, info) from the player's PC original (tu_form: see block_bytes; default the TU form)"""
     src, comp = pc_original()
     raw = cdrm_decode(comp, 'le')
     info = dict(pc_source=src, pc_cdrm_md5=md5(comp), pc_raw_md5=md5(raw))
@@ -184,7 +187,13 @@ def form_words(K):
     return out
 
 
-def gate(raw, comp, K, kit=None, tu_form=False):
+def recorded_form(raw_md5, ex):
+    """the recorded form a raw DRM md5 belongs to: 'tu_form' (default build), 'kit' (--kit-form = the B138 / B270 kit
+    file) or None"""
+    return {ex['tu_form_raw_md5']: 'tu_form', ex['raw_md5']: 'kit'}.get(raw_md5)
+
+
+def gate(raw, comp, K, kit=None, tu_form=True):
     """-> (ok, report dict); tu_form: expected = the recorded md5 of the base-rule variant, and against a kit file
     exactly the form words (form_words) may differ"""
     ex = K['expect']
@@ -197,7 +206,9 @@ def gate(raw, comp, K, kit=None, tu_form=False):
             if f['rel'].lower() == NAME: man = f['md5']
     rep['b138_manifest_md5'] = man
     rep['raw_equal'] = md5(raw) == exp_raw
-    rep['cdrm_equal'] = md5(comp) == ex['cdrm_md5']
+    rep['matches'] = recorded_form(md5(raw), ex)
+    # only the kit form has a recorded CDRM md5 (the kit file); no kit ships the TU form
+    rep['cdrm_equal'] = None if tu_form else md5(comp) == ex['cdrm_md5']
     if man is not None and man != ex['cdrm_md5']: rep['warning'] = 'knowledge cdrm md5 != B138 manifest md5'
     if kit:
         kraw = cdrm_decode(open(kit, 'rb').read(), 'le')
@@ -223,7 +234,9 @@ def gate(raw, comp, K, kit=None, tu_form=False):
     # re-encode even the PC original byte-equal; classic zlib level 9 did, drm_write.py) - reported, not gated
     import zlib
     rep['zlib'] = zlib.ZLIB_RUNTIME_VERSION
-    if not rep['cdrm_equal']:
+    if tu_form:
+        rep['cdrm_note'] = 'no recorded CDRM md5 for the TU form (it depends on the zlib build); not part of the gate'
+    elif not rep['cdrm_equal']:
         rep['cdrm_note'] = 'CDRM differs only by the compressor (raw DRM %s); not part of the gate' % (
             'equal' if rep['raw_equal'] else 'DIFFERENT')
     ok = rep['raw_equal'] and rep.get('kit_section_equal', True)
@@ -385,7 +398,8 @@ def learn(K_old):
              'the result (new_internal); values are word values as the Xbox reads them; entry set words carry the PC '
              'byte form of their field proven on the base entries ([offset, value, form, proof]). Only tu_literal_bytes '
              'bytes are TU values; entries are copies of PC entries. not_taken = the other TU changes of the file (left '
-             'out, as by the B138 kit). kit_form_words = set words the kit wrote in another form (default build = kit).')
+             'out, as by the B138 kit). kit_form_words = set words the kit wrote in another form (default build = TU '
+             'form, --kit-form = kit bytes).')
     K.update(about=about, schema=1, file=NAME,
              pc=dict(name='pc-w\\' + NAME, source=src, raw_md5=md5(cdrm_decode(pcomp, 'le')), cdrm_md5=md5(pcomp)),
              edit=E, tu_literal_bytes=lit, not_taken=other, learn_notes=notes)
@@ -418,8 +432,8 @@ def main(a):
             why=('the engine reads the group entry field +0x7c as a u16 (0x58de54 cmp word ptr [eax+0x7c], 0; '
                  '0x587620 movzx = DSP kind 1..11 -> FMOD DSP type, 0x7b98ea) and the base entries 58 / 59 carry it as '
                  'u16 halves (retail 00050000 -> PC 05000000); the B138 kit file has these words u32-swapped '
-                 '(00000400 / 00000100: u16 at +0x7c = 0, no DSP for the new groups). Default build = kit bytes '
-                 '(md5 gate), --tu-form = base-rule form') if fw else '')
+                 '(00000400 / 00000100: u16 at +0x7c = 0, no DSP for the new groups). Default build = base-rule '
+                 'form (TU form, recorded md5), --kit-form = kit bytes (md5 = kit file)') if fw else '')
         L['expect']['tu_form_raw_md5'] = md5(build(L, tu_form=True)[0])
         print('\n'.join(L['learn_notes']))
         print('edit: %d set words, %d inserts, %d new internal relocations; TU literal bytes %d' % (
@@ -435,7 +449,8 @@ def main(a):
             return 0
         return 0 if same else 1
     if K is None: raise SystemExit('knowledge file missing: %s' % kp)
-    tu_form = '--tu-form' in a; a = [x for x in a if x != '--tu-form']
+    if '--tu-form' in a and '--kit-form' in a: raise SystemExit('--tu-form and --kit-form exclude each other')
+    tu_form = '--kit-form' not in a; a = [x for x in a if x not in ('--tu-form', '--kit-form')]
     if a and a[0] == '--check':
         if len(a) > 1:
             comp = open(a[1], 'rb').read(); raw = cdrm_decode(comp, 'le'); info = dict(file=a[1])

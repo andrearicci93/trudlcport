@@ -1,0 +1,10 @@
+{
+  "parent": "B311_modelpoint",
+  "files": 1,
+  "what": "the PDA: g_pda.drm ported from pack11 (tools/gpda_port.py, 30 gate lines), new in the tree - DLC 2 journal PDA, inventory A button, journal pages; the u16 Symbol paths of its scripts are never touched by uidebug",
+  "run": [
+    ["GPDA"]
+  ],
+  "new_files": ["g_pda.drm"],
+  "table": "step `GPDA`: pack11 `g_pda.drm` converted (`work/ws/pack_priority/conv.py 11`), `tools/ui_init_fix.py fix`, `tools/gpda_port.py build` (30 gate lines, exit 1 = nothing written), all three with the pinned Symbol map (`docs/data/symbol_base_gpda.json` + `docs/data/symbol_twins.json`) (D.gpda)"
+}

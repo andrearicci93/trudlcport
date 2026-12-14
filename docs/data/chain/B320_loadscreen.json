@@ -1,0 +1,12 @@
+{
+  "parent": "B319_camdtp",
+  "files": 5,
+  "what": "loading screen: the title-update generalbank script 6 (DLC titles, descriptions, backgrounds, golden-shotgun entry) converted from the TU and ported into the tree's generalbank (tools/generalbank_s6_port.py, menu row word 5 as played), its count gate against the TU, and the two DLC loading backgrounds from pack11 in PC layout (+ the _004 copies a German game asks for)",
+  "run": [
+    ["tools/generalbank_s6_port.py", "{o}", "--pc", "{cur}/generalbank.drm", "--rows", "5", "--sym-twins", "docs/data/symbol_twins.json", "--sym-base", "docs/data/symbol_base_gpda.json", "--symbols", "docs/data/generalbank_s6_symbols.json", "--work", "{tmp}/s6"],
+    ["tools/script_count_gate.py", "{cur}/generalbank.drm", "tu:", "--ids", "6", "--allow", "6:2460,6:7920,6:8550"],
+    ["tools/loadscreen_images.py", "{o}"]
+  ],
+  "new_files": ["loading_bg_dlc1.raw", "loading_bg_dlc1.raw_004", "loading_bg_dlc2.raw", "loading_bg_dlc2.raw_004"],
+  "table": "`tools/generalbank_s6_port.py --rows 5` (pinned Symbol map `docs/data/symbol_base_gpda.json` + twins, and `docs/data/generalbank_s6_symbols.json`): TU generalbank script 6 converted and ported into the tree's generalbank (8:6 replaced, 8:20082 added; 5 checked words, start-list count 193), `tools/script_count_gate.py` against the TU, `tools/loadscreen_images.py`: `image/loading_bg_dlc1.raw` / `_dlc2.raw` from pack11 + `_004` copies (D.loadscreen)"
+}

@@ -13,5 +13,5 @@
  "xbox_dlc_dir": "/path/to/Content/534307EC/00000002",
  "xbox_dlc_dir_comment": "Optional (tools/kit_rebuild.py with a format 2 kit). Your copy of the Xbox 360 DLC packages: the folder with the two package folders that hold pack10.000 and pack11.000. Read only. Example: /path/to/Content/534307EC/00000002",
  "xbox_game_dir": "/path/to/TombRaiderUnderworld_Patched",
- "xbox_game_dir_comment": "Optional, developers only (tools/globalsoundinfo_build.py learn). Your copy of the Xbox 360 game files layer1.000, layer2.000 and TitleUpdate.000. Read only. Example: /path/to/TombRaiderUnderworld_Patched"
+ "xbox_game_dir_comment": "Optional, developers only (tools/globalsoundinfo_build.py learn, tools/mesh_tables_build.py learn). Your copy of the Xbox 360 game files layer1.000, layer2.000 and TitleUpdate.000. Read only. Example: /path/to/TombRaiderUnderworld_Patched"
 }

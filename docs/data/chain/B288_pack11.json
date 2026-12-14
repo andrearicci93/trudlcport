@@ -1,0 +1,11 @@
+{
+  "parent": "B287_rays",
+  "files": 9,
+  "what": "names in pack10 and pack11 taken from pack11 (PR #43)",
+  "run": [
+    ["work/ws/pack_priority/conv.py", "10", "{tmp}/f10", "--shaders", "{cur}", "--work-fallback", "{wf}", "dlc_fx_goo_dun_ist.drm", "dlc_fx_goo_tres_ist.drm", "dlc_fx_goo_tres_line_ist.drm", "dlc_fx_cine_thrall_death.drm", "co_dlc_knight_thrall.drm", "co_dlc_earphonecam.drm", "co_dlc_eitr_stone.drm", "co_dlc_knight_thrall_pieces.drm", "co_lights.drm"],
+    ["work/ws/pack_priority/conv.py", "11", "{tmp}/f11", "--shaders", "{cur}", "--work-fallback", "{wf}", "dlc_fx_goo_dun_ist.drm", "dlc_fx_goo_tres_ist.drm", "dlc_fx_goo_tres_line_ist.drm", "dlc_fx_cine_thrall_death.drm", "co_dlc_knight_thrall.drm", "co_dlc_earphonecam.drm", "co_dlc_eitr_stone.drm", "co_dlc_knight_thrall_pieces.drm", "co_lights.drm"],
+    ["work/ws/pack_priority/build.py", "{tmp}/f10", "{tmp}/f11", "{cur}", "{o}", "dlc_fx_goo_dun_ist.drm", "dlc_fx_goo_tres_ist.drm", "dlc_fx_goo_tres_line_ist.drm", "dlc_fx_cine_thrall_death.drm", "co_dlc_knight_thrall.drm", "co_dlc_earphonecam.drm", "co_dlc_eitr_stone.drm", "co_dlc_knight_thrall_pieces.drm", "co_lights.drm"]
+  ],
+  "table": "names in pack10 and pack11 taken from pack11 (`work/ws/pack_priority`, #43)"
+}

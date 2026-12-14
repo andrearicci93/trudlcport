@@ -1,0 +1,9 @@
+{
+  "parent": "B271_cmp2c",
+  "files": 2,
+  "what": "u8 type lists of the mode filters, DTP 20212 (doppelganger)",
+  "run": [
+    ["work/ws/dlc2_tuport/data_fix/typelist_fix.py", "--src", "{parent}", "--out", "{o}"]
+  ],
+  "table": "u8 type lists of the mode filters, DTP 20212 (`work/ws/dlc2_tuport/data_fix/typelist_fix.py`)"
+}

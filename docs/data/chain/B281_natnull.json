@@ -1,0 +1,9 @@
+{
+  "parent": "B280_markup",
+  "files": 8,
+  "what": "11 calls to achievement natives missing on PC neutralised",
+  "run": [
+    ["work/ws/b281_natnull/b281_fix.py", "--src", "{parent}", "--out", "{o}"]
+  ],
+  "table": "achievement natives missing on PC (`work/ws/b281_natnull/b281_fix.py`)"
+}

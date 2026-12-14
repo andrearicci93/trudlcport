@@ -1,0 +1,11 @@
+{
+  "parent": "B305_symplace",
+  "files": 3,
+  "what": "small leftovers: dlc_fx_bloom record list 0x24 -> 0x28, water wheel index words (4), crushers Sequence words (2)",
+  "run": [
+    ["tools/model_reclist_stride_fix.py", "fix", "{cur}", "{o}"],
+    ["tools/record_index_word_fix.py", "fix", "{cur}", "{o}"],
+    ["tools/soundplex_sequence_fix.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/model_reclist_stride_fix.py fix` (`dlc_fx_bloom` record list 0x24 -> 0x28), `tools/record_index_word_fix.py fix` (4 water wheel index words), `tools/soundplex_sequence_fix.py fix` (2 crushers Sequence words)"
+}

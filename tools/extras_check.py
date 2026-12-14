@@ -157,6 +157,13 @@ def validate(extra, folder):
                 int(target, 16)
             except (ValueError, TypeError):
                 problems.append('%s: calls must be hex strings' % where)
+    if extra.get('kind', 'plugin') not in ('plugin', 'data'):
+        problems.append('kind must be plugin or data')
+    if extra.get('kind') == 'data':
+        if extra.get('sites'):
+            problems.append('a data extra has no exe sites (sites must be [])')
+        if not extra.get('files') or not isinstance(extra.get('inputs'), list) or not extra.get('inputs'):
+            problems.append('a data extra needs files (what it writes) and inputs (the player files it is built from)')
     for key in ('runtime', 'bss', 'files', 'registry', 'tested'):
         if not isinstance(extra.get(key, []), list):
             problems.append('%s must be a list' % key)
@@ -217,7 +224,10 @@ def check(exe_data, extras, cat):
     report = []
     for extra in extras:
         rows = [check_site(pe, site, core) for site in extra['sites']]
-        ok = bool(rows) and all(r['state'] == 'match' and not r['overlap'] for r in rows)
+        if extra.get('kind') == 'data':      # writes game data only, no exe byte: nothing to match
+            ok = not rows
+        else:
+            ok = bool(rows) and all(r['state'] == 'match' and not r['overlap'] for r in rows)
         report.append({'id': extra['id'], 'name': extra['name'], 'version': extra['version'],
                        'category': extra['category'], 'ok': ok, 'unresolved': extra.get('unresolved'),
                        'authors': [a['name'] for a in extra['authors']], 'sites': rows})

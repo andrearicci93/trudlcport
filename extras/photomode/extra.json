@@ -2,8 +2,8 @@
  "id": "photomode",
  "name": "TruPhotoMode",
  "title": "Photo mode",
- "description": "Press F10 to freeze the game and move a free camera with its own field of view for screenshots. Off by default; hiding the HUD does not work yet in 0.1.",
- "version": "0.1",
+ "description": "Press F10 (or L3 + R3 on the pad) to freeze the game or slow it down and move a free camera; F6 (pad A) saves a PNG screenshot. Off by default; hiding the HUD does not work yet.",
+ "version": "0.2",
  "category": "enhancement",
  "authors": [
   {
@@ -15,7 +15,7 @@
  "license": "MIT",
  "source": {
   "repo": "https://github.com/andrearicci93/trudlcport",
-  "commit": "3f13c123c56b4ca37e825d48782a0932b05ce0e6",
+  "commit": "0c990e8c010928dce31f5d4b3d520ef5f48da2ca",
   "path": "extras/photomode/src",
   "asset": null,
   "note": "this repository; written from scratch (TRLAU-menu-hook only pointed at addresses, no code taken). Sites generated and checked by tools/photomode_sites.py"
@@ -30,9 +30,9 @@
   },
   {
    "build": "steam",
-   "core": "exe chain stage 52 (c2b13f5f) + stock Steamless exe (56d1ce2d)",
+   "core": "exe chain stage 52 (c2b13f5f) + stock Steamless exe (56d1ce2d) + B270 (2b7ee74c)",
    "level": "offline",
-   "note": "tools/photomode_sites.py 29 sites PASS; test/engine_math.cmd PASS (engine math called with the plugin types); plugin refuses on a non-game process; not run in game"
+   "note": "0.2: tools/photomode_sites.py 36 sites PASS; test/engine_math.cmd PASS; test/capture_png.cmd 3/3 PASS (swapped 3/3 FAIL); /W4 /WX build; screenshots, slow motion and pad not run in game"
   }
  ],
  "files": [
@@ -40,7 +40,7 @@
   "TruPhotoMode.ini"
  ],
  "registry": [],
- "profile": "TruPhotoMode.ini: Enabled=0 (off by default). The only code write is the per-frame hook at 0x5dfbe0; everything else is calls into the engine and run-time flags, put back on exit. 0.1 = camera, freeze, HUD (outfit sites unused until 0.2). Outfits offered = those IsUnlocked reports (so TruUnlockAll, if on, widens the list); DLC 2 doppelganger: no outfit switch until analysed",
+ "profile": "TruPhotoMode.ini: Enabled=0 (off by default). Two code writes: the per-frame hook at 0x5dfbe0 and, with Screenshot=1, the present hook at 0x524f20 (reads the back buffer when a screenshot is requested); everything else is calls into the engine and run-time values (freeze bit, time scale, player control), put back on exit. PNG files go to Pictures\\Tomb Raider Underworld\\PhotoMode or ScreenshotDir. Keys avoid F2-F5, F8, F9, F11 (TRLAU-menu-hook / TruMenu) and F12 (Steam). Outfits offered = those IsUnlocked reports (outfit sites unused until a later version); DLC 2 doppelganger: no outfit switch until analysed",
  "sites": [
   {
    "va": "0x5dfbe0",
@@ -68,6 +68,38 @@
    "writes": false,
    "when": "always",
    "what": "the game clears the freeze bit on its own here: the plugin re-asserts it (guard)"
+  },
+  {
+   "va": "0x5d3d1d",
+   "len": 14,
+   "orig": "d9e8881d45f1e700d915d0f1e700",
+   "writes": false,
+   "when": "always",
+   "what": "level init: time scale [0xe7f1d0] = 1.0 (its only write in the exe) (guard)"
+  },
+  {
+   "va": "0x5da3a0",
+   "len": 16,
+   "orig": "d905d0f1e700decadef9d91d88f1e700",
+   "writes": false,
+   "when": "always",
+   "what": "time step (fixed-rate branch): timeMult [0xe7f188] = step * [0xe7f1d0] (guard)"
+  },
+  {
+   "va": "0x5da412",
+   "len": 12,
+   "orig": "d80dd0f1e700d91d88f1e700",
+   "writes": false,
+   "when": "always",
+   "what": "time step (debug branch): timeMult [0xe7f188] *= [0xe7f1d0] (guard)"
+  },
+  {
+   "va": "0x5da49a",
+   "len": 12,
+   "orig": "d80dd0f1e700d91d88f1e700",
+   "writes": false,
+   "when": "always",
+   "what": "time step (measured branch): timeMult [0xe7f188] *= [0xe7f1d0] (guard)"
   },
   {
    "va": "0x5d6900",
@@ -276,6 +308,33 @@
    "writes": false,
    "when": "always",
    "what": "player control off: byte [0x8ab4e6] = 0 (guard)"
+  },
+  {
+   "va": "0x524f20",
+   "len": 9,
+   "orig": "a1e475ad0083781000",
+   "writes": true,
+   "when": "Screenshot=1",
+   "what": "cdc::PCRenderContext::Present(src, dst, window) prologue: mov eax,[0xad75e4]; cmp [eax+0x10],0 -> 5-byte jmp to the screenshot hook (the trampoline runs the 9 original bytes, then 0x524f29)",
+   "calls": [
+    "0x524f29"
+   ]
+  },
+  {
+   "va": "0x524f29",
+   "len": 47,
+   "orig": "753980b85a01000000753083794000742a8b54240c8b41408b086a006a00528b542414528b54241452508b410cffd0",
+   "writes": false,
+   "when": "Screenshot=1",
+   "what": "the present goes on only while byte [dm + 0x15a] == 0 and the swap chain [this + 0x40] != 0, then calls its vtable +0xc (IDirect3DSwapChain9::Present) (guard)"
+  },
+  {
+   "va": "0x524f5c",
+   "len": 13,
+   "orig": "b801000000c20c0033c0c20c00",
+   "writes": false,
+   "when": "Screenshot=1",
+   "what": "Present returns with ret 0xc (thiscall, three arguments) (guard)"
   }
  ],
  "runtime": [
@@ -308,6 +367,16 @@
    "va": "0x8ab4e6",
    "what": "player control byte",
    "level": "offline"
+  },
+  {
+   "va": "0xe7f1d0",
+   "what": "time scale (GameTracker + 0x148): 1.0 at init, multiplies the frame time step; the slow-motion state writes a smaller value and puts the old one back",
+   "level": "offline (guards above)"
+  },
+  {
+   "va": "0xad75e4",
+   "what": "device manager pointer: the present skips while [+0x10] != 0 or byte [+0x15a] != 0; the render context passed to the present holds the swap chain at +0x40",
+   "level": "offline (guards above)"
   }
  ]
 }

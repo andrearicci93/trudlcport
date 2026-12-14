@@ -157,6 +157,13 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Area lights | Each area lists its lights; the game reads 16 values of each light one byte at a time, and the base game keeps them exactly as on the Xbox. In two converted DLC 2 areas (treasure room cutscene, level start) one such value of one light was turned round; the fix tool puts it back | offline | ENGINE 4.1 |
 | In game | What these values change on screen, and whether it shows, is not yet checked in game | hypothesis | ENGINE 4.1, 5.1 |
 
+## Models (meshes)
+
+| Topic | What it means | Level | Detail |
+|---|---|---|---|
+| Two small tables | The PC marks each way of laying out a model's corner points with a fixed number, and it stores surface directions (used for shading) in a different packing than the Xbox. The converter needs a table for each: the numbers are read from the player's own PC game, the direction table was learned once from the base game on both platforms and is kept with the tools | offline | ENGINE 16.1 |
+| Same as the kit | With these tables the converter makes 330 of the kit's 331 DLC models byte for byte (apart from texture and material numbers, which another table maps); the one left is an empty model whose box values the kit kept in Xbox order. Without the tables almost every model differs from the kit | offline | ENGINE 16.1 |
+
 ## Materials and shaders
 
 | Topic | What it means | Level | Detail |

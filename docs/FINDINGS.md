@@ -464,3 +464,15 @@ Offline (TU / PC code reading, Xbox / PC generalbank tables, static and unicorn 
   Xbox or DLC file, only in the TU generalbank.
 * Stage 52 translates both parts, each only when the TU DTP is loaded; without the DTPs it is stage 51. The data step that
   adds the three DTPs to `generalbank.drm` is separate.
+
+## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
+Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
+* `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and
+  `work/render/dec3n_lut.pkl` (Xbox DEC3N 10-bit value -> PC UBYTE4N byte). `mesh_tables_build.py build` writes both on
+  the player's PC from the PC game alone: 18 vertex formats from bigfile.000 (0 conflicting hashes; the base pairs give
+  the same 18), the DEC3N table from `docs/data/mesh_tables.json`; both gated by their recorded md5.
+* The DEC3N table is learned from the base pairs (`learn`, needs the Xbox layers): 1 054 pairs, 1 501 Mesh pairs,
+  11 650 581 components, 95.92 % on the majority byte, 0 ties; 127 of 1 024 values differ from `trunc(127.5 + s / 4)`.
+* DLC Mesh sections converted with these tables against the B289 kit: 330 of 331 byte-equal outside the id words,
+  relocations 331 / 331; the one left (`co_lights.drm` Mesh 22614, no batches) differs in 8 header words the kit keeps in
+  Xbox order, not in a table byte. Without the tables 307 of 331 differ.

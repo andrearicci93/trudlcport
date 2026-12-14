@@ -43,7 +43,7 @@ ENV_FILE = 'TRUDLC_SETTINGS'
 KEYS = {
     'game_dir': dict(required=True, default=None, created=False,
                      what='PC game folder (Steam or GOG) with bigfile.000 and patch.000; read only',
-                     used_by='tools/globalsoundinfo_build.py, tools/kit_rebuild.py'),
+                     used_by='tools/globalsoundinfo_build.py, tools/kit_rebuild.py, tools/mesh_tables_build.py'),
     'out_dir': dict(required=False, default='out', created=True,
                     what='folder for the output of the tools (each tool writes into its own subfolder)',
                     used_by='tools/globalsoundinfo_build.py, tools/kit_rebuild.py, tools/kit_dependency.py'),
@@ -64,7 +64,7 @@ KEYS = {
     'xbox_game_dir': dict(required=False, default=None, created=False,
                           what='your copy of the Xbox 360 game files (layer1.000, layer2.000, TitleUpdate.000); '
                                'developers only',
-                          used_by='tools/globalsoundinfo_build.py learn'),
+                          used_by='tools/globalsoundinfo_build.py learn, tools/mesh_tables_build.py learn'),
 }
 
 

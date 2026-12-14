@@ -9,7 +9,8 @@ Kit format 3 (format 2 kits are still read). Every output file is rebuilt on YOU
 How: each DRM is decompressed, its Xbox textures are converted on your PC (tex_convert.py), then a binary patch (bsdiff4)
 turns that into the PC file, which is recompressed. DRM sections the port takes unchanged from the base game (animations,
 shader libraries, ...) are read from YOUR patch.000 / bigfile.000 (format 3, 'pcsec': only their location is in the kit).
-The menu images are converted from YOUR Xbox files on this PC (image_convert.py, 'img'), and files the port takes unchanged
+The menu images are converted from YOUR Xbox files on this PC (image_convert.py, 'img'), so are the meshes and animations
+of the Xbox DRMs ('conv': the repository's mesh_convert.py / terrain_convert.py / convert_generic.py), and files the port takes unchanged
 from the base game are not written at all: the game reads your own copy in bigfile.000 ('pc_original').
 Every source, every intermediate and every written file is checked against the MD5 in manifest.json. Nothing is deleted:
 the old mods/ and tru.exe are kept, and --restore puts them back.
@@ -35,7 +36,7 @@ GOG_EXE_MD5 = '76b4da2fd9178299065bb83412f324ef'          # GOG tru.exe (no DRM)
 RAD_BINK_MD5 = '2f912c88c18c4aa65b2153339482f320'         # the game's own binkw32.dll (RAD Bink, no ASI loader)
 FORMAT = 3
 FORMATS_READ = (2, 3)                                     # format 2 = format 3 without 'pcsec'
-KNOWN_AUX = {'tex', 'pc', 'pcsec', 'img'}                 # patch source parts this installer can build
+KNOWN_AUX = {'tex', 'pc', 'pcsec', 'img', 'conv'}                 # patch source parts this installer can build
 
 
 def gog_to_steamless(b):
@@ -183,11 +184,57 @@ def pc_sections(entry, arcs):
     return bytes(out), None
 
 
-def conversions(entry, arcs):
-    """Install-time conversions of the player's own Xbox files that join the patch source (issue #106 step 4):
-    'img': entry['img'] = {archive, name, spec, md5}, that Xbox '!WAR' image converted to the PC layout (image_convert.py).
-    Returns (bytes, None) or (None, error). The kit builder calls the very same function."""
+CONV_TYPES = (2, 12)                                      # 'conv': animation, render mesh / terrain
+
+
+def converters():
+    """(mesh_convert, terrain_convert, convert_generic) of the repository's tools/ (next to this file or in ../tools), with
+    their tables pinned so that every PC converts alike: the DEC3N table of docs/data/mesh_tables.json, no vertex format
+    hash table (synthetic hashes: 8 bytes per format then come from the patch), no terrain Y-hash table. Not exact
+    conversions: they are a patch source, the patch carries the difference."""
+    if 'conv' not in _CONV:
+        d = next((q for q in (HERE, os.path.join(HERE, '..', 'tools')) if os.path.isfile(os.path.join(q, 'mesh_convert.py'))), None)
+        k = next((q for q in (os.path.join(HERE, 'mesh_tables.json'), os.path.join(HERE, '..', 'docs', 'data', 'mesh_tables.json'))
+                  if os.path.isfile(q)), None)
+        if d is None or k is None:
+            raise RuntimeError('mesh_convert.py (with drm_reloc.py, mesh_tr8.py, terrain_convert.py, convert_generic.py) and '
+                               'mesh_tables.json are needed next to install_dlc.py or in the repository')
+        sys.path.insert(0, os.path.abspath(d))
+        import mesh_convert as MC, terrain_convert as TC, convert_generic as CG
+        MC._DECL = {}; MC._DEC3N_LUT = list(json.load(open(k))['dec3n_lut']); TC._YHASH = {}
+        _CONV['conv'] = (MC, TC, CG)
+    return _CONV['conv']
+
+
+_CONV = {}
+
+
+def section_aux(raw_be):
+    """'conv': the animation and render mesh sections of the player's Xbox DRM converted to the PC layout (data, then
+    relocation table, section by section); a section its converter refuses is left out (the same on every PC)"""
+    MC, TC, CG = converters()
     out = bytearray()
+    for typ, sid, rel, data in drm_parts(raw_be, 'be')[1]:
+        if typ not in CONV_TYPES or not data: continue
+        try:
+            if typ == 2: d, r = CG.convert(data, 2, rel, lambda t, v: v, sid)
+            elif TC.is_terrain(data): d, r = TC.convert(data, rel)
+            else: d, r = MC.convert(data, rel)
+        except Exception:
+            continue
+        out += d; out += r
+    return bytes(out)
+
+
+def conversions(entry, arcs, src_bytes=None):
+    """Install-time conversions of the player's own Xbox files that join the patch source (issue #106 steps 3 and 4):
+    'img': entry['img'] = {archive, name, spec, md5}, that Xbox '!WAR' image converted to the PC layout (image_convert.py);
+    'conv': section_aux() of the source DRM (src_bytes). Returns (bytes, None) or (None, error). The kit builder calls the
+    very same function."""
+    out = bytearray()
+    if 'conv' in entry['aux']:
+        try: out += section_aux(cdrm_decode(src_bytes, 'be'))
+        except RuntimeError as e: return None, str(e)
     if 'img' in entry['aux']:
         q = entry['img']; a = arcs.get(q['archive'])
         b = a.read(q['name'], q['spec']) if a else None
@@ -210,7 +257,7 @@ def build_old(entry, src_bytes, pc_bytes, pcsec_bytes=None, conv_bytes=None):
     else:
         old = bytearray(src_bytes)
         if 'pc' in entry['aux'] and pc_bytes is not None: old += pc_bytes
-    if 'img' in entry['aux']:
+    if 'img' in entry['aux'] or 'conv' in entry['aux']:
         if conv_bytes is None: raise ValueError('%s: install-time conversions not made' % entry['rel'])
         old += conv_bytes
     if 'pcsec' in entry['aux']:
@@ -259,7 +306,7 @@ def _process_file(f):
         if 'pcsec' in f['aux']:
             xb, why = pc_sections(f, arcs)
             if xb is None: return dict(rel=f['rel'], err='%s: %s' % (f['rel'], why))
-        cb, why = conversions(f, arcs)
+        cb, why = conversions(f, arcs, sb)
         if cb is None: return dict(rel=f['rel'], err='%s: %s' % (f['rel'], why))
         old = build_old(f, sb, pb, xb, cb)                      # also in --check: catches numpy/Python conversion drift before installing
         if f.get('old_md5') and md5(old) != f['old_md5']:

@@ -8,6 +8,8 @@
 #    bytes that the source has is rewritten as a copy from the source (same bsdiff4 format, checked like any patch).
 #  - menu images ('!WAR' .raw): the player's Xbox image converted to the PC layout at install time (image_convert.py) joins
 #    the source ('img', issue #106 step 4); the Xbox copy whose conversion equals the baseline file is chosen.
+#  - render meshes, terrain and animations of an Xbox DRM: its sections converted at install time (scripts/install_dlc.py
+#    section_aux: mesh_convert / terrain_convert / conv_anim with pinned tables) join the source ('conv', #106 step 3).
 #  - files in map_sources_kit.PC_ORIGINAL (issue #106 step 5) are not in the kit: the manifest lists them under 'pc_original'
 #    and the installer checks the player's own copy.
 #  - tru.exe: patch dall'exe Steam sbustato con Steamless (md5 56d1ce2d...), non dall'exe Steam cifrato (che darebbe il codice in chiaro).
@@ -54,13 +56,14 @@ def tex_md5s(raw_be):
             except Exception: pass
     return out
 
-CACHE_VER = 2                                                  # bump when work() writes other bytes for the same inputs
+CONV = not os.environ.get('TRU_KIT_NO_CONV')                   # --no-conv (set for the workers too): comparisons only
+CACHE_VER = 3                                                  # bump when work() writes other bytes for the same inputs
 
 
 def job_key(job):
     """key of one file's job: its baseline row, the source of the exe-free inputs, the PC extra parts and the PC index"""
     r, B, OUT, dirs, pcidx, extra = job
-    return hashlib.md5(json.dumps([CACHE_VER, r, os.path.basename(B), os.path.basename(pcidx or ''), extra],
+    return hashlib.md5(json.dumps([CACHE_VER, CONV, r, os.path.basename(B), os.path.basename(pcidx or ''), extra],
                                   sort_keys=True).encode()).hexdigest()
 
 
@@ -83,6 +86,20 @@ def work_cached(job):
     with open(cf + '.tmp', 'w') as f: json.dump(dict(key=k, patch_md5=pm, entry=e), f)
     os.replace(cf + '.tmp', cf)
     return e
+
+
+def conv_md5s(raw_be):
+    """md5 digests of the sections section_aux converts (data and relocation table, as it appends them)"""
+    MC, TC, CG = I.converters(); out = set()
+    for typ, sid, rel, data in I.drm_parts(raw_be, 'be')[1]:
+        if typ not in I.CONV_TYPES or not data: continue
+        try:
+            if typ == 2: d, r = CG.convert(data, 2, rel, lambda t, v: v, sid)
+            elif TC.is_terrain(data): d, r = TC.convert(data, rel)
+            else: d, r = MC.convert(data, rel)
+        except Exception: continue
+        out.add(hashlib.md5(d).digest()); out.add(hashlib.md5(r).digest())
+    return out
 
 
 def image_source(r, tb, dirs):
@@ -125,7 +142,9 @@ def work(job):
         raw = I.cdrm_decode(tb, 'le')
         if I.cdrm_encode(raw) == tb:
             e['mode'] = 'cdrm'; e['raw_md5'] = hashlib.md5(raw).hexdigest(); new = raw
-            if r['source']['kind'] == 'xbox': e['aux'].insert(0, 'tex')
+            if r['source']['kind'] == 'xbox':
+                e['aux'].insert(0, 'tex')
+                if CONV and any(t in I.CONV_TYPES for t, *_ in I.drm_parts(I.cdrm_decode(sb, 'be'), 'be')[1]): e['aux'].append('conv')
     xb = None
     if pcidx and (e['mode'] == 'cdrm' or extra):              # PC-copy source: parts the user's PC archives already hold
         have = set()
@@ -134,13 +153,14 @@ def work(job):
                                   'be' if r['source']['kind'] == 'xbox' else 'le')
             if pb is not None: have |= PCC.parts_md5s(I.cdrm_decode(pb, 'le'), 'le')
             if 'tex' in e['aux']: have |= tex_md5s(I.cdrm_decode(sb, 'be'))
+            if 'conv' in e['aux']: have |= conv_md5s(I.cdrm_decode(sb, 'be'))
         ps = PCC.plan(new if e['mode'] == 'cdrm' else None, have, pc_index(pcidx),
                       [PCC.locate(arcs(dirs), *x) for x in sorted(extra or (), key=lambda x: (x[0], x[1], x[2]))])
         if ps:
             e['aux'].append('pcsec'); e['pcsec'] = ps
             xb, why = I.pc_sections(e, arcs(dirs))               # the installer's own reader
             if xb is None: raise RuntimeError('%s: %s' % (rel, why))
-    cb, why = I.conversions(e, arcs(dirs))                    # the installer's own conversions (menu images)
+    cb, why = I.conversions(e, arcs(dirs), sb)                # the installer's own conversions (menu images, sections)
     if cb is None: raise RuntimeError('%s: %s' % (rel, why))
     old = I.build_old(e, sb, pb, xb, cb); e['old_md5'] = hashlib.md5(old).hexdigest()
     if 'tex' in e['aux']: e['tex_md5'] = hashlib.md5(I.tex_aux(I.cdrm_decode(sb, 'be'))).hexdigest()   # diagnosi deriva numpy
@@ -163,11 +183,13 @@ def main():
     ap.add_argument('--pc', default=T + '/pc', help='PC game files (patch.000, bigfile.000)')
     ap.add_argument('--dlc', default=C.R, help='Xbox DLC folder (pack10.000, pack11.000 searched recursively)')
     ap.add_argument('--no-pc-copy', action='store_true', help='format 2 behaviour: no PC-copy sections (for comparisons only)')
+    ap.add_argument('--no-conv', action='store_true', help='no install-time section conversions (meshes, animations; for comparisons only)')
     ap.add_argument('--extra-parts', help='JSON {rel: [[archive, hash, spec, part, index(, size for part s)], ...]}: PC parts to add '
                     'to these files (build_release_kit.py writes PC byte ranges found by the PC-literal gate)')
     ap.add_argument('--update', action='store_true', help='with --only: replace these files in the existing OUT/manifest.json '
                     '(exe and other files kept)')
     a = ap.parse_args()
+    if a.no_conv: os.environ['TRU_KIT_NO_CONV'] = '1'; globals()['CONV'] = False
     B = M.resolve_baseline(a.baseline); name = os.path.basename(B).split('-')[0]
     SRCJ = a.sources or os.path.join(KIT, 'sources_%s.json' % name)
     if not os.path.isfile(SRCJ): sys.exit('manca %s: lanciare prima map_sources_kit.py --baseline %s' % (SRCJ, a.baseline))

@@ -1,0 +1,13 @@
+{
+  "parent": "B282_waterlink",
+  "files": 47,
+  "what": "PRs #18 (silent waves, costume clone) #20 (SoundPlex wave ids) #19 (sonar map meshes) #22 (melee records)",
+  "run": [
+    ["tools/wave_swap.py", "{cur}", "{o}", "doppelganger_casual.drm", "lara_doppelganger.drm", "player_tru_dlc2_extension.drm", "wp_dlc_handgun.drm"],
+    ["WAVEID"],
+    ["tools/map_mesh_fix.py", "fix", "{o}", "{cur}"],
+    ["tools/melee_link_record_fix.py", "fix", "{cur}", "{o}"],
+    ["CLONE"]
+  ],
+  "table": "`wave_swap`, SoundPlex wave ids, sonar map meshes, melee records, costume clone (#18 #19 #20 #22)"
+}

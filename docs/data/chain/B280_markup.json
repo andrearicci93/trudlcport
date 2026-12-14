@@ -1,0 +1,9 @@
+{
+  "parent": "B279_unitcurve",
+  "files": 3,
+  "what": "14 MarkUp record words (+0x2c, +0x48)",
+  "run": [
+    ["work/ws/b280_markup/b280_fix.py", "--src", "{parent}", "--out", "{o}"]
+  ],
+  "table": "MarkUp record words (`work/ws/b280_markup/b280_fix.py`)"
+}

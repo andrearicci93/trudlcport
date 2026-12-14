@@ -51,4 +51,10 @@ CHAIN = [
  ('death',    '2b8fe4493979c6b4d555f164d9a28eb7', 'ws/stage_combat/44_death.exe', 'work/ws/stage_combat/patch_death.py', []),
  ('melee',    '9b92cf01635594c5a9c91c39fd57b61b', 'ws/stage_combat/45_melee.exe', 'work/ws/stage_combat/patch_melee.py', []),
  ('climb',    'ff579bbe84db3413b6e8e6a8b2b8bb48', 'ws/stage_climb/46_climb.exe', 'work/ws/stage_climb/patch_climb.py', []),
+ ('padshadow', '7c2b414cb52a98e2d877d8efebc1b4e0', 'ws/stage_padshadow/47_padshadow.exe', 'work/ws/stage_padshadow/patch_padshadow.py', []),
+ ('hit',      'dbea1eb7016484c6507cd391919dd7e1', 'ws/stage_combat/48_hit.exe', 'work/ws/stage_combat/patch_hit.py', []),
+ ('mission',  '817b2ddc362bb9adc85177b892589704', 'ws/stage_combat/49_mission.exe', 'work/ws/stage_combat/patch_mission.py', []),
+ ('continue', '31e73fc7ce89edb1233c24658ef6aa69', 'ws/stage_continue/50_continue.exe', 'work/ws/stage_continue/patch_continue.py', []),
+ ('threadcap', '6751d4f8532d387b5da06d10d5912eea', 'ws/stage_threadcap/51_threadcap.exe', 'work/ws/stage_threadcap/patch_threadcap.py', []),
+ ('veincam',  'c2b13f5faef10b10eae89ae202085c47', 'ws/stage_veincam/52_veincam.exe', 'work/ws/stage_veincam/patch_veincam.py', []),
 ]

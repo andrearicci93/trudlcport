@@ -1,0 +1,9 @@
+{
+  "parent": "B295_rottarget",
+  "files": 1,
+  "what": "generalbank rule tailoring: the player tailoring reset to Medium at a DLC start from the main menu, as the TU script 134",
+  "run": [
+    ["tools/generalbank_tu_data_fix.py", "fix", "{cur}", "{o}", "--rules", "tailoring"]
+  ],
+  "table": "`tools/generalbank_tu_data_fix.py fix --rules tailoring`: generalbank script 104 resets the player tailoring to Medium at a DLC start (TU script 134 block)"
+}

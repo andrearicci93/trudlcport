@@ -36,7 +36,7 @@ The engine has 16352 bits for unique ids. DLC intro uids 29392, 29397, 29395, 29
 `FUN_005920b0` walks SoundPlex nodes `{u32 type 0..13, ptr data}`; type 0 reads a float through `data`. Some node arrives with `data == NULL`. `work/ws/giro7/soundplex_null_audit.py` found no Xbox↔PC discrepancy in DTPs that exist on both sides, but DTPs with different size (848, 20327, 20558) and DRMs without an Xbox twin are unaudited. Find which DTP produces the null node (read `last_edi` from the counters, locate the owning DTP in memory).
 
 ## 8. Remaining lit-shader surrogates and the shader oracle
-Libs 21118 / 20262 / 21164 have no donor. The direct-light path of the harness is unvalidated (direct light share < 50 % in 16/32 cases), so lit-material conclusions are weak. A better oracle (e.g. compare against a real Xbox/Xenia render of one lit surface under known lights) would unlock items 2 and 3.
+Libs 21118 / 20262 have no donor. 21164 (and 20345, the same grapple ring in `dlc1_ei_grapple_ceiling`) has one: the PC base ring material 16637 of `ar_ei_grapple_wall` (`docs/DATA_FIXES.md` D.owned.ring, `tools/rule_owned.py`). The direct-light path of the harness is unvalidated (direct light share < 50 % in 16/32 cases), so lit-material conclusions are weak. A better oracle (e.g. compare against a real Xbox/Xenia render of one lit surface under known lights) would unlock items 2 and 3.
 
 ## 9. Everything else
 * DLC2 (*Lara's Shadow*, `pack11.000`): the converter handles generic parts, nothing was tested.
@@ -160,3 +160,35 @@ big-endian, Xbox virtual numbering, 68 calls to the wrong native, wrong text ids
 built by another tool is open as #78 (draft; its `verify` has not been run on a real install).
 **Next:** decide whether to port it (fixed converter, built on the tree's generalbank, the two images, the three workarounds
 reverted in the same build) and test it in game on a base-game load, the DLC 1 start and the DLC 2 start.
+
+## 20. DLC 2 punch switch: the hit lands, then a crash in the primitive build
+**Symptom:** with the #109 target-point word in `dlc2_uo_punch_switch` (DTP 25557 `+0x520`) Lara locks onto the switch
+and the punch connects, then the game freezes and exits (**in game**, three runs, the third on the chain exe).
+**Facts (offline, three identical dumps):** `c0000005` at `005031ee` (`mov ecx,[eax+4]`, `eax = 1`), inside the
+`cdc::PCNGAPrimitive` constructor (vtable `0x848f14`). The constructor stores its first argument at `[record+0x14]` and the
+argument is the `[node+0x4c]` word of an effect node (`0x535cc0` copies `record+0x1c` to `node+0x4c`); the draw path
+`0x546340 -> 0x53ef30 -> 0x502750 -> 0x503fa0 -> 0x503990 -> 0x502ff0` passes it straight through. `0x546340` draws the
+node only when `[node+0x4c] != 0`, so `0` is the safe "no material" value; `1` is dereferenced. Detail and the
+read-only dump checker: `work/ws/punch_switch/`.
+**Root cause (offline, exact):** the word comes from the one record list still at the Xbox length in the installed
+tree, `dlc_fx_bloom` DTP 26699 (4 records at `0xa0`, next block `0x130`, the list B278 left out; the switch's own DTP
+24400 list is correct, one record with `+0x1c = 0`). Read at the PC stride, record 3 starts at `0x118` and its `+0x1c`
+is the dword at `0x134`: `01 00 00 00`, byte for byte the value the dump dereferences. With the real 0x24 length all
+four records have `+0x18..+0x23 = 0`. The fix already exists: B306_leftovers (#75, `tools/model_reclist_stride_fix.py`)
+re-spaces the list to 0x28 and widens the section 1 064 -> 1 080 bytes; the test install predates it (`dlc_fx_bloom`
+md5 `12bf3fff…` instead of `f89f1a9e…`). The dumps have no process heap, so the loaded record itself was not read.
+**Verified in game (2026-12-14):** the crash is the pre-B306 bloom data, not the exe chain. The current chain output
+(`rebuild.py catena` on `main` `7d06a81`, md5 `c2b13f5f…`, stage 52; `exe_patches.py check` says profile `b318`) crashes
+on the same save and switch exactly as before: `c0000005` at `005031ee`, `eax = 1`, bytes `8b 48 04` (dump 02:05).
+Replacing only `dlc_fx_bloom.drm` with the B306 output (`12bf3fff…` -> `f89f1a9e…`, from
+`tools/model_reclist_stride_fix.py`, byte-equal to the md5 in the B306 commit), nothing else changed: same exe, same
+save, no crash, the three machine-room switches punched. The final room holds two instances of the capsule /
+adrenaline switch (`dlc2_uo_capsuleadren_switch` DTP 25840 `+0x51c`, the second target-point word of #109,
+`71b4f0df…` -> `20a83397…`), which carried the same seg 1 / TYPE 0 word and needed it to be targetable at all; with it
+both worked and DLC 2 was played to the credits. Stages 38..45 are not involved in this crash.
+**Next:** RC1 (any kit) must ship B306 and #109 together: a B289 install crashes on this switch, and its final-room
+switches cannot be targeted. Both are already merged in `main` (B306 with #75, #109 as `b618757`), so a build from
+`main` carries both. The white glow inside the punched column is visible with the #109 word and is cosmetic
+(another word of the switch file, not the bloom list). This test applied three files only (the bloom DRM and the two
+switches); afterwards the remaining 8 DRMs of #109 and the other 2 of B306 were applied on the same install and every
+one reproduced its step's md5 byte for byte, so B306 and #109 now match the repository on a real install.

@@ -1,0 +1,9 @@
+{
+  "parent": "B292_uiinit",
+  "files": 16,
+  "what": "camera orientation records (rotationtarget, gamebase f54) of DLC scripts: 49 flag words in Xbox order, 7 yaw targets from the Xbox original",
+  "run": [
+    ["tools/rottarget_fix.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/rottarget_fix.py fix`: 49 camera orientation records (`rotationtarget`) in 16 DLC scripts, flag bytes in Xbox order, 7 yaw targets (D.rottarget)"
+}

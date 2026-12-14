@@ -2,23 +2,23 @@
 # Every literal byte of the kit (bsdiff EXTRA, mapped onto the baseline file's parts) must be covered by a row; a part is counted on
 # the first row that matches it (rel and type are fnmatch patterns, part h/r/d/f or *, sid a section id or *), and a row covers at
 # most max_bytes of all its parts together. Bytes outside the rows fail the build (--literal-limit, default 0).
-# Ceilings: the B306_leftovers kit + exe ff579bbe built with the converter of steps 1-7 (offline, Dec 2026). Lower a ceiling when a
-# new install-time source removes bytes; raising one or adding a row needs a reason here and a reviewed PR.
+# Ceilings: the B306_leftovers kit + exe ff579bbe built with the converter of steps 1-7 and the sources of the literal-zero PR
+# (xtex xsid, loc, xraw, swapmix, pcshd, Wave mute 2; offline, Dec 2026). Lower a ceiling when a new install-time source removes
+# bytes; raising one or adding a row needs a reason here and a reviewed PR. Every reason starts with its class: GAME DATA (bytes
+# of the game's files the player's PC and Xbox files cannot give), DERIVED (the port's own transformation of game data) or
+# PORT (numbers and code the port wrote).
 rel	part	type	sid	max_bytes	reason
-tru.exe	f	.exe	*	16562	exe code written for the port (the exe chain of scripts/build_exe.sh; the patch starts from the player's Steamless exe)
-*	d	shaderlib	*	1459644	the port's pixel-shader libraries (ids 27xx-29xx, 3100/3101): research translations of B80-B223 plus the native D3D9 fixes, not replayable on a player's PC; what the install-time translation ('shd') does not give (docs/FINDINGS.md, step 6)
-*	d	texture	2226	699048	texture 2226 of doppelganger_casual / dlc_doppel_costume_a (A8R8G8B8 256x256): in no DLC pack, the PC base 2226 is DXT5 with other pixels; origin open (docs/FINDINGS.md)
-*	d	wave	*	168858	FSB4 sample-header bytes of the PC Wave sections (about 11 per section, offsets 66-102), which tools/audio_fill.py does not rebuild (it mutes the data and the header hash only)
-*.mul	f	.mul	*	50384	the tail of 62 .mul streams (at most 1 726 bytes each, after the last audio block), not covered by the muted audio or the Xbox record
-local/locals.bin_*	f	.bin_*	*	65429	DLC text strings rewrapped into the six PC language tables (the rest is the player's PC locals.bin); no install-time source yet
-*	h	header	*	24053	section tables and names of DRM headers the port changed (sections added, removed or renumbered)
-*	d	general	*	59403	words the port's data fixes changed in general sections (mostly dlc2_machine_room), left after the 'swap' source
-*	d	dtp	*	17664	words the port's data fixes changed in data tables (DTP), left after the 'swap' source
-*	d	script	*	13391	words the port's data fixes changed in scripts, left after the 'swap' source
-*	d	material	*	953	words the port changed in material sections, left after the 'swap' source
-*	d	collisionmesh	*	84	collision mesh words the port changed, left after the 'swap' source
-*	d	rendermesh	*	20	render mesh bytes the install-time mesh conversion ('conv') does not give
-*	r	reloc:*	*	197	relocation table entries the port changed (objects, data tables, scripts, meshes)
-tr8/pc-w/*.txt	f	.txt	*	5652	object and unit name lists of the port (objectlist.txt, unitlist.txt): the DLC names added to the player's PC lists
-tr8/pc-w/objlist.dat	f	.dat	*	1694	the binary object list of the port: the DLC objects added to the player's PC list
-padshock/padshocklib.tfb	f	.tfb	*	124	pad rumble library entries of the DLC (tools/padshock_convert.py), added to the player's PC file
+tru.exe	f	.exe	*	16562	PORT: exe code written for the port (the exe chain of scripts/build_exe.sh; the patch starts from the player's Steamless exe)
+*	d	shaderlib	*	1347821	DERIVED: the port's pixel-shader libraries (ids 27xx-29xx, 3100/3101): research translations of the Xbox shaders with PC light code transplanted (B80-B223) plus the native D3D9 fixes, not replayable on a player's PC; what the install-time translation ('shd') and the PC donor shaders ('pcshd') do not give (docs/FINDINGS.md)
+*	d	dtp	*	15465	PORT: words the port's data fixes changed in data tables (DTP; remapped ids, the DLC 2 table rules), left after the 'swap' / 'swapmix' sources
+*	d	script	*	8991	PORT: words the port's data fixes changed in scripts (text / symbol ids, counts), left after the 'swap' / 'swapmix' sources
+*	d	wave	*	805	PORT: the 16-byte pre-header of Wave sections (sample rate, flags) the port wrote; 0 expected with Wave mute version 2 over bytes 0-144 (lower after the next kit)
+*	d	material	*	906	PORT: words the port changed in material sections, left after the 'swap' / 'swapmix' sources
+*	h	header	*	756	PORT: section tables of DRM headers the port changed (sections added, removed, renumbered), left after the Xbox header in PC order ('swapmix') and the PC headers ('pcsec')
+*	d	general	*	440	PORT: words the port's data fixes changed in general sections, left after the 'swap' / 'swapmix' sources
+tr8/pc-w/objlist.dat	f	.dat	*	443	PORT: unit ids of the port's binary object list (the DLC objects renumbered for the PC list), left after the Xbox lists ('xraw')
+*.mul	f	.mul	*	380	PORT: 2-byte block-size words of .mul headers the port's converter wrote, not covered by the muted audio or the Xbox record
+*	r	reloc:*	*	348	PORT: relocation table entries the port changed (objects, data tables, scripts, meshes)
+*	d	rendermesh	*	114	PORT: render mesh bytes the install-time mesh conversion ('conv') does not give
+local/locals.bin_*	f	.bin_*	*	106	GAME DATA: parts of text id 5211 ('The Eitr Stone that Father stored down here might be ahead.', six languages), only in the Xbox pack1 / pack2 tables, which the installer does not read; the rest of the tables is rebuilt ('loc')
+padshock/padshocklib.tfb	f	.tfb	*	124	GAME DATA: the DLC rumble entry dlc1_adren_bridge (floats), only in the Xbox title update padshocklib.tfb, not in pack10 / pack11 (tools/padshock_convert.py)

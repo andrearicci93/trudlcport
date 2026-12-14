@@ -546,8 +546,9 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * **Rumble library.** The DLC entry of `padshocklib.tfb` (`dlc1_adren_bridge`, 124 bytes of floats) is only in the Xbox
   title update `padshocklib.tfb`, not in pack10 / pack11: game data the kit still carries.
 * **Wave sections.** The 11 literal bytes per Wave were the sample name `silence.wav` in the FSB4 sample header. With
-  mute version 2 the whole FSB4 / sample header (bytes 16 - 144) is muted in the patch and written by the installer
-  from its own conversion; the header is checked by md5 (it must equal the kit's, as before).
+  mute version 2 the whole section header (bytes 0 - 144: pre-header with the sample rate, FSB4 header, sample header)
+  is muted in the patch and written by the installer from its own conversion; the header is checked by md5 (it must
+  equal the kit's, as before).
 * **Zero runs.** `bsdiff_refine.py` turned literal stretches into copies by a rolling hash; every all-zero window
   hashes alike and was mapped to the first zero window of the source, often shorter than 64 bytes, so long zero runs
   (the 50 KB of `.mul` tails) stayed literal. All-zero windows now map to the longest zero run of the source.

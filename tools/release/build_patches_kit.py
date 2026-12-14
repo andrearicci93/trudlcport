@@ -10,6 +10,10 @@
 #    the source ('img', issue #106 step 4); the Xbox copy whose conversion equals the baseline file is chosen.
 #  - render meshes, terrain and animations of an Xbox DRM: its sections converted at install time (scripts/install_dlc.py
 #    section_aux: mesh_convert / terrain_convert / conv_anim with pinned tables) join the source ('conv', #106 step 3).
+#  - audio (issue #106 step 2, tools/audio_fill.py): a .mul with audio blocks and a DRM whose Wave sections come from its
+#    Xbox DRM are patched to the baseline with that audio MUTED ('audio': md5 of the muted file, the Xbox record, the SNR
+#    of the baseline per channel / Wave); the installer encodes the audio from the player's Xbox files with ffmpeg. The
+#    bytes then match the baseline only where ffmpeg's XMA decoder gives the same PCM; the installer checks the rest.
 #  - files in map_sources_kit.PC_ORIGINAL (issue #106 step 5) are not in the kit: the manifest lists them under 'pc_original'
 #    and the installer checks the player's own copy.
 #  - tru.exe: patch dall'exe Steam sbustato con Steamless (md5 56d1ce2d...), non dall'exe Steam cifrato (che darebbe il codice in chiaro).
@@ -57,14 +61,34 @@ def tex_md5s(raw_be):
     return out
 
 CONV = not os.environ.get('TRU_KIT_NO_CONV')                   # --no-conv (set for the workers too): comparisons only
+AUDIO = not os.environ.get('TRU_KIT_NO_AUDIO')                 # --no-audio (set for the workers too): comparisons only
 CACHE_VER = 3                                                  # bump when work() writes other bytes for the same inputs
+_AF = []
+
+
+def audio_fill():
+    if not _AF:
+        import audio_fill as AF
+        _AF.append(AF)
+    return _AF[0]
+
+
+def audio_candidate(rel, B):
+    """a file whose patch the audio step may change: a .mul, or a DRM of the baseline with Wave sections"""
+    if not AUDIO: return False
+    if rel.lower().endswith('.mul'): return True
+    if not rel.lower().endswith('.drm'): return False
+    tb = open(os.path.join(B, 'mods', rel), 'rb').read()
+    try: return any(t == 6 for t, *_ in I.drm_sections(I.cdrm_decode(tb, 'le'), 'le'))
+    except Exception: return False
 
 
 def job_key(job):
     """key of one file's job: its baseline row, the source of the exe-free inputs, the PC extra parts and the PC index"""
     r, B, OUT, dirs, pcidx, extra = job
-    return hashlib.md5(json.dumps([CACHE_VER, CONV, r, os.path.basename(B), os.path.basename(pcidx or ''), extra],
-                                  sort_keys=True).encode()).hexdigest()
+    k = [CACHE_VER, CONV, r, os.path.basename(B), os.path.basename(pcidx or ''), extra]
+    if audio_candidate(r['rel'], B): k.append(['audio', 1])          # only these keys change: the other cached patches stay valid
+    return hashlib.md5(json.dumps(k, sort_keys=True).encode()).hexdigest()
 
 
 def work_cached(job):
@@ -122,6 +146,33 @@ def image_source(r, tb, dirs):
     return first
 
 
+def audio_entry(e, r, tb, new, sb, dirs):
+    """issue #106 step 2: the audio of this file muted in the patch target, rebuilt by the installer. Returns the new
+    patch target (new unchanged when the file has no audio the installer can rebuild)."""
+    if not AUDIO or r['source']['kind'] != 'xbox': return new
+    AF = audio_fill()
+    if e['mode'] == 'plain' and r['rel'].lower().endswith('.mul'):
+        if not any(n for o, n in AF.mul_spans(tb)): return new
+        rec = AF.xbox_mul_record(arcs(dirs), r['rel'])
+        if rec is None: raise RuntimeError('%s: no Xbox record for the audio' % r['rel'])
+        xd = arcs(dirs)[rec[0]].read(rec[1], rec[2])
+        rate, total, pcm = AF.MA.xb_pcm(xd)
+        muted = AF.mute_mul(tb)
+        e['aux'].append('audio')
+        e['audio'] = dict(kind='mul', muted_md5=hashlib.md5(muted).hexdigest(), encoder=AF.ENCODER,
+                          xbox=dict(archive=rec[0], name=rec[1], spec=rec[2], md5=hashlib.md5(xd).hexdigest()),
+                          snr=AF.mul_snr(tb, pcm))
+        return muted
+    if e['mode'] == 'cdrm':
+        pairs, st = AF.wave_plan(new, I.cdrm_decode(sb, 'be'))
+        if not pairs: return new
+        muted = AF.mute_waves(new, pairs)
+        e['aux'].append('audio')
+        e['audio'] = dict(kind='wave', muted_md5=hashlib.md5(muted).hexdigest(), waves=pairs, stats=st)
+        return muted
+    return new
+
+
 def work(job):
     r, B, OUT, dirs, pcidx, extra = job
     rel = r['rel']; tb = open(os.path.join(B, 'mods', rel), 'rb').read()
@@ -145,6 +196,7 @@ def work(job):
             if r['source']['kind'] == 'xbox':
                 e['aux'].insert(0, 'tex')
                 if CONV and any(t in I.CONV_TYPES for t, *_ in I.drm_parts(I.cdrm_decode(sb, 'be'), 'be')[1]): e['aux'].append('conv')
+    new = audio_entry(e, r, tb, new, sb, dirs)
     xb = None
     if pcidx and (e['mode'] == 'cdrm' or extra):              # PC-copy source: parts the user's PC archives already hold
         have = set()
@@ -167,7 +219,9 @@ def work(job):
     d = bsdiff4.diff(old, new)
     d, mv = BR.refine(old, new, d)                            # literal stretches the source holds -> copies (gate of #106)
     if mv: e['refined'] = mv
-    chk, st = I.finish(e, bsdiff4.patch(old, d))
+    if 'audio' in e['aux']:                                   # the patch gives the muted file; the installer adds the audio
+        st = 'exact' if hashlib.md5(bsdiff4.patch(old, d)).hexdigest() == e['audio']['muted_md5'] else 'muted MD5 mismatch'
+    else: chk, st = I.finish(e, bsdiff4.patch(old, d))
     if st != 'exact': raise RuntimeError('%s: verifica patch fallita (%s)' % (rel, st))
     with open(os.path.join(OUT, pf) + '.tmp', 'wb') as f: f.write(d)
     os.replace(os.path.join(OUT, pf) + '.tmp', os.path.join(OUT, pf))
@@ -184,12 +238,15 @@ def main():
     ap.add_argument('--dlc', default=C.R, help='Xbox DLC folder (pack10.000, pack11.000 searched recursively)')
     ap.add_argument('--no-pc-copy', action='store_true', help='format 2 behaviour: no PC-copy sections (for comparisons only)')
     ap.add_argument('--no-conv', action='store_true', help='no install-time section conversions (meshes, animations; for comparisons only)')
+    ap.add_argument('--no-audio', action='store_true', help='audio carried in the patches (for comparisons only); default: muted, '
+                    'built by the installer with ffmpeg (TRU_FFMPEG or PATH, also for this builder)')
     ap.add_argument('--extra-parts', help='JSON {rel: [[archive, hash, spec, part, index(, size for part s)], ...]}: PC parts to add '
                     'to these files (build_release_kit.py writes PC byte ranges found by the PC-literal gate)')
     ap.add_argument('--update', action='store_true', help='with --only: replace these files in the existing OUT/manifest.json '
                     '(exe and other files kept)')
     a = ap.parse_args()
     if a.no_conv: os.environ['TRU_KIT_NO_CONV'] = '1'; globals()['CONV'] = False
+    if a.no_audio: os.environ['TRU_KIT_NO_AUDIO'] = '1'; globals()['AUDIO'] = False
     B = M.resolve_baseline(a.baseline); name = os.path.basename(B).split('-')[0]
     SRCJ = a.sources or os.path.join(KIT, 'sources_%s.json' % name)
     if not os.path.isfile(SRCJ): sys.exit('manca %s: lanciare prima map_sources_kit.py --baseline %s' % (SRCJ, a.baseline))

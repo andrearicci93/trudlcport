@@ -146,6 +146,7 @@ def main():
     ap.add_argument('--out'); ap.add_argument('--jobs', default='auto', help='worker processes of every parallel step, or auto (default)')
     ap.add_argument('--keep-game', action='store_true'); ap.add_argument('--no-zip', action='store_true')
     ap.add_argument('--copy-manifest', action='store_true')
+    ap.add_argument('--resume', action='store_true', help='go on in an existing --out after an interruption (step 3 reuses the finished patches through patch_cache)')
     a = ap.parse_args()
     B = M.resolve_baseline(a.baseline).replace(os.sep, '/'); build = os.path.basename(B).split('-')[0]
     a.out = os.path.abspath(a.out or os.path.join(T, 'out', 'release', build)); a.steam_exe = a.steam_exe or os.path.join(a.pc, 'tru.exe')
@@ -155,7 +156,7 @@ def main():
         if want and md5_file(p) != want: sys.exit('%s: md5 %s != %s' % (p, md5_file(p), want))
     import install_dlc as I
     if md5_file(a.steam_exe) != I.STEAM_EXE_MD5: sys.exit('%s is not the Steam tru.exe v1.1 (%s)' % (a.steam_exe, I.STEAM_EXE_MD5))
-    if os.path.exists(kit): sys.exit('%s exists: remove it or choose another --out' % kit)
+    if os.path.exists(kit) and not a.resume: sys.exit('%s exists: remove it, choose another --out or pass --resume' % kit)
     print('baseline', os.path.basename(B), '| exe', a.exe_md5, '| out', a.out)
     shader_gate(B, os.path.join(a.out, 'native_extract'), logs)
     src = os.path.join(a.out, 'sources_%s.json' % build)

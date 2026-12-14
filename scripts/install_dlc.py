@@ -10,7 +10,9 @@ How: each DRM is decompressed, its Xbox textures are converted on your PC (tex_c
 turns that into the PC file, which is recompressed. DRM sections the port takes unchanged from the base game (animations,
 shader libraries, ...) are read from YOUR patch.000 / bigfile.000 (format 3, 'pcsec': only their location is in the kit).
 The menu images are converted from YOUR Xbox files on this PC (image_convert.py, 'img'), so are the meshes and animations
-of the Xbox DRMs ('conv': the repository's mesh_convert.py / terrain_convert.py / convert_generic.py), and files the port takes unchanged
+of the Xbox DRMs ('conv': the repository's mesh_convert.py / terrain_convert.py / convert_generic.py), their other sections
+in PC byte order ('swap'), their pixel shaders translated to D3D9 ('shd': work/ws/shader4/xenos2sm3.py) and the textures
+the port took from other Xbox DRMs or re-encoded ('xtex'), and files the port takes unchanged
 from the base game are not written at all: the game reads your own copy in bigfile.000 ('pc_original'). The DLC audio is not in the kit either: the patches build every file
 with its audio muted, and the audio is decoded from YOUR Xbox files with ffmpeg and encoded on this PC ('audio',
 tools/audio_fill.py); ffmpeg with the XMA decoder is needed (not shipped: --ffmpeg, TRU_FFMPEG or PATH). When the kit
@@ -41,7 +43,7 @@ GOG_EXE_MD5 = '76b4da2fd9178299065bb83412f324ef'          # GOG tru.exe (no DRM)
 RAD_BINK_MD5 = '2f912c88c18c4aa65b2153339482f320'         # the game's own binkw32.dll (RAD Bink, no ASI loader)
 FORMAT = 3
 FORMATS_READ = (2, 3)                                     # format 2 = format 3 without 'pcsec'
-KNOWN_AUX = {'tex', 'pc', 'pcsec', 'img', 'conv', 'audio', 'mulconv'}   # patch source parts this installer can build
+KNOWN_AUX = {'tex', 'pc', 'pcsec', 'img', 'conv', 'audio', 'mulconv', 'swap', 'shd', 'xtex'}   # patch source parts this installer can build
 AUDIO_ZEROS = 1 << 20                                     # 'audio': zeros appended to the patch source (the muted audio is copied from them)
 
 
@@ -191,6 +193,7 @@ def pc_sections(entry, arcs):
 
 
 CONV_TYPES = (2, 12)                                      # 'conv': animation, render mesh / terrain
+SWAP_SKIP = (2, 5, 6, 9, 12)                              # 'swap': every other section type ('tex', audio, 'shd' have 5, 6, 9)
 
 
 def converters():
@@ -232,16 +235,120 @@ def section_aux(raw_be):
     return bytes(out)
 
 
+def swap16(b):
+    """every aligned 16-bit word byte-swapped (a trailing odd byte kept)"""
+    n = len(b) // 2 * 2; out = bytearray(b); out[0:n:2] = b[1:n:2]; out[1:n:2] = b[0:n:2]
+    return bytes(out)
+
+
+def swap_aux(raw_be):
+    """'swap' (issue #106): the Xbox sections of the other types (data tables, scripts, general, collision meshes,
+    materials, objects, ...) in PC byte order: convert_generic.convert with the ids NOT remapped (32-bit words swapped,
+    pointer and id fields by the relocation table, which is converted exactly), then the data again with its 16-bit
+    words swapped. Not exact conversions (16-bit and byte fields, ids the port remapped, port fixes): a patch source, the
+    patch carries the difference. The same on every PC."""
+    CG = converters()[2]
+    out = bytearray()
+    for typ, sid, rel, data in drm_parts(raw_be, 'be')[1]:
+        if typ in SWAP_SKIP or not data: continue
+        try: d, r = CG.convert(data, typ, rel, lambda t, v: v, sid)
+        except Exception: d, r = bytes(CG.base_swap32(data)), b''
+        out += d; out += r; out += swap16(data)
+    return bytes(out)
+
+
+SHD_BOOLS = (None, {i: 0 for i in range(256)}, {i: 1 for i in range(256)})
+
+
+def shader_tools():
+    """(xenos2sm3, sm3asm, shaderlib, xenos_xlat) of the repository: work/ws/shader4 (translator, assembler),
+    work/ws/xenos (Xenos decoder), tools/shaderlib.py; found next to this file or in the repository"""
+    if 'shd' not in _CONV:
+        roots = [os.path.abspath(q) for q in (HERE, os.path.join(HERE, '..', 'tools'), os.path.join(HERE, '..', 'work', 'ws', 'shader4'),
+                                              os.path.join(HERE, '..', 'work', 'ws', 'xenos'))]
+        need = ('xenos2sm3.py', 'sm3asm.py', 'sm3opt.py', 'xenos_xlat.py', 'shaderlib.py')
+        miss = [n for n in need if not any(os.path.isfile(os.path.join(q, n)) for q in roots)]
+        if miss: raise RuntimeError('%s needed next to install_dlc.py or in the repository' % ', '.join(miss))
+        for q in reversed(roots):
+            if os.path.isdir(q) and q not in sys.path: sys.path.insert(0, q)
+        import xenos2sm3, sm3asm, shaderlib, xenos_xlat
+        _CONV['shd'] = (xenos2sm3, sm3asm, shaderlib, xenos_xlat)
+    return _CONV['shd']
+
+
+def shader_aux(raw_be):
+    """'shd' (issue #106 step 6): every Xbox pixel shader of the DRM's shader libraries translated to D3D9 ps_3_0 on this
+    PC (work/ws/shader4/xenos2sm3.py + sm3asm.py), constants and samplers on their Xbox registers, boolean constants
+    unset / all 0 / all 1; a shader the translator refuses is left out. The port's shader libraries were made from these
+    shaders by research builders over many baselines (light transplant, sampler contracts, later fixes) that cannot be
+    replayed here (docs/FINDINGS.md); this generic translation is a patch source, the patch carries the difference. The
+    same on every PC."""
+    X2S, ASM, SL, XL = shader_tools()
+    out = bytearray(); seen = set()
+    for typ, sid, rel, data in drm_parts(raw_be, 'be')[1]:
+        if typ != 9 or not data or data[0] != 1: continue      # kind 1: pixel shader library
+        try: lib = SL.parse(data, 'be')
+        except Exception: continue
+        for o, e in sorted(lib['entries'].items()):
+            if e['blob'] in seen: continue
+            seen.add(e['blob'])
+            try: xs = XL.parse(e['blob'])
+            except Exception: continue
+            xr = {c['name']: c['reg'] for c in xs.ctab if c['set'] == 2}
+            for bv in SHD_BOOLS:
+                try: out += ASM.encode(ASM.parse_text(X2S.translate(e['blob'], lambda n, j, k: xr.get(n, 0) + j, bools=bv,
+                                                                    samp=lambda n, c: c, opts={}).text))
+                except Exception: continue
+    return bytes(out)
+
+
+def xtex_aux(entry, arcs, raw_be):
+    """'xtex' (issue #106): texture sections the port took from another Xbox DRM of the DLC or re-encoded, converted on
+    this PC: entry['xtex'] = [{sid, op[, archive, hash, spec, md5]}, ...]: the Xbox texture section sid of that DRM (of
+    the source DRM when no archive is given) through tex_convert.convert, then for op 'luma' tex_convert.luma_alpha_dxt5
+    (the DXT5 re-encode of tools/web_cutout.py). Returns (bytes, None) or (None, error)."""
+    sys.path.insert(0, HERE)
+    import tex_convert as TC
+    out = bytearray(); cache = {}
+    for q in entry['xtex']:
+        raw = raw_be
+        if q.get('archive'):
+            k = (q['archive'], q['hash'], q['spec'])
+            if k not in cache:
+                a = arcs.get(q['archive']); b = a.read_hash(q['hash'], q['spec']) if a else None
+                if b is None or md5(b) != q['md5']:
+                    return None, 'Xbox DRM %08x in %s %s' % (q['hash'], q['archive'], 'missing' if b is None else 'has a different MD5')
+                cache[k] = cdrm_decode(b, 'be')
+            raw = cache[k]
+        x = next((d for t, i, d in drm_sections(raw, 'be') if t == 5 and i == q['sid']), None)
+        if x is None: return None, 'texture %d missing in its Xbox DRM' % q['sid']
+        try:
+            c = TC.convert(x)
+            if q['op'] == 'luma': c = TC.luma_alpha_dxt5(c)[0]
+        except Exception as e:
+            return None, 'texture %d: conversion failed (%s)' % (q['sid'], e)
+        out += c
+    return bytes(out), None
+
+
 def conversions(entry, arcs, src_bytes=None):
     """Install-time conversions of the player's own Xbox files that join the patch source (issue #106 steps 3 and 4):
     'img': entry['img'] = {archive, name, spec, md5}, that Xbox '!WAR' image converted to the PC layout (image_convert.py);
-    'conv': section_aux() of the source DRM (src_bytes); 'mulconv': entry['mulconv'] = {archive, name, spec, md5}, a
-    cutscene .mul converted to a silent PC container (tools/lang_variants_build.stub_of: mul_convert.convert with the
-    pinned unit ids of #142). Returns (bytes, None) or (None, error). The kit builder calls the very same function."""
+    'conv': section_aux() of the source DRM (src_bytes); 'swap': swap_aux(), 'shd': shader_aux(), 'xtex': xtex_aux() of
+    the source DRM; 'mulconv': entry['mulconv'] = {archive, name, spec, md5}, a cutscene .mul converted to a silent PC
+    container (tools/lang_variants_build.stub_of: mul_convert.convert with the pinned unit ids of #142). Returns (bytes,
+    None) or (None, error). The kit builder calls the very same function."""
     out = bytearray()
-    if 'conv' in entry['aux']:
-        try: out += section_aux(cdrm_decode(src_bytes, 'be'))
-        except RuntimeError as e: return None, str(e)
+    raw = cdrm_decode(src_bytes, 'be') if any(k in entry['aux'] for k in ('conv', 'swap', 'shd', 'xtex')) else None
+    try:
+        if 'conv' in entry['aux']: out += section_aux(raw)
+        if 'swap' in entry['aux']: out += swap_aux(raw)
+        if 'shd' in entry['aux']: out += shader_aux(raw)
+    except RuntimeError as e: return None, str(e)
+    if 'xtex' in entry['aux']:
+        b, why = xtex_aux(entry, arcs, raw)
+        if b is None: return None, why
+        out += b
     if 'mulconv' in entry['aux']:                          # a cutscene .mul: its Xbox record as a silent PC container
         q = entry['mulconv']; a = arcs.get(q['archive'])
         b = a.read(q['name'], q['spec']) if a else None
@@ -341,7 +448,7 @@ def build_old(entry, src_bytes, pc_bytes, pcsec_bytes=None, conv_bytes=None):
     else:
         old = bytearray(src_bytes)
         if 'pc' in entry['aux'] and pc_bytes is not None: old += pc_bytes
-    if any(k in entry['aux'] for k in ('img', 'conv', 'mulconv')):
+    if any(k in entry['aux'] for k in ('img', 'conv', 'mulconv', 'swap', 'shd', 'xtex')):
         if conv_bytes is None: raise ValueError('%s: install-time conversions not made' % entry['rel'])
         old += conv_bytes
     if 'pcsec' in entry['aux']:

@@ -1,0 +1,305 @@
+{
+ "id": "photomode",
+ "name": "TruPhotoMode",
+ "version": "0.1",
+ "category": "enhancement",
+ "authors": [
+  {
+   "name": "andrearicci93",
+   "github": "andrearicci93",
+   "role": "plugin and engine analysis"
+  }
+ ],
+ "license": "MIT",
+ "source": {
+  "repo": "https://github.com/andrearicci93/trudlcport",
+  "commit": "b8ef2a2627c8fdaf7fbb823dc8a672a8296cf731",
+  "path": "extras/photomode/src",
+  "asset": null,
+  "note": "this repository; written from scratch (TRLAU-menu-hook only pointed at addresses, no code taken). Sites generated and checked by tools/photomode_sites.py"
+ },
+ "exe": "steamless-56d1ce2d (sites identical in the stage-52 core exe c2b13f5f and in B270 2b7ee74c)",
+ "tested": [
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f) + stock Steamless exe (56d1ce2d)",
+   "level": "offline",
+   "note": "tools/photomode_sites.py 29 sites PASS; test/engine_math.cmd PASS (engine math called with the plugin types); plugin refuses on a non-game process; not run in game"
+  }
+ ],
+ "files": [
+  "TruPhotoMode.asi",
+  "TruPhotoMode.ini"
+ ],
+ "registry": [],
+ "profile": "TruPhotoMode.ini: Enabled=0 (off by default). The only code write is the per-frame hook at 0x5dfbe0; everything else is calls into the engine and run-time flags, put back on exit. 0.1 = camera, freeze, HUD (outfit sites unused until 0.2). Outfits offered = those IsUnlocked reports (so TruUnlockAll, if on, widens the list); DLC 2 doppelganger: no outfit switch until analysed",
+ "sites": [
+  {
+   "va": "0x5dfbe0",
+   "len": 11,
+   "orig": "51f705b4f0e70000010000",
+   "writes": true,
+   "when": "always",
+   "what": "GAMELOOP_Process prologue: push ecx; test [0xe7f0b4],0x100 -> 5-byte jmp to the per-frame hook (the trampoline runs the 11 original bytes, then 0x5dfbeb)",
+   "calls": [
+    "0x5dfbeb"
+   ]
+  },
+  {
+   "va": "0x5dfc2c",
+   "len": 10,
+   "orig": "f705b8f0e70000100000",
+   "writes": false,
+   "when": "always",
+   "what": "game loop skips the timer step while streamFlags & 0x1000 (freeze, guard)"
+  },
+  {
+   "va": "0x5d479b",
+   "len": 10,
+   "orig": "8125b8f0e700ffefffff",
+   "writes": false,
+   "when": "always",
+   "what": "the game clears the freeze bit on its own here: the plugin re-asserts it (guard)"
+  },
+  {
+   "va": "0x5d6900",
+   "len": 14,
+   "orig": "a138f3e70085c0752fa150eee700",
+   "writes": false,
+   "when": "Outfits=1",
+   "what": "costume count: lazy load of the database [0xe7f338] (guard)"
+  },
+  {
+   "va": "0x5d6938",
+   "len": 4,
+   "orig": "8b4040c3",
+   "writes": false,
+   "when": "Outfits=1",
+   "what": "costume count = [db + 0x40] (guard)"
+  },
+  {
+   "va": "0x5d6974",
+   "len": 13,
+   "orig": "8b4424088d14408b46448d0490",
+   "writes": false,
+   "when": "Outfits=1",
+   "what": "costume record = [db + 0x44] + index * 12 (guard)"
+  },
+  {
+   "va": "0x79db30",
+   "len": 9,
+   "orig": "8b4c2404e827b1fdff",
+   "writes": false,
+   "when": "Outfits=1",
+   "what": "native unlockablecostume.IsUnlocked -> 0x778c60 (guard)"
+  },
+  {
+   "va": "0x778c60",
+   "len": 19,
+   "orig": "8b0150e8d8dce5ff8b400483c40483f8ff7410",
+   "writes": false,
+   "when": "Outfits=1",
+   "what": "costume IsUnlocked: unlock id = record +4, -1 = always unlocked; stops before 0x778c74 (TruUnlockAll site) (guard)"
+  },
+  {
+   "va": "0x79db50",
+   "len": 9,
+   "orig": "8b4c2404e947b1fdff",
+   "writes": false,
+   "when": "Outfits=1",
+   "what": "native NtUnlockableCostume.SwitchPlayerCostume -> 0x778ca0 (guard)"
+  },
+  {
+   "va": "0x778ca0",
+   "len": 26,
+   "orig": "8b0150e898dce5ff0fb7480883c404890dccf1e700e9d67df7ff",
+   "writes": false,
+   "when": "Outfits=1",
+   "what": "SwitchPlayerCostume: altPlayerObjectID [0xe7f1cc] = record +8 (u16 object id), then the player switch (guard)"
+  },
+  {
+   "va": "0x6f0a90",
+   "len": 5,
+   "orig": "a194f0e700",
+   "writes": false,
+   "when": "Outfits=1",
+   "what": "player switch reads the player instance [0xe7f094] = GameTracker +0xc (guard)"
+  },
+  {
+   "va": "0x6f0ab1",
+   "len": 5,
+   "orig": "a1ccf1e700",
+   "writes": false,
+   "when": "Outfits=1",
+   "what": "player switch: alt object 0 = cycle the player object list (guard)"
+  },
+  {
+   "va": "0x6f0b04",
+   "len": 15,
+   "orig": "a3c8f1e700c705ccf1e70000000000",
+   "writes": false,
+   "when": "Outfits=1",
+   "what": "currentPlayerObjectID [0xe7f1c8] = new object, altPlayerObjectID cleared (guard)"
+  },
+  {
+   "va": "0x6f0bb4",
+   "len": 14,
+   "orig": "a1c8f1e7008b0dd094db008b04c1",
+   "writes": false,
+   "when": "Outfits=1",
+   "what": "new player object entry = objectList [0xdb94d0] + id * 8 (guard)"
+  },
+  {
+   "va": "0x6f0bcf",
+   "len": 9,
+   "orig": "e8cc11edff84c07423",
+   "writes": false,
+   "when": "Outfits=1",
+   "what": "the switch pumps the loader itself until the object is in (synchronous inside the call) (guard)"
+  },
+  {
+   "va": "0x5b3750",
+   "len": 13,
+   "orig": "568b7424088d861001000085c0",
+   "writes": false,
+   "when": "Outfits=1",
+   "what": "INSTANCE_Post(instance, message, data) prologue (guard; name from TRLAU)"
+  },
+  {
+   "va": "0x6f0b13",
+   "len": 16,
+   "orig": "d941208bb9e0000000d95c2414d94124",
+   "writes": false,
+   "when": "always",
+   "what": "player instance position = instance +0x20 (read by the player switch) (guard)"
+  },
+  {
+   "va": "0x49dd70",
+   "len": 17,
+   "orig": "d9ee83ec1856d9c0578b7c2424d81f8bf1",
+   "writes": false,
+   "when": "always",
+   "what": "cdc::Matrix::Build(euler) prologue, thiscall: this = matrix, euler on the stack (guard)"
+  },
+  {
+   "va": "0x49dda1",
+   "len": 8,
+   "orig": "5f5e83c418c20400",
+   "writes": false,
+   "when": "always",
+   "what": "Matrix::Build returns with ret 4 (thiscall, one argument) (guard)"
+  },
+  {
+   "va": "0x49be10",
+   "len": 13,
+   "orig": "558bec83e4f08b450c83ec4050",
+   "writes": false,
+   "when": "always",
+   "what": "OrthonormalInverse3x4(result, m), cdecl prologue (guard)"
+  },
+  {
+   "va": "0x49bec6",
+   "len": 1,
+   "orig": "c3",
+   "writes": false,
+   "when": "always",
+   "what": "OrthonormalInverse3x4 returns with a plain ret (cdecl) (guard)"
+  },
+  {
+   "va": "0x5f39f0",
+   "len": 20,
+   "orig": "568b74240883fe06751e813d3405e800e0eae800",
+   "writes": false,
+   "when": "always",
+   "what": "CAMERA_SetMode(mode) prologue, reads the active camera [0xe80534] (guard)"
+  },
+  {
+   "va": "0x5f3a3c",
+   "len": 24,
+   "orig": "83fe0b75153de00de80074266a00b9f004e800e84cf1ffff",
+   "writes": false,
+   "when": "always",
+   "what": "mode 11 = switch the manager 0xe804f0 to the debug camera 0xe80de0 (guard)"
+  },
+  {
+   "va": "0x5edf50",
+   "len": 9,
+   "orig": "d90530118400568bf1",
+   "writes": false,
+   "when": "always",
+   "what": "CameraManager restore of the gameplay camera, thiscall (guard)"
+  },
+  {
+   "va": "0x5f24fc",
+   "len": 11,
+   "orig": "b9f004e8005ee949baffff",
+   "writes": false,
+   "when": "always",
+   "what": "the game calls that restore on the manager 0xe804f0 (guard)"
+  },
+  {
+   "va": "0x5a434c",
+   "len": 14,
+   "orig": "803da0c9cd0000560f85f8040000",
+   "writes": false,
+   "when": "always",
+   "what": "a whole draw function is skipped while byte [0xcdc9a0] != 0 (hide UI, guard)"
+  },
+  {
+   "va": "0x774ac5",
+   "len": 7,
+   "orig": "c605a0c9cd0001",
+   "writes": false,
+   "when": "always",
+   "what": "the game sets the same hide-UI byte itself (guard)"
+  },
+  {
+   "va": "0x5d5f45",
+   "len": 7,
+   "orig": "c605e6b48a0001",
+   "writes": false,
+   "when": "always",
+   "what": "player control on: byte [0x8ab4e6] = 1 (guard)"
+  },
+  {
+   "va": "0x5d5f60",
+   "len": 7,
+   "orig": "c605e6b48a0000",
+   "writes": false,
+   "when": "always",
+   "what": "player control off: byte [0x8ab4e6] = 0 (guard)"
+  }
+ ],
+ "runtime": [
+  {
+   "va": "0xe7f088",
+   "what": "GameTracker: +0xc player instance, +0x30 streamFlags, +0x140 currentPlayerObjectID, +0x144 altPlayerObjectID",
+   "level": "offline (guards above)"
+  },
+  {
+   "va": "0xe7f338",
+   "what": "costume database pointer (count +0x40, records +0x44, 12 bytes: +4 unlock id, +8 u16 object id)",
+   "level": "offline (guards above)"
+  },
+  {
+   "va": "0xe80534",
+   "what": "active camera pointer; the debug camera object is 0xe80de0",
+   "level": "offline"
+  },
+  {
+   "va": "0xe80de0",
+   "what": "debug camera: transform +0x10, inverse +0x50, position +0x90, fov +0xb0 (layout from TRLAU-menu-hook)",
+   "level": "hypothesis"
+  },
+  {
+   "va": "0xcdc9a0",
+   "what": "hide-UI byte (which draw function 0x5a4340 is: HUD per TRLAU-menu-hook)",
+   "level": "hypothesis"
+  },
+  {
+   "va": "0x8ab4e6",
+   "what": "player control byte",
+   "level": "offline"
+  }
+ ]
+}

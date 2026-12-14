@@ -117,8 +117,8 @@ The full list is in [docs/STATUS.md](docs/STATUS.md).
 
 ## Credits
 
-trudlcport is made by **[andrearicci93](https://github.com/andrearicci93)** (project lead and maintainer) and
-**[LukasKurthRocks](https://github.com/LukasKurthRocks)** (co-author), together with these contributors:
+trudlcport is made by **[andrearicci93](https://github.com/andrearicci93)** and
+**[LukasKurthRocks](https://github.com/LukasKurthRocks)**, together with these contributors:
 
 - **[LukasKurthRocks](https://github.com/LukasKurthRocks)**: the title update's combat, climbing and camera, many of the
   data rules, the converter's audio, mesh and language tools, and the frame limiter.

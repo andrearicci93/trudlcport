@@ -40,6 +40,9 @@ This repository still lists every extra, so the player sees all of them in one i
 |---|---|
 | `id` | short name, also the folder name |
 | `name`, `version` | plugin name and version the sites were taken from |
+| `title` | what the **player** sees: a short speaking name, at most 40 characters (e.g. "Xbox 360 depth of field"); the technical name (`TruDoF`) and the `id` stay for flags and logs (`--extra dof`) |
+| `description` | one or two plain sentences, at most 300 characters: what it does, what the player notices, any requirement or caveat ("needs pack1.000 / pack2.000", "off by default") |
+| `title_<lang>`, `description_<lang>` | optional translations, two-letter language code (`title_de`, `description_it`) |
 | `category` | `parity`, `qol`, `cheat` or `enhancement` |
 | `kind` | optional: `plugin` (default, an ASI plugin with exe `sites`) or `data` (game files built on the player's PC, no exe site: `sites` is `[]`, `files` and `inputs` are required, the gate reports it OK) |
 | `authors` | who wrote it: list of `{name, github, role}` (at least one); shown by the installer and in the credits |

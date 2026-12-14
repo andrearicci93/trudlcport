@@ -5,7 +5,7 @@
  "category": "parity",
  "authors": [{"name": "Andrea Ricci", "github": "andrearicci93", "role": "findings, shaders and plugin"}],
  "license": "MIT",
- "source": {"repo": "https://github.com/andrearicci93/trudlcport", "commit": "4497ff56ea7898610a04b143046f6ff44dc0a9c1", "path": "extras/motionblur/src", "asset": null, "note": "source in this repository"},
+ "source": {"repo": "https://github.com/andrearicci93/trudlcport", "commit": "f9bb8c0cb820c6fb42062e027358496bf6183c4a", "path": "extras/motionblur/src", "asset": null, "note": "source in this repository"},
  "exe": "steamless-56d1ce2d",
  "tested": [
   {"build": "steam", "core": "-", "level": "offline", "note": "sites compared with the Steamless exe; GateStub stack test (x86); not run in game"}

@@ -231,13 +231,34 @@ function Write-SystemSection {
     }
     Add-Line ('  RAM          {0}' -f (Format-Bytes ([double]$Os.TotalVisibleMemorySize * 1KB)))
     foreach ($Gpu in @(Get-CimInstance Win32_VideoController)) {
-        $DriverDate = ''
-        if ($Gpu.DriverDate) {
-            $DriverDate = $Gpu.DriverDate.ToString('yyyy-MM-dd')
-        }
-        Add-Line ('  GPU          {0} - driver {1} ({2}), {3}x{4} at {5} Hz' -f $Gpu.Name, $Gpu.DriverVersion, $DriverDate,
-            $Gpu.CurrentHorizontalResolution, $Gpu.CurrentVerticalResolution, $Gpu.CurrentRefreshRate)
+        Add-Line ('  GPU          {0} - driver {1}, {2}' -f $Gpu.Name, (Format-GpuDriver $Gpu), (Format-GpuMode $Gpu))
     }
+}
+
+function Format-GpuDriver {
+    param($Gpu)
+    $Version = [string]$Gpu.DriverVersion
+    if (!$Version) {
+        $Version = '?'
+    }
+    if (!$Gpu.DriverDate) {
+        return $Version
+    }
+    return '{0} ({1})' -f $Version, $Gpu.DriverDate.ToString('yyyy-MM-dd')
+}
+
+function Format-GpuMode {
+    param($Gpu)
+    # WMI reports no mode for an adapter without a display attached (the dedicated GPU of a hybrid-graphics laptop
+    # renders for the integrated one, which drives the screen)
+    if (!$Gpu.CurrentHorizontalResolution -or !$Gpu.CurrentVerticalResolution) {
+        return 'no display mode from WMI (no screen attached to this adapter, e.g. hybrid graphics)'
+    }
+    $Mode = '{0}x{1}' -f $Gpu.CurrentHorizontalResolution, $Gpu.CurrentVerticalResolution
+    if (!$Gpu.CurrentRefreshRate) {
+        return $Mode
+    }
+    return '{0} at {1} Hz' -f $Mode, $Gpu.CurrentRefreshRate
 }
 
 function Write-GameSection {

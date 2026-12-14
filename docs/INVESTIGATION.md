@@ -160,3 +160,8 @@ big-endian, Xbox virtual numbering, 68 calls to the wrong native, wrong text ids
 built by another tool is open as #78 (draft; its `verify` has not been run on a real install).
 **Next:** decide whether to port it (fixed converter, built on the tree's generalbank, the two images, the three workarounds
 reverted in the same build) and test it in game on a base-game load, the DLC 1 start and the DLC 2 start.
+
+## 20. Per-object motion blur (extra `motionblur`, parity)
+**Fact (offline):** who gets blur, the pass, its render state and both shaders are known (`docs/ENGINE.md` 17.5); the shaders of the extra are proven equal to the Xbox ones (`tools/motion_blur_shaders.py proof --xbox IMAGE`).
+**Open:** (1) which script calls `NtGlobalEffect` method #16 and when (switch `G1`); on the PC, does any script write byte `0x8aa838`? (2) the skinned Xbox VS (`0x82742bb0`) is read from the code, not run against an oracle (needs vertex-fetch emulation). (3) is the PC engine `DepthBuffer` drawn in scenes without water or depth of field, or does the extra need its own depth (INTZ)? (4) largest bone count of a PC model batch (the extra's VS holds 40 bones with current and previous rows). (5) replaying captured draws under the engine's state cache, dgVoodoo and native D3D9.
+**Next:** in-game probes T0 (writes to `0x8aa838`), T1 (flagged instances and batch bone counts per frame), T3 (depth texture), T5 (copy + replay with no-op shaders leaves the frame unchanged), then the extra itself (rigid objects first, then skinned).

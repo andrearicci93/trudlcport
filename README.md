@@ -1,84 +1,144 @@
-# Tomb Raider: Underworld - the Xbox 360 DLC on PC
+<div align="center">
 
-**trudlcport** brings the two Xbox 360-only downloadable chapters of *Tomb Raider: Underworld* to the PC game, with no
-emulator:
+# Tomb Raider: Underworld &mdash; the Xbox 360 DLC on PC
 
-- **Beneath the Ashes** (DLC 1)
-- **Lara's Shadow** (DLC 2)
+**Beneath the Ashes** and **Lara's Shadow**, the two chapters that never left the Xbox 360,<br>
+playable in the PC game &mdash; no emulator.
 
-It is a **converter**: you give it the DLC you own on Xbox 360 and the PC game you own, and it builds the PC version of
-the DLC on your computer. The project does not distribute any game file.
+**Status: Release Candidate 1 in preparation &middot; no download yet**
+
+</div>
 
 | Beneath the Ashes | Beneath the Ashes | Lara's Shadow |
 |---|---|---|
 | ![The cobwebbed bridge](docs/screenshots/dlc1_webbed_bridge_2576.jpg) | ![The water wheel hall](docs/screenshots/dlc1_water_wheel_1080p.jpg) | ![The doppelganger in the ceremony room](docs/screenshots/dlc2_ceremony_room_1080p.jpg) |
 
-## Status
+## What it is
 
-**Release candidate 1 is in preparation. There is no download right now.**
+In 2009 Crystal Dynamics released two story chapters for *Tomb Raider: Underworld* on Xbox 360 only. **trudlcport**
+brings them to the PC game:
 
-The earlier test kits (B270, B289) were withdrawn on 2026-12-12: they carried part of the converted files inside their
-patches. The first release will be the converter, which makes every file on your PC from your own data.
+- **Beneath the Ashes** (DLC 1): Lara returns to the ruins of Croft Manor and explores what lies beneath them.
+- **Lara's Shadow** (DLC 2): you play Natla's doppelganger, with her own moves, shadow powers and combat.
 
-What the current build (RC1) does, on the Steam PC game:
+It is a **converter**, not a download of game files. You give it the PC game you own and the Xbox 360 DLC you own; it
+rebuilds the DLC for the PC **on your computer**. Nothing from the game is distributed, by this repository or by a
+release.
 
-- **Beneath the Ashes** was played from the start to the end credits (build B132); RC1 has not been replayed to the end
-  yet.
-- **Lara's Shadow** can be played as the doppelganger through its levels, with the title update's combat (finishers,
-  punch combos, thrall deaths) and rock-vein climbing. The ending is fixed but not yet confirmed in game.
+```mermaid
+flowchart LR
+    A["Your PC game<br>(Steam or GOG)"] --> C["trudlcport converter<br>runs on your PC"]
+    B["Your Xbox 360 DLC<br>pack10 / pack11"] --> C
+    C --> D["The DLC in the PC game<br>(loaded by ModLoader)"]
+```
 
-Known open issues and per-area detail: [docs/STATUS.md](docs/STATUS.md). What changed in each build:
-[CHANGELOG.md](CHANGELOG.md).
+## What you get
+
+The port aims at the DLC **as on the Xbox 360 with its title update**, not a rough approximation:
+
+- **Both chapters, start to finish**, with their cutscenes, voice, music and end credits.
+- **The doppelganger's title-update gameplay**: shadow powers, finishers, punch combos, knockback, thrall deaths,
+  wall-runs on the rock veins with the title update's climbing camera.
+- **The title update's additions**: the PDA for both chapters, the DLC loading screens and the title update's sound
+  settings.
+- **The look of the Xbox version**: shaders translated from the Xbox originals (the goo and Eitr of the final sequence,
+  the grey flashback, water, cobwebs, grapple rings).
+- **Fixes for the PC game itself** where the DLC needs them, for example starting on PCs with 32 or more CPU threads,
+  and "Continue" after the final credits.
+
+Each of these lives in a reproducible build chain and is checked against the Xbox originals; see
+[Status](#status) for what has been played.
+
+## Two layers: the port and the extras
+
+When you install, you choose what you want:
+
+| Layer | What it is | Default |
+|---|---|---|
+| **Port** | The DLC as on the Xbox 360 with the title update. This is the project. | always |
+| **Extras** | Optional plugins on top of the port, each with its own switch. They patch the game in memory only: switching one off or removing it restores the plain port. | off, except the frame limiter |
+
+### Extras
+
+| Extra | What it does | Kind | Author | State |
+|---|---|---|---|---|
+| **Frame limiter** (TruQoL) | Caps the game at 60 fps, which its physics needs (see [Settings](#settings)). Turns itself off where it is not needed. | quality of life | LukasKurthRocks | on by default; awaiting a test above 60 fps |
+| **Flashlight shadows** (TruFlashShadow) | The real-time flashlight shadows of the Xbox 360 version, which the PC version lacks. | Xbox parity | Sevastopol2269 | played on GOG; Steam test pending |
+| **Depth of field** (TruDoF) | A stronger depth-of-field blur, as in the Xbox 360 version: the PC version uses a much weaker one. | quality of life | trudlcport | checked offline; in-game test pending |
+| **Skip intro** (TruSkipIntro) | Skips the start-up videos. | quality of life | trudlcport | checked offline; in-game test pending |
+| **Ultrawide** (TruAspect) | Correct picture and field of view on 21:9 and wider screens. | enhancement | Sevastopol2269 | checked offline with the port |
+| **Shadow resolution** (TruShadowRes) | Sharper shadows than either console or PC shipped with. | enhancement | Sevastopol2269 | checked offline with the port |
+
+Every extra is checked against the port's patched game, and the installer will not offer two extras that touch the
+same code. Each one is pinned to an exact release of its author's own repository and
+credited in the installer.
+
+**Cheats are not part of this project.** Unlocks and similar switches live in their authors' own repositories.
 
 ## What you will need
 
-- **Tomb Raider: Underworld** for PC: Steam (exe v1.1). The GOG exe is accepted too, but less tested.
+- **Tomb Raider: Underworld for PC**: the Steam version (exe v1.1). The GOG version is supported but less tested.
 - **Your own Xbox 360 DLC files**: `pack10.000` (Beneath the Ashes) and `pack11.000` (Lara's Shadow), plus
-  `credits_DLC1.wmv` and `credits_DLC2.wmv` for the end credits.
-- [ModLoader](https://github.com/TombRaiderModding/ModLoader/releases) in the game folder.
-- [Steamless](https://github.com/atom0s/Steamless/releases), run once on your own `tru.exe` (Steam only).
-- **Python 3.9 or newer**.
-- For the end credits: [ffmpeg](https://www.gyan.dev/ffmpeg/builds/) and
-  [RAD Video Tools](https://www.radgametools.com/bnkdown.htm). Without the credits movie, the game stays on a black
-  screen after the final cutscene of each DLC.
+  `credits_DLC1.wmv` and `credits_DLC2.wmv` for the end credits. These come from the DLC installed on your Xbox 360.
+- **Windows.** Linux and the Steam Deck are a goal: the converter's tools already run on Linux.
 
-The install guide comes with the release.
+The installer checks every input before it changes anything, keeps a backup of what it replaces, verifies every file
+it writes and can undo the install. The step-by-step guide comes with the release.
 
 ## Settings
 
-- **Lock the game to 60 fps.** Physics and camera are tied to the frame rate; above 60 fps, boxes, ragdolls and physics
-  puzzles break. Use V-Sync on a 60 Hz display, your GPU driver's frame limiter, RTSS, or
-  [dxwrapper](https://github.com/elishacloud/dxwrapper) with `LimitPerFrameFPS = 60`.
+- **Keep the game at 60 fps.** Physics and camera are tied to the frame rate; above 60 fps, boxes, ragdolls and physics
+  puzzles break. The frame-limiter extra does this for you; V-Sync on a 60 Hz display or your GPU driver's limiter work
+  too.
 - If your GPU driver refuses a shader ("A problem has occurred with your display driver"), use
   [DXVK](https://github.com/doitsujin/dxvk/releases): copy `x32\d3d9.dll` next to `tru.exe`.
 
 More help: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
-## Contributing
+## Status
 
-Start from [AGENTS.md](AGENTS.md): rules, workflow, and which project a change belongs to. How the build is made:
-[docs/BUILD_ORDER.md](docs/BUILD_ORDER.md) (data) and [docs/EXE_PATCHES.md](docs/EXE_PATCHES.md) (exe). Engine and
-format knowledge: [docs/ENGINE.md](docs/ENGINE.md), [docs/FINDINGS.md](docs/FINDINGS.md).
+**RC1 is not released yet.** The last step is the converter itself: every file has to be made on your PC from your own
+data, so that a release carries no game data at all ([#106](https://github.com/andrearicci93/trudlcport/issues/106)).
+The earlier test kits were withdrawn for that reason. Progress towards RC1:
+[#113](https://github.com/andrearicci93/trudlcport/issues/113).
+
+Played on the Steam PC game:
+
+- **Beneath the Ashes**: played from start to end credits on an earlier build; on the RC1 chain, checked in parts.
+- **Lara's Shadow**: played from start to the end on the RC1 chain (December 2026).
+
+Still open, all in Lara's Shadow:
+- Part of the final cutscene's effects, fixed since then but not yet replayed.
+- One machine-room effect that keeps glowing after the third switch.
+
+The full list is in [docs/STATUS.md](docs/STATUS.md).
 
 ## Credits
 
+- **[LukasKurthRocks](https://github.com/LukasKurthRocks)**: the title update's combat, climbing and camera, many of the
+  data rules, the converter's audio, mesh and language tools, and the frame limiter.
+- **[Sevastopol2269](https://github.com/Sevastopol2269)**: flashlight shadows, ultrawide and shadow resolution.
+- **[joeyxo-rgb](https://github.com/joeyxo-rgb)** and everyone who tested on their own PC and sent reports.
 - The Tomb Raider modding community, for [ModLoader](https://github.com/TombRaiderModding/ModLoader) and the
   TR8 / cdcEngine format work.
-- LukasKurthRocks and the community fork: the title-update combat and climbing stages, many data rules and the
-  kit-free build tools.
-- Everyone who tested on their own GPU and sent reports.
-- Xenia, for the Xenos texture and shader documentation.
+- [Xenia](https://xenia.jp/), for the Xenos texture and shader documentation.
 - [Steamless](https://github.com/atom0s/Steamless), [DXVK](https://github.com/doitsujin/dxvk),
-  [dgVoodoo2](http://dege.fw.hu/), [ffmpeg](https://ffmpeg.org/) and RAD Video Tools, which are used but not
-  redistributed.
+  [ffmpeg](https://ffmpeg.org/) and RAD Video Tools, which the converter uses but does not redistribute.
+
+## Contributing
+
+Contributions are welcome. Start from [AGENTS.md](AGENTS.md): the rules, the workflow, and which layer a change belongs
+to. How the port is built: [docs/BUILD_ORDER.md](docs/BUILD_ORDER.md) (data) and
+[docs/EXE_PATCHES.md](docs/EXE_PATCHES.md) (exe). Engine and format knowledge: [docs/ENGINE.md](docs/ENGINE.md) and
+[docs/FINDINGS.md](docs/FINDINGS.md). Extras: [#115](https://github.com/andrearicci93/trudlcport/pull/115).
 
 ## Legal
 
-Tomb Raider: Underworld and its DLC belong to their respective owners. This is an unofficial fan project for people
-who own both the PC game and the Xbox 360 DLC.
+*Tomb Raider: Underworld* and its DLC belong to their respective owners. This is an unofficial, non-commercial fan
+project for people who own both the PC game and the Xbox 360 DLC.
 
 - **No game files are distributed**, neither in this repository nor in a release. The converter reads the files you
   own and writes the result on your PC.
-- The repository holds code, documentation, and tables the project made itself (checksums, offsets, conversion rules).
+- The repository holds code, documentation and tables the project made itself (checksums, offsets, conversion rules).
 - The credits movies are made on your PC from your own `.wmv` files.
 - Code is MIT-licensed (see [LICENSE](LICENSE)).

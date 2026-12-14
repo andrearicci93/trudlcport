@@ -48,11 +48,13 @@ def available_mb():
         elif os.path.exists('/proc/meminfo'):
             for ln in open('/proc/meminfo'):
                 if ln.startswith('MemAvailable:'): return int(ln.split()[1]) / 1024
-        elif sys.platform == 'darwin':                   # free + inactive + speculative pages (vm_stat)
+        elif sys.platform == 'darwin':                   # vm_stat: free + purgeable + speculative pages only; 'inactive'
+                                                         # pages are not free under the memory compressor (an estimate
+                                                         # with them let 8 patch workers thrash a 16 GB Mac)
             import subprocess, re
             out = subprocess.run(['vm_stat'], capture_output=True, text=True, timeout=10).stdout
             page = int(re.search(r'page size of (\d+) bytes', out).group(1))
-            pages = {k: int(v) for k, v in re.findall(r'^Pages (free|inactive|speculative):\s+(\d+)', out, re.M)}
+            pages = {k: int(v) for k, v in re.findall(r'^Pages (free|purgeable|speculative):\s+(\d+)', out, re.M)}
             if pages: return sum(pages.values()) * page / 2 ** 20
     except Exception:
         pass

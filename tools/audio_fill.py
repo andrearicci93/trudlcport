@@ -37,7 +37,7 @@ ENCODER = 'game'                   # mul_audio_nch encoder for the .mul audio (#
 WAVE_HDR = 16 + 0x30 + 0x50        # pre-header + FSB4 header + sample header (wave_swap.HDR)
 WAVE_HASH = (16 + 0x20, 16)        # FSB4 header hash: md5(name + data[:256]) -> depends on the audio
 WAVE_NAME = b'silence.wav'         # the sample name wave_swap.py wrote (it is part of the hash)
-MIN_PLAN_DB = 15.0                 # a PC Wave is only muted when the baseline matches its Xbox Wave at least this well
+MIN_PLAN_DB = 30.0                 # a PC Wave is only muted when it decodes this close to our conversion of its Xbox Wave
 
 
 def md5(b): return hashlib.md5(b).hexdigest()
@@ -142,9 +142,9 @@ def _xbox_wave(xdata):
 def wave_plan(raw_pc, raw_xb):
     """kit builder: which Wave sections of the baseline DRM (little endian, decompressed) the installer can rebuild from
     the Xbox DRM. Pairs k-th Wave with k-th Wave (wave_swap.py); a pair is taken when the conversion has the same length
-    and the same section header as the baseline (all but the hash) and the baseline decodes at MIN_PLAN_DB+ against the
-    Xbox samples. Returns (pairs, stats) with
-    pairs = [[k, k, snr_db], ...] (k = index among the Wave sections)."""
+    and the same section header as the baseline (all but the hash) and the baseline decodes at MIN_PLAN_DB+ against our
+    conversion (same encoder; a bright sound may sit far below that against the Xbox samples). Returns (pairs, stats) with
+    pairs = [[k, k, snr_db], ...] (k = index among the Wave sections, snr_db = the baseline against the Xbox samples)."""
     pw, xw = waves(raw_pc, 'le'), waves(raw_xb, 'be')
     st = dict(waves=len(pw), xbox=len(xw), taken=0, exact=0, silent=0, other=0)
     if len(pw) != len(xw): st['other'] = len(pw); return [], st
@@ -155,8 +155,9 @@ def wave_plan(raw_pc, raw_xb):
         try: new, xpcm = _xbox_wave(x['data'])
         except Exception: st['other'] += 1; continue
         if len(new) != len(d) or _mute_wave_bytes(new) != _mute_wave_bytes(d): st['other'] += 1; continue
+        same = _snr_vs(AP.ima_decode_fsb(new[WAVE_HDR:]), AP.ima_decode_fsb(d[WAVE_HDR:]))
+        if same < MIN_PLAN_DB: st['other'] += 1; continue
         snr = _wave_pcm_snr(d, xpcm)
-        if snr is None or snr < MIN_PLAN_DB: st['other'] += 1; continue
         pairs.append([k, k, snr]); st['taken'] += 1; st['exact'] += new == d
     return pairs, st
 

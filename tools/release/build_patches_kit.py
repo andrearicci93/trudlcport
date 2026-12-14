@@ -87,7 +87,7 @@ def job_key(job):
     """key of one file's job: its baseline row, the source of the exe-free inputs, the PC extra parts and the PC index"""
     r, B, OUT, dirs, pcidx, extra = job
     k = [CACHE_VER, CONV, r, os.path.basename(B), os.path.basename(pcidx or ''), extra]
-    if audio_candidate(r['rel'], B): k.append(['audio', 1])          # only these keys change: the other cached patches stay valid
+    if audio_candidate(r['rel'], B): k.append(['audio', 2])          # only these keys change: the other cached patches stay valid
     if mulconv_candidate(r['rel']): k.append(['mulconv', 1])
     return hashlib.md5(json.dumps(k, sort_keys=True).encode()).hexdigest()
 

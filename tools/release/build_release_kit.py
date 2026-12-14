@@ -28,7 +28,9 @@ Steps (each one stops the build when it fails):
                    a PC_ORIGINAL file must be absent from mods/ (the game reads the player's own copy); a file with
                    'audio' whose md5 differs must have every byte outside the audio equal to the baseline (its muted md5),
                    and the SNR of its audio against the baseline audio is reported (logs/5_audio.tsv; the installer
-                   already checked it against the Xbox streams)
+                   already checked it against the Xbox streams); when the kit lists the language files (#142), the
+                   installer builds all five languages and tools/lang_variants_build.py check gates the installed
+                   mods/ per language (logs/5_languages.json): every row ok or ok-quality
   6. zip           OUT/trudlcport-kit-<B>.zip (folder kit/) + its md5
   7. manifest      with --copy-manifest: OUT/kit/manifest.json -> docs/data/<build>.kit_manifest.json
 
@@ -190,6 +192,18 @@ def install_test(a, B, kit, logs):
         elif md5_file(q) != md5_file(p): bad.append('differs ' + rel)
     exe = md5_file(os.path.join(G, 'tru.exe'))
     if exe != a.exe_md5: bad.append('tru.exe md5 %s != %s' % (exe, a.exe_md5))
+    lmsg = ''
+    if json.load(open(os.path.join(kit, 'manifest.json'))).get('lang_variants'):   # #142, gated per language
+        lj = os.path.join(logs, '5_languages.json')
+        rc, txt = run('5_languages', PY + [os.path.join(T, 'tools', 'lang_variants_build.py'), 'check', os.path.join(G, 'mods'),
+                                           '--installed', '--xbox-dlc', a.dlc, '--report', lj], logs, ok=(0, 1))
+        rows = json.load(open(lj))['rows']; per = collections.OrderedDict()
+        for x in rows:
+            lang = {'1': 'EN', '2': 'FR', '4': 'DE', '8': 'IT', '16': 'ES'}.get(x['path'].rsplit('_', 1)[-1].lstrip('0'), '?')
+            per.setdefault(lang, collections.Counter())[x['verdict']] += 1
+        lmsg = '; language files: ' + ', '.join('%s %s' % (k, dict(v)) for k, v in per.items())
+        bad += ['language file %s: %s %s' % (x['path'], x['verdict'], x['note']) for x in rows if x['verdict'] not in ('ok', 'ok-quality')]
+        if rc: bad.append('lang_variants_build.py check: exit %d (log 5_languages.txt)' % rc)
     with open(os.path.join(logs, '5_audio.tsv'), 'w') as f:
         f.write('rel\tstatus\tSNR against the baseline audio (dB, per channel / Wave)\n')
         for rel, st, snr in aud: f.write('%s\t%s\t%s\n' % (rel, st, ' '.join(str(x) for x in snr)))
@@ -198,7 +212,7 @@ def install_test(a, B, kit, logs):
            'time: %d files md5-equal to the baseline, %d with other audio bytes (SNR against the baseline audio: min %s, '
            'median %s dB over %d channels / Wave sections), %d problems') % (
         n, npc, sum(r[1] == 'exact' for r in aud), sum(r[1] == 'audio' for r in aud), every[0] if every else '-',
-        every[len(every) // 2] if every else '-', len(every), len(bad))
+        every[len(every) // 2] if every else '-', len(every), len(bad)) + lmsg
     open(os.path.join(logs, '5_compare.txt'), 'w').write(msg + '\n' + '\n'.join(bad) + '\n')
     print('  ' + msg)
     if bad: sys.exit('STOP: ' + msg + ' (log 5_compare.txt)')

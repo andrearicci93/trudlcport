@@ -276,10 +276,15 @@ def main():
         if k % 20 == 0: print(k, e['rel'], e['mode'], e['aux'], '%.0fs' % (time.time() - t0), flush=True)
     if a.update:                                               # second pass: the other files and the exe stay as they are
         old = json.load(open(OUT + '/manifest.json')); done = {e['rel'] for e in man['files']}
+        if old.get('lang_variants') and 'lang_variants' not in man: man['lang_variants'] = old['lang_variants']
         man['files'] += [e for e in old['files'] if e['rel'] not in done and e['rel'].lower() not in M.PC_ORIGINAL]
         man['exe'] = old.get('exe')
     man['files'].sort(key=lambda e: e['rel'])
     man['pcsec_bytes'] = sum(p[2] for e in man['files'] for g in e.get('pcsec') or [] for p in g['parts'])
+    lv = os.path.join(T, 'docs', 'data', 'lang_variants_md5.tsv')    # #142: the installer builds these; the kit has no bytes
+    if AUDIO and os.path.isfile(lv):
+        man['lang_variants'] = dict(list='docs/data/lang_variants_md5.tsv', md5=hashlib.md5(open(lv, 'rb').read()).hexdigest(),
+                                    rows=sum(1 for ln in open(lv) if ln.strip() and not ln.startswith(('#', 'md5\t'))))
     print("PC-copy source: %d files, %d parts, %.1f MB read from the user's PC archives at install time" % (
         sum(1 for e in man['files'] if e.get('pcsec')), sum(len(g['parts']) for e in man['files'] for g in e.get('pcsec') or []),
         man['pcsec_bytes'] / 1e6), flush=True)

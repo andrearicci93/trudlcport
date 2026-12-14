@@ -13,7 +13,9 @@ The menu images are converted from YOUR Xbox files on this PC (image_convert.py,
 of the Xbox DRMs ('conv': the repository's mesh_convert.py / terrain_convert.py / convert_generic.py), and files the port takes unchanged
 from the base game are not written at all: the game reads your own copy in bigfile.000 ('pc_original'). The DLC audio is not in the kit either: the patches build every file
 with its audio muted, and the audio is decoded from YOUR Xbox files with ffmpeg and encoded on this PC ('audio',
-tools/audio_fill.py); ffmpeg with the XMA decoder is needed (not shipped: --ffmpeg, TRU_FFMPEG or PATH).
+tools/audio_fill.py); ffmpeg with the XMA decoder is needed (not shipped: --ffmpeg, TRU_FFMPEG or PATH). When the kit
+lists them, the DLC cutscenes and voice lines in the other speech languages (<name>.mul_002 French ... _016 Spanish,
+tools/lang_variants_build.py, docs/data/lang_variants_md5.tsv) are built the same way from YOUR Xbox files.
 Every source, every intermediate and every written file is checked against the MD5 in manifest.json. Nothing is deleted:
 the old mods/ and tru.exe are kept, and --restore puts them back.
 
@@ -25,7 +27,8 @@ Usage:
                                                        if this build is already installed and intact, only the credits are built
   python install_dlc.py --game ... --verify                                  re-check the installed files against the record
   python install_dlc.py --game ... --restore                                 undo the last install (mods/, tru.exe, credits)
-Options: --no-exe (keep tru.exe), --dlc1-only (UNTESTED: skip DLC2 files, pack11.000 not needed).
+Options: --no-exe (keep tru.exe), --dlc1-only (UNTESTED: skip DLC2 files, pack11.000 not needed),
+         --languages EN,FR,DE,IT,ES (the speech languages to build; default all five), --no-languages.
 """
 import argparse, hashlib, json, os, shutil, struct, subprocess, sys, time, zlib
 
@@ -290,6 +293,35 @@ def fill_audio(entry, patched, src_bytes, arcs):
     return out, 'exact' if md5(out) == entry['md5'] else 'audio'
 
 
+def lang_tools():
+    """tools/lang_variants_build.py of the repository (#142): the language files of the DLC cutscenes and voice lines"""
+    if 'lang' not in _CONV:
+        audio_tools()                                      # same folder, on sys.path
+        import lang_variants_build
+        _CONV['lang'] = lang_variants_build
+    return _CONV['lang']
+
+
+def build_languages(packs, stage, langs, jobs, check, dlc1_only):
+    """the language files the kit lists (issue #106 step 2, #142), built from the player's packages into stage.
+    Returns (written {rel: md5}, problems, seconds)."""
+    LV = lang_tools()
+    rows = [r for r in LV.read_list() if r['language'] in langs]
+    pk = LV.Packages('')
+    pk.packs = [packs[n] for n in ('pack11.000', 'pack10.000') if n in packs]   # the files the installer found
+    if dlc1_only: rows = [r for r in rows if pk.records(LV.stream_of(r['path']))[0] == packs.get('pack10.000')]
+    bad = []
+    for r in rows:                                         # every record there before anything is built
+        if int(r['spec'], 16) not in pk.records(LV.stream_of(r['path']))[1]:
+            bad.append('%s: no %s record %s in your Xbox packages' % (r['path'], r['language'], r['spec']))
+    if bad or check or not rows: return {}, bad, 0.0
+    print('Building %d language files (%s) with %d processes' % (len(rows), ','.join(sorted(langs)), jobs), flush=True)
+    reps, secs = LV.run(rows, pk, stage, jobs)
+    res = LV.gate(rows, {r['path']: r for r in reps}, stage, walk=False)
+    bad = ['%s: %s %s' % (x['path'], x['verdict'], x['note']) for x in res if x['verdict'] not in ('ok', 'ok-quality')]
+    return {r['path']: r['md5'] for r in reps}, bad, secs
+
+
 def build_old(entry, src_bytes, pc_bytes, pcsec_bytes=None, conv_bytes=None):
     """Patch source for one file (the kit builder calls the very same function). pcsec_bytes: pc_sections() output,
     conv_bytes: conversions() output."""
@@ -456,6 +488,9 @@ def main():
     ap.add_argument('--redo-credits', action='store_true'); ap.add_argument('--rad'); ap.add_argument('--ffmpeg'); ap.add_argument('--ffprobe')
     ap.add_argument('--jobs', '-j', type=int, default=0, help='parallel worker processes (default: CPU cores, max 8; 1 = sequential). Lower it if the PC runs out of RAM')
     ap.add_argument('--reinstall', action='store_true', help='install again even if the same build is installed and intact')
+    ap.add_argument('--languages', default='EN,FR,DE,IT,ES', help='speech languages of the DLC cutscenes / voice lines to build '
+                    '(when the kit lists them; default all five; the game falls back to English for the others)')
+    ap.add_argument('--no-languages', action='store_true', help='build no language files (every language then hears English)')
     ap.add_argument('--verify', action='store_true', help='re-check the installed files against the install record')
     ap.add_argument('--restore', action='store_true', help='undo the last install (old mods/, tru.exe; credits renamed)')
     a = ap.parse_args()
@@ -480,7 +515,9 @@ def main():
     if unknown: sys.exit('This kit needs a newer install_dlc.py (unknown patch sources: %s). Use the install_dlc.py that came with the kit.' % (
         ', '.join(sorted(unknown))))
     ffmpeg = None
-    if any('audio' in f['aux'] for f in man['files']):           # the DLC audio is built on this PC (issue #106 step 2)
+    langs = set() if a.no_languages or not man.get('lang_variants') else {x.strip().upper() for x in a.languages.split(',') if x.strip()}
+    if langs - {'EN', 'FR', 'DE', 'IT', 'ES'}: sys.exit('--languages: only EN, FR, DE, IT, ES have speech in the Xbox DLC')
+    if langs or any('audio' in f['aux'] for f in man['files']):   # the DLC audio is built on this PC (issue #106 step 2)
         try: AF = audio_tools()
         except (RuntimeError, ImportError) as e: sys.exit('The audio step needs the repository tools: %s' % e)
         if a.ffmpeg: AF.set_ffmpeg(a.ffmpeg)
@@ -550,6 +587,12 @@ def main():
             written[f['rel']] = r['h']
             if r['st'] == 'equivalent': equiv.append(f['rel'])
             if r['st'] == 'audio': reenc.append(f['rel'])
+    lang_written = {}
+    if langs and not bad:                                  # the language files (#142): after the plain files, same stage
+        lang_written, lbad, lsecs = build_languages(packs, stage, langs, jobs, a.check, a.dlc1_only)
+        bad += lbad
+        if lang_written: print('  %d language files in %.0f s' % (len(lang_written), lsecs), flush=True)
+        if not a.check: written.update(lang_written)
     exe_out = None
     x = man.get('exe')
     if x and not a.no_exe:
@@ -586,7 +629,7 @@ def main():
     if a.check:
         print('\nAll inputs OK (%d files verified, %d DLC2 files skipped). Run again without --check to install.' % (ok, skip)); return
     rec = dict(build=man['build'], kit_format=man['format'], time=ts, files=written, extra={}, mods_backup=None, exe_backup=None, credits=[],
-               equivalent=equiv, audio_reencoded=reenc, dlc1_only=a.dlc1_only)
+               equivalent=equiv, audio_reencoded=reenc, dlc1_only=a.dlc1_only, languages=sorted(langs) if lang_written else [])
     mods = os.path.join(g, 'mods')
     if os.path.isdir(mods):
         rec['mods_backup'] = 'mods_backup_' + ts; os.rename(mods, os.path.join(g, rec['mods_backup'])); print('old mods/ kept as', rec['mods_backup'])

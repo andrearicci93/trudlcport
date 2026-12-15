@@ -34,6 +34,7 @@ import convert_dlc as C
 import map_sources_kit as M
 import pc_copies as PCC
 import bsdiff_refine as BR
+import shader_recipe as SR
 
 DEF_EXE = T + '/work/ws/b269_crash/tru_s8n_sap_cs2_cs.exe'; DEF_EXE_MD5 = '2b7ee74c37394be208195efd0952cd5f'
 EXE_SRC = T + '/work/laa/tru_steam.exe.unpacked.exe'; EXE_SRC_MD5 = '56d1ce2dffa62f16354063da2df44d5a'   # Steamless(tru.exe Steam v1.1)
@@ -78,6 +79,8 @@ XTEX = not os.environ.get('TRU_KIT_NO_XTEX')
 LOC = not os.environ.get('TRU_KIT_NO_LOC')
 PCSHD = not os.environ.get('TRU_KIT_NO_PCSHD')
 PCSHD_K = 3                                                    # donors per shader of a port library
+SHDR = not os.environ.get('TRU_KIT_NO_SHDR')
+SHDR_K = 6                                                     # PC shaders per port shader offered to the 'shdr' recipes
 CACHE_VER = 4                                                  # bump when work() writes other bytes for the same inputs
 _AF = []
 
@@ -105,7 +108,7 @@ def job_key(job):
     k = [CACHE_VER, CONV, r, os.path.basename(B), os.path.basename(pcidx or ''), extra]
     if audio_candidate(r['rel'], B): k.append(['audio', 5 if r['rel'].lower().endswith('.drm') else 2])          # only these keys change: the other cached patches stay valid
     if mulconv_candidate(r['rel']): k.append(['mulconv', 1])
-    if r['rel'].lower().endswith('.drm'): k.append(['swap-shd-xtex', 2, SWAP, SHD, XTEX, 'pcshd', 1, PCSHD, PCSHD_K, 'swapmix', 2, 'pcsec-heads', 2, 'pcshd-ab', 1])
+    if r['rel'].lower().endswith('.drm'): k.append(['swap-shd-xtex', 2, SWAP, SHD, XTEX, 'pcshd', 1, PCSHD, PCSHD_K, 'swapmix', 2, 'pcsec-heads', 2, 'pcshd-ab', 1, 'shdr', 3, SHDR, SHDR_K])
     opt = sorted(n for n in I.OPTIONAL_ARCHIVES if n in arcs(dirs))      # optional Xbox files found (other sources, other bytes)
     if r['rel'].lower().startswith('local/locals.bin_'): k.append(['loc', 2, LOC, opt])
     elif r['source'] and r['source']['kind'] == 'pc' and not r['rel'].lower().endswith('.drm'): k.append(['xraw', 2, LOC, opt])
@@ -226,7 +229,23 @@ def pc_shader_index(pc_dir, cache_dir):
 _PS = {}
 
 
-def pcshd_plan(raw_le, sids):
+def pc_instr_index():
+    """shader_recipe.pc_instr_index over every PC pixel shader of the 'pcshd' index, as instr.json in its folder (made
+    once, by the first worker that needs it; game-derived metadata next to the kit, never published)"""
+    if 'instr' not in _PS:
+        d = os.environ['TRU_KIT_PCSHD_INDEX']; p = os.path.join(d, 'instr.json')
+        if not os.path.isfile(p):
+            if 'loc' not in _PS: _PS['loc'] = json.load(open(os.path.join(d, 'loc.json')))
+            blobs, why = I.pc_shader_list(_PS['loc'], arcs((os.environ['TRU_KIT_PC'], os.environ['TRU_KIT_DLC'])))
+            if blobs is None: raise RuntimeError(why)
+            with open(p + '.%d.tmp' % os.getpid(), 'w') as f: json.dump(SR.pc_instr_index(blobs), f)
+            os.replace(p + '.%d.tmp' % os.getpid(), p)
+        _PS['instr'] = json.load(open(p))
+        if 'loc' not in _PS: _PS['loc'] = json.load(open(os.path.join(d, 'loc.json')))
+    return _PS['instr']
+
+
+def pcshd_plan(raw_le, sids, k=None):
     """'pcshd' list for one DRM: for every shader of the port libraries sids of the baseline DRM, the PCSHD_K PC pixel
     shaders sharing the most 4-token windows with it (windows found in more than 200 PC shaders skipped), in archive
     order so that the installer decompresses each PC DRM once"""
@@ -244,7 +263,7 @@ def pcshd_plan(raw_le, sids):
             c = collections.Counter()
             for a, z in zip(lo.tolist(), hi.tolist()):
                 if 0 < z - a <= 200: c.update(Bx[a:z].tolist())
-            pick += [i for i, n in c.most_common(PCSHD_K)]
+            pick += [i for i, n in c.most_common(k or PCSHD_K)]
     pick = list(dict.fromkeys(pick))
     return sorted((_PS['loc'][i] for i in pick), key=lambda q: (q[0] != 'patch.000', q[1], q[2], q[3], q[4]))
 
@@ -518,6 +537,15 @@ def work(job):
             port = [i for t, i, rl, d in I.drm_parts(new, 'le')[1] if t == 9 and d and hashlib.md5(d).digest() not in have
                     and not (idx is not None and idx.exact(hashlib.md5(d).digest()))]
             if port: e['aux'].append('shd')
+            if port and SHDR:                                  # the port libraries rebuilt from recipes (shader_recipe.py)
+                rows = pcshd_plan(new, set(port), k=SHDR_K); pcb, why = I.pc_shader_list(rows, arcs(dirs))
+                if pcb is None: raise RuntimeError('%s: %s' % (rel, why))
+                q, st = SR.plan_more(new, set(port), I.shader_blobs(xraw), rows, pcb, pc_instr_index(), _PS['loc'],
+                                     lambda rr: I.pc_shader_list(rr, arcs(dirs))[0], xraw)
+                if q:
+                    e['aux'].append('shdr'); e['shdr'] = q; e['shdr_stats'] = st
+                    if {L['sid'] for L in q['libs']} >= set(port):   # all of them: no translation / donor source needed
+                        e['aux'].remove('shd'); port = []
             if port and PCSHD:
                 q = pcshd_plan(new, set(port))
                 if q: e['aux'].append('pcshd'); e['pcshd'] = q
@@ -568,6 +596,7 @@ def main():
     ap.add_argument('--no-xtex', action='store_true', help="no 'xtex' source (textures from other Xbox DRMs / re-encoded; comparisons only)")
     ap.add_argument('--xbox-tu', help='optional: the Xbox TitleUpdate.000 (or its folder): exact source of the DLC 1 rumble entry; '
                     'the kit then also lists the port\'s fallback for players without it')
+    ap.add_argument('--no-shdr', action='store_true', help="no 'shdr' recipes (the port's shader libraries rebuilt; comparisons only)")
     ap.add_argument('--no-pcshd', action='store_true', help="no 'pcshd' source (PC pixel shaders like the port's; comparisons only)")
     ap.add_argument('--no-loc', action='store_true', help="no 'loc' / 'xraw' sources (locals.bin from the PC and Xbox text tables, the "
                     "Xbox object / unit lists; comparisons only)")
@@ -578,9 +607,10 @@ def main():
     a = ap.parse_args()
     if a.no_conv: os.environ['TRU_KIT_NO_CONV'] = '1'; globals()['CONV'] = False
     if a.no_audio: os.environ['TRU_KIT_NO_AUDIO'] = '1'; globals()['AUDIO'] = False
-    for f, k in ((a.no_swap, 'SWAP'), (a.no_shd, 'SHD'), (a.no_xtex, 'XTEX'), (a.no_loc, 'LOC'), (a.no_pcshd, 'PCSHD')):
+    for f, k in ((a.no_swap, 'SWAP'), (a.no_shd, 'SHD'), (a.no_xtex, 'XTEX'), (a.no_loc, 'LOC'), (a.no_pcshd, 'PCSHD'), (a.no_shdr, 'SHDR')):
         if f: os.environ['TRU_KIT_NO_' + k] = '1'; globals()[k] = False
     if a.xbox_tu: os.environ['TRU_KIT_XBOX_TU'] = os.path.abspath(a.xbox_tu)   # read by the workers too
+    os.environ['TRU_KIT_PC'] = os.path.abspath(a.pc); os.environ['TRU_KIT_DLC'] = os.path.abspath(a.dlc)
     B = M.resolve_baseline(a.baseline); name = os.path.basename(B).split('-')[0]
     SRCJ = a.sources or os.path.join(KIT, 'sources_%s.json' % name)
     if not os.path.isfile(SRCJ): sys.exit('manca %s: lanciare prima map_sources_kit.py --baseline %s' % (SRCJ, a.baseline))
@@ -594,6 +624,7 @@ def main():
     if PCSHD and not a.no_pc_copy:                             # read by the workers (os.environ is inherited)
         t1 = time.time(); os.environ['TRU_KIT_PCSHD_INDEX'] = pc_shader_index(a.pc, os.path.dirname(os.path.abspath(OUT)))
         print('PC shader index ready (%.0fs): %s' % (time.time() - t1, os.environ['TRU_KIT_PCSHD_INDEX']), flush=True)
+        if SHDR: t1 = time.time(); pc_instr_index(); print('PC instruction index ready (%.0fs)' % (time.time() - t1), flush=True)
     elif PCSHD: os.environ['TRU_KIT_NO_PCSHD'] = '1'; globals()['PCSHD'] = False
     if XTEX:                                                   # read by the workers (os.environ is inherited)
         t1 = time.time(); os.environ['TRU_KIT_XTEX_INDEX'] = xbox_tex_index((a.pc, a.dlc), os.path.dirname(os.path.abspath(OUT)))

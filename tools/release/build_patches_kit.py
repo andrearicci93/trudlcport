@@ -46,9 +46,15 @@ def pc_index(path):
     return PCIDX
 
 def arcs(dirs):
+    """the kit's archives; also the optional Xbox files (scripts/install_dlc.py OPTIONAL_ARCHIVES: pack1 / pack2 under
+    --dlc, TitleUpdate.000 from --xbox-tu) when they are there"""
     global ARC
     if ARC is None:
         ARC = {n: I.Archive(q, e) for n, q, e in M.archive_paths(*dirs)}
+        for n in I.OPTIONAL_ARCHIVES:
+            d = os.environ.get('TRU_KIT_XBOX_TU') if n == 'TitleUpdate.000' else dirs[1]
+            q = I.find_file(d, n) if d and os.path.isdir(d) else (d if d and os.path.basename(d).lower() == n.lower() else None)
+            if q: ARC[n] = I.Archive(q, 'be')
     return ARC
 
 def entry_bytes(s, dirs):
@@ -100,8 +106,9 @@ def job_key(job):
     if audio_candidate(r['rel'], B): k.append(['audio', 5 if r['rel'].lower().endswith('.drm') else 2])          # only these keys change: the other cached patches stay valid
     if mulconv_candidate(r['rel']): k.append(['mulconv', 1])
     if r['rel'].lower().endswith('.drm'): k.append(['swap-shd-xtex', 2, SWAP, SHD, XTEX, 'pcshd', 1, PCSHD, PCSHD_K, 'swapmix', 2, 'pcsec-heads', 2, 'pcshd-ab', 1])
-    if r['rel'].lower().startswith('local/locals.bin_'): k.append(['loc', 1, LOC])
-    elif r['source'] and r['source']['kind'] == 'pc' and not r['rel'].lower().endswith('.drm'): k.append(['xraw', 1, LOC])
+    opt = sorted(n for n in I.OPTIONAL_ARCHIVES if n in arcs(dirs))      # optional Xbox files found (other sources, other bytes)
+    if r['rel'].lower().startswith('local/locals.bin_'): k.append(['loc', 2, LOC, opt])
+    elif r['source'] and r['source']['kind'] == 'pc' and not r['rel'].lower().endswith('.drm'): k.append(['xraw', 2, LOC, opt])
     return hashlib.md5(json.dumps(k, sort_keys=True).encode()).hexdigest()
 
 
@@ -303,7 +310,7 @@ def loc_plan(rel, tb, dirs):
     sfx = rel.rsplit('_', 1)[-1]
     if not rel.lower().startswith('local/locals.bin_') or sfx not in LOC_SPEC: return None
     spec = LOC_SPEC[sfx]; A = arcs(dirs); tabs = {}; meta = {}
-    for an in ('patch.000', 'pack11.000', 'pack10.000'):
+    for an in ('patch.000', 'pack11.000', 'pack10.000', 'pack1.000', 'pack2.000'):
         if an not in A: continue
         kind = 'pc' if an == 'patch.000' else 'xbox'
         b = A[an].read(I.LOC_NAME[kind], spec)
@@ -313,15 +320,16 @@ def loc_plan(rel, tb, dirs):
     if 'patch.000' not in tabs: return None
     lang, st, offs = I.loc_parse(tb, 'le'); plang, pc, poffs = tabs['patch.000']
     if lang != plang: return None
-    xs = [an for an in ('pack11.000', 'pack10.000') if an in tabs]
+    xs = [an for an in ('pack11.000', 'pack10.000', 'pack1.000', 'pack2.000') if an in tabs]
     exact = {}; flat = {}
-    for an in ['patch.000'] + list(reversed(xs)):              # pack11 wins, then pack10, then the PC table's other ids
+    for an in [x for x in reversed(xs) if x in I.OPTIONAL_ARCHIVES] + ['patch.000'] + [x for x in reversed(xs) if x not in I.OPTIONAL_ARCHIVES]:
+        # pack11 wins, then pack10, then the PC table's other ids, then the optional pack1 / pack2
         for x, v in enumerate(tabs[an][1]):
-            exact[v] = (an, x); flat.setdefault(an, {}).setdefault(v.replace(b'\n', b' '), x)
+            exact[v] = (an, x); flat.setdefault(an, {}).setdefault(v.replace(b'\n', b' ').strip(), x)   # wrap drops end blanks
     def source(v):
         if v in exact: return list(exact[v]) + [0, False]
         for an in xs:
-            x = flat.get(an, {}).get(v.replace(b'\n', b' '))
+            x = flat.get(an, {}).get(v.replace(b'\n', b' ').strip())
             if x is None: continue
             for w in range(20, 121):
                 for rw in (False, True):
@@ -361,6 +369,21 @@ def loc_plan(rel, tb, dirs):
     used = {r[1] for r in ids + append}
     return dict(pc=meta['patch.000'], packs={an: meta[an] for an in sorted(used)}, n=len(st),
                 zero_add=sorted(bz - pz), zero_del=sorted(pz - bz), ids=ids, append=append)
+
+
+PAD_DONOR = 'long_vol3_bridgecollapse'                        # the PC rumble entry the port's own DLC entry copies
+
+
+def pad_fallback_plan(pc, tb):
+    """'fallback' of padshocklib.tfb (scripts/install_dlc.py pad_fallback): the entry the baseline adds to the player's PC
+    file (dlc1_adren_bridge, from the Xbox title update) replaced by a copy of the PC entry PAD_DONOR under its name.
+    Checked first: the baseline is the PC file plus that entry in the same layout (pad_build)"""
+    ver, pe = I.pad_entries(pc); bver, be = I.pad_entries(tb)
+    add = [x for x in be if x[0] not in dict(pe)]
+    if len(add) != 1 or I.pad_build(ver, pe + add) != tb: raise RuntimeError('padshocklib.tfb: not the PC file plus one entry')
+    q = dict(kind='pad', needs=['TitleUpdate.000'], donor=PAD_DONOR, name=add[0][0].decode())
+    q['md5'] = hashlib.md5(I.pad_fallback(q, pc)).hexdigest()
+    return q
 
 
 def image_source(r, tb, dirs):
@@ -438,9 +461,19 @@ def work(job):
             b, why = I.loc_build(dict(e, loc=q), arcs(dirs))
             if b is not None:
                 e['aux'].append('loc'); e['loc'] = q; e['loc_exact'] = b == tb
+                need = sorted(set(q['packs']) & set(I.OPTIONAL_ARCHIVES))
+                if need:                                       # without them: the rows left out (install_dlc.fallback)
+                    fb, why = I.loc_build(e, arcs(dirs), skip=set(need))
+                    if fb is None: raise RuntimeError('%s: fallback: %s' % (rel, why))
+                    ids = {x[0] for x in q['ids'] + q['append'] if x[1] in need}   # the fallback has no patch: it may differ
+                    fs, bs = I.loc_parse(fb, 'le')[1], I.loc_parse(tb, 'le')[1]     # from the baseline in these ids only
+                    bad = [i for i in range(len(bs)) if fs[i] != bs[i] and i not in ids]
+                    if bad: raise RuntimeError('%s: fallback differs from the baseline in ids %s (not from optional sources)' % (rel, bad[:10]))
+                    e['fallback'] = dict(kind='loc', needs=need, md5=hashlib.md5(fb).hexdigest())
     if LOC and r['source']['kind'] == 'pc' and tb[:4] != b'CDRM' and 'pc-w' in r['source']['name']:
         xn = r['source']['name'].replace('pc-w', 'xenon-w'); q = []     # the same file in the Xbox packs (object / unit lists)
-        for an in ('pack11.000', 'pack10.000'):
+        for an in ('pack11.000', 'pack10.000', 'TitleUpdate.000'):
+            if an == 'TitleUpdate.000' and q: break                 # the optional title update only where the packs lack it
             a = arcs(dirs).get(an)
             for rr in (a.idx.get(I.crc(xn), []) if a else []):
                 xb = a.read_hash(I.crc(xn), rr['spec'])
@@ -448,6 +481,10 @@ def work(job):
                 for op in ('raw', 'swap32'):
                     q.append(dict(archive=an, name=xn, spec=rr['spec'], md5=hashlib.md5(xb).hexdigest(), op=op))
         if q: e['aux'].append('xraw'); e['xraw'] = q
+        need = sorted({x['archive'] for x in q} & set(I.OPTIONAL_ARCHIVES))
+        if need:
+            if not rel.lower().endswith('padshocklib.tfb'): raise RuntimeError('%s: optional source %s without a fallback' % (rel, need))
+            e['fallback'] = pad_fallback_plan(sb, tb)
     new = tb
     if tb[:4] == b'CDRM' and sb[:4] == b'CDRM':
         raw = I.cdrm_decode(tb, 'le')
@@ -529,6 +566,8 @@ def main():
     ap.add_argument('--no-swap', action='store_true', help="no 'swap' source (Xbox sections in PC byte order; comparisons only)")
     ap.add_argument('--no-shd', action='store_true', help="no 'shd' source (Xbox pixel shaders translated; comparisons only)")
     ap.add_argument('--no-xtex', action='store_true', help="no 'xtex' source (textures from other Xbox DRMs / re-encoded; comparisons only)")
+    ap.add_argument('--xbox-tu', help='optional: the Xbox TitleUpdate.000 (or its folder): exact source of the DLC 1 rumble entry; '
+                    'the kit then also lists the port\'s fallback for players without it')
     ap.add_argument('--no-pcshd', action='store_true', help="no 'pcshd' source (PC pixel shaders like the port's; comparisons only)")
     ap.add_argument('--no-loc', action='store_true', help="no 'loc' / 'xraw' sources (locals.bin from the PC and Xbox text tables, the "
                     "Xbox object / unit lists; comparisons only)")
@@ -541,6 +580,7 @@ def main():
     if a.no_audio: os.environ['TRU_KIT_NO_AUDIO'] = '1'; globals()['AUDIO'] = False
     for f, k in ((a.no_swap, 'SWAP'), (a.no_shd, 'SHD'), (a.no_xtex, 'XTEX'), (a.no_loc, 'LOC'), (a.no_pcshd, 'PCSHD')):
         if f: os.environ['TRU_KIT_NO_' + k] = '1'; globals()[k] = False
+    if a.xbox_tu: os.environ['TRU_KIT_XBOX_TU'] = os.path.abspath(a.xbox_tu)   # read by the workers too
     B = M.resolve_baseline(a.baseline); name = os.path.basename(B).split('-')[0]
     SRCJ = a.sources or os.path.join(KIT, 'sources_%s.json' % name)
     if not os.path.isfile(SRCJ): sys.exit('manca %s: lanciare prima map_sources_kit.py --baseline %s' % (SRCJ, a.baseline))

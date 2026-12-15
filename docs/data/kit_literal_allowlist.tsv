@@ -20,5 +20,3 @@ tr8/pc-w/objlist.dat	f	.dat	*	443	PORT: unit ids of the port's binary object lis
 *.mul	f	.mul	*	380	PORT: 2-byte block-size words of .mul headers the port's converter wrote, not covered by the muted audio or the Xbox record
 *	r	reloc:*	*	348	PORT: relocation table entries the port changed (objects, data tables, scripts, meshes)
 *	d	rendermesh	*	114	PORT: render mesh bytes the install-time mesh conversion ('conv') does not give
-local/locals.bin_*	f	.bin_*	*	106	GAME DATA: parts of text id 5211 ('The Eitr Stone that Father stored down here might be ahead.', six languages), only in the Xbox pack1 / pack2 tables, which the installer does not read; the rest of the tables is rebuilt ('loc')
-padshock/padshocklib.tfb	f	.tfb	*	124	GAME DATA: the DLC rumble entry dlc1_adren_bridge (floats), only in the Xbox title update padshocklib.tfb, not in pack10 / pack11 (tools/padshock_convert.py)

@@ -21,12 +21,17 @@ Encoders (--encoder, swap(..., encoder=)):
          start indices, 128 paths for samples 1..7, then 16) and the 'blind' encode of that block
   blind  the standard IMA encoder of wave_convert (steps up to 32767) in game order; fast, clicks where the cap bites
   fsb    wave_convert.ima_encode_fsb in FSB order, what this tool wrote before; kept for comparisons only
+The beam keeps the K cheapest candidates by the integer key (cost << 12) | (path * 16 + position): the keys are unique,
+so the kept set and its order (ties by path and position) are the same on every machine and numpy build. It scores
+only the nibbles around each path's best one (HALF) and searches a block in full at the steps where a left-out
+nibble could have made the cut, so the bytes are those of the full search (--selftest checks it).
 Speed: every block is searched on its own and the blind encoder looks only one block back, so each channel is cut
-into ranges of JOB_BLOCKS blocks (each with one lead block in front) and encoded by --jobs processes. The bytes do
-not depend on --jobs, on the range size or on the beam chunk (--selftest checks all three).
+into ranges of JOB_BLOCKS blocks (each with one lead block in front) and encoded by --jobs processes (or --threads
+threads of one process: numpy releases the GIL in the array operations, and no samples are copied). The bytes do not
+depend on --jobs, --threads, the range size, the beam chunk or HALF (--selftest checks them).
 
 Usage (from the repository root; ffmpeg with the XMA decoder as in tools/audio_parse.py):
-  python -I tools/mul_audio_nch.py swap XBOX.mul PC_IN.mul PC_OUT.mul [--jobs N] [--encoder game|blind|fsb]
+  python -I tools/mul_audio_nch.py swap XBOX.mul PC_IN.mul PC_OUT.mul [--jobs N | --threads N] [--encoder game|blind|fsb]
   python -I tools/mul_audio_nch.py check PC.mul XBOX.mul
         per channel: the PC .mul decoded as the game does (and in FSB order, for comparison) against the decoded Xbox
         stream: SNR, largest |difference|, 99.9 % quantile
@@ -34,9 +39,9 @@ Usage (from the repository root; ffmpeg with the XMA decoder as in tools/audio_p
         base pairs work/music/*.mul.pc / *.mul.xb: re-encode, correlation with the real PC audio per channel
   python -I tools/mul_audio_nch.py --selftest
         synthetic signals and a synthetic .mul, no game data, no ffmpeg; exit 1 on a failed check
---jobs N: processes (default 1; 0 = all logical CPUs).
-Library: swap(xd, pd, encoder=None, jobs=1) -> (bytes, info); encode_planes(pcm, encoder, jobs) -> [blocks per channel];
-decode_game(blocks) -> samples; plane_blocks(pd) -> [blocks per channel].
+--jobs N: processes (default 1; 0 = all logical CPUs). --threads N: threads of this process instead (0 = all CPUs).
+Library: swap(xd, pd, encoder=None, jobs=1, threads=1) -> (bytes, info); encode_planes(pcm, encoder, jobs, threads=)
+-> [blocks per channel]; decode_game(blocks) -> samples; plane_blocks(pd) -> [blocks per channel].
 """
 import sys, os, struct, glob, time
 import numpy as np
@@ -48,7 +53,8 @@ from audio_parse import IMA_STEP, IMA_IDX, ima_decode_fsb
 
 ENCODERS = ('game', 'blind', 'fsb')
 JOB_BLOCKS = 2048        # blocks per work item (one range of one channel)
-CHUNK = 64               # blocks per numpy step of the beam search (rows are independent; small arrays stay in cache)
+CHUNK = 256              # blocks per numpy step of the beam search (rows are independent)
+HALF = (3, 1)            # beam window: nibbles best +- HALF around each path (samples 1..J0-1, then the rest)
 HEADER_SIZE = 0x800      # the audio / cinematic blocks start here
 
 # ---- tru.exe's .mul IMA decoder (0x5957a0) --------------------------------------------------------------------------
@@ -56,6 +62,14 @@ STEP_GAME = np.minimum(np.array(IMA_STEP, dtype=np.int64), 8191)   # capped at s
 IDX16 = np.array(IMA_IDX * 2, dtype=np.int64)
 _A16 = np.arange(16, dtype=np.int64)
 MULT16 = np.where(_A16 & 8, -2048 * (2 * (_A16 & 7) + 1), 2048 * (2 * (_A16 & 7) + 1))   # table 0xcd3fd0
+# the beam search scores the nibbles by position in rising-diff order (the same order for every step index)
+ORDER = np.array([15, 14, 13, 12, 11, 10, 9, 8, 0, 1, 2, 3, 4, 5, 6, 7])
+DIFF = ((MULT16[None, :] * (4 * STEP_GAME)[:, None]) >> 16)[:, ORDER]    # [89, 16] diff per step index and position
+NEXT = np.clip(np.arange(89)[:, None] + IDX16[None, ORDER], 0, 88)       # [89, 16] next step index
+INV4 = 4.0 / STEP_GAME                                                    # nibble magnitude ~ |target| * 4 / step
+_BIG = np.int64(1) << 62
+_WINDOW = {}
+_STATS = dict(full=0)    # block steps the window search handed to the full search (selftest)
 
 
 def _sat(x):
@@ -117,58 +131,113 @@ def _pack(first, start, nibs):
     return out
 
 
-def _beam_rows(xb, K, K0, J0):
-    """beam search for the blocks xb [m, 64] -> (blocks [m, 36], decoded [m, 64], squared error [m])"""
+def _window(h):
+    """[2h + 3, 89 * 16]: the diff at position lo - 1 + k (clipped to 0..15) for column index * 16 + lo; h=None: the
+    16 positions (k) for column index * 16"""
+    if h not in _WINDOW:
+        pos = np.tile(np.arange(16), (16, 1)) if h is None else np.clip(np.arange(16)[:, None] + np.arange(-1, 2 * h + 2), 0, 15)
+        _WINDOW[h] = np.ascontiguousarray(DIFF[:, pos].reshape(89 * 16, -1).T)
+    return _WINDOW[h]
+
+
+def _sq_err(d, tb, lo_b, hi_b):
+    """squared error of every candidate, d [w, m, S]: (sat(base + d) - x)^2 = clip(d + base - x, -32768 - x, 32767 - x)^2"""
+    e = d + tb
+    np.clip(e, lo_b, hi_b, out=e)
+    e *= e
+    return e
+
+
+def _top(e2, cost, first, keep):
+    """the keep smallest keys (cost + err) << 12 | (path * 16 + first + k) of e2 [w, m, S] per block, cheapest first"""
+    w, m, S = e2.shape
+    key = np.empty((m, w, S), dtype=np.int64)
+    kt = key.transpose(1, 0, 2)
+    np.left_shift(e2, 12, out=kt)
+    kt += ((cost << 12) + np.arange(S) * 16 + first)[None]
+    kt += np.arange(w)[:, None, None]
+    kk = np.partition(key.reshape(m, w * S), keep - 1, axis=1)[:, :keep]
+    kk.sort(axis=1)
+    return kk
+
+
+def _beam_rows(xb, K, K0, J0, half=HALF):
+    """beam search for the blocks xb [m, 64] -> (blocks [m, 36], squared error [m]). half=None: every nibble of every
+    path is scored (the reference for the window search, same result)."""
     m = len(xb)
     rows = np.arange(m)[:, None]
+    S = 89
     idx = np.tile(np.arange(89, dtype=np.int64), (m, 1))
     o1 = np.repeat(xb[:, :1], 89, axis=1)
     o2 = o1.copy()
     dl = np.zeros_like(o1)
-    cost = np.zeros((m, 89))
-    start = idx.copy()
-    hist = np.zeros((m, 89, 64), dtype=np.uint8)
-    outs = np.zeros((m, 89, 64), dtype=np.int16)
-    outs[:, :, 0] = xb[:, :1]
+    cost = np.zeros((m, 89), dtype=np.int64)
+    par_h = np.zeros((64, m, max(K0, K, 89)), dtype=np.uint8)     # back pointers: path of the previous sample
+    nib_h = np.zeros_like(par_h)                                  # and the nibble
     for j in range(1, 64):
-        S = idx.shape[1]
-        d = (MULT16[None, None, :] * (4 * STEP_GAME[idx])[:, :, None]) >> 16                 # [m, S, 16]
-        base = o1 if j % 4 in (0, 1) else o2 + dl
-        p1 = _sat(base[:, :, None] + d)
-        c1 = (cost[:, :, None] + ((xb[:, j][:, None, None] - p1).astype(np.float64)) ** 2).reshape(m, S * 16)
         keep = min(K0 if j < J0 else K, S * 16)
-        sel = np.argpartition(c1, keep - 1, axis=1)[:, :keep]
-        par, nsel = sel // 16, sel % 16
-        o2 = o1[rows, par]
-        dl = d.reshape(m, S * 16)[rows, sel]
-        o1 = p1.reshape(m, S * 16)[rows, sel]
-        idx = np.clip(idx[rows, par] + IDX16[nsel], 0, 88)
-        cost = c1[rows, sel]
-        start = start[rows, par]
-        hist = hist[rows, par]
-        hist[:, :, j] = nsel
-        outs = outs[rows, par]
-        outs[:, :, j] = o1
-    best = np.argmin(cost, axis=1)
+        base = o1 if j % 4 in (0, 1) else o2 + dl
+        xj = xb[:, j:j + 1]
+        tb = base - xj
+        lo_b, hi_b = np.repeat(-32768 - xj, S, axis=1), np.repeat(32767 - xj, S, axis=1)
+        h = None if half is None else half[0] if j < J0 else half[1]
+        if h is None or S * (2 * h + 1) < keep:                                         # window narrower than the beam
+            kk = _top(_sq_err(_window(None)[:, idx * 16], tb, lo_b, hi_b), cost, 0, keep)
+        else:
+            n = np.minimum(7, (np.abs(tb) * INV4[idx]).astype(np.int64))
+            lo = np.clip(np.where(tb <= 0, 8 + n, 7 - n) - h, 0, 15 - 2 * h)
+            e2 = _sq_err(_window(h)[:, idx * 16 + lo], tb, lo_b, hi_b)                  # [2h + 3, m, S]
+            kk = _top(e2[1:-1], cost, lo, keep)
+            # the error is V-shaped along rising diffs: where it rises towards the window's outer neighbours, every
+            # left-out nibble of the path costs at least the cheaper neighbour
+            okL = (lo == 0) | (e2[0] > e2[1])
+            okR = (lo == 15 - 2 * h) | (e2[-1] > e2[-2])
+            bL = np.where(lo == 0, _BIG, (cost + e2[0]) << 12)
+            bR = np.where(lo == 15 - 2 * h, _BIG, (cost + e2[-1]) << 12)
+            bound = np.where(okL & okR, np.minimum(bL, bR), -1).min(axis=1)
+            full = np.nonzero(kk[:, -1] >= bound)[0]                                   # a left-out nibble may make the cut
+            _STATS['full'] += len(full)
+            if len(full):
+                kk[full] = _top(_sq_err(_window(None)[:, idx[full] * 16], tb[full], lo_b[full], hi_b[full]), cost[full], 0, keep)
+        sel = kk & 4095
+        cost = kk >> 12
+        par, ps = sel >> 4, sel & 15
+        fp = par + rows * S
+        idxp = idx.ravel()[fp]
+        dl = DIFF[idxp, ps]
+        o2 = o1.ravel()[fp]
+        o1 = _sat(base.ravel()[fp] + dl)
+        idx = NEXT[idxp, ps]
+        par_h[j, :, :keep] = par
+        nib_h[j, :, :keep] = ORDER[ps]
+        S = keep
+    b = np.zeros(m, dtype=np.int64)                                # the cheapest path is the first one
     r = np.arange(m)
-    return _pack(xb[:, 0], start[r, best], hist[r, best].astype(np.int64)), outs[r, best], cost[r, best]
+    nibs = np.zeros((m, 64), dtype=np.int64)
+    for j in range(63, 0, -1):
+        nibs[:, j] = nib_h[j, r, b]
+        b = par_h[j, r, b].astype(np.int64)
+    return _pack(xb[:, 0], b, nibs), cost[:, 0]                    # path j=1 came from start index b
 
 
-def encode_game_beam(pcm, K=16, K0=128, J0=8, chunk=CHUNK, model=False):
+def _beam_blocks(X, K, K0, J0, chunk, half=HALF):
+    out = np.zeros((len(X), 36), dtype=np.uint8)
+    sse = np.zeros(len(X), dtype=np.int64)
+    for c0 in range(0, len(X), chunk):
+        out[c0:c0 + chunk], sse[c0:c0 + chunk] = _beam_rows(X[c0:c0 + chunk], K, K0, J0, half)
+    return out, sse
+
+
+def encode_game_beam(pcm, K=16, K0=128, J0=8, chunk=CHUNK, model=False, half=HALF):
     """IMA blocks for tru.exe's decoder by beam search per block on the EXACT decoder (cap 8191, pmulhw rounding,
     4-lane saturating sums). State per path: last output o[j-1], o[j-2], last diff d[j-1], step index; the base of
     sample j is o[j-1] for j % 4 in (0, 1) and o[j-2] + d[j-1] for j % 4 in (2, 3) (see decode_game). All 89 start
     indices, the K0 cheapest paths (squared error so far) for samples 1..J0-1, then K. Every block is searched on
-    its own, so chunk (blocks per numpy step) changes the speed, not the result. model=True also returns the
-    encoder's own decoded samples (equal to decode_game of the blocks) and the squared error per block."""
-    X = _pad_blocks(pcm)
-    nb = len(X)
-    out = np.zeros((nb, 36), dtype=np.uint8)
-    dec = np.zeros((nb, 64), dtype=np.int64)
-    sse = np.zeros(nb)
-    for c0 in range(0, nb, chunk):
-        out[c0:c0 + chunk], dec[c0:c0 + chunk], sse[c0:c0 + chunk] = _beam_rows(X[c0:c0 + chunk], K, K0, J0)
-    return (out, dec.reshape(-1), sse) if model else out
+    its own, so chunk (blocks per numpy step) changes the speed, not the result; half (window, None = every nibble)
+    does not change it either. model=True also returns decode_game of the blocks and the squared error per block
+    the search computed (checked against decode_game by --selftest)."""
+    out, sse = _beam_blocks(_pad_blocks(pcm), K, K0, J0, chunk, half)
+    return (out, decode_game(out).astype(np.int64), sse) if model else out
 
 
 def _blind_start(x):
@@ -203,14 +272,12 @@ def encode_game(pcm, K=16, chunk=CHUNK, model=False):
     """default encoder: per block the better (squared error under decode_game) of encode_game_beam and the blind
     encode decoded by the game - never worse than the blind encode in any block"""
     X = _pad_blocks(pcm)
-    bb, bd, bs = encode_game_beam(pcm, K=K, chunk=chunk, model=True)
+    bb, bs = _beam_blocks(X, K, 128, 8, chunk)
     ob = ima_encode_blind(pcm)
     od = decode_game(ob).astype(np.int64).reshape(-1, 64)
-    os_ = ((X - od).astype(np.float64) ** 2).sum(axis=1)
-    use = os_ < bs
-    out = np.where(use[:, None], ob, bb)
-    dec = np.where(use[:, None], od, bd.reshape(-1, 64))
-    return (out, dec.reshape(-1)) if model else out
+    os_ = ((X - od) ** 2).sum(axis=1)
+    out = np.where((os_ < bs)[:, None], ob, bb)
+    return (out, decode_game(out).astype(np.int64)) if model else out
 
 
 def ima_encode(pcm, encoder=None, chunk=CHUNK):
@@ -259,17 +326,30 @@ def cpu_jobs(jobs):
     return n if n > 0 else max(1, os.cpu_count() or 1)
 
 
-def encode_planes(pcm, encoder=None, jobs=1, job_blocks=JOB_BLOCKS, chunk=CHUNK, pool=None):
+def encode_planes(pcm, encoder=None, jobs=1, job_blocks=JOB_BLOCKS, chunk=CHUNK, pool=None, threads=1):
     """pcm [n, nch] -> [nch] arrays of IMA blocks; jobs > 1 (or a given ProcessPoolExecutor) spreads the ranges over
-    processes. Same bytes for every jobs / job_blocks / chunk."""
-    items = plane_jobs(pcm, encoder, job_blocks, chunk)
-    if pool is not None:
-        return join_planes(list(pool.map(encode_job, items)), pcm.shape[1])
-    if jobs <= 1:
-        return join_planes([encode_job(i) for i in items], pcm.shape[1])
-    from concurrent.futures import ProcessPoolExecutor
-    with ProcessPoolExecutor(max_workers=jobs) as ex:
-        return join_planes(list(ex.map(encode_job, items)), pcm.shape[1])
+    processes; otherwise one channel at a time (only its ranges in memory), threads > 1 spreads them over threads.
+    Same bytes for every jobs / threads / job_blocks / chunk."""
+    if pool is not None or jobs > 1:
+        items = plane_jobs(pcm, encoder, job_blocks, chunk)
+        if pool is not None:
+            return join_planes(list(pool.map(encode_job, items)), pcm.shape[1])
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(max_workers=jobs) as ex:
+            return join_planes(list(ex.map(encode_job, items)), pcm.shape[1])
+    planes = []
+    nb = -(-len(pcm) // 64)
+    if threads > 1:                                   # ranges for every thread also in short channels
+        job_blocks = max(chunk, min(job_blocks, -(-nb // (2 * threads))))
+    for k in range(pcm.shape[1]):
+        items = plane_jobs(pcm[:, k:k + 1], encoder, job_blocks, chunk)
+        if threads > 1 and len(items) > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=threads) as ex:
+                planes += join_planes(list(ex.map(encode_job, items)), 1)
+        else:
+            planes += join_planes([encode_job(i) for i in items], 1)
+    return planes
 
 
 # ---- .mul container --------------------------------------------------------------------------------------------------
@@ -322,16 +402,16 @@ def pack_planes(pd, planes):
     return bytes(out), nsw
 
 
-def swap_pcm(pcm, pd, encoder=None, jobs=1, pool=None):
+def swap_pcm(pcm, pd, encoder=None, jobs=1, pool=None, threads=1):
     """replace the IMA data of every audio block of pd (silent stub) with pcm [n, nch] -> (bytes, audio blocks)"""
     pcm = fit_pcm(pcm, pd)
-    return pack_planes(pd, encode_planes(pcm, encoder, jobs, pool=pool))
+    return pack_planes(pd, encode_planes(pcm, encoder, jobs, pool=pool, threads=threads))
 
 
-def swap(xd, pd, encoder=None, jobs=1, pool=None):
+def swap(xd, pd, encoder=None, jobs=1, pool=None, threads=1):
     """replace the IMA data of every audio block of pd (silent stub) with the decoded Xbox streams, one per channel"""
     rate, total, pcm = MA.xb_pcm(xd)
-    o, nsw = swap_pcm(pcm, pd, encoder, jobs, pool)
+    o, nsw = swap_pcm(pcm, pd, encoder, jobs, pool, threads)
     return o, dict(rate=rate, xb_total=total, samples=stub_samples(pd, nch_of(pd)), nch=nch_of(pd), blocks=nsw,
                    encoder=encoder or 'game')
 
@@ -446,10 +526,15 @@ def _selftest_decoder(c):
 def _selftest_encoders(c, sig):
     for k in range(sig.shape[1]):
         bb, bd, bs = encode_game_beam(sig[:, k], model=True)
-        c.ok(np.array_equal(bd, decode_game(bb).astype(np.int64)), 'beam search model = decode_game, channel %d' % k)
+        x = _pad_blocks(sig[:, k])
+        c.ok(np.array_equal(bs, ((x - bd.reshape(-1, 64)) ** 2).sum(axis=1)), 'beam search cost = squared error under decode_game, channel %d' % k)
+        full0 = _STATS['full']
+        same = [np.array_equal(bb, encode_game_beam(sig[:, k], half=h)) for h in (None, (0, 0), (1, 2))]
+        c.ok(all(same), 'beam window search = full search (half 3/1, 0/0, 1/2), channel %d' % k)
+        if k == 3:
+            c.ok(_STATS['full'] > full0, 'beam window: some blocks searched in full (%d), loud high tone' % (_STATS['full'] - full0))
         g, gd = encode_game(sig[:, k], model=True)
         c.ok(np.array_equal(gd, decode_game(g).astype(np.int64)), 'encode_game model = decode_game, channel %d' % k)
-        x = _pad_blocks(sig[:, k])
         e_game = ((x - decode_game(g).reshape(-1, 64)) ** 2).sum(axis=1)
         e_blind = ((x - decode_game(ima_encode_blind(sig[:, k])).reshape(-1, 64)) ** 2).sum(axis=1)
         c.ok(bool((e_game <= e_blind).all()), 'game encode never worse than blind in any block, channel %d' % k)
@@ -471,6 +556,8 @@ def _selftest_ranges(c, sig):
     with ProcessPoolExecutor(max_workers=3) as ex:
         planes = encode_planes(sig, job_blocks=6, pool=ex)
     c.ok(all(np.array_equal(a, b) for a, b in zip(whole, planes)), 'same bytes: 3 processes, ranges of 6 blocks')
+    planes = encode_planes(sig, chunk=4, threads=3)
+    c.ok(all(np.array_equal(a, b) for a, b in zip(whole, planes)), 'same bytes: 3 threads, chunk 4')
     c.ok(np.array_equal(ima_encode_blind(sig[:, 1]), encode_planes(sig[:, 1:2], 'blind', job_blocks=4)[0]),
          'blind encoder: same bytes in ranges of 4 blocks')
     return whole
@@ -529,15 +616,16 @@ def main(argv):
     if args[0] == '--selftest':
         return selftest()
     jobs = cpu_jobs(_opt(args, '--jobs', '1'))
+    threads = cpu_jobs(_opt(args, '--threads', '1'))
     encoder = _opt(args, '--encoder')
     cmd = args[0]
     if cmd == 'swap' and len(args) == 4:
         xd = open(args[1], 'rb').read()
         pd = open(args[2], 'rb').read()
         t0 = time.perf_counter()
-        o, info = swap(xd, pd, encoder, jobs)
+        o, info = swap(xd, pd, encoder, jobs, threads=threads)
         open(args[3], 'wb').write(o)
-        print(info, 'processes %d, %.1f s' % (jobs, time.perf_counter() - t0))
+        print(info, 'processes %d, threads %d, %.1f s' % (jobs, threads, time.perf_counter() - t0))
         _print_check(check(o, xd))
         return 0
     if cmd == 'check' and len(args) == 3:

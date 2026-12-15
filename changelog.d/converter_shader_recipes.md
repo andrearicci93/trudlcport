@@ -1,0 +1,5 @@
+## Converter: the port's shader libraries rebuilt on the player's PC - Dec 2026 (no build change; #106, after #161)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `tools/release/shader_recipe.py` (new) and `scripts/install_dlc.py` `shdr`: every port pixel-shader library of a DRM rebuilt at install time from a recipe: each instruction taken from the Xbox shaders of the DRM translated by `xenos2sm3`, from PC pixel shaders of the player's archives or from a shader rebuilt before it, as it is or with registers / swizzles / write masks changed; `def` constants read from the player's Xbox DRM; the library layout rebuilt, entry hashes recomputed with `f4_build.make_hash` where possible; md5 per library. Stored: 608 bytes of native-fix instructions and 1 222 entry hashes (PORT, evidence in FINDINGS). `patch_audit.py` counts them as part `g` (`shaderglue`); `build_patches_kit.py` PC instruction index; `build_release_kit.py --no-install-test`. Allowlist: shader-library row removed, `shaderglue` row added | Offline (kit on a MacBook Pro M5, install test on the LAN mini PC): see the PR. Nothing played |

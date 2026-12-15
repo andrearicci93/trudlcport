@@ -436,6 +436,10 @@ def audio_tools():
     return _CONV['audio']
 
 
+AUDIO_ZLIB_LEVEL = 6     # a DRM whose audio bytes differ from the reference cannot match its md5 at level 9 either:
+                         # level 6 is ~3x faster for +0.5 % size (zlib, the game reads any level)
+
+
 def fill_audio(entry, patched, src_bytes, arcs):
     """'audio' (issue #106 step 2): the patch gives the file with its audio muted (checked by MD5); the audio is decoded
     from the player's Xbox record with ffmpeg and encoded here. Returns (bytes, status): 'exact' (the reference MD5),
@@ -458,8 +462,8 @@ def fill_audio(entry, patched, src_bytes, arcs):
         return None, 'audio quality below the kit (%s %d: %s dB, kit %s dB): a different ffmpeg? Please report its version.' % (
             'channel' if q['kind'] == 'mul' else 'Wave', bad[0], snr[bad[0]], ref[bad[0]])
     if entry['mode'] == 'cdrm':
+        if md5(out) != entry['raw_md5']: return cdrm_encode(out, level=AUDIO_ZLIB_LEVEL), 'audio'
         enc = cdrm_encode(out)
-        if md5(out) != entry['raw_md5']: return enc, 'audio'
         return enc, 'exact' if md5(enc) == entry['md5'] else 'equivalent'
     return out, 'exact' if md5(out) == entry['md5'] else 'audio'
 
@@ -526,10 +530,11 @@ def finish(entry, new):
 # ------------------------------------------------------------------ progress
 def _cost(f):
     """rough relative cost of a kit file (seconds on one laptop core) for the time-left estimate: the .mul audio is
-    encoded block by block (~1 ms per 64 samples per channel), a Wave costs ~0.1 s, everything else ~1 s + its size"""
+    encoded block by block (~1 ms per 64 samples per channel), a DRM costs ~2 s per MB (textures, shaders, zlib) and
+    ~0.04 s per Wave, everything else ~1 s"""
     q = f.get('audio') if 'audio' in f['aux'] else None
     if q and q['kind'] == 'mul': return f['size'] / 36 * 1e-3
-    return 1.0 + f['size'] * 5e-8 + (0.1 * len(q['waves']) if q else 0)
+    return 1.0 + f['size'] * 2e-6 + (0.04 * len(q['waves']) if q else 0)
 
 
 def _hms(s):

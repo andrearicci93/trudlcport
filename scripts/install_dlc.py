@@ -407,7 +407,7 @@ def loc_wrap(s, width, rewrap):
     return '\n'.join(textwrap.wrap(t, width=width, break_long_words=False, break_on_hyphens=False)).encode('utf-8')
 
 
-def loc_build(entry, arcs):
+def loc_build(entry, arcs, skip=()):
     """'loc' (issue #106): one language table of the port's local/locals.bin_NNN rebuilt on this PC from the player's PC
     table of that language (patch.000) and the DLC strings of the Xbox packs' tables (pack11 = the title update text,
     pack10): entry['loc'] = {pc: {archive, spec, md5}, packs: {archive: {spec, md5}}, n, zero_add, zero_del,
@@ -415,9 +415,11 @@ def loc_build(entry, arcs):
     replaced by the Xbox string (wrapped by loc_wrap when width > 0), written like tools/locals.py write_pc (offset 0
     for the ids of the PC table's zero list plus zero_add minus zero_del, equal strings shared), then each append row's
     string added at the end and its id pointed at it (tools/locals.py rule_dir). Our metadata only: no text in the kit.
-    Returns (bytes, None) or (None, error)."""
+    skip: optional archives the player does not have (fallback(): their rows are left out). Returns (bytes, None) or
+    (None, error)."""
     q = entry['loc']; tabs = {}
     for an, r in [(q['pc']['archive'], q['pc'])] + sorted(q['packs'].items()):
+        if an in skip: continue
         a = arcs.get(an); kind = 'pc' if an in ('patch.000', 'bigfile.000') else 'xbox'
         b = a.read(LOC_NAME[kind], r['spec']) if a else None
         if b is None or md5(b) != r['md5']:
@@ -435,9 +437,60 @@ def loc_build(entry, arcs):
         if s in seen: out.append(seen[s]); continue
         out.append(hdr + len(body)); seen[s] = out[-1]; body += s + b'\0'
     for i, an, x, width, rewrap in q.get('append', []):  # tools/locals.py rule_dir: a later text rule appends the string
+        if an in skip: continue
         if an not in tabs or x >= len(tabs[an][1]): return None, 'text %d: Xbox string %d missing in %s' % (i, x, an)
         out[i] = hdr + len(body); body += (loc_wrap(tabs[an][1][x], width, rewrap) if width else tabs[an][1][x]) + b'\0'
     return struct.pack('<II', lang, len(st)) + struct.pack('<%dI' % len(st), *out) + bytes(body), None
+
+
+OPTIONAL_ARCHIVES = ('pack1.000', 'pack2.000', 'TitleUpdate.000')   # Xbox files a player may not have (fallback())
+PAD_NAME = (8, 0x48)                                    # padshocklib.tfb entry: 'PHI!', u32 version, char name[64], words
+
+
+def pad_entries(b):
+    """padshock\\padshocklib.tfb (tools/padshock_convert.py, PC byte order): (version, [(name, entry bytes)])"""
+    ver, n = struct.unpack_from('<II', b, 0); out = []
+    for k in range(n):
+        size, off = struct.unpack_from('<II', b, 8 + 8 * k)
+        out.append((b[off + PAD_NAME[0]:off + PAD_NAME[1]].split(b'\0')[0], b[off:off + size]))
+    return ver, out
+
+
+def pad_build(ver, ents):
+    """padshock_convert.build: the entries sorted by name (the game's lookup is a binary search with stricmp)"""
+    ents = sorted(ents, key=lambda e: e[0].lower())
+    out = bytearray(struct.pack('<II', ver, len(ents))); off = 8 + 8 * len(ents)
+    for nm, b in ents: out += struct.pack('<II', len(b), off); off += len(b)
+    for nm, b in ents: out += b
+    return bytes(out)
+
+
+def pad_fallback(q, pc_bytes):
+    """the port's own rumble entry q['name']: a copy of the player's PC entry q['donor'] under that name (name buffer
+    zero-filled), added to the player's PC padshocklib.tfb"""
+    ver, ents = pad_entries(pc_bytes)
+    d = dict(ents).get(q['donor'].encode())
+    if d is None: raise ValueError('rumble entry %s missing in your PC padshocklib.tfb' % q['donor'])
+    nm = q['name'].encode()
+    new = d[:PAD_NAME[0]] + nm.ljust(PAD_NAME[1] - PAD_NAME[0], b'\0') + d[PAD_NAME[1]:]
+    return pad_build(ver, [e for e in ents if e[0] != nm] + [(nm, new)])
+
+
+def fallback(entry, arcs, src_bytes):
+    """issue #106: a file whose exact bytes need an Xbox file the player may not have (OPTIONAL_ARCHIVES:
+    entry['fallback']['needs']) is built without it when it is missing, from the port's own recipe:
+    'loc': the text table without the rows of the missing archives (text 5211, used by no DLC script, keeps the empty
+    pack11 text); 'pad': the rumble library with the port's own entry (pad_fallback). Returns (bytes, 'fallback') or
+    (None, error)."""
+    q = entry['fallback']
+    try:
+        if q['kind'] == 'loc':
+            b, why = loc_build(entry, arcs, skip=set(q['needs']) - set(arcs))
+            if b is None: return None, why
+        elif q['kind'] == 'pad': b = pad_fallback(q, src_bytes)
+        else: return None, 'unknown fallback %s' % q['kind']
+    except ValueError as e: return None, str(e)
+    return (b, 'fallback') if md5(b) == q['md5'] else (None, 'fallback MD5 mismatch')
 
 
 def conversions(entry, arcs, src_bytes=None):
@@ -617,6 +670,15 @@ def _process_file(f):
         sb = arcs[s['archive']].read(s['name'], s['spec']) if s['archive'] in arcs else None
         if sb is None or md5(sb) != s['md5']:
             return dict(rel=f['rel'], err='%s: source %s in %s %s' % (f['rel'], s['name'], s['archive'], 'missing' if sb is None else 'has a different MD5 (different game/DLC version?)'))
+        if f.get('fallback') and not all(n in arcs for n in f['fallback']['needs']):   # optional Xbox file missing
+            if check: return dict(rel=f['rel'], err=None)
+            tb, st = fallback(f, arcs, sb)
+            if tb is None: return dict(rel=f['rel'], err='%s: %s' % (f['rel'], st))
+            out = os.path.join(stage, f['rel']); os.makedirs(os.path.dirname(out), exist_ok=True)
+            with open(out, 'wb') as fo: fo.write(tb)
+            h = md5_file(out)
+            if h != md5(tb): return dict(rel=f['rel'], err='%s: written file differs from memory (disk problem?)' % f['rel'])
+            return dict(rel=f['rel'], err=None, st=st, h=h)
         pb = None
         if f.get('pc_also'):
             q = f['pc_also']; pb = arcs[q['archive']].read(q['name'], q['spec'])
@@ -719,7 +781,10 @@ def run_credits(a, g):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--game', required=True, help='PC game folder (contains tru.exe, bigfile.000, patch.000)')
-    ap.add_argument('--dlc', help='folder with the Xbox 360 DLC files (searched recursively for pack10.000, pack11.000, credits_DLC*.wmv)')
+    ap.add_argument('--dlc', help='folder with the Xbox 360 DLC files (searched recursively for pack10.000, pack11.000, credits_DLC*.wmv; '
+                    'optional: pack1.000, pack2.000, TitleUpdate.000)')
+    ap.add_argument('--xbox-tu', help='optional: the Xbox title update TitleUpdate.000 (or its folder) if it is not under --dlc: the '
+                    'exact DLC 1 rumble entry; without it the port\'s own entry is used')
     ap.add_argument('--kit', default=os.path.join(HERE, 'kit'), help='folder with manifest.json and patches/')
     ap.add_argument('--check', action='store_true', help='verify all inputs, write nothing')
     ap.add_argument('--no-exe', action='store_true', help='do not patch tru.exe')
@@ -790,6 +855,12 @@ def main():
     if 'pack11.000' not in packs and not a.dlc1_only:
         sys.exit('pack11.000 (Lara\'s Shadow) not found under %s.\nThe shared files of this build are made for both DLCs; '
                  'use --dlc1-only to install without it (UNTESTED).' % a.dlc)
+    for p in OPTIONAL_ARCHIVES:                            # optional: exact Xbox bytes of two small parts (fallback())
+        d = a.xbox_tu if p == 'TitleUpdate.000' and a.xbox_tu else a.dlc
+        q = find_file(d, p) if os.path.isdir(d) else (d if os.path.basename(d).lower() == p.lower() else None)
+        if q: packs[p] = q; print('found', p, '->', q, '(optional)')
+    opt = sorted({n for f in man['files'] for n in (f.get('fallback') or {}).get('needs', [])} - set(packs))
+    if opt: print('Not found (optional): %s. The port\'s own version is used for the parts that need them.' % ', '.join(opt))
     ts = time.strftime('%Y%m%d_%H%M%S'); stage = os.path.join(g, 'mods.new_' + ts)
     ok = skip = 0; bad = []; equiv = []; res = {}
     for f in man.get('pc_original') or []:                 # used as the player has it: checked, never written to mods/
@@ -819,7 +890,7 @@ def main():
         from concurrent.futures import ProcessPoolExecutor, as_completed
         with ProcessPoolExecutor(max_workers=jobs, initializer=_init_worker, initargs=initargs) as ex:
             for fu in as_completed([ex.submit(_process_safe, f) for f in order]): note(fu.result())
-    written = {}; reenc = []
+    written = {}; reenc = []; fell = []
     for f in todo:                                         # manifest order, so messages and the record are deterministic
         r = res[f['rel']]
         if r['err']: bad.append(r['err']); continue
@@ -828,6 +899,7 @@ def main():
             written[f['rel']] = r['h']
             if r['st'] == 'equivalent': equiv.append(f['rel'])
             if r['st'] == 'audio': reenc.append(f['rel'])
+            if r['st'] == 'fallback': fell.append(f['rel'])
     lang_written = {}
     if langs and not bad:                                  # the language files (#142): after the plain files, same stage
         lang_written, lbad, lsecs = build_languages(packs, stage, langs, jobs, a.check, a.dlc1_only)
@@ -870,7 +942,7 @@ def main():
     if a.check:
         print('\nAll inputs OK (%d files verified, %d DLC2 files skipped). Run again without --check to install.' % (ok, skip)); return
     rec = dict(build=man['build'], kit_format=man['format'], time=ts, files=written, extra={}, mods_backup=None, exe_backup=None, credits=[],
-               equivalent=equiv, audio_reencoded=reenc, dlc1_only=a.dlc1_only, languages=sorted(langs) if lang_written else [])
+               equivalent=equiv, audio_reencoded=reenc, fallback=fell, dlc1_only=a.dlc1_only, languages=sorted(langs) if lang_written else [])
     mods = os.path.join(g, 'mods')
     if os.path.isdir(mods):
         rec['mods_backup'] = 'mods_backup_' + ts; os.rename(mods, os.path.join(g, rec['mods_backup'])); print('old mods/ kept as', rec['mods_backup'])
@@ -889,7 +961,8 @@ def main():
         json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
     print('\nInstalled: %d files (%d DLC2 files skipped).%s' % (ok, skip, (' %d DRM are content-identical but recompressed by a different '
           'zlib build: fine.' % len(equiv)) if equiv else '') + ((' %d files have audio encoded on this PC with bytes other than the '
-          'reference (ffmpeg rounding; quality checked): fine.' % len(reenc)) if reenc else ''))
+          'reference (ffmpeg rounding; quality checked): fine.' % len(reenc)) if reenc else '') + ((' %d files use the port\'s own '
+          'version of a part your Xbox files do not have (%s): see README.' % (len(fell), ', '.join(fell))) if fell else ''))
     bad2 = verify(g, rec)
     print('Final check of the installed files:', 'OK' if not bad2 else '%d problems: %s' % (len(bad2), bad2[:5]))
     for n in ('1', '2'):

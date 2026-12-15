@@ -4,10 +4,33 @@ Optional extra, category `enhancement` (the Xbox has no photo mode): off by defa
 Written from scratch; TRLAU-menu-hook (GPL-3) only pointed at addresses, which are re-verified here, and no code is
 taken from it.
 
-Status: **0.2**: offline only. 0.1 was checked offline and run once in game (Steam, core exe stage 49 `817b2ddc`):
+Status: **0.2.1**: offline only. 0.1 was checked offline and run once in game (Steam, core exe stage 49 `817b2ddc`):
 enter / leave, freeze, camera controls and FOV work; **H (HUD) has no effect** (see the HUD rows below). 0.2 adds
 screenshots to PNG, slow motion and a one-frame step, the pad (XInput, so also the Steam Deck), an optional radius
-limit and a key map that stays off the TRLAU-menu-hook / TruMenu keys; none of that has run in game yet.
+limit and a key map that stays off the TRLAU-menu-hook / TruMenu keys; 0.2.1 makes entering and leaving safe (review
+on #153, section "Game state" below). None of 0.2 / 0.2.1 has run in game yet.
+
+## Game state (0.2.1)
+
+- **Entry** only from plain gameplay: main state `[0xe7ed60]` = 1 (playing), game mode `[0xe7f143]` = 0 (running),
+  Lara in control (`[0x8ab4e6]` = 1) and the freeze bit clear. Otherwise the key does nothing and the log says why
+  (pause menu, level load / cinematic, no control, already frozen).
+- **Leaving on its own**: when the pause menu opens (game mode 6, Start), a level load or a cinematic begins (main
+  state not 1), or the player instance changes. So a save from the pause menu sees the game's own values: the photo
+  mode is already off when the menu is up (offline logic; "save from the pause menu while in the photo mode, reload"
+  is an in-game check).
+- **What leaving gives back** is only what the photo mode itself changed, judged on the engine state at that moment,
+  not on a copy taken at entry: the gameplay camera only while the debug camera is still active; the freeze bit only
+  if the photo mode set it; the time scale only if it still holds the plugin's value; Lara's control only while the
+  game plays or shows the pause menu (during a load or a cinematic the game owns it and switches it on itself at
+  0x5d5f45); the hide-UI byte only with `ExperimentalHudFlag=1`.
+- **Faults**: an exception in the per-frame work switches the photo mode off for the session and leaves at once; if
+  the camera restore faults too, the plain values (freeze, time scale, control) are still put back. On DLL unload
+  the plain values are put back without engine calls.
+- The hide-UI byte (`0xcdc9a0`, refuted as the HUD) is never written by default (`ExperimentalHudFlag=0`).
+- With `Enabled=0` nothing runs and nothing is written (no log); with `Enabled=1` DllMain only reads the ini,
+  compares the guard bytes and writes the two hooks; the screenshot folder is looked up on the first screenshot. The
+  present guards are checked only with `Screenshot=1`.
 
 ## Controls (`TruPhotoMode.ini`, `Enabled=1`)
 
@@ -30,7 +53,7 @@ photo mode is on, Lara takes no input (player control byte off), so the other ke
 | PgUp / PgDn (or numpad + / -) | D-pad up / down | narrower / wider field of view |
 | Shift / Ctrl | RB / LB (held) | fast / slow |
 | Backspace | X | back to the framing at entry (roll 0) |
-| H | - | HUD on / off - **no effect** (wrong flag, see below) |
+| H | - | only with `ExperimentalHudFlag=1`: writes the hide-UI byte, which is **not** the HUD (see below) |
 
 Start and Back are left to the game: in the photo mode they would still open the pause menu / map. The pad toggle
 L3 + R3 also reaches the game for that one frame (in gameplay L3 and R3 are actions 23 / 24 of the PC input map,
@@ -125,7 +148,7 @@ TruUnlockAll, #120) is offered too; the photo mode itself never bypasses an unlo
 | outfits | weapons are re-born with `INSTANCE_Post(player, 35, 0)` (0x5b3750) after the switch | hypothesis (TRLAU) |
 | camera | `CAMERA_SetMode(11)` 0x5f39f0 switches the manager 0xe804f0 to the debug camera 0xe80de0; active camera `[0xe80534]` | offline |
 | camera | restore of the gameplay camera: 0x5edf50, thiscall on 0xe804f0 (the game calls it at 0x5f2502) | offline |
-| camera | debug camera layout: transform +0x10, inverse +0x50, position +0x90, fov +0xb0 | hypothesis (TRLAU) |
+| camera | debug camera layout: transform +0x10 (4x4; the plugin writes the position into its column 3 at +0x40), inverse +0x50, fov +0xb0 | hypothesis (TRLAU) |
 | camera | `Matrix::Build(euler)` 0x49dd70 is thiscall with one argument (`ret 4`), `OrthonormalInverse3x4(result, m)` 0x49be10 is cdecl; called on the core exe with the plugin's function types: stack balanced, orthonormal result, exact inverse | offline (`test/engine_math.cmd`) |
 | camera | camera frame of that matrix: column 0 right, column 1 down, column 2 = view direction; euler x = pitch (-pi/2 level, 0 up), z = yaw; the engine's y angle also tilts the view, so the plugin rolls about column 2 itself | offline (`test/engine_math.cmd`) |
 | player | player instance position = instance +0x20 (read by the player switch at 0x6f0b13) | offline |
@@ -136,9 +159,12 @@ TruUnlockAll, #120) is offered too; the photo mode itself never bypasses an unlo
 | HUD | 0x5a4340 is the HUD draw | **refuted**: its only caller is the frame pump 0x5c5a30 and H changed nothing in game |
 | HUD | the gameplay HUD is script driven (`hudscreenmgr`, `NtHUDScreenMgr`); how to hide it | open |
 | player control | byte `[0x8ab4e6]` (1 = on, set at 0x5d5f45, cleared at 0x5d5f60) | offline |
+| game state | game mode `[0xe7f143]` (GameTracker + 0xbb): the pause menu opener 0x5d4780 clears the freeze bit (0x5d479b) and sets 6 (0x5d47a7); closing sets 0 (0x5d475c); the game loop tests 6 (0x5dfc1e) | offline |
+| game state | main state `[0xe7ed60]`: 1 = playing (written at 0x5de9f0; the meaning from TRLAU-menu-hook's `MS_PLAYGAME`) | offline (address), hypothesis (meaning of the other values) |
 
-Checks (offline): 36 sites PASS on Steamless `56d1ce2d`, core stage 52 `c2b13f5f` and B270 `2b7ee74c`; `--selftest`
-PASS (a changed byte turns a site red); each of the 7 sites new in 0.2 also turns red with one changed byte.
+Checks (offline): 40 sites PASS on Steamless `56d1ce2d`, core stage 52 `c2b13f5f` and B270 `2b7ee74c`; `--selftest`
+PASS (a changed byte turns a site red); each of the 7 sites new in 0.2 and the 4 game-state sites new in 0.2.1 also
+turns red with one changed byte.
 `tools/extras_check.py` on the core exe: see the PR.
 
 ## Known clash outside the manifests
@@ -155,6 +181,13 @@ by `tools/photomode_sites.py --header`, so the plugin and the manifest cannot di
 `test/capture_png.cmd`: the screenshot path after the back buffer copy (format conversion X8R8G8B8 / R5G6B5, box
 filter, PNG writer) on a synthetic frame, decoded and compared by `capture_png.py`: 3 / 3 PASS; with red and blue
 swapped in the expected pattern 3 / 3 FAIL (harness check). The back buffer copy itself (D3D9) needs the game.
+PNG write errors (short write, flush, close) delete the file and log it; the back buffer copy releases its surfaces on
+every path, an exception included.
+`test/state_check.cmd`: the engine globals in zeroed memory of a test image linked at 0x400000, the plugin source
+compiled in: a fault in the loop still unfreezes, restores the time scale and control; pause menu -> control back;
+cinematic -> control left to the game; a time scale the game changed is kept; entry refused in the pause menu, during a
+load / cinematic, without control and while frozen; the hide-UI byte untouched: 14 / 14 PASS; a variant whose freeze
+is not marked as the plugin's FAILs (harness check).
 
 ## In-game test of 0.1 (owner, Steam, core exe stage 49 `817b2ddc`)
 
@@ -165,7 +198,7 @@ swapped in the expected pattern 3 / 3 FAIL (harness check). The back buffer copy
 - H: no visible effect (the flag is not the HUD).
 - still open: what the freeze stops on screen (hair, cloth, particles, water).
 
-## In-game checks for 0.2 (to do)
+## In-game checks for 0.2 / 0.2.1 (to do)
 
 1. F6 in the photo mode: a PNG appears in `Pictures\Tomb Raider Underworld\PhotoMode` and the log names it; the
    picture is the frame on screen (not black or stale, colours right). With dgVoodoo and with native D3D9.
@@ -174,6 +207,9 @@ swapped in the expected pattern 3 / 3 FAIL (harness check). The back buffer copy
 3. Pad: L3 + R3 enters and leaves; does L3 + R3 trigger anything in gameplay (actions 23 / 24)? Sticks, triggers,
    D-pad and A / B / X / Y as in the table; does the view jitter (that would mean the debug camera reads the pad too)?
 4. Steam Deck (when available): the Steam Input template imports; L4 / R4 work; the PNG lands in the prefix path.
+5. Game state: F10 in the pause menu, during a cinematic and on a loading screen does nothing (log says why); Start
+   in the photo mode leaves it and the pause menu works; save from that pause menu, reload: Lara moves, the game is not
+   frozen, normal speed. Slow motion into a scripted event: control after it as without the photo mode.
 
 ## Next steps
 

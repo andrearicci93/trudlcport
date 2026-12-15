@@ -10,9 +10,9 @@ that depends on the audio set to zero, md5 checked), and the installer fills the
         (md5 of the sample name + the first 256 data bytes, wave_convert.build_pc_wave); the k-th Wave of the PC file
         comes from the k-th Wave of the Xbox DRM (as tools/wave_swap.py paired them), converted by
         wave_convert.xbox_wave_to_pc; every other byte of the section header must come out as in the muted file.
-        Mute version 2 (the kit's 'mute': 2): the whole section header (bytes 0 - 144: pre-header with the sample rate,
-        FSB4 header, sample header with name and lengths) is muted too and written from the conversion; its md5 with
-        the hash zeroed ('hdr' of the kit) is checked.
+        Mute version 2 (the kit's 'mute': 2): the FSB4 and sample header (bytes 16 - 144: sample name, lengths) is muted
+        too and written from the conversion; the md5 of the section header with the hash zeroed ('hdr' of the kit) is
+        checked. The 16-byte pre-header stays (muting it too left bsdiff without anchors: 10x the delta bytes).
 Why not the baseline bytes themselves: the IMA bytes depend on the PCM ffmpeg's XMA decoder gives, and that PCM is not
 the same on every PC (offline, same 3 streams: SIMD and '-cpuflags 0' differ in 11 - 23 samples by 1; the same ffmpeg
 commit with '-cpuflags 0' gives other PCM on Linux and on Windows; the baseline was encoded on macOS). So the bytes
@@ -121,10 +121,10 @@ def waves(raw, endian):
 
 
 def _mute_wave_bytes(d, v=1):
-    """v 1: the hash and the data zeroed; v 2: also the rest of the section header (0 .. WAVE_HDR)"""
+    """v 1: the hash and the data zeroed; v 2: also the FSB4 and sample header (16 .. WAVE_HDR)"""
     d = bytearray(d); o, n = WAVE_HASH
     d[o:o + n] = bytes(n); d[WAVE_HDR:] = bytes(len(d) - WAVE_HDR)
-    if v == 2: d[:WAVE_HDR] = bytes(WAVE_HDR)
+    if v == 2: d[16:WAVE_HDR] = bytes(WAVE_HDR - 16)
     return bytes(d)
 
 
@@ -257,7 +257,7 @@ def _selftest():
     chk('wave: hash and data muted, header kept', mw[:WAVE_HASH[0]] == w[:WAVE_HASH[0]] and mw[WAVE_HASH[0]:WAVE_HASH[0] + 16] == bytes(16)
         and mw[WAVE_HASH[0] + 16:WAVE_HDR] == w[WAVE_HASH[0] + 16:WAVE_HDR] and mw[WAVE_HDR:] == bytes(len(w) - WAVE_HDR))
     m2 = _mute_wave_bytes(w, 2)
-    chk('wave: mute 2 zeroes the whole section', m2 == bytes(len(w))
+    chk('wave: mute 2 also zeroes the FSB4 / sample header, keeps the pre-header', m2[:16] == w[:16] and m2[16:] == bytes(len(w) - 16)
         and _mute_wave_bytes(m2, 2) == m2 and wave_header_md5(w) == wave_header_md5(bytes(w[:WAVE_HASH[0]]) + b'x' * 16 + w[WAVE_HASH[0] + 16:]))
     chk('wave: FSB-order SNR of the encode (slow start from index 0) > 15 dB', _wave_pcm_snr(w, pcm[:, 0]) > 15)
     print('selftest: %d / %d ok' % (sum(ok), len(ok)))

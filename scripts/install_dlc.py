@@ -267,16 +267,19 @@ def swap_aux(raw_be):
 
 
 def swapmix_aux(raw_be):
-    """'swapmix' (issue #106): the DRM header in PC byte order, then the sections of swap_aux() once more, every 32-bit
-    word byte-swapped when it looks like a float (exponent 101..159), a small integer (< 0x10000) or -1, else its two
-    16-bit halves swapped: structures that mix 16- and 32-bit fields come out closer than either plain swap. The same
-    on every PC."""
+    """'swapmix' (issue #106): the DRM header in PC byte order, the header of each Wave section as the kit mutes it, then
+    the sections of swap_aux() once more, every 32-bit word byte-swapped when it looks like a float (exponent 101..159),
+    a small integer (< 0x10000) or -1, else its two 16-bit halves swapped: structures that mix 16- and 32-bit fields
+    come out closer than either plain swap. The same on every PC."""
     import numpy as np
     ver, namesz, padsz, u0, u1, ns = struct.unpack('>6i', raw_be[:24])       # first the DRM header in PC byte order
     out = bytearray(struct.pack('<6i', ver, namesz, padsz, u0, u1, ns))
     for k in range(ns): out += struct.pack('<iBBHIII', *struct.unpack('>iBBHIII', raw_be[24 + 20 * k:44 + 20 * k]))
     out += raw_be[24 + 20 * ns:24 + 20 * ns + namesz + padsz]
     for typ, sid, rel, data in drm_parts(raw_be, 'be')[1]:
+        if typ == 6 and len(data) >= 16:                   # Wave: the PC pre-header (wave_convert.build_pc_wave) and the
+            rate, z, pre2, pre3 = struct.unpack('>IIII', data[:16])         # header muted by audio_fill (mute 2)
+            out += struct.pack('<IIII', rate, 0, pre2, pre3) + bytes(16 + 0x30 + 0x50 - 16)
         if typ in SWAP_SKIP or not data: continue
         n = len(data) // 4 * 4; a = np.frombuffer(data[:n], '>u4'); e = (a >> 23) & 0xff
         w32 = ((e > 100) & (e < 160)) | (a < 0x10000) | (a == 0xffffffff)

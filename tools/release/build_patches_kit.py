@@ -97,7 +97,7 @@ def job_key(job):
     """key of one file's job: its baseline row, the source of the exe-free inputs, the PC extra parts and the PC index"""
     r, B, OUT, dirs, pcidx, extra = job
     k = [CACHE_VER, CONV, r, os.path.basename(B), os.path.basename(pcidx or ''), extra]
-    if audio_candidate(r['rel'], B): k.append(['audio', 4 if r['rel'].lower().endswith('.drm') else 2])          # only these keys change: the other cached patches stay valid
+    if audio_candidate(r['rel'], B): k.append(['audio', 5 if r['rel'].lower().endswith('.drm') else 2])          # only these keys change: the other cached patches stay valid
     if mulconv_candidate(r['rel']): k.append(['mulconv', 1])
     if r['rel'].lower().endswith('.drm'): k.append(['swap-shd-xtex', 2, SWAP, SHD, XTEX, 'pcshd', 1, PCSHD, PCSHD_K, 'swapmix', 2, 'pcsec-heads', 2, 'pcshd-ab', 1])
     if r['rel'].lower().startswith('local/locals.bin_'): k.append(['loc', 1, LOC])
@@ -408,7 +408,7 @@ def audio_entry(e, r, tb, new, sb, dirs):
     if e['mode'] == 'cdrm':
         pairs, st = AF.wave_plan(new, I.cdrm_decode(sb, 'be'))
         if not pairs: return new
-        muted = AF.mute_waves(new, pairs, 2)                   # mute 2: the whole section header too (no sample names in the kit)
+        muted = AF.mute_waves(new, pairs, 2)                   # mute 2: the FSB4 / sample header too (no sample names in the kit)
         pw = AF.waves(new, 'le')
         e['aux'].append('audio')
         e['audio'] = dict(kind='wave', muted_md5=hashlib.md5(muted).hexdigest(), waves=pairs, stats=st, mute=2,

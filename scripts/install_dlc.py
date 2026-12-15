@@ -392,7 +392,7 @@ def fill_audio(entry, patched, src_bytes, arcs):
             x = q['xbox']; xd = arcs[x['archive']].read(x['name'], x['spec']) if x['archive'] in arcs else None
             if xd is None or md5(xd) != x['md5']:
                 return None, 'Xbox audio %s in %s %s' % (x['name'], x['archive'], 'missing' if xd is None else 'has a different MD5')
-            out, snr = AF.fill_mul(patched, xd); ref = q['snr']
+            out, snr = AF.fill_mul(patched, xd, threads=_W.get('threads', 1)); ref = q['snr']
         else:
             out, snr = AF.fill_waves(patched, cdrm_decode(src_bytes, 'be'), q['waves']); ref = [w[2] for w in q['waves']]
     except (ValueError, OSError) as e:
@@ -467,12 +467,56 @@ def finish(entry, new):
     return (new, 'exact') if md5(new) == entry['md5'] else (None, 'result MD5 mismatch')
 
 
+# ------------------------------------------------------------------ progress
+def _cost(f):
+    """rough relative cost of a kit file (seconds on one laptop core) for the time-left estimate: the .mul audio is
+    encoded block by block (~1 ms per 64 samples per channel), a Wave costs ~0.1 s, everything else ~1 s + its size"""
+    q = f.get('audio') if 'audio' in f['aux'] else None
+    if q and q['kind'] == 'mul': return f['size'] / 36 * 1e-3
+    return 1.0 + f['size'] * 5e-8 + (0.1 * len(q['waves']) if q else 0)
+
+
+def _hms(s):
+    s = int(s); return '%d h %02d min' % (s // 3600, s // 60 % 60) if s >= 3600 else '%d min %02d s' % (s // 60, s % 60)
+
+
+class Progress:
+    """progress lines for the file phase: every 25 files, and at most every QUIET seconds while long files run, with
+    the share of the estimated work done, the time left (extrapolated from the work done so far) and the running files"""
+    QUIET = 120
+
+    def __init__(self, files, jobs):
+        self.n, self.N, self.jobs = 0, len(files), jobs
+        self.W, self.w = sum(_cost(f) for f in files) or 1.0, 0.0
+        self.t0 = self.last = time.time(); self.running = {}
+
+    def start(self, f):
+        self.running.setdefault(f['rel'], time.time())
+
+    def done(self, f):
+        self.n += 1; self.w += _cost(f); self.running.pop(f['rel'], None)
+        if self.n % 25 == 0 or self.n == self.N: self.line()
+
+    def tick(self):
+        if time.time() - self.last >= self.QUIET: self.line()
+
+    def line(self):
+        now = time.time(); el = now - self.t0; frac = self.w / self.W
+        msg = '  %d/%d files  %.0f%% of the work  %s' % (self.n, self.N, 100 * frac, _hms(el))
+        if self.n < self.N and frac >= 0.02: msg += ', about %s left' % _hms(el * (1 - frac) / frac)
+        run = sorted(self.running.items(), key=lambda kv: kv[1])[:self.jobs]
+        if run and self.n < self.N:
+            msg += '  | running: ' + ', '.join('%s (%s)' % (os.path.basename(r), _hms(now - t)) for r, t in run)
+        print(msg, flush=True); self.last = now
+
+
 # ------------------------------------------------------------------ per-file work (runs in worker processes)
 _W = {}
 
 
-def _init_worker(pack_paths, game, kit, stage, check, ffmpeg=None):
+def _init_worker(pack_paths, game, kit, stage, check, ffmpeg=None, threads=1):
     if ffmpeg: audio_tools().set_ffmpeg(ffmpeg)
+    _W['threads'] = threads                            # encode threads per worker for the .mul audio (same bytes)
     arcs = {k: Archive(q, 'be') for k, q in pack_paths.items()}
     arcs['patch.000'] = Archive(os.path.join(game, 'patch.000'), 'le')
     arcs['bigfile.000'] = Archive(os.path.join(game, 'bigfile.000'), 'le')
@@ -601,7 +645,8 @@ def main():
     ap.add_argument('--dlc1-only', action='store_true', help='UNTESTED: skip the Lara\'s Shadow files (pack11.000 not needed)')
     ap.add_argument('--credits', action='store_true', help='also build movies/credits_DLC1.bik and credits_DLC2.bik (Windows, ffmpeg + RAD Video Tools)')
     ap.add_argument('--redo-credits', action='store_true'); ap.add_argument('--rad'); ap.add_argument('--ffmpeg'); ap.add_argument('--ffprobe')
-    ap.add_argument('--jobs', '-j', type=int, default=0, help='parallel worker processes (default: CPU cores, max 8; 1 = sequential). Lower it if the PC runs out of RAM')
+    ap.add_argument('--jobs', '-j', type=int, default=0, help='parallel worker processes (default: CPU cores, max 8; 1 = sequential). Lower it if '
+                    'the PC runs out of RAM: the CPUs it leaves free encode the audio as threads (no extra RAM); the language files then use every CPU')
     ap.add_argument('--reinstall', action='store_true', help='install again even if the same build is installed and intact')
     ap.add_argument('--languages', default='EN,FR,DE,IT,ES', help='speech languages of the DLC cutscenes / voice lines to build '
                     '(when the kit lists them; default all five; the game falls back to English for the others)')
@@ -678,21 +723,27 @@ def main():
     skip = len(man['files']) - len(todo)
     jobs = a.jobs if a.jobs > 0 else min(os.cpu_count() or 1, 8)
     jobs = max(1, min(jobs, len(todo) or 1))
-    print('Processing %d files with %d worker process%s' % (len(todo), jobs, '' if jobs == 1 else 'es'), flush=True)
-    t0 = time.time(); done = 0
-    initargs = (packs, g, a.kit, stage, a.check, ffmpeg)
+    threads = max(1, (os.cpu_count() or 1) // jobs)   # CPUs the processes leave free: threads (no extra RAM)
+    print('Processing %d files with %d worker process%s%s' % (len(todo), jobs, '' if jobs == 1 else 'es',
+          ', %d audio encode threads each' % threads if threads > 1 else ''), flush=True)
+    initargs = (packs, g, a.kit, stage, a.check, ffmpeg, threads)
     order = sorted(todo, key=lambda f: (-('audio' in f['aux']), -f['size']))   # the audio encodes are the long ones: first
-    def note(r):
-        nonlocal done
-        done += 1; res[r['rel']] = r
-        if done % 25 == 0 or done == len(todo): print('  %d/%d  %.0fs' % (done, len(todo), time.time() - t0), flush=True)
+    prog = Progress(order, jobs)
+    def note(r, f):
+        res[r['rel']] = r; prog.done(f)
     if jobs == 1:
         _init_worker(*initargs)
-        for f in order: note(_process_safe(f))
+        for f in order: prog.start(f); note(_process_safe(f), f)
     else:
-        from concurrent.futures import ProcessPoolExecutor, as_completed
+        from concurrent.futures import ProcessPoolExecutor, wait, FIRST_COMPLETED
         with ProcessPoolExecutor(max_workers=jobs, initializer=_init_worker, initargs=initargs) as ex:
-            for fu in as_completed([ex.submit(_process_safe, f) for f in order]): note(fu.result())
+            futs = {ex.submit(_process_safe, f): f for f in order}; pending = set(futs)
+            while pending:
+                fin, pending = wait(pending, timeout=15, return_when=FIRST_COMPLETED)
+                for fu in fin: note(fu.result(), futs[fu])
+                for fu in pending:
+                    if fu.running(): prog.start(futs[fu])
+                prog.tick()
     written = {}; reenc = []
     for f in todo:                                         # manifest order, so messages and the record are deterministic
         r = res[f['rel']]
@@ -704,7 +755,8 @@ def main():
             if r['st'] == 'audio': reenc.append(f['rel'])
     lang_written = {}
     if langs and not bad:                                  # the language files (#142): after the plain files, same stage
-        lang_written, lbad, lsecs = build_languages(packs, stage, langs, jobs, a.check, a.dlc1_only)
+        ljobs = jobs if jobs == 1 else max(jobs, min(os.cpu_count() or 1, 8))   # these processes only encode: little RAM
+        lang_written, lbad, lsecs = build_languages(packs, stage, langs, ljobs, a.check, a.dlc1_only)
         bad += lbad
         if lang_written: print('  %d language files in %.0f s' % (len(lang_written), lsecs), flush=True)
         if not a.check: written.update(lang_written)

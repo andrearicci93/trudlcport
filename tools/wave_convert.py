@@ -53,8 +53,38 @@ def ima_encode_fsb(pcm):
     out[:, 4:] = nibs[:, 0::2] | (nibs[:, 1::2] << 4)
     return out.tobytes(), nb
 
-def build_pc_wave(pcm, rate, name=b'converted.wav', pre2=0, pre3=100, hash16=None, nsamples=None):
-    data, nb = ima_encode_fsb(pcm)
+def ima_encode_fsb_many(pcms):
+    """ima_encode_fsb of many sounds in one pass (the blocks are encoded side by side; every block depends only on
+    itself and the one before it in its own sound): [data bytes]. Faster for many short sounds."""
+    xs, first = [], []
+    for pcm in pcms:
+        pcm = np.asarray(pcm, dtype=np.int32)
+        n = len(pcm); nb = max(1, -(-n // 64))
+        x = np.empty(nb * 64, dtype=np.int32); x[:n] = pcm; x[n:] = pcm[-1] if n else 0
+        first.append(sum(len(v) for v in xs)); xs.append(x.reshape(nb, 64))
+    if not xs: return []
+    x = np.concatenate(xs)
+    idx = np.zeros(len(x), dtype=np.int32)
+    if len(x) > 1:
+        pred = x[:-1, 0].copy(); i2 = np.zeros(len(x) - 1, dtype=np.int32)
+        for j in range(1, 64):
+            pred, i2, _ = _enc_step(x[:-1, j], pred, i2)
+        idx[1:] = i2
+    idx[first] = 0                                    # the first block of every sound starts at index 0
+    pred = x[:, 0].copy()
+    out = np.zeros((len(x), 36), dtype=np.uint8)
+    p16 = pred.astype(np.int16).view(np.uint16)
+    out[:, 0] = p16 & 255; out[:, 1] = p16 >> 8; out[:, 2] = idx
+    nibs = np.zeros((len(x), 64), dtype=np.uint8)
+    for j in range(63):
+        pred, idx, nb_ = _enc_step(x[:, j + 1], pred, idx)
+        nibs[:, j] = nb_
+    out[:, 4:] = nibs[:, 0::2] | (nibs[:, 1::2] << 4)
+    return [out[a:a + len(v)].tobytes() for a, v in zip(first, xs)]
+
+def build_pc_wave(pcm, rate, name=b'converted.wav', pre2=0, pre3=100, hash16=None, nsamples=None, data=None):
+    """data: ima_encode_fsb(pcm)[0] when already encoded (ima_encode_fsb_many)"""
+    if data is None: data, nb = ima_encode_fsb(pcm)
     data += b'\0' * (-len(data) % 32)  # PC FSB data size is padded to 32 bytes (verified on base game)
     length = nsamples if nsamples is not None else len(pcm)
     if hash16 is None:

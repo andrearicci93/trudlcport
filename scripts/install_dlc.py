@@ -45,7 +45,7 @@ GOG_EXE_MD5 = '76b4da2fd9178299065bb83412f324ef'          # GOG tru.exe (no DRM)
 RAD_BINK_MD5 = '2f912c88c18c4aa65b2153339482f320'         # the game's own binkw32.dll (RAD Bink, no ASI loader)
 FORMAT = 3
 FORMATS_READ = (2, 3)                                     # format 2 = format 3 without 'pcsec'
-KNOWN_AUX = {'tex', 'pc', 'pcsec', 'img', 'conv', 'audio', 'mulconv', 'swap', 'swapmix', 'shd', 'xtex', 'loc', 'xraw', 'pcshd'}   # patch source parts this installer can build
+KNOWN_AUX = {'tex', 'pc', 'pcsec', 'img', 'conv', 'audio', 'mulconv', 'swap', 'swapmix', 'shd', 'xtex', 'loc', 'xraw', 'pcshd', 'shdr'}   # patch source parts this installer can build
 AUDIO_ZEROS = 1 << 20                                     # 'audio': zeros appended to the patch source (the muted audio is copied from them)
 
 
@@ -315,8 +315,13 @@ def shader_aux(raw_be):
     shaders by research builders over many baselines (light transplant, sampler contracts, later fixes) that cannot be
     replayed here (docs/FINDINGS.md); this generic translation is a patch source, the patch carries the difference. The
     same on every PC."""
+    return b''.join(shader_blobs(raw_be))
+
+
+def shader_blobs(raw_be):
+    """the translations of shader_aux() as a list, in the same order (also the instruction pools of 'shdr')"""
     X2S, ASM, SL, XL = shader_tools()
-    out = bytearray(); seen = set()
+    out = []; seen = set()
     for typ, sid, rel, data in drm_parts(raw_be, 'be')[1]:
         if typ != 9 or not data or data[0] != 1: continue      # kind 1: pixel shader library
         try: lib = SL.parse(data, 'be')
@@ -328,10 +333,10 @@ def shader_aux(raw_be):
             except Exception: continue
             xr = {c['name']: c['reg'] for c in xs.ctab if c['set'] == 2}
             for bv in SHD_BOOLS:
-                try: out += ASM.encode(ASM.parse_text(X2S.translate(e['blob'], lambda n, j, k: xr.get(n, 0) + j, bools=bv,
-                                                                    samp=lambda n, c: c, opts={}).text))
+                try: out.append(ASM.encode(ASM.parse_text(X2S.translate(e['blob'], lambda n, j, k: xr.get(n, 0) + j, bools=bv,
+                                                                         samp=lambda n, c: c, opts={}).text)))
                 except Exception: continue
-    return bytes(out)
+    return out
 
 
 def pcshd_aux(entry, arcs):
@@ -339,8 +344,15 @@ def pcshd_aux(entry, arcs):
     port transplanted the PC light code into its translations): entry['pcshd'] = [[archive, entry hash, spec, section
     id, entry offset, md5], ...], the blob of that shader library entry (tools/shaderlib.py layout) of that PC DRM. Only
     the locations are in the kit. Returns (bytes, None) or (None, error)."""
-    out = bytearray(); key = libs = None
-    for an, h, spec, sid, off, m in entry['pcshd']:
+    b, why = pc_shader_list(entry['pcshd'], arcs)
+    return (None, why) if b is None else (b''.join(b), None)
+
+
+def pc_shader_list(rows, arcs):
+    """the PC shader blobs of rows [[archive, entry hash, spec, section id, entry offset, md5], ...] (pcshd_aux, 'shdr'):
+    (list, None) or (None, error)"""
+    out = []; key = libs = None
+    for an, h, spec, sid, off, m in rows:
         if (an, h, spec) != key:
             a = arcs.get(an); d = a.read_hash(h, spec) if a else None
             if d is None: return None, 'PC archive entry %08x missing in %s' % (h, an)
@@ -350,6 +362,74 @@ def pcshd_aux(entry, arcs):
             n = struct.unpack_from('<I', lib, 4 + off + 4)[0]; b = lib[4 + off + 16:4 + off + 8 + n]
         if b is None or md5(b) != m:
             return None, 'shader %d+%d of PC archive entry %08x in %s differs (different game version?)' % (sid, off, h, an)
+        out.append(b)
+    return out, None
+
+
+SM3_END = 0x0000FFFF
+
+
+def sm3_instrs(blob):
+    """D3D9 shader model 3 token stream -> (version token, [instruction token tuples], index of the end token); comments
+    are instructions too"""
+    n = len(blob) // 4; t = struct.unpack('<%dI' % n, blob[:4 * n]); out = []; i = 1
+    while i < n and t[i] != SM3_END:
+        op = t[i] & 0xffff
+        ln = (t[i] >> 16) & 0x7fff if op == 0xfffe else (t[i] >> 24) & 0xf
+        out.append(t[i:i + 1 + ln]); i += 1 + ln
+    return t[0], out, i
+
+
+def shdr_blob(rec, pools):
+    """one shader of a 'shdr' recipe: rec = {v: version token, ops: [...], tail: hex}; ops: ['r', pool, index, count] (that
+    many instructions of a pool as they are), ['d', pool, index, [[token, xor], ...]] (one instruction with register
+    numbers / swizzles / write masks changed: the xor touches only those bits), ['g', hex] (port instructions stored as
+    they are: the glue the port's builders wrote between the translated and the PC code)"""
+    toks = [rec['v']]
+    for op in rec['ops']:
+        if op[0] == 'r': toks += [x for k in range(op[3]) for x in pools[op[1]][op[2] + k]]
+        elif op[0] == 'd':
+            ins = list(pools[op[1]][op[2]])
+            for k, x in op[3]: ins[k] ^= x
+            toks += ins
+        else: toks += struct.unpack('<%dI' % (len(op[1]) // 8), bytes.fromhex(op[1]))
+    toks.append(SM3_END)
+    return struct.pack('<%dI' % len(toks), *toks) + bytes.fromhex(rec.get('tail', ''))
+
+
+def shdr_hash(blob, salt):
+    """work/ws/shader4/f4_build.py make_hash: the entry hash the port's builders gave a shader"""
+    return hashlib.blake2b(b'TRU-DLC1-xenos2sm3|%d|' % salt + blob, digest_size=8).digest()
+
+
+def shdr_lib(q, pools):
+    """one shader library section (tools/shaderlib.py layout) from its 'shdr' recipe: q = {kind, slots (entry index or
+    -1), entries: [{junk, add (entry size - blob length), salt or hash, rec}], ds (dataSize - length after it)}; each
+    shader rebuilt is appended to pools"""
+    n = len(q['slots']); tb = 4 * n; body = bytearray(); offs = []
+    for e in q['entries']:
+        b = shdr_blob(e['rec'], pools)
+        h = bytes.fromhex(e['hash']) if 'hash' in e else shdr_hash(b, e['salt'])
+        offs.append(8 + tb + len(body)); body += struct.pack('<II', e['junk'], len(b) + e['add']) + h + b
+        pools.append(sm3_instrs(b)[1])                 # the next shaders may take instructions from this one
+    slots = [0xffffffff if k < 0 else offs[k] for k in q['slots']]
+    return bytes([q['kind'], 0, 0, 0]) + struct.pack('<II', tb, 8 + tb + len(body) + q['ds']) + struct.pack('<%dI' % n, *slots) + bytes(body)
+
+
+def shdr_aux(entry, arcs, raw_be):
+    """'shdr' (issue #106): the port's shader libraries of the DRM rebuilt exactly on this PC from recipes:
+    entry['shdr'] = {pc: [PC shader rows as in 'pcshd'], md5: [per library], libs: [shdr_lib() recipes]}; the
+    instruction pools are the Xbox pixel shaders of the source DRM translated as for 'shd' (shader_blobs), then the
+    listed PC shaders. Returns (bytes, None) or (None, error)."""
+    q = entry['shdr']
+    pcb, why = pc_shader_list(q['pc'], arcs)
+    if pcb is None: return None, why
+    pools = [sm3_instrs(b)[1] for b in shader_blobs(raw_be) + pcb]
+    out = bytearray()
+    for k, lq in enumerate(q['libs']):
+        try: b = shdr_lib(lq, pools)
+        except (IndexError, struct.error) as e: return None, 'shader library %d: recipe does not fit the translation (%s)' % (lq['sid'], e)
+        if md5(b) != lq['md5']: return None, 'shader library %d: rebuilt bytes differ (translator or numpy difference?)' % lq['sid']
         out += b
     return bytes(out), None
 
@@ -497,13 +577,13 @@ def conversions(entry, arcs, src_bytes=None):
     """Install-time conversions of the player's own Xbox files that join the patch source (issue #106 steps 3 and 4):
     'img': entry['img'] = {archive, name, spec, md5}, that Xbox '!WAR' image converted to the PC layout (image_convert.py);
     'conv': section_aux() of the source DRM (src_bytes); 'swap': swap_aux(), 'swapmix': swapmix_aux(), 'shd':
-    shader_aux(), 'xtex': xtex_aux() of the source DRM; 'pcshd': pcshd_aux(), PC pixel shaders; 'xraw': entry['xraw'] =
+    shader_aux(), 'xtex': xtex_aux() of the source DRM; 'pcshd': pcshd_aux(), PC pixel shaders; 'shdr': shdr_aux(), the port's shader libraries rebuilt; 'xraw': entry['xraw'] =
     [{archive, name, spec, md5, op raw|swap32}, ...], Xbox files of the packs (object / unit lists) as they are or 32-bit
     swapped; 'loc': loc_build(), a language table of locals.bin; 'mulconv': entry['mulconv'] = {archive, name, spec,
     md5}, a cutscene .mul converted to a silent PC container (tools/lang_variants_build.stub_of: mul_convert.convert with
     the pinned unit ids of #142). Returns (bytes, None) or (None, error). The kit builder calls the very same function."""
     out = bytearray()
-    raw = cdrm_decode(src_bytes, 'be') if any(k in entry['aux'] for k in ('conv', 'swap', 'swapmix', 'shd', 'xtex')) else None
+    raw = cdrm_decode(src_bytes, 'be') if any(k in entry['aux'] for k in ('conv', 'swap', 'swapmix', 'shd', 'xtex', 'shdr')) else None
     try:
         if 'conv' in entry['aux']: out += section_aux(raw)
         if 'swap' in entry['aux']: out += swap_aux(raw)
@@ -516,6 +596,11 @@ def conversions(entry, arcs, src_bytes=None):
         out += b
     if 'pcshd' in entry['aux']:
         b, why = pcshd_aux(entry, arcs)
+        if b is None: return None, why
+        out += b
+    if 'shdr' in entry['aux']:
+        try: b, why = shdr_aux(entry, arcs, raw)
+        except RuntimeError as e: return None, str(e)
         if b is None: return None, why
         out += b
     if 'mulconv' in entry['aux']:                          # a cutscene .mul: its Xbox record as a silent PC container
@@ -627,7 +712,7 @@ def build_old(entry, src_bytes, pc_bytes, pcsec_bytes=None, conv_bytes=None):
     else:
         old = bytearray(src_bytes)
         if 'pc' in entry['aux'] and pc_bytes is not None: old += pc_bytes
-    if any(k in entry['aux'] for k in ('img', 'conv', 'mulconv', 'swap', 'swapmix', 'shd', 'xtex', 'loc', 'xraw', 'pcshd')):
+    if any(k in entry['aux'] for k in ('img', 'conv', 'mulconv', 'swap', 'swapmix', 'shd', 'xtex', 'loc', 'xraw', 'pcshd', 'shdr')):
         if conv_bytes is None: raise ValueError('%s: install-time conversions not made' % entry['rel'])
         old += conv_bytes
     if 'pcsec' in entry['aux']:

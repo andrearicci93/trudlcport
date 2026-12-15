@@ -390,11 +390,14 @@ def main():
         rows.append(dict(rel=e['rel'], new=r['new'], extra=r['extra_bytes'], diff_nonzero=r['diff_nonzero'], patch=r['patch'], pcsec=pcs,
                          extra_pct=100.0 * r['extra_bytes'] / max(1, r['new']), new_pct=100.0 * lit / max(1, r['new'])))
         b = by[ext]; b[0] += r['new']; b[1] += r['extra_bytes']; b[2] += r['diff_nonzero']; b[3] += 1; b[4] += pcs
+    import shader_recipe as SR                             # 'shdr': port instructions the recipes store as they are
+    glue = {e['rel']: SR.glue_bytes(e['shdr']) for e in pent if e.get('shdr')}
     T = sum(r['new'] for r in rows); X = sum(r['extra'] for r in rows); Z = sum(r['diff_nonzero'] for r in rows)
     PCS = sum(r['pcsec'] for r in rows)
     print('kit %s (format %s)  files %d  output bytes %d' % (man.get('build'), man.get('format'), len(rows), T))
     print('  literal share (EXTRA, carried in the patches): %d = %.2f%%' % (X, 100.0 * X / T))
     print('  non-zero DIFF bytes (delta against the source): %d = %.2f%%' % (Z, 100.0 * Z / T))
+    if glue: print('  shader glue stored in the recipes (shdr, counted as literal by the gate): %d bytes in %d files' % (sum(glue.values()), len(glue)))
     print('  PC-copy source (sections read from the user\'s PC archives, referenced only): %d = %.2f%% (%d files)' % (
         PCS, 100.0 * PCS / T, sum(1 for r in rows if r['pcsec'])))
     print('\nby extension: n  MB_output  %extra  %delta  %pc-copy')
@@ -403,7 +406,7 @@ def main():
     print('\nmost literal (extra%):')
     for r in sorted(rows, key=lambda r: -r['extra'])[:a.top]:
         print('  %6.1f%%  %10d  %s' % (r['extra_pct'], r['extra'], r['rel']))
-    out = dict(total=T, extra=X, diff_nonzero=Z, pcsec=PCS, rows=rows)
+    out = dict(total=T, extra=X, diff_nonzero=Z, pcsec=PCS, rows=rows, shader_glue=sum(glue.values()))
     if a.baseline:
         det = {}
         bt = by_section_type(a.baseline, [e for e in pent if e['rel'] != 'tru.exe'], a.kit, det)
@@ -418,6 +421,8 @@ def main():
         out['by_type'] = {k: v for k, v in bt.items()}
         for r in rows:                                     # the exe patch (port code) is a part of its own
             if r['rel'] == 'tru.exe' and r['extra']: det[('tru.exe', 'f', 0)] = ['.exe', -1, r['new'], r['extra']]
+        for rel, g in glue.items():                        # stored shader glue: a part of its own (part g)
+            if g: det[(rel, 'g', 0)] = ['shaderglue', -1, g, g]
     lit_fail = False
     if a.allowlist:
         if not a.baseline: sys.exit('--allowlist needs --baseline')

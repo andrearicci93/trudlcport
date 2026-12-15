@@ -259,6 +259,7 @@ def main():
     ap.add_argument('--xbox-tu', help='optional: the Xbox TitleUpdate.000 (or its folder), for the kit builder and the install test')
     ap.add_argument('--out'); ap.add_argument('--jobs', default='auto', help='worker processes of every parallel step, or auto (default)')
     ap.add_argument('--keep-game', action='store_true'); ap.add_argument('--no-zip', action='store_true')
+    ap.add_argument('--no-install-test', action='store_true', help='stop after the gates (the install test runs elsewhere)')
     ap.add_argument('--copy-manifest', action='store_true')
     ap.add_argument('--allowlist', default=os.path.join(T, 'docs', 'data', 'kit_literal_allowlist.tsv'),
                     help='literal gate (issue #106 step 7): the literal bytes the kit may carry, each kind with its reason')
@@ -305,7 +306,8 @@ def main():
     if rc: sys.exit('STOP: PC-literal gate failed after %d feedback passes (logs 4*_audit.txt)' % FEEDBACK_PASSES)
     kit_gate(kit, logs)                            # again on the manifest the feedback passes rewrote
     literal_gate(kit, a, B, logs)
-    install_test(a, B, kit, logs)
+    if a.no_install_test: print('  install test skipped (--no-install-test): run it on another machine with --resume')
+    else: install_test(a, B, kit, logs)
     if not a.no_zip:
         z = os.path.join(a.out, 'trudlcport-kit-%s.zip' % build.split('_')[0])
         with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED) as f:

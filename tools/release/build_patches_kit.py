@@ -325,11 +325,11 @@ def loc_plan(rel, tb, dirs):
     for an in [x for x in reversed(xs) if x in I.OPTIONAL_ARCHIVES] + ['patch.000'] + [x for x in reversed(xs) if x not in I.OPTIONAL_ARCHIVES]:
         # pack11 wins, then pack10, then the PC table's other ids, then the optional pack1 / pack2
         for x, v in enumerate(tabs[an][1]):
-            exact[v] = (an, x); flat.setdefault(an, {}).setdefault(v.replace(b'\n', b' '), x)
+            exact[v] = (an, x); flat.setdefault(an, {}).setdefault(v.replace(b'\n', b' ').strip(), x)   # wrap drops end blanks
     def source(v):
         if v in exact: return list(exact[v]) + [0, False]
         for an in xs:
-            x = flat.get(an, {}).get(v.replace(b'\n', b' '))
+            x = flat.get(an, {}).get(v.replace(b'\n', b' ').strip())
             if x is None: continue
             for w in range(20, 121):
                 for rw in (False, True):
@@ -465,6 +465,10 @@ def work(job):
                 if need:                                       # without them: the rows left out (install_dlc.fallback)
                     fb, why = I.loc_build(e, arcs(dirs), skip=set(need))
                     if fb is None: raise RuntimeError('%s: fallback: %s' % (rel, why))
+                    ids = {x[0] for x in q['ids'] + q['append'] if x[1] in need}   # the fallback has no patch: it may differ
+                    fs, bs = I.loc_parse(fb, 'le')[1], I.loc_parse(tb, 'le')[1]     # from the baseline in these ids only
+                    bad = [i for i in range(len(bs)) if fs[i] != bs[i] and i not in ids]
+                    if bad: raise RuntimeError('%s: fallback differs from the baseline in ids %s (not from optional sources)' % (rel, bad[:10]))
                     e['fallback'] = dict(kind='loc', needs=need, md5=hashlib.md5(fb).hexdigest())
     if LOC and r['source']['kind'] == 'pc' and tb[:4] != b'CDRM' and 'pc-w' in r['source']['name']:
         xn = r['source']['name'].replace('pc-w', 'xenon-w'); q = []     # the same file in the Xbox packs (object / unit lists)

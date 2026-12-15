@@ -20,3 +20,4 @@ tr8/pc-w/objlist.dat	f	.dat	*	443	PORT: unit ids of the port's binary object lis
 *.mul	f	.mul	*	380	PORT: 2-byte block-size words of .mul headers the port's converter wrote, not covered by the muted audio or the Xbox record
 *	r	reloc:*	*	348	PORT: relocation table entries the port changed (objects, data tables, scripts, meshes)
 *	d	rendermesh	*	114	PORT: render mesh bytes the install-time mesh conversion ('conv') does not give
+*	g	shaderglue	*	60000	PROVISIONAL (ceiling set after the first kit): instructions of the port's shader libraries that the 'shdr' recipes store as they are (found in no Xbox translation, PC shader or earlier rebuilt shader of the DRM), and entry hashes make_hash cannot recompute

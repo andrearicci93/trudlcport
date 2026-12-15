@@ -180,16 +180,72 @@ def pc_sections(entry, arcs):
         a = arcs.get(g['archive'])
         d = a.read_hash(g['hash'], g['spec']) if a else None
         if d is None: return None, 'PC archive entry %08x missing in %s' % (g['hash'], g['archive'])
-        raw = cdrm_decode(d, 'le'); head = secs = None
-        for part, i, size, h in g['parts']:
-            if part == 's': b = raw[i:i + size]              # a byte range of the entry (decompressed if CDRM), i = offset
-            else:
-                if head is None: head, secs = drm_parts(raw, 'le')
-                b = head if part == 'h' else (secs[i][2 if part == 'r' else 3] if i < len(secs) else None)
-            if b is None or len(b) != size or md5(b) != h:
-                return None, 'part %s%d of PC archive entry %08x in %s differs (different game version?)' % (part, i, g['hash'], g['archive'])
-            out += b
+        got, bad = _pc_parts(LazyCdrm(d), g['parts'])         # only the blocks the parts need
+        if got is None: got, bad = _pc_parts(cdrm_decode(d, 'le'), g['parts'])   # the whole entry, as before
+        if got is None:
+            return None, 'part %s of PC archive entry %08x in %s differs (different game version?)' % (bad, g['hash'], g['archive'])
+        out += got
     return bytes(out), None
+
+
+def _pc_parts(raw, parts):
+    """the listed parts of a decompressed DRM (bytes or LazyCdrm), md5-checked: (bytes, None) or (None, first bad part)"""
+    out = bytearray(); head = secs = None
+    for part, i, size, h in parts:
+        if part == 's': b = raw[i:i + size]                  # a byte range of the entry (decompressed if CDRM), i = offset
+        else:
+            if head is None: head, secs = drm_part_spans(raw)
+            if part == 'h': b = raw[:head]
+            else: b = raw[slice(*secs[i][0 if part == 'r' else 1])] if i < len(secs) else None
+        if b is None or len(b) != size or md5(b) != h: return None, '%s%d' % (part, i)
+        out += b
+    return bytes(out), None
+
+
+def drm_part_spans(raw):
+    """drm_parts as spans: (header length, [((relocation start, end), (data start, end)), ...]) of a little-endian DRM"""
+    ver, namesz, padsz, u0, u1, n = struct.unpack('<iiiiii', raw[:24])
+    tab = raw[24:24 + 20 * n]; secs = []
+    p = 24 + 20 * n + namesz + padsz; head = p
+    for k in range(n):
+        size, typ, pad, vid, packed, sid, spec = struct.unpack('<iBBHIII', tab[20 * k:20 * k + 20])
+        rel = packed >> 8; secs.append(((p, p + rel), (p + rel, p + rel + size))); p += rel + size
+    return head, secs
+
+
+class LazyCdrm:
+    """a PC CDRM entry decompressed block by block when sliced (pc_sections needs a few sections of big DRMs; whole
+    entries are ~80 times more bytes). Slices read like slices of cdrm_decode(d, 'le'), assuming every zlib block
+    inflates to the size its header gives; pc_sections checks every part by md5 and decodes the whole entry if not."""
+    def __init__(self, d):
+        self.d, self.blocks, self.cache = d, [], {}
+        if d[:4] != b'CDRM': self.blocks = [(0, len(d), None, 0, len(d))]; self.n = len(d); return
+        n, = struct.unpack('<I', d[8:12]); pos = (16 + 8 * n + 15) & ~15; a = 0
+        for i in range(n):
+            u, c = struct.unpack('<II', d[16 + 8 * i:24 + 8 * i])
+            size = u >> 8 if (u & 0xff) == 2 else c
+            self.blocks.append((a, a + size, (u & 0xff) == 2, pos, c)); a += size; pos = (pos + c + 15) & ~15
+        self.n = a
+        self.starts = [b[0] for b in self.blocks]
+
+    def _block(self, k):
+        if k not in self.cache:
+            a, e, z, pos, c = self.blocks[k]; blk = self.d[pos:pos + c]
+            self.cache[k] = zlib.decompress(blk) if z else blk
+        return self.cache[k]
+
+    def __len__(self): return self.n
+
+    def __getitem__(self, s):
+        if not isinstance(s, slice) or s.step not in (None, 1): raise TypeError('LazyCdrm: plain slices only')
+        a, e, _ = s.indices(self.n)
+        if a >= e: return b''
+        if len(self.blocks) == 1 and self.blocks[0][2] is None: return self.d[a:e]
+        import bisect
+        k = bisect.bisect_right(self.starts, a) - 1; out = bytearray()
+        while k < len(self.blocks) and self.blocks[k][0] < e:
+            b0 = self.blocks[k][0]; out += self._block(k)[max(a - b0, 0):e - b0]; k += 1
+        return bytes(out)
 
 
 CONV_TYPES = (2, 12)                                      # 'conv': animation, render mesh / terrain
@@ -380,6 +436,10 @@ def audio_tools():
     return _CONV['audio']
 
 
+AUDIO_ZLIB_LEVEL = 6     # a DRM whose audio bytes differ from the reference cannot match its md5 at level 9 either:
+                         # level 6 is ~3x faster for +0.5 % size (zlib, the game reads any level)
+
+
 def fill_audio(entry, patched, src_bytes, arcs):
     """'audio' (issue #106 step 2): the patch gives the file with its audio muted (checked by MD5); the audio is decoded
     from the player's Xbox record with ffmpeg and encoded here. Returns (bytes, status): 'exact' (the reference MD5),
@@ -392,7 +452,7 @@ def fill_audio(entry, patched, src_bytes, arcs):
             x = q['xbox']; xd = arcs[x['archive']].read(x['name'], x['spec']) if x['archive'] in arcs else None
             if xd is None or md5(xd) != x['md5']:
                 return None, 'Xbox audio %s in %s %s' % (x['name'], x['archive'], 'missing' if xd is None else 'has a different MD5')
-            out, snr = AF.fill_mul(patched, xd); ref = q['snr']
+            out, snr = AF.fill_mul(patched, xd, threads=_W.get('threads', 1)); ref = q['snr']
         else:
             out, snr = AF.fill_waves(patched, cdrm_decode(src_bytes, 'be'), q['waves']); ref = [w[2] for w in q['waves']]
     except (ValueError, OSError) as e:
@@ -402,8 +462,8 @@ def fill_audio(entry, patched, src_bytes, arcs):
         return None, 'audio quality below the kit (%s %d: %s dB, kit %s dB): a different ffmpeg? Please report its version.' % (
             'channel' if q['kind'] == 'mul' else 'Wave', bad[0], snr[bad[0]], ref[bad[0]])
     if entry['mode'] == 'cdrm':
+        if md5(out) != entry['raw_md5']: return cdrm_encode(out, level=AUDIO_ZLIB_LEVEL), 'audio'
         enc = cdrm_encode(out)
-        if md5(out) != entry['raw_md5']: return enc, 'audio'
         return enc, 'exact' if md5(enc) == entry['md5'] else 'equivalent'
     return out, 'exact' if md5(out) == entry['md5'] else 'audio'
 
@@ -467,12 +527,60 @@ def finish(entry, new):
     return (new, 'exact') if md5(new) == entry['md5'] else (None, 'result MD5 mismatch')
 
 
+# ------------------------------------------------------------------ progress
+def _cost(f):
+    """rough relative cost of a kit file (seconds on one laptop core) for the time-left estimate: the .mul audio is
+    encoded block by block (~1 ms per 64 samples per channel), a DRM costs ~2 s per MB (textures, shaders, zlib) and
+    ~0.04 s per Wave, everything else ~1 s"""
+    q = f.get('audio') if 'audio' in f['aux'] else None
+    if q and q['kind'] == 'mul': return f['size'] / 36 * 1e-3
+    return 1.0 + f['size'] * 2e-6 + (0.04 * len(q['waves']) if q else 0)
+
+
+def _hms(s):
+    s = int(s); return '%d h %02d min' % (s // 3600, s // 60 % 60) if s >= 3600 else '%d min %02d s' % (s // 60, s % 60)
+
+
+class Progress:
+    """progress lines for the file phase: every 25 files, and at most every QUIET seconds while long files run, with
+    the share of the estimated work done, the time left (extrapolated from the work done so far) and the running files
+    (since they were handed to a process: one file per process may still wait in its queue)"""
+    QUIET = 120
+
+    def __init__(self, files, jobs):
+        self.n, self.N, self.jobs = 0, len(files), jobs
+        self.W, self.w = sum(_cost(f) for f in files) or 1.0, 0.0
+        self.t0 = self.last = time.time(); self.running = {}
+
+    def start(self, f):
+        self.running.setdefault(f['rel'], (time.time(), _cost(f)))
+
+    def done(self, f):
+        self.n += 1; self.w += _cost(f); self.running.pop(f['rel'], None)
+        if self.n % 25 == 0 or self.n == self.N: self.line()
+
+    def tick(self):
+        if time.time() - self.last >= self.QUIET: self.line()
+
+    def line(self):
+        now = time.time(); el = now - self.t0; rate = self.w / el / self.jobs   # work per second and process
+        part = sum(c * min(0.9, (now - t) * rate / c) for t, c in self.running.values()) if self.w else 0.0
+        frac = (self.w + part) / self.W                                       # running files count with their share
+        msg = '  %d/%d files  %.0f%% of the work  %s' % (self.n, self.N, 100 * frac, _hms(el))
+        if self.n < self.N and frac >= 0.02: msg += ', about %s left' % _hms(el * (1 - frac) / frac)
+        run = sorted(self.running.items(), key=lambda kv: kv[1])[:self.jobs]
+        if run and self.n < self.N:
+            msg += '  | running: ' + ', '.join('%s (%s)' % (os.path.basename(r), _hms(now - t)) for r, (t, c) in run)
+        print(msg, flush=True); self.last = now
+
+
 # ------------------------------------------------------------------ per-file work (runs in worker processes)
 _W = {}
 
 
-def _init_worker(pack_paths, game, kit, stage, check, ffmpeg=None):
+def _init_worker(pack_paths, game, kit, stage, check, ffmpeg=None, threads=1):
     if ffmpeg: audio_tools().set_ffmpeg(ffmpeg)
+    _W['threads'] = threads                            # encode threads per worker for the .mul audio (same bytes)
     arcs = {k: Archive(q, 'be') for k, q in pack_paths.items()}
     arcs['patch.000'] = Archive(os.path.join(game, 'patch.000'), 'le')
     arcs['bigfile.000'] = Archive(os.path.join(game, 'bigfile.000'), 'le')
@@ -601,7 +709,8 @@ def main():
     ap.add_argument('--dlc1-only', action='store_true', help='UNTESTED: skip the Lara\'s Shadow files (pack11.000 not needed)')
     ap.add_argument('--credits', action='store_true', help='also build movies/credits_DLC1.bik and credits_DLC2.bik (Windows, ffmpeg + RAD Video Tools)')
     ap.add_argument('--redo-credits', action='store_true'); ap.add_argument('--rad'); ap.add_argument('--ffmpeg'); ap.add_argument('--ffprobe')
-    ap.add_argument('--jobs', '-j', type=int, default=0, help='parallel worker processes (default: CPU cores, max 8; 1 = sequential). Lower it if the PC runs out of RAM')
+    ap.add_argument('--jobs', '-j', type=int, default=0, help='parallel worker processes (default: CPU cores, max 8; 1 = sequential). Lower it if '
+                    'the PC runs out of RAM: the CPUs it leaves free encode the audio as threads (no extra RAM); the language files then use every CPU')
     ap.add_argument('--reinstall', action='store_true', help='install again even if the same build is installed and intact')
     ap.add_argument('--languages', default='EN,FR,DE,IT,ES', help='speech languages of the DLC cutscenes / voice lines to build '
                     '(when the kit lists them; default all five; the game falls back to English for the others)')
@@ -678,21 +787,27 @@ def main():
     skip = len(man['files']) - len(todo)
     jobs = a.jobs if a.jobs > 0 else min(os.cpu_count() or 1, 8)
     jobs = max(1, min(jobs, len(todo) or 1))
-    print('Processing %d files with %d worker process%s' % (len(todo), jobs, '' if jobs == 1 else 'es'), flush=True)
-    t0 = time.time(); done = 0
-    initargs = (packs, g, a.kit, stage, a.check, ffmpeg)
+    threads = max(1, (os.cpu_count() or 1) // jobs)   # CPUs the processes leave free: threads (no extra RAM)
+    print('Processing %d files with %d worker process%s%s' % (len(todo), jobs, '' if jobs == 1 else 'es',
+          ', %d audio encode threads each' % threads if threads > 1 else ''), flush=True)
+    initargs = (packs, g, a.kit, stage, a.check, ffmpeg, threads)
     order = sorted(todo, key=lambda f: (-('audio' in f['aux']), -f['size']))   # the audio encodes are the long ones: first
-    def note(r):
-        nonlocal done
-        done += 1; res[r['rel']] = r
-        if done % 25 == 0 or done == len(todo): print('  %d/%d  %.0fs' % (done, len(todo), time.time() - t0), flush=True)
+    prog = Progress(order, jobs)
+    def note(r, f):
+        res[r['rel']] = r; prog.done(f)
     if jobs == 1:
         _init_worker(*initargs)
-        for f in order: note(_process_safe(f))
+        for f in order: prog.start(f); note(_process_safe(f), f)
     else:
-        from concurrent.futures import ProcessPoolExecutor, as_completed
+        from concurrent.futures import ProcessPoolExecutor, wait, FIRST_COMPLETED
         with ProcessPoolExecutor(max_workers=jobs, initializer=_init_worker, initargs=initargs) as ex:
-            for fu in as_completed([ex.submit(_process_safe, f) for f in order]): note(fu.result())
+            futs = {ex.submit(_process_safe, f): f for f in order}; pending = set(futs)
+            while pending:
+                fin, pending = wait(pending, timeout=15, return_when=FIRST_COMPLETED)
+                for fu in fin: note(fu.result(), futs[fu])
+                for fu in pending:
+                    if fu.running(): prog.start(futs[fu])
+                prog.tick()
     written = {}; reenc = []
     for f in todo:                                         # manifest order, so messages and the record are deterministic
         r = res[f['rel']]
@@ -704,7 +819,8 @@ def main():
             if r['st'] == 'audio': reenc.append(f['rel'])
     lang_written = {}
     if langs and not bad:                                  # the language files (#142): after the plain files, same stage
-        lang_written, lbad, lsecs = build_languages(packs, stage, langs, jobs, a.check, a.dlc1_only)
+        ljobs = jobs if jobs == 1 else max(jobs, min(os.cpu_count() or 1, 8))   # these processes only encode: little RAM
+        lang_written, lbad, lsecs = build_languages(packs, stage, langs, ljobs, a.check, a.dlc1_only)
         bad += lbad
         if lang_written: print('  %d language files in %.0f s' % (len(lang_written), lsecs), flush=True)
         if not a.check: written.update(lang_written)

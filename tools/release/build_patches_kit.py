@@ -69,7 +69,10 @@ AUDIO = not os.environ.get('TRU_KIT_NO_AUDIO')                 # --no-audio (set
 SWAP = not os.environ.get('TRU_KIT_NO_SWAP')                   # --no-swap / --no-shd / --no-xtex: comparisons only
 SHD = not os.environ.get('TRU_KIT_NO_SHD')
 XTEX = not os.environ.get('TRU_KIT_NO_XTEX')
-CACHE_VER = 3                                                  # bump when work() writes other bytes for the same inputs
+LOC = not os.environ.get('TRU_KIT_NO_LOC')
+PCSHD = not os.environ.get('TRU_KIT_NO_PCSHD')
+PCSHD_K = 3                                                    # donors per shader of a port library
+CACHE_VER = 4                                                  # bump when work() writes other bytes for the same inputs
 _AF = []
 
 
@@ -94,9 +97,11 @@ def job_key(job):
     """key of one file's job: its baseline row, the source of the exe-free inputs, the PC extra parts and the PC index"""
     r, B, OUT, dirs, pcidx, extra = job
     k = [CACHE_VER, CONV, r, os.path.basename(B), os.path.basename(pcidx or ''), extra]
-    if audio_candidate(r['rel'], B): k.append(['audio', 2])          # only these keys change: the other cached patches stay valid
+    if audio_candidate(r['rel'], B): k.append(['audio', 5 if r['rel'].lower().endswith('.drm') else 2])          # only these keys change: the other cached patches stay valid
     if mulconv_candidate(r['rel']): k.append(['mulconv', 1])
-    if r['rel'].lower().endswith('.drm'): k.append(['swap-shd-xtex', 1, SWAP, SHD, XTEX])   # #106 steps 6 / 7
+    if r['rel'].lower().endswith('.drm'): k.append(['swap-shd-xtex', 2, SWAP, SHD, XTEX, 'pcshd', 1, PCSHD, PCSHD_K, 'swapmix', 2, 'pcsec-heads', 2, 'pcshd-ab', 1])
+    if r['rel'].lower().startswith('local/locals.bin_'): k.append(['loc', 1, LOC])
+    elif r['source'] and r['source']['kind'] == 'pc' and not r['rel'].lower().endswith('.drm'): k.append(['xraw', 1, LOC])
     return hashlib.md5(json.dumps(k, sort_keys=True).encode()).hexdigest()
 
 
@@ -136,13 +141,15 @@ def conv_md5s(raw_be):
 
 
 def xbox_tex_index(dirs, cache_dir):
-    """{texture section id: [[archive, entry hash, spec], ...]} of every DRM in the kit's Xbox packs (pack11 first), as
-    a JSON file in cache_dir (game-derived metadata, next to the kit), reused while the packs' sizes and mtimes match"""
+    """{'sid': {texture section id: [[archive, entry hash, spec], ...]}, 'conv': {md5 of its tex_convert output: [archive,
+    entry hash, spec, section id]}} of every DRM in the kit's Xbox packs (pack11 first), as a JSON file in cache_dir
+    (game-derived metadata, next to the kit), reused while the packs' sizes and mtimes match"""
+    import tex_convert as TC
     packs = [(n, q) for n, q, e in M.archive_paths(*dirs) if e == 'be']
     key = hashlib.md5(json.dumps([(n, os.path.getsize(q), int(os.path.getmtime(q))) for n, q in packs]).encode()).hexdigest()[:16]
-    out = os.path.join(cache_dir, 'xbox_tex_%s.json' % key)
+    out = os.path.join(cache_dir, 'xbox_tex2_%s.json' % key)
     if os.path.isfile(out): return out
-    idx = {}
+    idx = {}; conv = {}
     for n, q in packs:
         a = arcs(dirs)[n]
         for h in sorted(a.idx):
@@ -152,8 +159,11 @@ def xbox_tex_index(dirs, cache_dir):
                 try: secs = I.drm_parts(I.cdrm_decode(d, 'be'), 'be')[1]
                 except Exception: continue
                 for typ, sid, rl, data in secs:
-                    if typ == 5 and data: idx.setdefault(str(sid), []).append([n, h, rr['spec']])
-    with open(out + '.tmp', 'w') as f: json.dump(idx, f)
+                    if typ != 5 or not data: continue
+                    idx.setdefault(str(sid), []).append([n, h, rr['spec']])
+                    try: conv.setdefault(hashlib.md5(TC.convert(data)).hexdigest(), [n, h, rr['spec'], sid])
+                    except Exception: pass
+    with open(out + '.tmp', 'w') as f: json.dump(dict(sid=idx, conv=conv), f)
     os.replace(out + '.tmp', out)
     return out
 
@@ -161,18 +171,100 @@ def xbox_tex_index(dirs, cache_dir):
 _XT = {}
 
 
+def _shingles(np, b):
+    """hashes of every 4-token (16-byte) window of an SM3 token stream"""
+    a = np.frombuffer(b[:len(b) // 4 * 4], np.uint32).astype(np.uint64)
+    if len(a) < 4: return np.zeros(0, np.uint64)
+    return (a[:-3] * np.uint64(0x9E3779B97F4A7C15) ^ a[1:-2] * np.uint64(0xC2B2AE3D27D4EB4F)
+            ^ a[2:-1] * np.uint64(0x165667B19E3779F9) ^ a[3:] * np.uint64(0x27D4EB2F165667C5))
+
+
+def pc_shader_index(pc_dir, cache_dir):
+    """'pcshd' donors: every pixel shader blob of the player's PC archives (patch.000 first, then bigfile.000; the first
+    location of each blob), with the 4-token shingles of each, as a folder in cache_dir (game-derived, next to the kit,
+    never published): loc.json [[archive, entry hash, spec, section id, entry offset, md5]], h.npy / b.npy (sorted
+    shingle hashes and their blob index). Reused while the archives' sizes and mtimes match."""
+    import numpy as np, shaderlib as SL
+    arcs_ = [(n, os.path.join(pc_dir, n)) for n in ('patch.000', 'bigfile.000')]
+    key = hashlib.md5(json.dumps([(n, os.path.getsize(q), int(os.path.getmtime(q))) for n, q in arcs_]).encode()).hexdigest()[:16]
+    out = os.path.join(cache_dir, 'pcshd_%s' % key)
+    if os.path.isfile(os.path.join(out, 'loc.json')): return out
+    loc, seen, H, Bx = [], set(), [], []
+    for n, q in arcs_:
+        a = I.Archive(q, 'le')
+        for h in sorted(a.idx):
+            for rr in a.idx[h]:
+                try: d = a.read_hash(h, rr['spec'])
+                except Exception: continue
+                if d is None or d[:4] != b'CDRM': continue
+                try: parts = I.drm_parts(I.cdrm_decode(d, 'le'), 'le')[1]
+                except Exception: continue
+                for typ, sid, rl, data in parts:
+                    if typ != 9 or not data or data[0] != 1: continue
+                    try: lib = SL.parse(data, 'le')
+                    except Exception: continue
+                    for o, en in sorted(lib['entries'].items()):
+                        m = hashlib.md5(en['blob']).hexdigest()
+                        if m in seen: continue
+                        seen.add(m); sh = np.unique(_shingles(np, en['blob']))
+                        H.append(sh); Bx.append(np.full(len(sh), len(loc), np.int32)); loc.append([n, h, rr['spec'], sid, o, m])
+    H = np.concatenate(H); Bx = np.concatenate(Bx); o = np.argsort(H, kind='stable')
+    os.makedirs(out + '.tmp', exist_ok=True)
+    np.save(os.path.join(out + '.tmp', 'h.npy'), H[o]); np.save(os.path.join(out + '.tmp', 'b.npy'), Bx[o])
+    json.dump(loc, open(os.path.join(out + '.tmp', 'loc.json'), 'w'))
+    os.replace(out + '.tmp', out)
+    return out
+
+
+_PS = {}
+
+
+def pcshd_plan(raw_le, sids):
+    """'pcshd' list for one DRM: for every shader of the port libraries sids of the baseline DRM, the PCSHD_K PC pixel
+    shaders sharing the most 4-token windows with it (windows found in more than 200 PC shaders skipped), in archive
+    order so that the installer decompresses each PC DRM once"""
+    import numpy as np, collections, shaderlib as SL
+    if 'h' not in _PS:
+        d = os.environ['TRU_KIT_PCSHD_INDEX']
+        _PS.update(h=np.load(os.path.join(d, 'h.npy'), mmap_mode='r'), b=np.load(os.path.join(d, 'b.npy'), mmap_mode='r'),
+                   loc=json.load(open(os.path.join(d, 'loc.json'))))
+    H, Bx = _PS['h'], _PS['b']; pick = []
+    for typ, sid, rl, data in I.drm_parts(raw_le, 'le')[1]:
+        if typ != 9 or sid not in sids: continue
+        for o, en in sorted(SL.parse(data, 'le')['entries'].items()):
+            sh = np.unique(_shingles(np, en['blob']))
+            lo = np.searchsorted(H, sh, 'left'); hi = np.searchsorted(H, sh, 'right')
+            c = collections.Counter()
+            for a, z in zip(lo.tolist(), hi.tolist()):
+                if 0 < z - a <= 200: c.update(Bx[a:z].tolist())
+            pick += [i for i, n in c.most_common(PCSHD_K)]
+    pick = list(dict.fromkeys(pick))
+    return sorted((_PS['loc'][i] for i in pick), key=lambda q: (q[0] != 'patch.000', q[1], q[2], q[3], q[4]))
+
+
 def xtex_plan(raw_le, raw_be, have, idx, dirs):
     """'xtex' list for one DRM: every texture section of the baseline that the source does not give (have: md5 digests
     of the source parts and conversions; idx: the PC index or None) and that one conversion gives byte for byte: the
-    same id in the source DRM re-encoded (op 'luma', tools/web_cutout.py), or the same id in another DRM of the Xbox
-    packs converted (op 'tex') or re-encoded"""
+    same id in the source DRM re-encoded (op 'luma', tools/web_cutout.py), the same id in another DRM of the Xbox
+    packs converted (op 'tex') or re-encoded, or any Xbox texture whose conversion is the section (op 'tex' with xsid:
+    a texture the port renumbered)"""
     import tex_convert as TC
-    if 'idx' not in _XT: _XT['idx'] = json.load(open(os.environ['TRU_KIT_XTEX_INDEX'])) if os.environ.get('TRU_KIT_XTEX_INDEX') else {}
+    if 'idx' not in _XT:
+        j = json.load(open(os.environ['TRU_KIT_XTEX_INDEX'])) if os.environ.get('TRU_KIT_XTEX_INDEX') else {}
+        _XT['idx'] = j.get('sid', {}); _XT['conv'] = j.get('conv', {})
     out = []
     for typ, sid, rl, data in I.drm_parts(raw_le, 'le')[1]:
         if typ != 5 or not data: continue
         h = hashlib.md5(data).digest()
         if h in have or (idx is not None and idx.exact(h)): continue
+        c = _XT['conv'].get(h.hex())
+        if c is not None and c[3] != sid:                     # renumbered: checked byte for byte like the others
+            k = tuple(c[:3])
+            if _XT.get('key') != k:
+                b = arcs(dirs)[c[0]].read_hash(c[1], c[2]); _XT.update(key=k, raw=I.cdrm_decode(b, 'be'), md5=hashlib.md5(b).hexdigest())
+            x = next((d for t, i, d in I.drm_sections(_XT['raw'], 'be') if t == 5 and i == c[3]), None)
+            if x is not None and TC.convert(x) == data:
+                out.append(dict(sid=sid, op='tex', xsid=c[3], archive=c[0], hash=c[1], spec=c[2], md5=_XT['md5'])); have.add(h); continue
         cands = [None] + [c for c in _XT['idx'].get(str(sid), [])]
         for c in cands:
             if c is None: raw = raw_be
@@ -196,6 +288,79 @@ def xtex_plan(raw_le, raw_be, have, idx, dirs):
                 if c is not None: q.update(archive=c[0], hash=c[1], spec=c[2], md5=_XT['md5'])
                 out.append(q); have.add(h); break
     return out
+
+
+LOC_SPEC = {'001': 0xfffff7e1, '002': 0xfffff7e2, '004': 0xfffff7e4, '008': 0xfffff7e8, '016': 0xfffff7f0, '032': 0xffffffe0}
+
+
+def loc_plan(rel, tb, dirs):
+    """'loc' entry for local/locals.bin_NNN (issue #106): every string of the baseline table that differs from the
+    player's PC table of that language is looked up in the Xbox packs' tables of the same language (pack11 first, then
+    pack10, then another id of the PC table), as it is or word-wrapped (tools/locals_wrap_desc.py widths 20..120, with
+    and without rewrap); the zero offsets as a difference to the PC table; strings a later rule re-pointed to the end of
+    the file (tools/locals.py rule_dir) as 'append'. Returns the entry or None; the caller checks the result byte for
+    byte (a string found nowhere stays for the patch)."""
+    sfx = rel.rsplit('_', 1)[-1]
+    if not rel.lower().startswith('local/locals.bin_') or sfx not in LOC_SPEC: return None
+    spec = LOC_SPEC[sfx]; A = arcs(dirs); tabs = {}; meta = {}
+    for an in ('patch.000', 'pack11.000', 'pack10.000'):
+        if an not in A: continue
+        kind = 'pc' if an == 'patch.000' else 'xbox'
+        b = A[an].read(I.LOC_NAME[kind], spec)
+        if b is None: continue
+        tabs[an] = I.loc_parse(I.cdrm_decode(b, 'le' if kind == 'pc' else 'be'), 'le' if kind == 'pc' else 'be')
+        meta[an] = dict(archive=an, spec=spec, md5=hashlib.md5(b).hexdigest())
+    if 'patch.000' not in tabs: return None
+    lang, st, offs = I.loc_parse(tb, 'le'); plang, pc, poffs = tabs['patch.000']
+    if lang != plang: return None
+    xs = [an for an in ('pack11.000', 'pack10.000') if an in tabs]
+    exact = {}; flat = {}
+    for an in ['patch.000'] + list(reversed(xs)):              # pack11 wins, then pack10, then the PC table's other ids
+        for x, v in enumerate(tabs[an][1]):
+            exact[v] = (an, x); flat.setdefault(an, {}).setdefault(v.replace(b'\n', b' '), x)
+    def source(v):
+        if v in exact: return list(exact[v]) + [0, False]
+        for an in xs:
+            x = flat.get(an, {}).get(v.replace(b'\n', b' '))
+            if x is None: continue
+            for w in range(20, 121):
+                for rw in (False, True):
+                    if I.loc_wrap(tabs[an][1][x], w, rw) == v: return [an, x, w, rw]
+        return None
+    # ids a later rule_dir step re-pointed: in offset order after the highest id, ascending; their first string is the
+    # one left unreferenced at their place in the write_pc body
+    first = sorted((o, i) for i, o in enumerate(offs) if o and offs.index(o) == i)
+    seq = [i for o, i in first]; app = seq[seq.index(max(seq)) + 1:]
+    if app != sorted(app): return None
+    st0 = list(st)
+    if app:
+        end = offs[app[0]]; body = []; p = 8 + 4 * len(st)
+        while p < end:
+            z = tb.index(b'\0', p); body.append((p, tb[p:z])); p = z + 1
+        ref = set(offs); cur = 0; seen = set(); A = set(app)
+        for i in range(len(st)):
+            if offs[i] == 0: continue
+            if i in A:
+                if cur < len(body) and body[cur][0] not in ref:
+                    st0[i] = body[cur][1]; seen.add(st0[i]); cur += 1
+                    continue
+                return None                                     # its first string was shared: not known
+            if st0[i] in seen: continue
+            if cur >= len(body) or body[cur][1] != st0[i]: return None
+            seen.add(st0[i]); cur += 1
+    ids = []
+    for i, v in enumerate(st0):
+        if offs[i] == 0 or (i < len(pc) and v == pc[i]): continue
+        h = source(v)
+        if h: ids.append([i] + h)
+    append = []
+    for i in app:
+        h = source(st[i])
+        if h: append.append([i] + h)                            # else the patch carries it
+    pz = {i for i, o in enumerate(poffs) if o == 0}; bz = {i for i, o in enumerate(offs) if o == 0}
+    used = {r[1] for r in ids + append}
+    return dict(pc=meta['patch.000'], packs={an: meta[an] for an in sorted(used)}, n=len(st),
+                zero_add=sorted(bz - pz), zero_del=sorted(pz - bz), ids=ids, append=append)
 
 
 def image_source(r, tb, dirs):
@@ -243,9 +408,11 @@ def audio_entry(e, r, tb, new, sb, dirs):
     if e['mode'] == 'cdrm':
         pairs, st = AF.wave_plan(new, I.cdrm_decode(sb, 'be'))
         if not pairs: return new
-        muted = AF.mute_waves(new, pairs)
+        muted = AF.mute_waves(new, pairs, 2)                   # mute 2: the FSB4 / sample header too (no sample names in the kit)
+        pw = AF.waves(new, 'le')
         e['aux'].append('audio')
-        e['audio'] = dict(kind='wave', muted_md5=hashlib.md5(muted).hexdigest(), waves=pairs, stats=st)
+        e['audio'] = dict(kind='wave', muted_md5=hashlib.md5(muted).hexdigest(), waves=pairs, stats=st, mute=2,
+                          hdr=[AF.wave_header_md5(pw[k]['data']) for k, xk, ref in pairs])
         return muted
     return new
 
@@ -265,6 +432,22 @@ def work(job):
     if r['source']['kind'] == 'xbox' and tb[:4] == b'!WAR' and sb[:4] == b'!WAR':
         q = image_source(r, tb, dirs)
         if q: e['aux'].append('img'); e['img'] = q
+    if LOC and r['source']['kind'] == 'pc':
+        q = loc_plan(rel, tb, dirs)
+        if q:
+            b, why = I.loc_build(dict(e, loc=q), arcs(dirs))
+            if b is not None:
+                e['aux'].append('loc'); e['loc'] = q; e['loc_exact'] = b == tb
+    if LOC and r['source']['kind'] == 'pc' and tb[:4] != b'CDRM' and 'pc-w' in r['source']['name']:
+        xn = r['source']['name'].replace('pc-w', 'xenon-w'); q = []     # the same file in the Xbox packs (object / unit lists)
+        for an in ('pack11.000', 'pack10.000'):
+            a = arcs(dirs).get(an)
+            for rr in (a.idx.get(I.crc(xn), []) if a else []):
+                xb = a.read_hash(I.crc(xn), rr['spec'])
+                if xb is None or xb[:4] in (b'CDRM', b'MRDC'): continue
+                for op in ('raw', 'swap32'):
+                    q.append(dict(archive=an, name=xn, spec=rr['spec'], md5=hashlib.md5(xb).hexdigest(), op=op))
+        if q: e['aux'].append('xraw'); e['xraw'] = q
     new = tb
     if tb[:4] == b'CDRM' and sb[:4] == b'CDRM':
         raw = I.cdrm_decode(tb, 'le')
@@ -274,7 +457,7 @@ def work(job):
                 e['aux'].insert(0, 'tex')
                 xparts = I.drm_parts(I.cdrm_decode(sb, 'be'), 'be')[1]
                 if CONV and any(t in I.CONV_TYPES for t, *_ in xparts): e['aux'].append('conv')
-                if SWAP and any(t not in I.SWAP_SKIP and d for t, i, rl, d in xparts): e['aux'].append('swap')
+                if SWAP and any(t not in I.SWAP_SKIP and d for t, i, rl, d in xparts): e['aux'] += ['swap', 'swapmix']
     new = audio_entry(e, r, tb, new, sb, dirs)
     if mulconv_candidate(rel) and r['source']['kind'] == 'xbox':
         rec = audio_fill().xbox_mul_record(arcs(dirs), rel)
@@ -298,6 +481,9 @@ def work(job):
             port = [i for t, i, rl, d in I.drm_parts(new, 'le')[1] if t == 9 and d and hashlib.md5(d).digest() not in have
                     and not (idx is not None and idx.exact(hashlib.md5(d).digest()))]
             if port: e['aux'].append('shd')
+            if port and PCSHD:
+                q = pcshd_plan(new, set(port))
+                if q: e['aux'].append('pcshd'); e['pcshd'] = q
     if pcidx and (e['mode'] == 'cdrm' or extra):              # PC-copy source: parts the user's PC archives already hold
         ps = PCC.plan(new if e['mode'] == 'cdrm' else None, have, pc_index(pcidx),
                       [PCC.locate(arcs(dirs), *x) for x in sorted(extra or (), key=lambda x: (x[0], x[1], x[2]))])
@@ -305,12 +491,19 @@ def work(job):
             e['aux'].append('pcsec'); e['pcsec'] = ps
             xb, why = I.pc_sections(e, arcs(dirs))               # the installer's own reader
             if xb is None: raise RuntimeError('%s: %s' % (rel, why))
-    cb, why = I.conversions(e, arcs(dirs), sb)                # the installer's own conversions (menu images, sections)
-    if cb is None: raise RuntimeError('%s: %s' % (rel, why))
-    old = I.build_old(e, sb, pb, xb, cb); e['old_md5'] = hashlib.md5(old).hexdigest()
+    def make(e):
+        cb, why = I.conversions(e, arcs(dirs), sb)            # the installer's own conversions (menu images, sections)
+        if cb is None: raise RuntimeError('%s: %s' % (rel, why))
+        old = I.build_old(e, sb, pb, xb, cb)
+        d, mv = BR.refine(old, new, bsdiff4.diff(old, new))   # literal stretches the source holds -> copies (gate of #106)
+        return old, d, mv, len(BR.parse(d)[2])
+    old, d, mv, lit = make(e)
+    if 'pcshd' in e['aux']:                                   # the PC donors help some files and mislead bsdiff in others:
+        e2 = dict(e, aux=[k for k in e['aux'] if k != 'pcshd']); e2.pop('pcshd')   # keep the patch with fewer literal bytes
+        r2 = make(e2)
+        if r2[3] < lit: e = e2; old, d, mv, lit = r2
+    e['old_md5'] = hashlib.md5(old).hexdigest()
     if 'tex' in e['aux']: e['tex_md5'] = hashlib.md5(I.tex_aux(I.cdrm_decode(sb, 'be'))).hexdigest()   # diagnosi deriva numpy
-    d = bsdiff4.diff(old, new)
-    d, mv = BR.refine(old, new, d)                            # literal stretches the source holds -> copies (gate of #106)
     if mv: e['refined'] = mv
     if 'audio' in e['aux']:                                   # the patch gives the muted file; the installer adds the audio
         st = 'exact' if hashlib.md5(bsdiff4.patch(old, d)).hexdigest() == e['audio']['muted_md5'] else 'muted MD5 mismatch'
@@ -336,6 +529,9 @@ def main():
     ap.add_argument('--no-swap', action='store_true', help="no 'swap' source (Xbox sections in PC byte order; comparisons only)")
     ap.add_argument('--no-shd', action='store_true', help="no 'shd' source (Xbox pixel shaders translated; comparisons only)")
     ap.add_argument('--no-xtex', action='store_true', help="no 'xtex' source (textures from other Xbox DRMs / re-encoded; comparisons only)")
+    ap.add_argument('--no-pcshd', action='store_true', help="no 'pcshd' source (PC pixel shaders like the port's; comparisons only)")
+    ap.add_argument('--no-loc', action='store_true', help="no 'loc' / 'xraw' sources (locals.bin from the PC and Xbox text tables, the "
+                    "Xbox object / unit lists; comparisons only)")
     ap.add_argument('--extra-parts', help='JSON {rel: [[archive, hash, spec, part, index(, size for part s)], ...]}: PC parts to add '
                     'to these files (build_release_kit.py writes PC byte ranges found by the PC-literal gate)')
     ap.add_argument('--update', action='store_true', help='with --only: replace these files in the existing OUT/manifest.json '
@@ -343,7 +539,7 @@ def main():
     a = ap.parse_args()
     if a.no_conv: os.environ['TRU_KIT_NO_CONV'] = '1'; globals()['CONV'] = False
     if a.no_audio: os.environ['TRU_KIT_NO_AUDIO'] = '1'; globals()['AUDIO'] = False
-    for f, k in ((a.no_swap, 'SWAP'), (a.no_shd, 'SHD'), (a.no_xtex, 'XTEX')):
+    for f, k in ((a.no_swap, 'SWAP'), (a.no_shd, 'SHD'), (a.no_xtex, 'XTEX'), (a.no_loc, 'LOC'), (a.no_pcshd, 'PCSHD')):
         if f: os.environ['TRU_KIT_NO_' + k] = '1'; globals()[k] = False
     B = M.resolve_baseline(a.baseline); name = os.path.basename(B).split('-')[0]
     SRCJ = a.sources or os.path.join(KIT, 'sources_%s.json' % name)
@@ -355,6 +551,10 @@ def main():
     if not a.no_pc_copy:                                       # built once here, read by the workers (game-derived: next to the kit)
         t1 = time.time(); pcidx = PCC.index(a.pc, os.path.dirname(os.path.abspath(OUT)))
         print('PC-copy index ready (%.0fs): %s' % (time.time() - t1, pcidx), flush=True)
+    if PCSHD and not a.no_pc_copy:                             # read by the workers (os.environ is inherited)
+        t1 = time.time(); os.environ['TRU_KIT_PCSHD_INDEX'] = pc_shader_index(a.pc, os.path.dirname(os.path.abspath(OUT)))
+        print('PC shader index ready (%.0fs): %s' % (time.time() - t1, os.environ['TRU_KIT_PCSHD_INDEX']), flush=True)
+    elif PCSHD: os.environ['TRU_KIT_NO_PCSHD'] = '1'; globals()['PCSHD'] = False
     if XTEX:                                                   # read by the workers (os.environ is inherited)
         t1 = time.time(); os.environ['TRU_KIT_XTEX_INDEX'] = xbox_tex_index((a.pc, a.dlc), os.path.dirname(os.path.abspath(OUT)))
         print('Xbox texture index ready (%.0fs): %s' % (time.time() - t1, os.environ['TRU_KIT_XTEX_INDEX']), flush=True)

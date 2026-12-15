@@ -52,18 +52,26 @@ def _source_index(O, min_run):
     st = np.arange(0, len(O) - PA.W + 1, s, dtype=np.int64)
     # fill windows stay in: a literal stretch of real bytes inside zeros may have only fill windows at the source stride
     h = H.at(O, st); o = np.argsort(h, kind='stable')
-    return h[o], st[o]
+    z = np.concatenate(([0], (O == 0).astype(np.int8), [0])); d = np.diff(z)
+    a, b = (d == 1).nonzero()[0], (d == -1).nonzero()[0]      # the longest zero run of the source: every all-zero
+    k = int(np.argmax(b - a)) if len(a) else -1                # window of the literal maps there (all of them hash
+    return h[o], st[o], (int(a[k]), int(b[k] - a[k])) if k >= 0 else (0, 0)   # alike, the first one may be short)
 
 
 def _matches(E, O, idx, min_run):
     """[(offset in E, offset in O, length)] non-overlapping stretches of min_run+ bytes of E present in O"""
-    H = _hasher(); hs, st = idx; hits = []
+    H = _hasher(); hs, st, (zs, zl) = idx; hits = []
     if not len(hs) or len(E) < PA.W: return []
     for c0 in range(0, len(E) - PA.W + 1, 1 << 22):
         hw = H.every(E[c0:c0 + (1 << 22) + PA.W - 1])
         j = np.searchsorted(hs, hw); j[j >= len(hs)] = 0
         ok = (hs[j] == hw).nonzero()[0]
-        hits += zip((ok + c0).tolist(), st[j[ok]].tolist())
+        o = st[j[ok]]
+        if zl >= PA.W:                                 # an all-zero window of the literal -> the zero run
+            seg = E[c0:c0 + (1 << 22) + PA.W - 1]
+            cz = np.concatenate(([0], np.cumsum(seg == 0)))
+            o = np.where(cz[ok + PA.W] - cz[ok] == PA.W, zs, o)
+        hits += zip((ok + c0).tolist(), o.tolist())
     out, cur = [], 0
     for i, o in hits:                                  # ascending offset in E: greedy from the left
         if i < cur: continue

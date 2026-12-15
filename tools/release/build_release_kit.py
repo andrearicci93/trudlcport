@@ -151,6 +151,12 @@ def kit_gate(kit, logs):
     msg += '; %d DRMs with sections in PC byte order (swap), %d with translated pixel shaders (shd), %d textures from Xbox DRMs (xtex)' % (
         sum('swap' in f['aux'] for f in man['files']), sum('shd' in f['aux'] for f in man['files']),
         sum(len(f.get('xtex') or []) for f in man['files']))
+    msg += ', %d DRMs with the mixed 16/32-bit swap (swapmix)' % sum('swapmix' in f['aux'] for f in man['files'])
+    msg += ', %d DRMs with PC pixel shaders (pcshd, %d shaders)' % (sum('pcshd' in f['aux'] for f in man['files']),
+                                                                   sum(len(f.get('pcshd') or []) for f in man['files']))
+    msg += ', %d text tables from the PC and Xbox tables (loc, %d byte-equal), %d files with Xbox lists (xraw)' % (
+        sum('loc' in f['aux'] for f in man['files']), sum(bool(f.get('loc_exact')) for f in man['files']),
+        sum('xraw' in f['aux'] for f in man['files']))
     open(os.path.join(logs, '3_kit_gate.txt'), 'w').write(msg + '\n' + '\n'.join(bad) + '\n')
     print('  ' + msg)
     if bad: sys.exit('STOP: ' + msg + ' (log 3_kit_gate.txt)')

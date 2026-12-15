@@ -543,7 +543,8 @@ def _hms(s):
 
 class Progress:
     """progress lines for the file phase: every 25 files, and at most every QUIET seconds while long files run, with
-    the share of the estimated work done, the time left (extrapolated from the work done so far) and the running files"""
+    the share of the estimated work done, the time left (extrapolated from the work done so far) and the running files
+    (since they were handed to a process: one file per process may still wait in its queue)"""
     QUIET = 120
 
     def __init__(self, files, jobs):
@@ -552,7 +553,7 @@ class Progress:
         self.t0 = self.last = time.time(); self.running = {}
 
     def start(self, f):
-        self.running.setdefault(f['rel'], time.time())
+        self.running.setdefault(f['rel'], (time.time(), _cost(f)))
 
     def done(self, f):
         self.n += 1; self.w += _cost(f); self.running.pop(f['rel'], None)
@@ -562,12 +563,14 @@ class Progress:
         if time.time() - self.last >= self.QUIET: self.line()
 
     def line(self):
-        now = time.time(); el = now - self.t0; frac = self.w / self.W
+        now = time.time(); el = now - self.t0; rate = self.w / el / self.jobs   # work per second and process
+        part = sum(c * min(0.9, (now - t) * rate / c) for t, c in self.running.values()) if self.w else 0.0
+        frac = (self.w + part) / self.W                                       # running files count with their share
         msg = '  %d/%d files  %.0f%% of the work  %s' % (self.n, self.N, 100 * frac, _hms(el))
         if self.n < self.N and frac >= 0.02: msg += ', about %s left' % _hms(el * (1 - frac) / frac)
         run = sorted(self.running.items(), key=lambda kv: kv[1])[:self.jobs]
         if run and self.n < self.N:
-            msg += '  | running: ' + ', '.join('%s (%s)' % (os.path.basename(r), _hms(now - t)) for r, t in run)
+            msg += '  | running: ' + ', '.join('%s (%s)' % (os.path.basename(r), _hms(now - t)) for r, (t, c) in run)
         print(msg, flush=True); self.last = now
 
 

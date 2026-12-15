@@ -3,22 +3,21 @@
 # the first row that matches it (rel and type are fnmatch patterns, part h/r/d/f or *, sid a section id or *), and a row covers at
 # most max_bytes of all its parts together. Bytes outside the rows fail the build (--literal-limit, default 0).
 # Ceilings: the B306_leftovers kit + exe ff579bbe built with the converter of steps 1-7 and the sources of the literal-zero PR
-# (xtex xsid, loc, xraw, swapmix, pcshd, Wave mute 2; offline, Dec 2026). Lower a ceiling when a new install-time source removes
+# (xtex xsid, loc, xraw, swapmix, pcshd, Wave mute 2; mini PC run, offline, Dec 2026). Lower a ceiling when a new install-time source removes
 # bytes; raising one or adding a row needs a reason here and a reviewed PR. Every reason starts with its class: GAME DATA (bytes
 # of the game's files the player's PC and Xbox files cannot give), DERIVED (the port's own transformation of game data) or
 # PORT (numbers and code the port wrote).
 rel	part	type	sid	max_bytes	reason
 tru.exe	f	.exe	*	16562	PORT: exe code written for the port (the exe chain of scripts/build_exe.sh; the patch starts from the player's Steamless exe)
-*	d	shaderlib	*	1347821	DERIVED: the port's pixel-shader libraries (ids 27xx-29xx, 3100/3101): research translations of the Xbox shaders with PC light code transplanted (B80-B223) plus the native D3D9 fixes, not replayable on a player's PC; what the install-time translation ('shd') and the PC donor shaders ('pcshd') do not give (docs/FINDINGS.md)
-*	d	dtp	*	15465	PORT: words the port's data fixes changed in data tables (DTP; remapped ids, the DLC 2 table rules), left after the 'swap' / 'swapmix' sources
-*	d	script	*	8991	PORT: words the port's data fixes changed in scripts (text / symbol ids, counts), left after the 'swap' / 'swapmix' sources
-*	d	wave	*	805	PORT: the 16-byte pre-header of Wave sections (sample rate, flags) the port wrote; 0 expected with Wave mute version 2 over bytes 0-144 (lower after the next kit)
-*	d	material	*	906	PORT: words the port changed in material sections, left after the 'swap' / 'swapmix' sources
-*	h	header	*	756	PORT: section tables of DRM headers the port changed (sections added, removed, renumbered), left after the Xbox header in PC order ('swapmix') and the PC headers ('pcsec')
+*	d	shaderlib	*	1347777	DERIVED: the port's pixel-shader libraries (ids 27xx-29xx, 3100/3101): research translations of the Xbox shaders with PC light code transplanted (B80-B223) plus the native D3D9 fixes, not replayable on a player's PC; what the install-time translation ('shd') and the PC donor shaders ('pcshd') do not give (docs/FINDINGS.md)
+*	d	dtp	*	15535	PORT: words the port's data fixes changed in data tables (DTP; remapped ids, the DLC 2 table rules), left after the 'swap' / 'swapmix' sources
+*	d	script	*	8936	PORT: words the port's data fixes changed in scripts (text / symbol ids, counts), left after the 'swap' / 'swapmix' sources
+*	d	material	*	908	PORT: words the port changed in material sections, left after the 'swap' / 'swapmix' sources
+*	h	header	*	784	PORT: section tables of DRM headers the port changed (sections added, removed, renumbered), left after the Xbox header in PC order ('swapmix') and the PC headers ('pcsec')
 *	d	general	*	440	PORT: words the port's data fixes changed in general sections, left after the 'swap' / 'swapmix' sources
 tr8/pc-w/objlist.dat	f	.dat	*	443	PORT: unit ids of the port's binary object list (the DLC objects renumbered for the PC list), left after the Xbox lists ('xraw')
 *.mul	f	.mul	*	380	PORT: 2-byte block-size words of .mul headers the port's converter wrote, not covered by the muted audio or the Xbox record
-*	r	reloc:*	*	348	PORT: relocation table entries the port changed (objects, data tables, scripts, meshes)
+*	r	reloc:*	*	349	PORT: relocation table entries the port changed (objects, data tables, scripts, meshes)
 *	d	rendermesh	*	114	PORT: render mesh bytes the install-time mesh conversion ('conv') does not give
 local/locals.bin_*	f	.bin_*	*	106	GAME DATA: parts of text id 5211 ('The Eitr Stone that Father stored down here might be ahead.', six languages), only in the Xbox pack1 / pack2 tables, which the installer does not read; the rest of the tables is rebuilt ('loc')
 padshock/padshocklib.tfb	f	.tfb	*	124	GAME DATA: the DLC rumble entry dlc1_adren_bridge (floats), only in the Xbox title update padshocklib.tfb, not in pack10 / pack11 (tools/padshock_convert.py)

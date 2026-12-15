@@ -380,11 +380,12 @@ def sm3_instrs(blob):
     return t[0], out, i
 
 
-def shdr_blob(rec, pools):
+def shdr_blob(rec, pools, xraw=b''):
     """one shader of a 'shdr' recipe: rec = {v: version token, ops: [...], tail: hex}; ops: ['r', pool, index, count] (that
     many instructions of a pool as they are), ['d', pool, index, [[token, xor], ...]] (one instruction with register
-    numbers / swizzles / write masks changed: the xor touches only those bits), ['g', hex] (port instructions stored as
-    they are: the glue the port's builders wrote between the translated and the PC code)"""
+    numbers / swizzles / write masks changed: the xor touches only those bits), ['x', opcode, register, [4 offsets]] (a
+    def whose 4 floats are words of the player's Xbox DRM xraw, big endian: the material values the port's builders
+    baked into the shader), ['g', hex] (port instructions stored as they are)"""
     toks = [rec['v']]
     for op in rec['ops']:
         if op[0] == 'r': toks += [x for k in range(op[3]) for x in pools[op[1]][op[2] + k]]
@@ -392,6 +393,7 @@ def shdr_blob(rec, pools):
             ins = list(pools[op[1]][op[2]])
             for k, x in op[3]: ins[k] ^= x
             toks += ins
+        elif op[0] == 'x': toks += [op[1], op[2]] + [struct.unpack_from('>I', xraw, o)[0] for o in op[3]]
         else: toks += struct.unpack('<%dI' % (len(op[1]) // 8), bytes.fromhex(op[1]))
     toks.append(SM3_END)
     return struct.pack('<%dI' % len(toks), *toks) + bytes.fromhex(rec.get('tail', ''))
@@ -402,13 +404,13 @@ def shdr_hash(blob, salt):
     return hashlib.blake2b(b'TRU-DLC1-xenos2sm3|%d|' % salt + blob, digest_size=8).digest()
 
 
-def shdr_lib(q, pools):
+def shdr_lib(q, pools, xraw=b''):
     """one shader library section (tools/shaderlib.py layout) from its 'shdr' recipe: q = {kind, slots (entry index or
     -1), entries: [{junk, add (entry size - blob length), salt or hash, rec}], ds (dataSize - length after it)}; each
     shader rebuilt is appended to pools"""
     n = len(q['slots']); tb = 4 * n; body = bytearray(); offs = []
     for e in q['entries']:
-        b = shdr_blob(e['rec'], pools)
+        b = shdr_blob(e['rec'], pools, xraw)
         h = bytes.fromhex(e['hash']) if 'hash' in e else shdr_hash(b, e['salt'])
         offs.append(8 + tb + len(body)); body += struct.pack('<II', e['junk'], len(b) + e['add']) + h + b
         pools.append(sm3_instrs(b)[1])                 # the next shaders may take instructions from this one
@@ -427,7 +429,7 @@ def shdr_aux(entry, arcs, raw_be):
     pools = [sm3_instrs(b)[1] for b in shader_blobs(raw_be) + pcb]
     out = bytearray()
     for k, lq in enumerate(q['libs']):
-        try: b = shdr_lib(lq, pools)
+        try: b = shdr_lib(lq, pools, raw_be)
         except (IndexError, struct.error) as e: return None, 'shader library %d: recipe does not fit the translation (%s)' % (lq['sid'], e)
         if md5(b) != lq['md5']: return None, 'shader library %d: rebuilt bytes differ (translator or numpy difference?)' % lq['sid']
         out += b

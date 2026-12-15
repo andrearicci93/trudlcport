@@ -108,7 +108,7 @@ def job_key(job):
     k = [CACHE_VER, CONV, r, os.path.basename(B), os.path.basename(pcidx or ''), extra]
     if audio_candidate(r['rel'], B): k.append(['audio', 5 if r['rel'].lower().endswith('.drm') else 2])          # only these keys change: the other cached patches stay valid
     if mulconv_candidate(r['rel']): k.append(['mulconv', 1])
-    if r['rel'].lower().endswith('.drm'): k.append(['swap-shd-xtex', 2, SWAP, SHD, XTEX, 'pcshd', 1, PCSHD, PCSHD_K, 'swapmix', 2, 'pcsec-heads', 2, 'pcshd-ab', 1, 'shdr', 1, SHDR, SHDR_K])
+    if r['rel'].lower().endswith('.drm'): k.append(['swap-shd-xtex', 2, SWAP, SHD, XTEX, 'pcshd', 1, PCSHD, PCSHD_K, 'swapmix', 2, 'pcsec-heads', 2, 'pcshd-ab', 1, 'shdr', 3, SHDR, SHDR_K])
     opt = sorted(n for n in I.OPTIONAL_ARCHIVES if n in arcs(dirs))      # optional Xbox files found (other sources, other bytes)
     if r['rel'].lower().startswith('local/locals.bin_'): k.append(['loc', 2, LOC, opt])
     elif r['source'] and r['source']['kind'] == 'pc' and not r['rel'].lower().endswith('.drm'): k.append(['xraw', 2, LOC, opt])
@@ -227,6 +227,22 @@ def pc_shader_index(pc_dir, cache_dir):
 
 
 _PS = {}
+
+
+def pc_instr_index():
+    """shader_recipe.pc_instr_index over every PC pixel shader of the 'pcshd' index, as instr.json in its folder (made
+    once, by the first worker that needs it; game-derived metadata next to the kit, never published)"""
+    if 'instr' not in _PS:
+        d = os.environ['TRU_KIT_PCSHD_INDEX']; p = os.path.join(d, 'instr.json')
+        if not os.path.isfile(p):
+            if 'loc' not in _PS: _PS['loc'] = json.load(open(os.path.join(d, 'loc.json')))
+            blobs, why = I.pc_shader_list(_PS['loc'], arcs((os.environ['TRU_KIT_PC'], os.environ['TRU_KIT_DLC'])))
+            if blobs is None: raise RuntimeError(why)
+            with open(p + '.%d.tmp' % os.getpid(), 'w') as f: json.dump(SR.pc_instr_index(blobs), f)
+            os.replace(p + '.%d.tmp' % os.getpid(), p)
+        _PS['instr'] = json.load(open(p))
+        if 'loc' not in _PS: _PS['loc'] = json.load(open(os.path.join(d, 'loc.json')))
+    return _PS['instr']
 
 
 def pcshd_plan(raw_le, sids, k=None):
@@ -524,7 +540,8 @@ def work(job):
             if port and SHDR:                                  # the port libraries rebuilt from recipes (shader_recipe.py)
                 rows = pcshd_plan(new, set(port), k=SHDR_K); pcb, why = I.pc_shader_list(rows, arcs(dirs))
                 if pcb is None: raise RuntimeError('%s: %s' % (rel, why))
-                q, st = SR.plan(new, set(port), I.shader_blobs(xraw), rows, pcb)
+                q, st = SR.plan_more(new, set(port), I.shader_blobs(xraw), rows, pcb, pc_instr_index(), _PS['loc'],
+                                     lambda rr: I.pc_shader_list(rr, arcs(dirs))[0], xraw)
                 if q:
                     e['aux'].append('shdr'); e['shdr'] = q; e['shdr_stats'] = st
                     if {L['sid'] for L in q['libs']} >= set(port):   # all of them: no translation / donor source needed
@@ -593,6 +610,7 @@ def main():
     for f, k in ((a.no_swap, 'SWAP'), (a.no_shd, 'SHD'), (a.no_xtex, 'XTEX'), (a.no_loc, 'LOC'), (a.no_pcshd, 'PCSHD'), (a.no_shdr, 'SHDR')):
         if f: os.environ['TRU_KIT_NO_' + k] = '1'; globals()[k] = False
     if a.xbox_tu: os.environ['TRU_KIT_XBOX_TU'] = os.path.abspath(a.xbox_tu)   # read by the workers too
+    os.environ['TRU_KIT_PC'] = os.path.abspath(a.pc); os.environ['TRU_KIT_DLC'] = os.path.abspath(a.dlc)
     B = M.resolve_baseline(a.baseline); name = os.path.basename(B).split('-')[0]
     SRCJ = a.sources or os.path.join(KIT, 'sources_%s.json' % name)
     if not os.path.isfile(SRCJ): sys.exit('manca %s: lanciare prima map_sources_kit.py --baseline %s' % (SRCJ, a.baseline))
@@ -606,6 +624,7 @@ def main():
     if PCSHD and not a.no_pc_copy:                             # read by the workers (os.environ is inherited)
         t1 = time.time(); os.environ['TRU_KIT_PCSHD_INDEX'] = pc_shader_index(a.pc, os.path.dirname(os.path.abspath(OUT)))
         print('PC shader index ready (%.0fs): %s' % (time.time() - t1, os.environ['TRU_KIT_PCSHD_INDEX']), flush=True)
+        if SHDR: t1 = time.time(); pc_instr_index(); print('PC instruction index ready (%.0fs)' % (time.time() - t1), flush=True)
     elif PCSHD: os.environ['TRU_KIT_NO_PCSHD'] = '1'; globals()['PCSHD'] = False
     if XTEX:                                                   # read by the workers (os.environ is inherited)
         t1 = time.time(); os.environ['TRU_KIT_XTEX_INDEX'] = xbox_tex_index((a.pc, a.dlc), os.path.dirname(os.path.abspath(OUT)))

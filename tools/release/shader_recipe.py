@@ -49,12 +49,21 @@ class Pools:
             if len(c) < 512: c.append((s, i))
 
 
-def recipe(blob, P):
+def xwords(X, w):
+    """offsets in the Xbox DRM X of the big-endian words w (one vector first, else word by word), or None"""
+    be = b''.join(struct.pack('>I', v) for v in w)
+    k = X.find(be)
+    if k >= 0: return [k + 4 * i for i in range(len(w))]
+    o = [X.find(struct.pack('>I', v)) for v in w]
+    return o if min(o) >= 0 else None
+
+
+def recipe(blob, P, X=b''):
     """(rec, stats) for one shader; stats: instructions taken as they are / changed / stored, glue bytes, xor tokens"""
     v, ins, end = I.sm3_instrs(blob)
     n = len(blob) // 4
     if end >= n or struct.unpack_from('<I', blob, 4 * end)[0] != I.SM3_END: return None, None
-    ops = []; prev = None; glue = []; st = dict(same=0, changed=0, stored=0, glue=0, xor=0)
+    ops = []; prev = None; glue = []; st = dict(same=0, changed=0, stored=0, glue=0, xor=0, xconst=0)
 
     def flush():
         if glue:
@@ -73,6 +82,10 @@ def recipe(blob, P):
                     y = P.p[s][i]; d = [(k, a ^ b) for k, (a, b) in enumerate(zip(y, x)) if a != b]
                     if best is None or len(d) < len(best[1]): best = ((s, i), d)
                 pick, dl = best
+        if pick is None and (x[0] & 0xffff) == 0x51 and len(x) == 6 and X:   # a def: the floats from the Xbox DRM?
+            o = xwords(X, x[2:6])
+            if o is not None:
+                flush(); ops.append(['x', x[0], x[1], o]); st['xconst'] += 1; prev = None; continue
         if pick is None:
             glue.append(x); st['stored'] += 1; prev = None; continue
         flush()
@@ -107,11 +120,12 @@ def layout(d):
     return kind, [idx[s] if s != 0xffffffff else -1 for s in slots], ents, ds - (len(d) - 4)
 
 
-def plan(raw_le, sids, xblobs, pc_rows, pc_blobs):
+def plan(raw_le, sids, xblobs, pc_rows, pc_blobs, X=b''):
     """entry['shdr'] for the port libraries sids of the baseline DRM raw_le (only those rebuilt byte for byte), and the
-    stats; xblobs = install_dlc.shader_blobs of the Xbox DRM, pc_rows / pc_blobs = the PC shaders (pc_shader_list order)"""
+    stats; xblobs = install_dlc.shader_blobs of the Xbox DRM X (decompressed), pc_rows / pc_blobs = the PC shaders
+    (pc_shader_list order)"""
     P = Pools(list(xblobs) + list(pc_blobs))
-    libs = []; tot = dict(libs=0, libs_failed=0, shaders=0, same=0, changed=0, stored=0, glue=0, xor=0, hashes_stored=0, bytes=0)
+    libs = []; tot = dict(libs=0, libs_failed=0, shaders=0, same=0, changed=0, stored=0, glue=0, xor=0, xconst=0, hashes_stored=0, bytes=0)
     for typ, sid, rl, d in I.drm_parts(raw_le, 'le')[1]:
         if typ != 9 or sid not in sids: continue
         L = layout(d)
@@ -120,7 +134,7 @@ def plan(raw_le, sids, xblobs, pc_rows, pc_blobs):
         q = dict(sid=sid, kind=kind, slots=slots, ds=dsadd, entries=[])
         n0 = len(P.p); ok = True
         for junk, size, h, blob in ents:
-            rec, st = recipe(blob, P)
+            rec, st = recipe(blob, P, X)
             if rec is None: ok = False; break
             e = dict(junk=junk, add=size - len(blob), rec=rec)
             salt = next((s for s in range(SALTS) if I.shdr_hash(blob, s) == h), None)
@@ -131,7 +145,7 @@ def plan(raw_le, sids, xblobs, pc_rows, pc_blobs):
             tot['shaders'] += 1
         if ok:
             pools = [list(x) for x in P.p[:n0]]                # the installer's rebuild, from the pools as they were
-            b = I.shdr_lib(q, pools)
+            b = I.shdr_lib(q, pools, X)
             ok = b == d
         if not ok:                                             # not exact: this library stays with the patch
             del P.p[n0:]; tot['libs_failed'] += 1
@@ -155,6 +169,46 @@ def plan(raw_le, sids, xblobs, pc_rows, pc_blobs):
                     if op[1] in remap: op[1] = remap[op[1]]
                     elif op[1] >= npx + len(pc_blobs): op[1] -= shift
     return dict(pc=[pc_rows[i] for i in keep], libs=libs), tot
+
+
+def ihash(ins):
+    """a short hash of an instruction (or of its key)"""
+    return hashlib.md5(struct.pack('<%dI' % len(ins), *ins)).hexdigest()[:16]
+
+
+def pc_instr_index(blobs):
+    """{'exact': {instruction hash: PC shader index}, 'key': {key hash: PC shader index}} over the PC pixel shaders (the
+    first one that has it), for the glue lookup of plan_more()"""
+    ex, ky = {}, {}
+    for n, b in enumerate(blobs):
+        for x in I.sm3_instrs(b)[1]:
+            ex.setdefault(ihash(x), n); ky.setdefault(ihash(key(x)), n)
+    return dict(exact=ex, key=ky)
+
+
+def glue_instrs(q):
+    out = []
+    for L in q['libs']:
+        for e in L['entries']:
+            for op in e['rec']['ops']:
+                if op[0] == 'g':
+                    t = struct.unpack('<%dI' % (len(op[1]) // 8), bytes.fromhex(op[1]))
+                    out += I.sm3_instrs(struct.pack('<%dI' % (len(t) + 2), 0xFFFF0300, *t, I.SM3_END))[1]
+    return out
+
+
+def plan_more(raw_le, sids, xblobs, pc_rows, pc_blobs, idx, loc, read, X=b''):
+    """plan(), then once more with the PC shaders that hold the glue instructions (idx = pc_instr_index over every PC
+    pixel shader, loc = their rows, read(rows) -> blobs); the plan with less glue is kept"""
+    q, st = plan(raw_le, sids, xblobs, pc_rows, pc_blobs, X)
+    if not q or not st['stored']: return q, st
+    have = {tuple(r) for r in pc_rows}; add = []
+    for x in glue_instrs(q):
+        n = idx['exact'].get(ihash(x), idx['key'].get(ihash(key(x))))
+        if n is not None and tuple(loc[n]) not in have: have.add(tuple(loc[n])); add.append(loc[n])
+    if not add: return q, st
+    q2, st2 = plan(raw_le, sids, xblobs, list(pc_rows) + add, list(pc_blobs) + read(add), X)
+    return (q2, st2) if q2 and st2['glue'] < st['glue'] else (q, st)
 
 
 def glue_bytes(q):

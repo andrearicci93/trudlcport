@@ -180,16 +180,72 @@ def pc_sections(entry, arcs):
         a = arcs.get(g['archive'])
         d = a.read_hash(g['hash'], g['spec']) if a else None
         if d is None: return None, 'PC archive entry %08x missing in %s' % (g['hash'], g['archive'])
-        raw = cdrm_decode(d, 'le'); head = secs = None
-        for part, i, size, h in g['parts']:
-            if part == 's': b = raw[i:i + size]              # a byte range of the entry (decompressed if CDRM), i = offset
-            else:
-                if head is None: head, secs = drm_parts(raw, 'le')
-                b = head if part == 'h' else (secs[i][2 if part == 'r' else 3] if i < len(secs) else None)
-            if b is None or len(b) != size or md5(b) != h:
-                return None, 'part %s%d of PC archive entry %08x in %s differs (different game version?)' % (part, i, g['hash'], g['archive'])
-            out += b
+        got, bad = _pc_parts(LazyCdrm(d), g['parts'])         # only the blocks the parts need
+        if got is None: got, bad = _pc_parts(cdrm_decode(d, 'le'), g['parts'])   # the whole entry, as before
+        if got is None:
+            return None, 'part %s of PC archive entry %08x in %s differs (different game version?)' % (bad, g['hash'], g['archive'])
+        out += got
     return bytes(out), None
+
+
+def _pc_parts(raw, parts):
+    """the listed parts of a decompressed DRM (bytes or LazyCdrm), md5-checked: (bytes, None) or (None, first bad part)"""
+    out = bytearray(); head = secs = None
+    for part, i, size, h in parts:
+        if part == 's': b = raw[i:i + size]                  # a byte range of the entry (decompressed if CDRM), i = offset
+        else:
+            if head is None: head, secs = drm_part_spans(raw)
+            if part == 'h': b = raw[:head]
+            else: b = raw[slice(*secs[i][0 if part == 'r' else 1])] if i < len(secs) else None
+        if b is None or len(b) != size or md5(b) != h: return None, '%s%d' % (part, i)
+        out += b
+    return bytes(out), None
+
+
+def drm_part_spans(raw):
+    """drm_parts as spans: (header length, [((relocation start, end), (data start, end)), ...]) of a little-endian DRM"""
+    ver, namesz, padsz, u0, u1, n = struct.unpack('<iiiiii', raw[:24])
+    tab = raw[24:24 + 20 * n]; secs = []
+    p = 24 + 20 * n + namesz + padsz; head = p
+    for k in range(n):
+        size, typ, pad, vid, packed, sid, spec = struct.unpack('<iBBHIII', tab[20 * k:20 * k + 20])
+        rel = packed >> 8; secs.append(((p, p + rel), (p + rel, p + rel + size))); p += rel + size
+    return head, secs
+
+
+class LazyCdrm:
+    """a PC CDRM entry decompressed block by block when sliced (pc_sections needs a few sections of big DRMs; whole
+    entries are ~80 times more bytes). Slices read like slices of cdrm_decode(d, 'le'), assuming every zlib block
+    inflates to the size its header gives; pc_sections checks every part by md5 and decodes the whole entry if not."""
+    def __init__(self, d):
+        self.d, self.blocks, self.cache = d, [], {}
+        if d[:4] != b'CDRM': self.blocks = [(0, len(d), None, 0, len(d))]; self.n = len(d); return
+        n, = struct.unpack('<I', d[8:12]); pos = (16 + 8 * n + 15) & ~15; a = 0
+        for i in range(n):
+            u, c = struct.unpack('<II', d[16 + 8 * i:24 + 8 * i])
+            size = u >> 8 if (u & 0xff) == 2 else c
+            self.blocks.append((a, a + size, (u & 0xff) == 2, pos, c)); a += size; pos = (pos + c + 15) & ~15
+        self.n = a
+        self.starts = [b[0] for b in self.blocks]
+
+    def _block(self, k):
+        if k not in self.cache:
+            a, e, z, pos, c = self.blocks[k]; blk = self.d[pos:pos + c]
+            self.cache[k] = zlib.decompress(blk) if z else blk
+        return self.cache[k]
+
+    def __len__(self): return self.n
+
+    def __getitem__(self, s):
+        if not isinstance(s, slice) or s.step not in (None, 1): raise TypeError('LazyCdrm: plain slices only')
+        a, e, _ = s.indices(self.n)
+        if a >= e: return b''
+        if len(self.blocks) == 1 and self.blocks[0][2] is None: return self.d[a:e]
+        import bisect
+        k = bisect.bisect_right(self.starts, a) - 1; out = bytearray()
+        while k < len(self.blocks) and self.blocks[k][0] < e:
+            b0 = self.blocks[k][0]; out += self._block(k)[max(a - b0, 0):e - b0]; k += 1
+        return bytes(out)
 
 
 CONV_TYPES = (2, 12)                                      # 'conv': animation, render mesh / terrain

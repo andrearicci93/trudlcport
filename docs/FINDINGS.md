@@ -459,7 +459,7 @@ played.
 
 ## Camera on the DLC 2 rock veins (stage 52 `veincam`, Dec 2026)
 Detail: `docs/ENGINE.md` 22.1, `docs/EXE_PATCHES.md` `ours.veincam`, `work/ws/stage_veincam/README_veincam.md`.
-Offline (TU / PC code reading, Xbox / PC generalbank tables, static and unicorn gates); the stage not played.
+Verified in game (Steam build, stage 52 exe + camera DTPs 21237/21238/22194 in `generalbank.drm`): camera on rock veins (mode 61), doppelganger camera settings (turns back behind her sooner), and combat camera all behave as on the Xbox TU.
 * The TU gives markup type 22 (rock vein) camera mode 61 (`0x822ac0c8`); the PC keeps 1. Mode 61 has per-mode values
   only in the TU's doppelganger camera settings DTP 21237 (sets 22194 [76] / [77], second-table key 22); the PC settings
   DTP 20 and the retail Xbox DTP 21 have no entry for modes 0 / 32..34 / 58..63, so on DTP 20 mode 61 is only the reset
@@ -468,7 +468,7 @@ Offline (TU / PC code reading, Xbox / PC generalbank tables, static and unicorn 
   fallback 28 + 6 times and always reads GlobalInfo +0x144 / +0x148. DTP 21237 / 21238 / 22194 are not in any PC, retail
   Xbox or DLC file, only in the TU generalbank.
 * Stage 52 translates both parts, each only when the TU DTP is loaded; without the DTPs it is stage 51. The data step that
-  adds the three DTPs to `generalbank.drm` is separate.
+  adds the three DTPs to `generalbank.drm` is separate (build step B319_camdtp).
 
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.

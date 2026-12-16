@@ -30,7 +30,9 @@ the one that can overshoot.
 ## Evidence
 | Claim | Level | How |
 |---|---|---|
-| The pounce moves a fixed ~94.8 units per frame, before the fix | in game | read-only recording: 81 single steps, 90.56 to 95.49, median 94.82, at frame times 11.9 to 33.3 ms (owner, GOG) |
+| The pounce moves a fixed ~94.8 units per frame, before the fix | in game | read-only recording: 81 single steps, 90.56 to 95.49, median 94.82 (owner, GOG). The frame rate was **not** locked: in the fight recording the frame time varies from about 68 to 76 fps, with dips to 30 fps (frame time 33.3 ms) that follow a large step. The 11.9 ms end of the earlier range is not traced to a file yet |
+| Overshoot at a locked frame rate (the owner's report: fps locked, overshoot after the afterburner starts) | hypothesis | the recording shows variation, not a lock; the lock must be confirmed with a run that logs `ft` on every row |
+| At 60 fps the fix halves the move: before 5 689 u/s, corrected 2 845 u/s | offline | `check_enemy_approach.py` arithmetic only. Not played at 60 fps |
 | The PC function ignores the frame time in the limited move | offline | disassembly above; `steptest.cpp` runs the game's own bytes |
 | The title update multiplies by the frame time | offline | title-update code above; words checked by `check_enemy_approach.py` |
 | Corrected speed 2 845 u/s at 30 to 165 fps (before: 6 827 at 72 fps, 13 654 at 144) | offline | `check_enemy_approach.py` (arithmetic); `steptest.cpp` |
@@ -39,6 +41,7 @@ the one that can overshoot.
 | The teleport is gone with the two bytes applied in memory | in game (player report, 2026-12-16) | the same two bytes written into the running game by a plugin; the owner reports the teleport gone. **No recording was made after the fix and the frame rate was not noted.** Not a result of the exe build |
 
 ## Not checked (say so before any claim)
+- In-game test at 60 fps or at any locked frame rate: not done. The offline arithmetic says the fix helps at 60 fps, but that is not a game result.
 - Bytes on the Steamless output (the Steam exe): the maintainer must run the check there. The owner has the GOG build only.
 - The GOG exe MD5 in the notes from the test folder (`d8067b34…`, "already unpacked") differs from the GOG MD5 in the README
   (`76b4da2f…`). Which exe was used for the in-game test is to be confirmed.

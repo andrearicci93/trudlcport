@@ -5,7 +5,6 @@
  "description": "Applies the Xbox 360 gamma ramp captured from a gameplay GPU trace: the image becomes slightly darker, with deeper shadows. Off by default; press Insert in game to switch it on or off; only acts while the game is the foreground window.",
  "version": "0.1",
  "category": "parity",
- "default": "off",
  "authors": [
   {
    "name": "joeyxo-rgb",
@@ -42,7 +41,6 @@
  ],
  "registry": [],
  "profile": "TruXboxGamma.ini: Enabled=0 (off by default; 1 = captured ramp from device creation), ToggleKey=0x2D (Insert; 0x91 = Scroll Lock also works). No exe byte is written: the plugin patches the in-memory Direct3DCreate9 export and D3D9 object vtable slots, after comparing the two guard strings listed in sites",
- "coexistence": "no tru.exe code or data is written; only the d3d9.dll Direct3DCreate9 export and D3D9 object vtable slots in memory are patched, so its exe sites do not clash with other extras",
  "sites": [
   {
    "va": "0x84b600",

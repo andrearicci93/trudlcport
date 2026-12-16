@@ -1,0 +1,64 @@
+{
+ "id": "xboxgamma",
+ "name": "TruXboxGamma",
+ "title": "Xbox 360 colour profile",
+ "description": "Applies the Xbox 360 gamma ramp captured from a gameplay GPU trace: the image becomes slightly darker, with deeper shadows. Off by default; press Insert in game to switch it on or off; only acts while the game is the foreground window.",
+ "version": "0.1",
+ "category": "parity",
+ "default": "off",
+ "authors": [
+  {
+   "name": "joeyxo-rgb",
+   "github": "joeyxo-rgb",
+   "role": "plugin, Xenia trace capture and in-game test"
+  }
+ ],
+ "license": "MIT",
+ "source": {
+  "repo": "https://github.com/joeyxo-rgb/trudlcport",
+  "commit": "5a57c0ff8fec013caf0c98c0168e9e8100c7cfb6",
+  "path": "extras/xboxgamma/src",
+  "asset": null,
+  "note": "author's repository (branch extras-xboxgamma); the same source is under extras/xboxgamma/src in this PR. Trace evidence: issue #154 comment 7766384993"
+ },
+ "exe": "stage-52 core exe c2b13f5f (Steam 1.1); guard strings not checked on the stock Steamless 56d1ce2d or GOG exe",
+ "tested": [
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f)",
+   "level": "in game",
+   "note": "0.1 by joeyxo-rgb: Enabled=0 start, Insert in game toggles the ramp (D3D9 GetGammaRamp read-back captured ramp / identity), Insert in another application ignored, focus restore (new CreateDevice) applies the captured ramp; Enabled=1 start and ToggleKey=0x91 remap also verified. Visual (same ramp, earlier Scroll Lock build): the captured ramp is slightly darker than the linear PC one."
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f)",
+   "level": "offline",
+   "note": "tools/extras_check.py: xboxgamma OK (2 guard sites match, no core-patch overlap); tools/extras_check.py --selftest PASS; src/build.bat MSVC x86 /W4 /WX /std:c++17 clean"
+  }
+ ],
+ "files": [
+  "TruXboxGamma.asi",
+  "TruXboxGamma.ini"
+ ],
+ "registry": [],
+ "profile": "TruXboxGamma.ini: Enabled=0 (off by default; 1 = captured ramp from device creation), ToggleKey=0x2D (Insert; 0x91 = Scroll Lock also works). No exe byte is written: the plugin patches the in-memory Direct3DCreate9 export and D3D9 object vtable slots, after comparing the two guard strings listed in sites",
+ "coexistence": "no tru.exe code or data is written; only the d3d9.dll Direct3DCreate9 export and D3D9 object vtable slots in memory are patched, so its exe sites do not clash with other extras",
+ "sites": [
+  {
+   "va": "0x84b600",
+   "len": 16,
+   "orig": "44697265637433444372656174653900",
+   "writes": false,
+   "when": "always",
+   "what": "\"Direct3DCreate9\" name string in .rdata; the exe resolves this d3d9.dll export by name (call 0x5239e1) - guard: plugin refuses to hook when it differs"
+  },
+  {
+   "va": "0x84b610",
+   "len": 9,
+   "orig": "643364392e646c6c00",
+   "writes": false,
+   "when": "always",
+   "what": "\"d3d9.dll\" library name string in .rdata; the exe loads the DLL lazily (call 0x5239d0) - guard: plugin refuses to hook when it differs"
+  }
+ ]
+}

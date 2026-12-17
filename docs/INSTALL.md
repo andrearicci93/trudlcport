@@ -1,5 +1,8 @@
 # Install the DLC on your PC (players)
 
+> **The release kits B270 and B289 were withdrawn on 2026-12-12** (they carried part of the converted files inside their
+> patches). This guide describes the old kit installer and will be rewritten for the converter release.
+
 This turns your **Steam PC copy of Tomb Raider: Underworld** into the build the author plays (latest build **B289**, test pre-release), using **your own** Xbox 360 DLC files.
 
 The installer works only from files you own and checks every one of them:

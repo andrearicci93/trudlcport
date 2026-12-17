@@ -899,6 +899,29 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | Embedded trees | the root of an anim event-list tree is the target of a kind-0 record's payload `+4` (internal relocation) with payload byte 0 = 0. Base Xbox: 2 398 event lists, 1 624 with sound roots (15 061 kind-0 sound records, 14 899 point at an Assign); their trees reach waves almost only through Indirect nodes, only 4 Wave leaves sit in an embedded tree (`tools/soundplex_wave_id_fix.py proof --embedded`) | | offline (data) |
 | Doppelganger anim sounds | the DLC 2 player's anim-event trees are not quieter than Lara's: tree volume (product of the Assign volumes) and first group of the started trees in the same ranges as `lara_casual` / `lara_jungle_a` (4 213 starts traced in game) | | offline (data) + in game (trace) |
 
+### 18.5 `.mul` streams: the game's own IMA decoder
+
+| Item | PC | Level |
+|---|---|---|
+| Container | header word 3 = channel count = Xbox stream count (1, 2, 4 or 6); every audio block (block type 0) holds the channels one after another, each as 36-byte IMA blocks of 64 samples; PC channel k = Xbox stream k (32 base music pairs, Xbox layers against PC `bigfile.000`: correlation 0.99 - 1.00, no reordering) | offline (base pairs) |
+| Decoder | `.mul` streams (cinstream, voice, event, music) are decoded by tru.exe's own MMX IMA decoder `0x5957a0` (tables built once at `0x595670`), not by FMOD; FMOD's IMA decoder is used for the Wave sections (type 6) only | offline (code) |
+| Nibble order | block = int16 header sample + step index byte; samples 1 .. 63 come from nibbles 1 .. 63, **nibble 0 is ignored** ("game order"). FMOD and the Wave sections take sample 1 from nibble 0 ("FSB order"). Base tracks `l2_cliffclimb_mus_01` / `_02` against their Xbox source: 38.7 / 45.4 dB decoded in game order, 24.6 / 26.0 dB in FSB order | offline (base pairs) |
+| Step cap | the step table `0x8a9588` is capped at `0x1fff` = 8191 when it is built: indices 75 .. 88 all decode with 8191 (largest change per sample 15 358 instead of 32 767 x 15 / 8) | offline (code) |
+| Arithmetic | diff = `pmulhw(+-2048 * (2n + 1), 4 * step)` = floor(+-(2n + 1) * step / 8) (multiplier table `0xcd3fd0`); four samples per MMX step with saturating sums: o0 = sat(prev + d0), o1 = sat(o0 + d1), o2 = sat(o0 + sat(d1 + d2)), o3 = sat(o1 + sat(d2 + d3)). Model: `tools/mul_audio_nch.py` `decode_game` | offline (code) |
+| An encoder that ignores the cap | it chooses steps above 8191, the game adds smaller changes, the decoded wave drifts away in loud high-frequency parts (sibilants) and jumps back at the next block header (every 64 samples): a click | offline; in game: clicks heard in the DLC 1 intro cutscene |
+| Encoder | `tools/mul_audio_nch.py` `encode_game`: beam search per block on the exact decoder model (all 89 start indices, 128 paths for samples 1 .. 7, then 16), per block the better of that and the standard encode under the same model; its internal model equals `decode_game` sample for sample (`--selftest`). Blocks are independent apart from the standard encoder's one-block warm-up, so ranges of blocks run in parallel processes with the same bytes | offline |
+
+### 18.6 Language tracks of the `.mul` streams
+
+| Item | PC | Level |
+|---|---|---|
+| Records | the Xbox packages keep every localised `.mul` once per speech language: spec `ffffffe1` (English; also every language bit from 5 up), `ffffe002` French, `ffffe004` German, `ffffe008` Italian, `ffffe010` Spanish. DLC: pack10 the cinematics `pdlc1_010_intro`, `pdlc1_030_finale` and the five radio lines `vo/dlc1/{lara,zip}`, pack11 the cinematics `pdlc2_020_ghoul`, `030_pod`, `040_podon`, `045_finale`, `050_crush` and the four doppelganger lines `vo/dlc2/doppelganger/i_dg_pdlc2_{cere_02,mach_02,mach_07,mach_08}`: 16 streams x 5 = 80 records; `pdlc2_000_fight` has only the neutral record `ffffffff`. No package has a speech record for another language | offline (data) |
+| What differs | the speech, and in the cinematics the subtitle tails of the cine blocks: `pdlc2_020_ghoul` and `pdlc2_045_finale` have another PC container per language (other sizes), the other five cinematics the same container in all five languages | offline (data) |
+| File name | the game sets the specialisation mask `1 << language` (`SetLanguage` `0x49a900`); the ModLoader asks for `<path>_%03d` with `mask & 0x7fffffff`, then for the plain path. Suffix 001 EN, 002 FR, 004 DE, 008 IT, 016 ES; Dutch (language 11) asks for `_2048`, finds nothing and plays the plain English file, as on the Xbox; `_032` is language 5 (Japanese), not Dutch | offline (code) |
+| Without them | a build tree or kit with only `<name>.mul` (from the English record) plays these cutscenes and lines in English on every game language; with them the DLC 1 intro speaks German on a German game | offline (rule); in game: German intro with the files (fork build) |
+| Cinematic ids | `mul_convert.convert` maps the unit id of the cinematic header (type-110 space): for the 35 language records only 88 -> 89, 103 -> 104, 105 -> 106 change (`dlc_generic.DlcIds`, 59 lookups, the same in every language); `tools/lang_variants_build.py` carries these three, a player has no learned id map | offline |
+| Build | `tools/lang_variants_build.py`: per record `mul_convert.convert` (cinematic) or `music_convert.convert_mul` (voice), then the encoder of 18.5; gate against `docs/data/lang_variants_md5.tsv` (md5; else container md5 with the IMA data zeroed + SNR per channel under the game decoder model, because the IMA bytes follow ffmpeg's XMA decoder) | offline |
+
 ## 19. Costumes
 
 ### 19.1 Doppelganger costume `dlc_doppel_costume_a`

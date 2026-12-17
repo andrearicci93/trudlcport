@@ -24,7 +24,7 @@ Time: about 15 minutes, plus 5-20 minutes per credits movie. Disk: about 4 GB fr
 | 4 | **Lara's Shadow**: `pack11.000` (+ `credits_DLC2.wmv`) | same, folder `600A12643FCDAC84003E6E0DBD0A1A8F7DAE9DD153/` | required. Use `--dlc1-only` (untested) if you do not have it |
 | 5 | **ModLoader** (`ModLoader.asi` + its `binkw32.dll` proxy) | <https://github.com/TombRaiderModding/ModLoader/releases> | makes the game read the `mods` folder |
 | 6 | **Python 3.9+** with `bsdiff4` and `numpy` | <https://www.python.org/>, then `python -m pip install bsdiff4 numpy` | `python --version` |
-| 7 | *(credits, Windows only)* **ffmpeg** and **RAD Video Tools** | <https://www.gyan.dev/ffmpeg/builds/>, <https://www.radgametools.com/bnkdown.htm> | needed to finish each DLC (see step 4) |
+| 7 | **ffmpeg** (with the XMA decoder; the gyan.dev and BtbN builds have it) and, for the credits (Windows only), **RAD Video Tools** | <https://www.gyan.dev/ffmpeg/builds/>, <https://www.radgametools.com/bnkdown.htm> | converter kits: the DLC audio is decoded from your Xbox files and encoded on your PC (`--ffmpeg` if it is not on PATH); the credits are needed to finish each DLC (see step 4) |
 | 8 | The **kit**: `trudlcport-kit-B289.zip`, `install_dlc.py`, `tex_convert.py`, `credits_convert.py` | this repository's **Releases** page | the kit's MD5 is in the release notes |
 
 Other versions of the game (retail DVD, other exe) are **not supported**. The installer refuses them instead of producing a broken build.

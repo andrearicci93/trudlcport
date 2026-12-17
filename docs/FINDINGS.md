@@ -100,6 +100,8 @@ Detail: `docs/ENGINE.md` 7.6; catalogue `docs/DATA_FIXES.md` D.symplace.
 ## Cutscenes, audio, physics
 * Cutscene command lists are records `{u16 type, u16 frame}{u32 uid}{u16,u8,u8}{u16 msg, u16 par}[extra]`; `length = 12 + 4*(type>>12)` (format A) or `8 + ...` (B, with initial DTP id); terminator `ffff0000`. Converting them as plain u32 words swaps type/frame and the cinematic never gets `Cine_Start`.
 * Audio: all DLC audio was initially emitted as silence on purpose; real audio = Xbox XMA decoded and re-encoded as IMA ADPCM into the same-size Wave sections / `.mul` streams.
+* `.mul` streams are decoded by tru.exe's own MMX IMA decoder `0x5957a0`, not by FMOD: nibble 0 of a block is ignored (samples 1 .. 63 from nibbles 1 .. 63, "game order"; FMOD and the Wave sections use nibble 0 for sample 1) and the step is capped at 8191 (offline, code and base pairs). An encoder for `.mul` must target that decoder: `tools/mul_audio_nch.py` `encode_game` models it exactly; the FSB-order encode decodes far worse under it and a cap-blind encode leaves clicks (offline; clicks heard in game in the DLC 1 intro). Detail: `docs/ENGINE.md` 18.5.
+* Language tracks: the Xbox DLC packages keep 16 `.mul` streams (7 cinematics, 5 DLC 1 radio lines, 4 doppelganger lines) once per speech language (specs `ffffffe1` EN, `ffffe002` FR, `ffffe004` DE, `ffffe008` IT, `ffffe010` ES; no other language). The PC ModLoader loads `<path>_%03d` of the mask `1 << language` before the plain name, so these are 80 files `<name>.mul_001 / _002 / _004 / _008 / _016`; without them every DLC cutscene plays in English. Dutch asks for `_2048` and falls back to the English file (no Dutch speech exists); `_032` is the Japanese slot. Built on the player's PC by `tools/lang_variants_build.py` (offline; German DLC 1 intro heard in game). Detail: `docs/ENGINE.md` 18.6.
 * SoundPlex Wave leaves (node type 2) name their wave by id at data `+0`; there is no relocation on that word, so a wrong id is a silent sound, not a crash. PC `+0` = the PC wave id of the Xbox id (base wave map; DLC-new waves keep their id), `+4` = {u8 priority, u8, u16}. Base game: 750 DTP pairs, 4 718 leaves, 0 against (offline, `tools/soundplex_wave_id_fix.py proof`). B281: 215 wave ids wrong in 22 DLC 2 DRMs (156 converted as DTP ids, 59 not mapped) - `fix` then `scan` exit 0 (offline). Detail: `docs/ENGINE.md` 18.1.
 * `dlc_doppel_costume_a.drm` has no Xbox DRM: it is `doppelganger_casual.drm` with the object id 857 -> 1031 (section id and object `+0x14`). Built before `wave_swap.py`, it keeps the 630 silence stubs (B281). Rebuilt after the swap with `tools/doppel_costume_clone.py`, it carries the real audio; B281 then has 0 silent wave sections in the 5 affected DRMs instead of 1 784 (offline). Detail: `docs/ENGINE.md` 19.
 * Physics records for custom-range grapple rings (tag `0x404`): the enable byte at `+4` must stay raw.
@@ -481,3 +483,15 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * DLC Mesh sections converted with these tables against the B289 kit: 330 of 331 byte-equal outside the id words,
   relocations 331 / 331; the one left (`co_lights.drm` Mesh 22614, no batches) differs in 8 header words the kit keeps in
   Xbox order, not in a table byte. Without the tables 307 of 331 differ.
+
+## XMA decoding is not bit-exact across PCs (ffmpeg, #106 step 2, offline, Dec 2026)
+* The IMA bytes of the DLC audio (`.mul` audio blocks, Wave sections) are a function of the PCM that ffmpeg's XMA1
+  decoder gives, and that PCM is not the same everywhere: on the same three DLC streams (two `zip` radio lines, the
+  DLC 1 intro) ffmpeg's SIMD path and `-cpuflags 0` differ in 11 - 23 samples per stream by 1 LSB (Windows, ffmpeg
+  9.0.2 gyan.dev); the same ffmpeg commit (BtbN n9.1-34-g0cad0744d7) gives the same PCM on Windows and Linux for the
+  two radio lines but other PCM for the intro, with and without `-cpuflags 0`. The baseline audio was encoded on macOS.
+* Consequence: no encoder run on the player's PC can promise the baseline md5. Re-running the B138 encoder
+  (`work/ws/audio_crackle/imamul.encode_mul`, which wrote the 91 baseline `.mul`) on the Windows PCM changes 1 - 3 of
+  2 032 blocks of the two radio lines; the sample in every block header differs where the PCM differs.
+* So the converter kit mutes the audio in its patches and the installer checks it like #142: exact bytes outside the
+  audio (muted md5) plus the SNR per channel / Wave against the Xbox stream (`tools/audio_fill.py`, DEVELOPMENT step 2).

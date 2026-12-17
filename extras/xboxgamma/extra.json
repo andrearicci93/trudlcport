@@ -2,8 +2,21 @@
  "id": "xboxgamma",
  "name": "TruXboxGamma",
  "title": "Xbox 360 colour profile",
- "description": "Applies the Xbox 360 gamma ramp captured from a gameplay GPU trace: the image becomes slightly darker, with deeper shadows. Off by default; press Insert in game to switch it on or off; only acts while the game is the foreground window.",
- "version": "0.1",
+ "description": "Applies the Xbox 360 gamma ramp captured from a gameplay GPU trace: slightly darker image, deeper shadows. Off by default; set the Enabled option in the installer or Enabled=1 in TruXboxGamma.ini. No hotkey by default.",
+ "options": [
+  {
+   "id": "enabled",
+   "title": "Xbox 360 colour",
+   "type": "bool",
+   "default": false,
+   "ini": {
+    "file": "TruXboxGamma.ini",
+    "section": "Gamma",
+    "key": "Enabled"
+   }
+  }
+ ],
+ "version": "0.2",
  "category": "parity",
  "authors": [
   {
@@ -26,13 +39,13 @@
    "build": "steam",
    "core": "exe chain stage 52 (c2b13f5f)",
    "level": "in game",
-   "note": "0.1 by joeyxo-rgb: Enabled=0 start, Insert in game toggles the ramp (D3D9 GetGammaRamp read-back captured ramp / identity), Insert in another application ignored, focus restore (new CreateDevice) applies the captured ramp; Enabled=1 start and ToggleKey=0x91 remap also verified. Visual (same ramp, earlier Scroll Lock build): the captured ramp is slightly darker than the linear PC one."
+   "note": "0.1 by joeyxo-rgb (in game, Steam 1.1 stage-52, 2026-12-16): Enabled=0 start; Insert toggles the ramp (D3D9 GetGammaRamp read-back captured ramp / identity); Insert in another application ignored; focus restore (new CreateDevice) applies the captured ramp; Enabled=1 start and ToggleKey=0x91 remap also verified. Visual (same ramp, earlier Scroll Lock build): the captured ramp is slightly darker than the linear PC one. 0.2 by joeyxo-rgb (in game, 2026-12-17, final code): Enabled=1, ToggleKey=0 default -> init log Enabled=1 ToggleKey=off (no hotkey), Insert did nothing; dark Xbox gamma from the start and after 3 Win-key out/back cycles; log after every CreateDevice: HookDevice, hooks re-installed on Reset/SetGammaRamp, ApplyRamp(on) read-back 0,12428,29661,47534,65535, then twice SetGammaRamp overridden (external flags=0x0 -> captured ramp). Without the SetGammaRamp override the game's own ramp after each CreateDevice (0,15563,32001,48787,65535) left the PC image until toggled. Optional ToggleKey=0x2D -> Insert toggled disabled (identity 0,16448,32896,49344,65535) / enabled (captured ramp) repeatedly (checked before the override was added)."
   },
   {
    "build": "steam",
    "core": "exe chain stage 52 (c2b13f5f)",
    "level": "offline",
-   "note": "tools/extras_check.py: xboxgamma OK (2 guard sites match, no core-patch overlap); tools/extras_check.py --selftest PASS; src/build.bat MSVC x86 /W4 /WX /std:c++17 clean"
+   "note": "v0.2: tools/extras_check.py: xboxgamma OK (2 guard sites match, no core-patch overlap); tools/extras_check.py --selftest PASS; src/build.bat MSVC x86 /W4 /WX /std:c++17 clean (incl. foreground re-apply, per-CreateDevice vtable hooks and SetGammaRamp override)"
   }
  ],
  "files": [
@@ -40,7 +53,7 @@
   "TruXboxGamma.ini"
  ],
  "registry": [],
- "profile": "TruXboxGamma.ini: Enabled=0 (off by default; 1 = captured ramp from device creation), ToggleKey=0x2D (Insert; 0x91 = Scroll Lock also works). No exe byte is written: the plugin patches the in-memory Direct3DCreate9 export and D3D9 object vtable slots, after comparing the two guard strings listed in sites",
+ "profile": "TruXboxGamma.ini [Gamma]: Enabled=0 (off by default; 1 = captured ramp from device creation), ToggleKey=0 (no hotkey by default; optional comparison key 1..0xFE, e.g. 0x2D = Insert or 0x91 = Scroll Lock). No exe byte is written: the plugin patches the in-memory Direct3DCreate9 export and D3D9 object vtable slots, after comparing the two guard strings listed in sites",
  "sites": [
   {
    "va": "0x84b600",

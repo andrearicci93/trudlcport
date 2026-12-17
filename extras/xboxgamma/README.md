@@ -29,29 +29,45 @@ slightly darker (compressed shadows, near-linear highlights).
 ## What the plugin does
 
 - Hooks the `Direct3DCreate9` export of `d3d9.dll` (the exe loads `d3d9.dll` lazily and resolves
-  `Direct3DCreate9` by name), `IDirect3D9::CreateDevice` (vtable slot 16) and `IDirect3DDevice9::Reset` (slot 16;
-  installed once per device vtable). No exe byte is written.
+  `Direct3DCreate9` by name), `IDirect3D9::CreateDevice` (vtable slot 16), `IDirect3DDevice9::Reset` (slot 16) and
+  `IDirect3DDevice9::SetGammaRamp` (slot 21; `UINT iSwapChain, DWORD Flags, const D3DGAMMARAMP*`). No exe byte is
+  written. The device vtable hooks are re-installed on every `CreateDevice`: d3d9 restores the vtable on device
+  recreation (the game reuses the same pointer, but the slots no longer hold our hooks).
 - On every successful `CreateDevice` it applies the selected ramp to the implicit swap chain with
   `IDirect3DDevice9::SetGammaRamp(0, D3DSGR_NO_CALIBRATION, ...)`: the captured Xbox ramp when enabled, the identity
-  ramp (`i * 257`) when disabled. It always (re)applies on device creation: the game recreates its D3D9 device
-  during gameplay and when regaining focus, sometimes with a new pointer.
+  ramp (`i * 257`) when disabled. The game recreates its D3D9 device when entering gameplay and when regaining
+  focus.
+- While enabled, external `SetGammaRamp` calls are redirected to the captured ramp. Right after every
+  `CreateDevice` the game sets its own PC ramp twice (logged values `[0,64,128,192,255] =
+  0,15563,32001,48787,65535`), which otherwise overwrote ours at startup and on every focus regain. When
+  disabled, external calls pass through unchanged.
+- When the foreground returns to the game it also re-applies the selected ramp if enabled. The existing 50 ms
+  thread (also used by the optional toggle key) watches foreground transitions: the Windows-key path can regain
+  focus without a device recreate, and in that case the display would otherwise stay on the desktop ramp.
 - `SetGammaRamp` returns `void`, so the plugin reads the ramp back with `GetGammaRamp(0)` and logs the values at
   `[0, 64, 128, 192, 255]` to `TruXboxGamma.log`.
 - Before hooking it compares two strings in the exe with the expected bytes and refuses to hook when they differ:
   `"Direct3DCreate9"` at `0x84b600` (16 bytes) and `"d3d9.dll"` at `0x84b610` (9 bytes). These are the guard sites in
   `extra.json`; the exe resolves the hooked export by these names (`0x5239e1` / `0x5239d0`).
-- The toggle is polled with `GetAsyncKeyState` (press edge, 50 ms) and only acts while the foreground window belongs
-  to `tru.exe` (`GetForegroundWindow` + `GetWindowThreadProcessId`), so pressing the key in another application
-  does nothing. It works in the front end and in gameplay (the D3D9 device exists in both).
+- No hotkey is needed or enabled by default: `Enabled` in `TruXboxGamma.ini` decides at start (the installer can
+  show and change it through the `enabled` option declared in `extra.json`). An optional comparison hotkey
+  (`ToggleKey`, default `0` = off) is polled with `GetAsyncKeyState` (press edge, 50 ms) and only acts while the
+  foreground window belongs to `tru.exe` (`GetForegroundWindow` + `GetWindowThreadProcessId`), so pressing the key
+  in another application does nothing. It works in the front end and in gameplay (the D3D9 device exists in both).
 
 ## Controls (`src/TruXboxGamma.ini`)
 
-- `Enabled=0` (off by default). `1` applies the captured ramp from device creation.
-- `ToggleKey=0x2D` (Insert by default; virtual-key code, any value 1..0xFE, otherwise Insert). Pressing it toggles
-  between the captured ramp and the identity ramp.
-- Insert is not bound in vanilla TRU, nor in TRLAU-menu-hook / TruMenu (`F2`-`F5`, `F7`-`F9`, `F11`, free-camera
-  keys). An older 2023 TRAE-menu-hook fork uses Insert to toggle the HUD; if that hook is used, remap `ToggleKey`
-  (for example `0x91` = Scroll Lock, which has a status LED on keyboards that have the key). Avoid F12 (Steam).
+- Section `[Gamma]`. `Enabled=0` (off by default). `1` applies the captured ramp from device creation.
+- `ToggleKey=0` (off by default: no hotkey; `Enabled` decides at start). Optional: a virtual-key code `1..0xFE`
+  enables a comparison toggle between the captured ramp and the identity ramp; any other value (including `0`)
+  disables it. `0x2D` = Insert, `0x91` = Scroll Lock (status LED on keyboards that have the key). It is meant for
+  comparing ramps in game, not as the way to switch the extra (layouts differ, and pads / Steam Deck have no
+  Insert).
+- If a key is chosen: Insert is not bound in vanilla TRU, nor in TRLAU-menu-hook / TruMenu (`F2`-`F5`, `F7`-`F9`,
+  `F11`, free-camera keys). An older 2023 TRAE-menu-hook fork uses Insert to toggle the HUD; remap `ToggleKey` if
+  that hook is used. Avoid F12 (Steam).
+- `extra.json` declares the `enabled` option for the installer settings panel (proposal in #156): id `enabled`,
+  title `Xbox 360 colour`, type `bool`, default `false`, writing `TruXboxGamma.ini` section `Gamma` key `Enabled`.
 
 ## Build / install
 
@@ -66,8 +82,32 @@ slightly darker (compressed shadows, near-linear highlights).
 - `python -I tools/extras_check.py <exe>`: `xboxgamma` OK - both guard sites match, no overlap with core patches;
   `--selftest` PASS.
 - `src\build.bat`: builds clean with `/W4 /WX` (32-bit PE).
+- These checks cover the v0.2 source (no-hotkey default, `options` in `extra.json`, foreground re-apply,
+  `SetGammaRamp` override); the v0.2 in-game results are below.
 
-### In game (Steam 1.1, stage-52 core exe `c2b13f5f`, 2026-12-16, joeyxo-rgb)
+### In game (v0.2, Steam 1.1, stage-52 core exe `c2b13f5f`, 2026-12-17, joeyxo-rgb)
+
+- `Enabled=1`, `ToggleKey=0` default: init log `TruXboxGamma 0.2 init. Enabled=1 ToggleKey=off (no hotkey)`;
+  Insert did nothing (no `ToggleKey` lines in the log).
+- First runs without the `SetGammaRamp` hook: the image stayed on PC gamma at startup and after each Windows-key
+  return, even though `ApplyRamp(on)` read-back showed the captured ramp. Insert once -> `-> disabled` (still PC
+  image); Insert again -> `-> enabled` and the Xbox gamma appeared; Insert again -> PC gamma again. The log showed
+  the game calls `SetGammaRamp` twice right after every `CreateDevice` with its own ramp
+  (`0,15563,32001,48787,65535`), and d3d9 restores the device vtable on device recreation, so the game's PC ramp
+  won at startup and on each return.
+- Final code (external `SetGammaRamp` redirected to the captured ramp while enabled; device hooks re-installed on
+  every `CreateDevice`): dark Xbox gamma from the start, and after three Windows-key out/back cycles it stayed on
+  the Xbox gamma. Log after each `CreateDevice`: `HookDevice dev=... vt=...`, `Hooked Reset vt[16] orig=...`,
+  `Hooked SetGammaRamp vt[21] orig=...`, `ApplyRamp(on)` read-back `0,12428,29661,47534,65535`, then twice
+  `SetGammaRamp overridden (enabled): external flags=0x0 -> captured ramp`.
+- Optional comparison key, `Enabled=1`, `ToggleKey=0x2D` (run on the same stage-52 core before the `SetGammaRamp`
+  hook was added; the toggle uses the same `ApplyRamp` path): Insert in game gave
+  `ToggleKey 0x2D pressed -> disabled` with `ApplyRamp(off)` read-back `0,16448,32896,49344,65535` (identity) and
+  `-> enabled` with read-back `0,12428,29661,47534,65535` (captured ramp); repeated toggles matched.
+- Cosmetic log line: before the first `CreateDevice` an initial foreground transition logs
+  `ApplyRamp(on) dev=00000000 read[0,64,128,192,255]=0,0,0,0,0`; no device exists yet, no effect.
+
+### In game (v0.1, Steam 1.1, stage-52 core exe `c2b13f5f`, 2026-12-16, joeyxo-rgb)
 
 - `Enabled=0` start: no ramp applied at the startup `CreateDevice`; guard passed, `Direct3DCreate9` /
   `CreateDevice` / `Reset` hooked.
@@ -76,7 +116,9 @@ slightly darker (compressed shadows, near-linear highlights).
   matched.
 - Insert with another application in the foreground: `ToggleKey 0x2D ignored (game not foreground)`, no ramp change.
 - Returning to the game: `CreateDevice dev=25B51020` (new device) -> `ApplyRamp(on)` with the captured ramp.
-- Also verified: `Enabled=1` applies the ramp at startup, and `ToggleKey=0x91` remaps the toggle to Scroll Lock.
+- Also checked in the log: `Enabled=1` calls `SetGammaRamp` at startup (log read-back only; visually the game's
+  own ramp overwrote it until v0.2 redirected external `SetGammaRamp` calls), and `ToggleKey=0x91` remaps the
+  toggle to Scroll Lock.
 - Visual: the captured ramp renders slightly darker than the PC identity ramp (same ramp and apply logic, checked in
   gameplay by joeyxo-rgb with the earlier Scroll Lock build). Windows screenshot, OBS and Game Bar capture the
   framebuffer before the display LUT and show no difference; a phone video of the monitor showed the darker image
@@ -88,5 +130,12 @@ slightly darker (compressed shadows, near-linear highlights).
   (`RB_COLOR_INFO`) are not part of `kGammaRamp` and are not covered; this extra only reproduces the `DC_LUT` table.
 - Tested in game only on the Steam 1.1 stage-52 core exe; the stock Steamless / GOG exe and the `Reset` path were
   not exercised in game.
+- Focus changes: the ramp is re-applied on every device creation and when the game regains the foreground; while
+  enabled, the game's own `SetGammaRamp` calls are redirected to the captured ramp. Verified in game 2026-12-17
+  (v0.2, Steam 1.1, stage-52 core exe `c2b13f5f`): dark Xbox gamma from the start and after three Windows-key
+  out/back cycles with `Enabled=1`, `ToggleKey=0`.
+- v0.2: `ToggleKey=0` default (no hotkey), `Enabled` option declared in `extra.json`, foreground re-apply,
+  external `SetGammaRamp` redirected to the captured ramp while enabled, device vtable hooks re-installed on every
+  `CreateDevice`. Optional `ToggleKey=0x2D` toggles the captured/identity ramps in game.
 - The D3D9 gamma ramp is applied at scanout after the framebuffer, so software capture on the PC cannot show it.
 - The table is a 512-byte calibration table captured from the trace, not a game asset.

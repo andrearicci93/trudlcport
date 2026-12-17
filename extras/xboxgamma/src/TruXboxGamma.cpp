@@ -1,4 +1,4 @@
-// TruXboxGamma 0.1 - Xbox 360 colour profile extra for Tomb Raider: Underworld (Steam PC 1.1, D3D9 x86).
+// TruXboxGamma 0.2 - Xbox 360 colour profile extra for Tomb Raider: Underworld (Steam PC 1.1, D3D9 x86).
 // MIT License (see LICENSE in the repository root).
 //
 // Applies the Xbox 360 DC_LUT gamma ramp captured from a gameplay GPU trace in Xenia canary:
@@ -11,8 +11,13 @@
 // PC 16-bit mapping: out16 = round(v10 * 65535 / 1023); [0,64,128,192,255] = [0,12428,29661,47534,65535].
 //
 // Hooks: Direct3DCreate9 export of d3d9.dll (the exe resolves it lazily by name), IDirect3D9::CreateDevice
-// (vt[16]) and IDirect3DDevice9::Reset (vt[16]). Every successful CreateDevice applies the ramp: the game
-// recreates its device when entering gameplay, sometimes reusing the same pointer.
+// (vt[16]), IDirect3DDevice9::Reset (vt[16]) and IDirect3DDevice9::SetGammaRamp (vt[21]). Every successful
+// CreateDevice applies the ramp: the game recreates its device when entering gameplay and when regaining focus,
+// sometimes reusing the same pointer. While enabled, external SetGammaRamp calls are redirected to the captured
+// ramp: the game sets its own PC gamma ramp right after device creation, which otherwise overwrites ours. The
+// 50 ms thread also re-applies the ramp when the game regains the foreground (the Windows-key path can regain
+// focus without a device recreate). Enabled in TruXboxGamma.ini decides at start; no hotkey is used by default.
+// An optional comparison hotkey (ToggleKey, 0 = off) is polled in the same thread.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <d3d9.h>
@@ -55,7 +60,8 @@ D3DGAMMARAMP g_ramp;
 D3DGAMMARAMP g_identity;
 CRITICAL_SECTION g_cs;
 IDirect3DDevice9* g_device = nullptr;
-int g_toggleKey = VK_INSERT; // 0x2D: default; remappable in TruXboxGamma.ini
+int g_toggleKey = 0; // 0 = no hotkey (default); optional comparison key in TruXboxGamma.ini
+volatile LONG g_inGammaApply = 0; // our own SetGammaRamp call is in progress (bypass the hook)
 
 void Log(const char* fmt, ...) {
     FILE* f = fopen(g_logPath, "a");
@@ -92,8 +98,8 @@ bool ReadEnabled() {
 }
 
 int ReadToggleKey() {
-    int key = (int)GetPrivateProfileIntA("Gamma", "ToggleKey", VK_INSERT, g_iniPath);
-    if (key < 1 || key > 0xFE) key = VK_INSERT;
+    int key = (int)GetPrivateProfileIntA("Gamma", "ToggleKey", 0, g_iniPath);
+    if (key < 0 || key > 0xFE) key = 0;
     return key;
 }
 
@@ -103,8 +109,10 @@ void ApplyRamp(bool on) {
     D3DGAMMARAMP got;
     ZeroMemory(&got, sizeof(got));
     if (dev) {
+        InterlockedIncrement(&g_inGammaApply);
         dev->SetGammaRamp(0, D3DSGR_NO_CALIBRATION, on ? &g_ramp : &g_identity);
         dev->GetGammaRamp(0, &got);
+        InterlockedDecrement(&g_inGammaApply);
     }
     LeaveCriticalSection(&g_cs);
     Log("ApplyRamp(%s) dev=%p read[0,64,128,192,255]=%u,%u,%u,%u,%u",
@@ -114,12 +122,26 @@ void ApplyRamp(bool on) {
 }
 
 typedef HRESULT (STDMETHODCALLTYPE *Reset_t)(IDirect3DDevice9*, D3DPRESENT_PARAMETERS*);
+typedef void (STDMETHODCALLTYPE *SetGammaRamp_t)(IDirect3DDevice9*, UINT, DWORD, const D3DGAMMARAMP*);
 typedef HRESULT (STDMETHODCALLTYPE *CreateDevice_t)(IDirect3D9*, UINT, D3DDEVTYPE, HWND, DWORD,
                                                     D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
 typedef IDirect3D9* (WINAPI *Direct3DCreate9_t)(UINT);
 Reset_t g_origReset = nullptr;
+SetGammaRamp_t g_origSetGammaRamp = nullptr;
 CreateDevice_t g_origCreateDevice = nullptr;
 Direct3DCreate9_t g_origDirect3DCreate9 = nullptr;
+
+void STDMETHODCALLTYPE HookSetGammaRamp(IDirect3DDevice9* self, UINT iSwapChain, DWORD flags,
+                                        const D3DGAMMARAMP* ramp) {
+    if (g_inGammaApply == 0 && InterlockedCompareExchange(&g_enabled, 0, 0)) {
+        Log("SetGammaRamp overridden (enabled): external flags=0x%lX -> captured ramp", (unsigned long)flags);
+        InterlockedIncrement(&g_inGammaApply);
+        g_origSetGammaRamp(self, iSwapChain, D3DSGR_NO_CALIBRATION, &g_ramp);
+        InterlockedDecrement(&g_inGammaApply);
+        return;
+    }
+    g_origSetGammaRamp(self, iSwapChain, flags, ramp);
+}
 
 HRESULT STDMETHODCALLTYPE HookReset(IDirect3DDevice9* self, D3DPRESENT_PARAMETERS* pp) {
     HRESULT hr = g_origReset(self, pp);
@@ -142,16 +164,32 @@ void HookDevice(IDirect3DDevice9* dev) {
     g_device = dev;
     LeaveCriticalSection(&g_cs);
     void** vt = *(void***)dev;
-    if (!g_origReset) {
+    Log("HookDevice dev=%p vt=%p", (void*)dev, (void*)vt);
+    // Patch each distinct device vtable once (d3d9 can hand out more than one vtable).
+    if (vt[16] != (void*)&HookReset) {
         void** target = &vt[16]; // IDirect3DDevice9::Reset
         DWORD old = 0;
         if (VirtualProtect(target, sizeof(void*), PAGE_EXECUTE_READWRITE, &old)) {
-            g_origReset = (Reset_t)vt[16];
+            Reset_t orig = (Reset_t)vt[16];
+            if (!g_origReset) g_origReset = orig;
             vt[16] = (void*)&HookReset;
             VirtualProtect(target, sizeof(void*), old, &old);
-            Log("Hooked Reset vt[16] orig=%p", (void*)g_origReset);
+            Log("Hooked Reset vt[16] orig=%p", (void*)orig);
         } else {
             Log("VirtualProtect failed for Reset");
+        }
+    }
+    if (vt[21] != (void*)&HookSetGammaRamp) {
+        void** target = &vt[21]; // IDirect3DDevice9::SetGammaRamp(UINT iSwapChain, DWORD Flags, const D3DGAMMARAMP*)
+        DWORD old = 0;
+        if (VirtualProtect(target, sizeof(void*), PAGE_EXECUTE_READWRITE, &old)) {
+            SetGammaRamp_t orig = (SetGammaRamp_t)vt[21];
+            if (!g_origSetGammaRamp) g_origSetGammaRamp = orig;
+            vt[21] = (void*)&HookSetGammaRamp;
+            VirtualProtect(target, sizeof(void*), old, &old);
+            Log("Hooked SetGammaRamp vt[21] orig=%p", (void*)orig);
+        } else {
+            Log("VirtualProtect failed for SetGammaRamp");
         }
     }
     // Always (re)apply: the game can destroy and recreate the device (new or reused pointer).
@@ -251,8 +289,21 @@ bool GameForeground() {
 
 DWORD WINAPI KeyThread(LPVOID) {
     bool wasDown = false;
+    bool wasForeground = GameForeground();
     for (;;) {
         Sleep(50);
+        bool foreground = GameForeground();
+        if (foreground != wasForeground) {
+            wasForeground = foreground;
+            if (foreground) {
+                LONG enabled = InterlockedCompareExchange(&g_enabled, 0, 0);
+                Log("Foreground regained, ramp %s", enabled ? "enabled -> reapply" : "disabled (no reapply)");
+                if (enabled) ApplyRamp(true);
+            } else {
+                Log("Foreground lost");
+            }
+        }
+        if (g_toggleKey == 0) continue;
         SHORT s = GetAsyncKeyState(g_toggleKey);
         bool down = (s & 0x8000) != 0;
         if (down && !wasDown) {
@@ -277,7 +328,10 @@ DWORD WINAPI InitThread(LPVOID) {
     g_toggleKey = ReadToggleKey();
     LONG en = ReadEnabled() ? 1 : 0;
     InterlockedExchange(&g_enabled, en);
-    Log("TruXboxGamma 0.1 init. Enabled=%ld ToggleKey=0x%02X", (long)en, g_toggleKey);
+    if (g_toggleKey)
+        Log("TruXboxGamma 0.2 init. Enabled=%ld ToggleKey=0x%02X", (long)en, g_toggleKey);
+    else
+        Log("TruXboxGamma 0.2 init. Enabled=%ld ToggleKey=off (no hotkey)", (long)en);
     Log("Ramp: 256 entries, R=G=B, [0,64,128,192,255]=%u,%u,%u,%u,%u (Xenia trace 534307EC_6385.xtr)",
         (unsigned)kXboxGammaRamp256[0], (unsigned)kXboxGammaRamp256[64],
         (unsigned)kXboxGammaRamp256[128], (unsigned)kXboxGammaRamp256[192],

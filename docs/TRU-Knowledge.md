@@ -147,6 +147,8 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Which sound plays | A sound tree names the sound it plays by a number. A wrong number does not crash the game - the sound just stays silent | offline | ENGINE 18.1 |
 | DLC 2 sound numbers | In the converted DLC 2 data 215 of these numbers were wrong (converted like other ids, or not converted at all), so these sounds stay silent: the doppelganger, the goo rooms, machines and bridges. A fix tool sets them as the base game does | offline | ENGINE 18.1 |
 | In game | That the sounds are back is not yet confirmed in game | hypothesis | ENGINE 18.1 |
+| Music and cutscene audio (`.mul`) | The game plays these streams with its own small decoder, not with the sound library it uses for the other sounds. That decoder limits how far the sound may move from one sample to the next. Audio encoded without knowing this limit clicks in loud, sharp parts such as "s" sounds; an encoder that knows the decoder avoids most of it | offline; clicks heard in game in the DLC 1 intro | ENGINE 18.5 |
+| Layers of a stream | Every Xbox audio stream of a `.mul` (mono voice lines, layered music with 4 or 6 layers) has its own channel slot in the PC file, in the same order | offline | ENGINE 18.5 |
 
 ## Effects and lights
 

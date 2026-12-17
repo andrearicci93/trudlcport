@@ -899,6 +899,18 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | Embedded trees | the root of an anim event-list tree is the target of a kind-0 record's payload `+4` (internal relocation) with payload byte 0 = 0. Base Xbox: 2 398 event lists, 1 624 with sound roots (15 061 kind-0 sound records, 14 899 point at an Assign); their trees reach waves almost only through Indirect nodes, only 4 Wave leaves sit in an embedded tree (`tools/soundplex_wave_id_fix.py proof --embedded`) | | offline (data) |
 | Doppelganger anim sounds | the DLC 2 player's anim-event trees are not quieter than Lara's: tree volume (product of the Assign volumes) and first group of the started trees in the same ranges as `lara_casual` / `lara_jungle_a` (4 213 starts traced in game) | | offline (data) + in game (trace) |
 
+### 18.5 `.mul` streams: the game's own IMA decoder
+
+| Item | PC | Level |
+|---|---|---|
+| Container | header word 3 = channel count = Xbox stream count (1, 2, 4 or 6); every audio block (block type 0) holds the channels one after another, each as 36-byte IMA blocks of 64 samples; PC channel k = Xbox stream k (32 base music pairs, Xbox layers against PC `bigfile.000`: correlation 0.99 - 1.00, no reordering) | offline (base pairs) |
+| Decoder | `.mul` streams (cinstream, voice, event, music) are decoded by tru.exe's own MMX IMA decoder `0x5957a0` (tables built once at `0x595670`), not by FMOD; FMOD's IMA decoder is used for the Wave sections (type 6) only | offline (code) |
+| Nibble order | block = int16 header sample + step index byte; samples 1 .. 63 come from nibbles 1 .. 63, **nibble 0 is ignored** ("game order"). FMOD and the Wave sections take sample 1 from nibble 0 ("FSB order"). Base tracks `l2_cliffclimb_mus_01` / `_02` against their Xbox source: 38.7 / 45.4 dB decoded in game order, 24.6 / 26.0 dB in FSB order | offline (base pairs) |
+| Step cap | the step table `0x8a9588` is capped at `0x1fff` = 8191 when it is built: indices 75 .. 88 all decode with 8191 (largest change per sample 15 358 instead of 32 767 x 15 / 8) | offline (code) |
+| Arithmetic | diff = `pmulhw(+-2048 * (2n + 1), 4 * step)` = floor(+-(2n + 1) * step / 8) (multiplier table `0xcd3fd0`); four samples per MMX step with saturating sums: o0 = sat(prev + d0), o1 = sat(o0 + d1), o2 = sat(o0 + sat(d1 + d2)), o3 = sat(o1 + sat(d2 + d3)). Model: `tools/mul_audio_nch.py` `decode_game` | offline (code) |
+| An encoder that ignores the cap | it chooses steps above 8191, the game adds smaller changes, the decoded wave drifts away in loud high-frequency parts (sibilants) and jumps back at the next block header (every 64 samples): a click | offline; in game: clicks heard in the DLC 1 intro cutscene |
+| Encoder | `tools/mul_audio_nch.py` `encode_game`: beam search per block on the exact decoder model (all 89 start indices, 128 paths for samples 1 .. 7, then 16), per block the better of that and the standard encode under the same model; its internal model equals `decode_game` sample for sample (`--selftest`). Blocks are independent apart from the standard encoder's one-block warm-up, so ranges of blocks run in parallel processes with the same bytes | offline |
+
 ## 19. Costumes
 
 ### 19.1 Doppelganger costume `dlc_doppel_costume_a`

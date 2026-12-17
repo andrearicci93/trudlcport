@@ -60,7 +60,7 @@ KEYS = {
     'xbox_dlc_dir': dict(required=False, default=None, created=False,
                          what='your copy of the Xbox 360 DLC packages (Content/534307EC/00000002, with the two '
                               'package folders that hold pack10.000 and pack11.000); read only',
-                         used_by='tools/kit_rebuild.py (format 2 kits)'),
+                         used_by='tools/kit_rebuild.py (format 2 kits), tools/mul_audio_batch.py'),
     'xbox_game_dir': dict(required=False, default=None, created=False,
                           what='your copy of the Xbox 360 game files (layer1.000, layer2.000, TitleUpdate.000); '
                                'developers only',

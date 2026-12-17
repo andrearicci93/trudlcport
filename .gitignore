@@ -10,4 +10,6 @@ __pycache__/
 .DS_Store
 work/baseline/
 trudlc.settings.json
+trudlc.settings.json.before_trudlcport_*
 out/
+installer/windows/trudlcport-work/

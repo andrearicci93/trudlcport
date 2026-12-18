@@ -2,8 +2,8 @@
  "id": "photomode",
  "name": "TruPhotoMode",
  "title": "Photo mode",
- "description": "Press F10 (or L3 + R3 on the pad) to freeze the game or slow it down and move a free camera with keyboard, mouse or pad; it stops at walls. F6 (pad A) saves a PNG screenshot. Off by default; hiding the HUD does not work yet.",
- "version": "0.2.2",
+ "description": "Press F10 (or L3 + R3 on the pad) to freeze the game and move a free camera (T resumes / freezes, R switches slow motion / normal speed) with keyboard, mouse or pad; it stops at walls. F6 (pad A) saves a PNG screenshot. Off by default; hiding the HUD does not work yet.",
+ "version": "0.2.3",
  "category": "enhancement",
  "authors": [
   {
@@ -45,6 +45,12 @@
    "core": "exe chain stage 52 (c2b13f5f)",
    "level": "offline",
    "note": "0.2.2: tools/photomode_sites.py 55 sites PASS (15 new, each fails with one changed byte); test/engine_camera.cmd PASS (yaw +0.1 FAIL); test/state_check.cmd 14/14 PASS; /W4 /WX build"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f)",
+   "level": "offline",
+   "note": "0.2.3 (time keys T / R / G): tools/photomode_sites.py 55 sites PASS; test/state_check.cmd PASS (sanity variant FAIL); /W4 /WX build; not run in game"
   }
  ],
  "files": [

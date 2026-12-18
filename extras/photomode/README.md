@@ -4,13 +4,15 @@ Optional extra, category `enhancement` (the Xbox has no photo mode): off by defa
 Written from scratch; TRLAU-menu-hook (GPL-3) only pointed at addresses, which are re-verified here, and no code is
 taken from it.
 
-Status: **0.2.2**: run in game (Steam, core exe stage 52 `c2b13f5f` + B320, 2026-12-18): enter / leave, pause-menu
-exit, F6 screenshot (1920x1080 PNG, nothing of the photo mode on it), mouse look, effects that stay in place (the DLC 1
-waterfall) and wall collision with sliding work. 0.1 was run once on stage 49 `817b2ddc` (enter / leave, freeze, camera,
-FOV; **H (HUD) has no effect**). 0.2 added screenshots, slow motion and a one-frame step, the pad (XInput, so also the
-Steam Deck), a radius limit and a key map off the TRLAU-menu-hook / TruMenu keys; 0.2.1 made entering and leaving safe
-(section "Game state"); 0.2.2 fixes the free camera: effects drawn from the camera position, collision, mouse
-(section "Camera fixes (0.2.2)"). Not yet run in game: slow motion / step, the pad toggle, the Steam Deck.
+Status: **0.2.3** (offline, not yet run in game): time controls reworked (T freeze / resume, R slow motion <-> normal,
+G one frame; see the controls table). **0.2.2**: run in game (Steam, core exe stage 52 `c2b13f5f` + B320,
+2026-12-18): enter / leave, pause-menu exit, F6 screenshot (1920x1080 PNG, nothing of the photo mode on it), mouse
+look, effects that stay in place (the DLC 1 waterfall) and wall collision with sliding work. 0.1 was run once on stage
+49 `817b2ddc` (enter / leave, freeze, camera, FOV; **H (HUD) has no effect**). 0.2 added screenshots, slow motion and a
+one-frame step, the pad (XInput, so also the Steam Deck), a radius limit and a key map off the TRLAU-menu-hook / TruMenu
+keys; 0.2.1 made entering and leaving safe (section "Game state"); 0.2.2 fixes the free camera: effects drawn from the
+camera position, collision, mouse (section "Camera fixes (0.2.2)"). Not yet run in game: slow motion / step, the pad
+toggle, the Steam Deck.
 
 ## Game state (0.2.1)
 
@@ -43,8 +45,9 @@ photo mode is on, Lara takes no input (player control byte off), so the other ke
 |---|---|---|
 | F10 (`ToggleKey`) | L3 + R3 together (`PadToggle`) | enter / leave the photo mode |
 | F6 (`CaptureKey`) | A | screenshot: the next frame to a PNG file (below) |
-| T (`TimeKey`) | B | time: frozen -> slow motion (`SlowMotion`, 0.25) -> normal speed -> frozen |
-| G (`StepKey`) | - | while frozen: let the game run one frame |
+| T (`TimeKey`) | B | time: frozen <-> running at the chosen speed (entry: frozen; first resume: normal speed) |
+| R (`SlowKey`) | LB + B | running speed: slow motion (`SlowMotion`, 0.25) <-> normal; from frozen it starts the world in slow motion |
+| G (`StepKey`) | - | while frozen: let the game run one frame (ignored and logged while the world runs) |
 | Tab | Y | orbit around Lara <-> free camera (the view stays where it is) |
 | W / S | left stick up / down | orbit: closer / farther; free: forward / back |
 | A / D | left stick left / right | orbit: around Lara; free: left / right |
@@ -108,7 +111,7 @@ Recommended layout (XInput does not see the back buttons, so nothing in the game
 | sticks, ABXY, D-pad, bumpers, triggers, View, Menu | Xbox 360 pad (Steam's "Gamepad" template) | the game's own bindings |
 | L4 | keyboard F10 | photo mode on / off without L3 + R3 |
 | R4 | keyboard F6 **and** "Take screenshot" (Steam system action) | one press writes the PNG and puts the shot into Steam's library |
-| L5 | keyboard T | time: frozen / slow / normal |
+| L5 | keyboard T | time: frozen / running |
 | R5 | keyboard G | one frame |
 | right trackpad | mouse (click = left button) | the game's first-run / launcher dialogs |
 

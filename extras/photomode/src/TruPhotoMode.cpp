@@ -1,4 +1,4 @@
-// TruPhotoMode.asi 0.2.2 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
+// TruPhotoMode.asi 0.2.3 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
 // freezes the game (or runs it in slow motion), takes Lara's controls away and hands the camera to the player (orbit around Lara, or free flight
 // within a radius); the same key gives everything back exactly as it was. In the photo mode a capture key (or pad A)
 // writes the next frame to a PNG file. Written from scratch; the engine facts it relies on are in
@@ -40,7 +40,7 @@
 
 namespace {
 
-const char kVersion[] = "0.2.2";
+const char kVersion[] = "0.2.3";
 const float kPi = 3.14159265f;
 
 // engine (offline: tools/photomode_sites.py)
@@ -103,6 +103,7 @@ struct Config {
     float radius = 6.0f;        // limit around Lara, in initial camera distances; 0 = no limit
     float slowMotion = 0.25f;   // time scale of the slow-motion state
     int timeKey = 'T';
+    int slowKey = 'R';
     int stepKey = 'G';
     int log = 1;
     int screenshot = 1;
@@ -266,6 +267,7 @@ void PollKeys(bool all) {
         for (BYTE k : kKeys) PollKey(k, focus);
         PollKey(g_cfg.captureKey, focus);
         PollKey(g_cfg.timeKey, focus);
+        PollKey(g_cfg.slowKey, focus);
         PollKey(g_cfg.stepKey, focus);
     }
     PollPad(focus);
@@ -636,6 +638,7 @@ struct PhotoMode {
     bool orbit = true;
     bool hudHidden = true;
     int time = 0;              // 0 = frozen, 1 = slow motion, 2 = normal speed
+    int runSpeed = 2;          // the speed TimeKey resumes at: 1 = slow motion, 2 = normal speed
     bool step = false;         // frozen: let one game loop run
     // what the photo mode wrote, so that leaving puts back only that (the game may have changed the rest meanwhile)
     bool froze = false;        // the freeze bit was set by the photo mode in the last loop
@@ -924,11 +927,27 @@ void Control(float dt) {
     g_pm.pitch = Clamp(g_pm.pitch, -kPi + 0.05f, -0.05f);
     g_pm.roll += turn * 0.5f * roll;
     if (g_pressed['X']) g_pm.roll = 0;
-    if (g_pressed[g_cfg.timeKey] || PadPressed(XINPUT_GAMEPAD_B)) {
-        g_pm.time = (g_pm.time + 1) % 3;
-        Log(1, "time: %s", g_pm.time == 0 ? "frozen" : (g_pm.time == 1 ? "slow motion" : "normal speed"));
+    // TimeKey (pad B): frozen <-> running at the chosen speed; SlowKey (pad LB + B): running speed slow <-> normal
+    // (from frozen it starts the world in slow motion); StepKey: one game loop while frozen
+    const bool padLb = PadDown(XINPUT_GAMEPAD_LEFT_SHOULDER);
+    const bool padB = PadPressed(XINPUT_GAMEPAD_B);
+    const int timeWas = g_pm.time;
+    if (g_pressed[g_cfg.slowKey] || (padB && padLb)) {
+        g_pm.runSpeed = g_pm.time == 0 ? 1 : (g_pm.runSpeed == 1 ? 2 : 1);
+        g_pm.time = g_pm.runSpeed;
+    } else if (g_pressed[g_cfg.timeKey] || padB) {
+        g_pm.time = g_pm.time == 0 ? g_pm.runSpeed : 0;
     }
-    if (g_pressed[g_cfg.stepKey] && g_pm.time == 0) g_pm.step = true;
+    if (g_pm.time != timeWas)
+        Log(1, "time: %s", g_pm.time == 0 ? "frozen" : (g_pm.time == 1 ? "slow motion" : "normal speed"));
+    if (g_pressed[g_cfg.stepKey]) {
+        if (g_pm.time == 0) {
+            g_pm.step = true;
+            Log(1, "time: one step");
+        } else {
+            Log(1, "time: step ignored (the world is running)");
+        }
+    }
     g_pm.fov += turn * 0.5f * zoom;
     if (wheel) g_pm.fov *= powf(0.92f, wheel / static_cast<float>(WHEEL_DELTA));  // wheel up = narrower
     g_pm.fov = Clamp(g_pm.fov, 0.1f, 2.6f);
@@ -1139,6 +1158,7 @@ void Install(HMODULE self) {
     g_cfg.radius = IniFloat(ini, "Radius", g_cfg.radius, true);
     g_cfg.slowMotion = Clamp(IniFloat(ini, "SlowMotion", g_cfg.slowMotion), 0.01f, 1.0f);
     g_cfg.timeKey = GetPrivateProfileIntA("PhotoMode", "TimeKey", 'T', ini) & 0xff;
+    g_cfg.slowKey = GetPrivateProfileIntA("PhotoMode", "SlowKey", 'R', ini) & 0xff;
     g_cfg.stepKey = GetPrivateProfileIntA("PhotoMode", "StepKey", 'G', ini) & 0xff;
     g_cfg.log = GetPrivateProfileIntA("PhotoMode", "LogLevel", 1, ini);
     g_cfg.screenshot = GetPrivateProfileIntA("PhotoMode", "Screenshot", 1, ini);

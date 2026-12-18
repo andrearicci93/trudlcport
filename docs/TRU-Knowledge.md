@@ -165,7 +165,7 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Same material twice | When two loaded files carry the same material number, the copy loaded first is used | offline | ENGINE 17.2 |
 | Terrain textures | Terrain pieces pick some textures per piece; the material only holds a fallback texture for them | offline | ENGINE 17.1 |
 | Missing shader variants | The PC needs some shader variants the Xbox does not have; if one is missing, that surface is not drawn at all | in game | ENGINE 17.3 |
-| Motion blur on moving characters | On the Xbox, Lara, enemies, weapons and a few gadgets carry a flag in their object data; when a level script switches the effect on, each flagged model is drawn a second time stretched back along its motion and blurred against the picture behind it. The PC keeps the flag and the switch but never draws that pass. The optional `motionblur` extra brings it back; its shaders are our own and give the same result as the Xbox ones | offline | ENGINE 17.5 |
+| Motion blur on moving characters | On the Xbox, Lara, enemies, weapons and a few gadgets carry a flag in their object data; when a level script switches the effect on, each flagged model is drawn a second time stretched back along its motion and blurred against the picture behind it. The PC keeps the flag and the switch but never draws that pass. The optional `motionblur` extra brings it back (version 0.2: weapons, gadgets and the motorcycle; characters not yet); its shaders are our own and give the same result as the Xbox ones | offline | ENGINE 17.5 |
 
 ## Costumes
 

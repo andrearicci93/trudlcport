@@ -21,12 +21,19 @@ PC programs:
   vs_mb_w4 / vs_mb_w1: PC skinned vertex (dcl as the engine's own model VS: position, SHORT4 normal decoded as the
       engine does, blendweight (w4 only), blendindices). Constants c0-c3 ViewProject rows, c4-c7 PrevViewProject rows,
       c8.x strength, palette from c11: bone i = c[11 + 6i] .. (3 current rows, then 3 previous rows) -> at most 40 bones.
+  vs_mb_rigid: PC rigid vertex (position, SHORT4 normal), the Xbox rigid VS with the matrices the PC engine already has,
+      all in the engine's memory layout (row vectors, register i = matrix row i): c0-c3 WorldViewProject (World x
+      ViewProject, as the engine uploads to its own VS c0), c4-c7 the same product one frame ago, c8.x strength,
+      c11-c14 World, c15-c18 World one frame ago. cur = pos x WVP is computed in the same order as the engine VS.
+  vs_mb_copy / ps_mb_copy: full-screen copy of the INTZ depth (s0, .x) into an R32F target, c0 = (1/W, 1/H).
 
 Usage (from the repository root):
-  python -I tools/motion_blur_shaders.py proof [--xbox IMAGE]   model proofs (+ Xbox oracle with the Xbox exe image,
-                                                                the decrypted PE of default.xex, e.g. tru_patched.bin)
+  python -I tools/motion_blur_shaders.py proof [--xbox IMAGE]   model proofs + mutation check (+ Xbox oracle with the
+                                                                Xbox exe image, the decrypted PE of default.xex, e.g.
+                                                                tru_patched.bin)
   python -I tools/motion_blur_shaders.py header OUT.h           proofs, then the C header with the bytecode
-Exit 0 = every proof holds.
+  python -I tools/motion_blur_shaders.py check-header H         proofs, then H must equal the generated header
+Exit 0 = every proof holds (and the mutated shaders all fail it).
 """
 import sys, os, re, struct, importlib
 import numpy as np
@@ -139,7 +146,8 @@ def vs_asm(weights):
           'mul r2, r8.y, c1', 'mad r2, r8.x, c0, r2', 'mad r2, r8.z, c2, r2', 'add r2, r2, c3',      # cur
           'mul r3, r9.y, c5', 'mad r3, r9.x, c4, r3', 'mad r3, r9.z, c6, r3', 'add r3, r3, c7',      # prev
           'add r3, r3, -r2', 'mad r3, r3, c8.x, r2',                                # full
-          'mov r1.y, -r1.x', 'cmp o0, r1.y, r3, r2',                                # lead ? cur : full
+          'slt r1.y, -r1.x, r1.x', 'add r1.z, -r1.y, c10.w',                       # lead > 0 (no cmp in vs_3_0)
+          'mul r7, r3, r1.z', 'mad o0, r2, r1.y, r7',                                 # lead ? cur : full, exact
           'rcp r4.x, r2.w', 'rcp r4.y, r3.w', 'mul r5.xy, r2.xy, r4.x', 'mul r6.xy, r3.xy, r4.y',
           'add o1.xy, r5.xy, -r6.xy', 'mov o1.zw, r2']
     return '\n'.join(L) + '\n'
@@ -163,6 +171,55 @@ def vs_model(pos, nrm_raw, bw, bi, consts):
     o0 = np.where(lead[:, None], cur, full)
     o1 = np.concatenate([cur[:, :2] / cur[:, 3:] - full[:, :2] / full[:, 3:], cur[:, 2:]], 1)
     return o0, o1
+
+
+def vs_rigid_asm():
+    """the Xbox rigid VS on the PC engine's own matrices (row vectors, register i = row i, mad chains as the engine)"""
+    def xform(dst, src, base, comps='xyz'):         # dst = src.x * c[base] + src.y * c[base+1] + src.z * c[base+2] (+ c[base+3])
+        m = '' if comps == 'xyzw' else '.' + comps
+        return ['mul %s%s, %s.y, c%d' % (dst, m, src, base + 1), 'mad %s%s, %s.x, c%d, %s' % (dst, m, src, base, dst),
+                'mad %s%s, %s.z, c%d, %s' % (dst, m, src, base + 2, dst)]
+    L = ['vs_3_0',
+         'def c9, 0.00390625, 128, 0.00787401572, -1.00787401',     # the engine's SHORT4 normal decode
+         'def c10, 0, 0, 0, 1',
+         'dcl_position v0', 'dcl_normal v1', 'dcl_position o0', 'dcl_texcoord o1',
+         'mul r0.xyz, c9.x, v1', 'frc r0.xyz, r0', 'mad r1.xyz, v1, c9.x, c9.y', 'add r0.xyz, -r0, r1',
+         'mad r0.xyz, r0, c9.z, c9.w']                               # r0.xyz = normal (object space)
+    L += xform('r8', 'v0', 11) + ['add r8.xyz, r8, c14']             # p = world position now
+    L += xform('r9', 'v0', 15) + ['add r9.xyz, r9, c18']             # q = world position one frame ago
+    L += xform('r10', 'r0', 11)                                      # n = world normal
+    L += ['add r1.xyz, r8, -r9', 'dp3 r1.x, r10, r1']                # lead = dot(n, p - q)
+    L += xform('r2', 'v0', 0, 'xyzw') + ['add r2, r2, c3']           # cur = pos x WVP
+    L += xform('r3', 'v0', 4, 'xyzw') + ['add r3, r3, c7']           # prev = pos x WVP one frame ago
+    L += ['add r3, r3, -r2', 'mad r3, r3, c8.x, r2',                 # full
+          'slt r1.y, -r1.x, r1.x', 'add r1.z, -r1.y, c10.w',        # lead > 0 (no cmp in vs_3_0)
+          'mul r7, r3, r1.z', 'mad o0, r2, r1.y, r7',                 # lead ? cur : full, exact
+          'rcp r4.x, r2.w', 'rcp r4.y, r3.w', 'mul r5.xy, r2.xy, r4.x', 'mul r6.xy, r3.xy, r4.y',
+          'add o1.xy, r5.xy, -r6.xy', 'mov o1.zw, r2']
+    return '\n'.join(L) + '\n'
+
+
+def vs_rigid_model(pos, nrm_raw, consts):
+    """numpy model of the Xbox rigid VS written with the PC matrices: p = pos World, q = pos PrevWorld, cur = pos WVP"""
+    n = (np.floor(nrm_raw[:, :3] / 256.0) + 128.0) * (1 / 127.0) - 128.0 / 127.0
+    M = lambda b: np.array([consts[b + i] for i in range(4)], float)
+    P4 = np.concatenate([pos[:, :3], np.ones((len(pos), 1))], 1)
+    W, PW, WVP, PWVP, s = M(11), M(15), M(0), M(4), consts[8][0]
+    p, q, nw = (P4 @ W)[:, :3], (P4 @ PW)[:, :3], n @ W[:3, :3]
+    cur, prev = P4 @ WVP, P4 @ PWVP
+    full = cur + s * (prev - cur)
+    lead = (nw * (p - q)).sum(1) > 0
+    o0 = np.where(lead[:, None], cur, full)
+    o1 = np.concatenate([cur[:, :2] / cur[:, 3:] - full[:, :2] / full[:, 3:], cur[:, 2:]], 1)
+    return o0, o1
+
+
+def copy_asm():
+    """full-screen copy of the INTZ depth (.x) into an R32F target: VS passes clip-space corners, PS fetches pixel centres"""
+    vs = 'vs_3_0\ndcl_position v0\ndcl_position o0\nmov o0, v0\n'
+    ps = ('ps_3_0\ndef c1, 0.5, 0, 0, 1\ndcl_position vPos.xy\ndcl_2d s0\n'
+          'add r0.xy, vPos.xy, c1.x\nmul r0.xy, r0.xy, c0.xy\ntexld r1, r0, s0\nmov oC0, r1.xxxx\n')
+    return vs, ps
 
 
 # ------------------------------------------------------------------------------------------------------------ helpers
@@ -191,6 +248,7 @@ def lint_native(text):
         cs = set(re.findall(r'(?<![\w\[])c(\d+)', l))
         if len(cs) > 1: errs.append('line %d: two constant registers: %s' % (k, l))
         if re.search(r'-?\|c\d+|c\d+[.\w]*_abs', l): errs.append('line %d: abs on a constant: %s' % (k, l))
+        if text.startswith('vs_') and re.match(r'\s*cmp\b', l): errs.append('line %d: cmp is ps only (vs_3_0 has no cmp): %s' % (k, l))
     return errs
 
 
@@ -209,8 +267,8 @@ def smooth_tex(N):
 
 
 # ------------------------------------------------------------------------------------------------------------ proofs
-def proof_ps(log, depth, W=64.0, H=48.0, seed=7, N=400):
-    text = ps_asm(depth); bc = assemble(text)
+def proof_ps(log, depth, W=64.0, H=48.0, seed=7, N=400, text=None):
+    text = text or ps_asm(depth); bc = assemble(text)
     f4 = _require('f4_lint', 'the ps lint')
     errs = f4.lint(bc) + lint_native(text)
     rng = np.random.RandomState(seed)
@@ -232,7 +290,7 @@ def proof_ps(log, depth, W=64.0, H=48.0, seed=7, N=400):
     ok = not errs and eq == 1.0 and mv > 0.2 and md > 0.05
     log.append('PS %-6s %3d instr  lint %s  model == sm3vm %.4f  velocity moves %.2f  depth moves %.2f  -> %s' % (
         depth, sum(1 for l in text.split('\n') if l and not l.startswith(('def', 'dcl', 'ps_'))), errs or 'ok', eq, mv, md, 'OK' if ok else 'FAIL'))
-    return ok, bc
+    return ok, bc, eq
 
 
 def palette(rng, nb):
@@ -370,6 +428,107 @@ def proof_xbox(log, img_path):
     return ok
 
 
+def rigid_consts(rng):
+    """PC-layout constants of the rigid VS from random World / PrevWorld / ViewProject / PrevViewProject (row vectors)"""
+    Wm = np.eye(4); Wm[:3, :3] = rng.normal(size=(3, 3)) * 0.5 + np.eye(3); Wm[3, :3] = rng.normal(size=3) * 2
+    PW = Wm.copy(); PW[3, :3] += rng.normal(size=3) * 0.2; PW[:3, :3] += rng.normal(size=(3, 3)) * 0.03
+    VP = rng.normal(size=(4, 4)); VP[:, 3] = [0.01, 0.02, 0.03, 10.0]; PVP = VP + rng.normal(size=(4, 4)) * 0.05; PVP[:, 3] = VP[:, 3] + [0.01, 0, 0, 0.2]
+    C = {}
+    for i, M in ((0, Wm @ VP), (4, PW @ PVP), (11, Wm), (15, PW)):
+        for r in range(4): C[i + r] = M[r]
+    C[8] = np.array([0.7, 0, 0, 0])
+    return C, Wm, PW, VP, PVP
+
+
+def run_rigid(text, N, pos, nrm, C):
+    reg = run_vm(text, N, {(0, 0): pos, (3, 0): nrm}, C)
+    o0 = reg[(sm3asm.RT_RAST, 0)] if (sm3asm.RT_RAST, 0) in reg else reg[(sm3asm.RT_TEXOUT, 0)]
+    return o0, reg[(sm3asm.RT_TEXOUT, 1)]
+
+
+def proof_vs_rigid(log, seed=13, N=300, text=None):
+    text = text or vs_rigid_asm(); bc = assemble(text)
+    errs = lint_native(text)
+    rng = np.random.RandomState(seed)
+    C, *_ = rigid_consts(rng); pos, nrm, _, _ = vs_inputs(rng, N, 1, 1)
+    o0, o1 = run_rigid(text, N, pos, nrm, C)
+    r0, r1 = vs_rigid_model(pos, nrm, C)
+    e0 = np.isclose(o0, r0, rtol=2e-4, atol=2e-4).all(1).mean(); e1 = np.isclose(o1, r1, rtol=2e-3, atol=2e-4).all(1).mean()
+    # harness sanity: both sides of the lead test occur, and moving the previous matrices moves the output
+    lead = 1 - np.isclose(r0, (np.concatenate([pos[:, :3], np.ones((N, 1))], 1) @ np.array([C[i] for i in range(4)])), atol=1e-6).all(1).mean()
+    C2 = dict(C)
+    for r in range(4): C2[4 + r] = C[r]; C2[15 + r] = C[11 + r]          # previous = current: no motion
+    s0, s1 = run_rigid(text, N, pos, nrm, C2)
+    still = np.isclose(s1[:, :2], 0, atol=1e-5).all(1).mean()            # no motion -> zero velocity everywhere
+    moves = (~np.isclose(o1[:, :2], s1[:, :2], atol=1e-4).all(1)).mean()
+    ok = not errs and e0 == 1.0 and e1 == 1.0 and 0.2 < lead < 0.8 and still == 1.0 and moves > 0.5
+    log.append('VS rigid %3d instr  lint %s  oPos %.4f  oT0 %.4f  trailing share %.2f  still -> v=0 %.2f  motion moves %.2f  -> %s' % (
+        sum(1 for l in text.split('\n') if l and not l.startswith(('def', 'dcl', 'vs_'))), errs or 'ok', e0, e1, lead, still, moves,
+        'OK' if ok else 'FAIL'))
+    return ok, bc, min(e0, e1)
+
+
+def proof_copy(log, W=64.0, H=48.0, N=200, ps_text=None):
+    vs, ps = copy_asm(); ps = ps_text or ps
+    rng = np.random.RandomState(3)
+    vpos = np.stack([np.floor(rng.uniform(0, W, N)), np.floor(rng.uniform(0, H, N)), np.zeros(N), np.zeros(N)], 1).astype(F)
+    depth = lambda s, c, m: np.stack([np.sin(13 * c[:, 0]) * 0.5 + 0.5 + c[:, 1], np.full(N, 7.0), np.full(N, 9.0), np.ones(N)], 1).astype(F)
+    out = run_vm(ps, N, {'vPos': vpos}, {0: [1 / W, 1 / H, 0, 0]}, depth)[(sm3asm.RT_COLOROUT, 0)]
+    uv = (vpos[:, :2] + 0.5) / np.array([W, H])
+    ref = np.sin(13 * uv[:, 0]) * 0.5 + 0.5 + uv[:, 1]
+    eq = np.isclose(out, ref[:, None], rtol=1e-5, atol=1e-6).all(1).mean()
+    corners = np.array([[-1, -1, 0, 1], [1, 1, 0.5, 1]], F)
+    vo = run_vm(vs, 2, {(0, 0): corners}, {})
+    vo = vo[(sm3asm.RT_RAST, 0)] if (sm3asm.RT_RAST, 0) in vo else vo[(sm3asm.RT_TEXOUT, 0)]
+    ok = eq == 1.0 and np.array_equal(vo, corners) and not lint_native(ps)
+    log.append('copy VS/PS  depth .x at pixel centres %.4f  corners passed %s  -> %s' % (eq, np.array_equal(vo, corners), 'OK' if ok else 'FAIL'))
+    return ok, assemble(vs), assemble(ps), eq
+
+
+def mutants():
+    """deliberately wrong variants: every one must fail its proof (shows the proofs can see the errors they guard)"""
+    ps, vr, (_, cp) = ps_asm('raw'), vs_rigid_asm(), copy_asm()
+    sub = lambda t, a, b: t.replace(a, b, 1) if a in t else None
+    return [('PS weight of tap 1', 'ps', sub(ps, 'mul r4.x, r4.x, c5.x', 'mul r4.x, r4.x, c5.y')),
+            ('PS depth test reversed', 'ps', sub(ps, 'cmp r4.x, r4.x, c9.x, c9.y', 'cmp r4.x, r4.x, c9.y, c9.x')),
+            ('PS no half-texel offset', 'ps', sub(ps, 'add r0.zw, vPos.xyxy, c4.z', 'add r0.zw, vPos.xyxy, c9.x')),
+            ('VS lead test reversed', 'vs', sub(vr, 'slt r1.y, -r1.x, r1.x', 'slt r1.y, r1.x, -r1.x')),
+            ('VS previous world for p', 'vs', sub(vr, 'add r8.xyz, r8, c14', 'add r8.xyz, r8, c18')),
+            ('VS strength ignored', 'vs', sub(vr, 'mad r3, r3, c8.x, r2', 'add r3, r3, r2')),
+            ('copy reads .y', 'copy', sub(cp, 'mov oC0, r1.xxxx', 'mov oC0, r1.yyyy'))]
+
+
+def proof_mutants(log):
+    ok = True
+    for name, kind, text in mutants():
+        if text is None: log.append('mutant %-26s pattern not found -> FAIL' % name); ok = False; continue
+        sink = []
+        eq = (proof_ps(sink, 'raw', text=text)[2] if kind == 'ps' else
+              proof_vs_rigid(sink, text=text)[2] if kind == 'vs' else proof_copy(sink, ps_text=text)[3])
+        caught = eq < 1.0
+        log.append('mutant %-26s model == sm3vm %.4f  -> %s' % (name, eq, 'caught' if caught else 'NOT CAUGHT'))
+        ok &= caught
+    return ok
+
+
+def proof_xbox_rigid(log, XL, img):
+    """the Xbox rigid VS (World, previous world in c0-c3, ViewProject, PrevViewProject) == our rigid VS on PC matrices"""
+    N = 300; rng = np.random.RandomState(17)
+    C, Wm, PW, VP, PVP = rigid_consts(rng)
+    pos, nrm, _, _ = vs_inputs(rng, N, 1, 1)
+    ndec = (np.floor(nrm[:, :3] / 256.0) + 128.0) * (1 / 127.0) - 128.0 / 127.0
+    xc = {'World': [Wm[i] for i in range(4)], 'WorldViewProject': [PW[i] for i in range(4)], 'ViewProject': [VP[i] for i in range(4)],
+          'PrevViewProject': [PVP[i] for i in range(4)], 'MotionBlurStrength': [C[8]]}
+    xo, _ = xl_eval(XL, xbox_blob(img, XBOX_VS), {2: pos, 4: np.concatenate([ndec, np.zeros((N, 1))], 1)}, xc, None, None, N)
+    o0, o1 = run_rigid(vs_rigid_asm(), N, pos, nrm, C)
+    e0 = np.isclose(o0, xo['oPos'], rtol=2e-4, atol=2e-4).all(1).mean(); e1 = np.isclose(o1, xo['oI0'], rtol=2e-3, atol=2e-4).all(1).mean()
+    m0, _ = run_rigid(vs_rigid_asm().replace('slt r1.y, -r1.x, r1.x', 'slt r1.y, r1.x, -r1.x'), N, pos, nrm, C)
+    caught = np.isclose(m0, xo['oPos'], rtol=2e-4, atol=2e-4).all(1).mean() < 1.0      # the oracle sees a reversed lead test
+    log.append('Xbox VS 0x%08x == our rigid VS (PC matrices)  oPos %.4f  oT0 %.4f  (lead-reversed mutant caught: %s)' % (
+        XBOX_VS, e0, e1, caught))
+    return e0 == 1.0 and e1 == 1.0 and caught
+
+
 def header(blobs):
     out = ['// generated by tools/motion_blur_shaders.py - do not edit', '#pragma once', '#include <windows.h>']
     for name, bc in blobs:
@@ -381,16 +540,26 @@ def header(blobs):
 
 
 def main(argv):
-    if not argv or argv[0] not in ('proof', 'header'): print(__doc__); return 2
+    if not argv or argv[0] not in ('proof', 'header', 'check-header'): print(__doc__); return 2
     log = []; ok = True; blobs = []
     for depth in ('packed', 'raw'):
-        r, bc = proof_ps(log, depth); ok &= r; blobs.append(('g_ps_mb_' + depth, bc))
+        r, bc, _ = proof_ps(log, depth); ok &= r; blobs.append(('g_ps_mb_' + depth, bc))
     for w in (4, 1):
         r, bc = proof_vs(log, w); ok &= r; blobs.append(('g_vs_mb_w%d' % w, bc))
-    if '--xbox' in argv: ok &= proof_xbox(log, argv[argv.index('--xbox') + 1])
+    r, bc, _ = proof_vs_rigid(log); ok &= r; blobs.append(('g_vs_mb_rigid', bc))
+    r, vbc, pbc, _ = proof_copy(log); ok &= r; blobs += [('g_vs_mb_copy', vbc), ('g_ps_mb_copy', pbc)]
+    ok &= proof_mutants(log)
+    if '--xbox' in argv:
+        img = argv[argv.index('--xbox') + 1]
+        ok &= proof_xbox(log, img)
+        ok &= proof_xbox_rigid(log, _require('xenos_xlat', 'the Xbox oracle'), open(img, 'rb').read())
     print('\n'.join(log)); print('RESULT', 'OK' if ok else 'FAIL')
     if argv[0] == 'header' and ok:
         open(argv[1], 'w', newline='\n').write(header(blobs)); print('wrote', argv[1])
+    if argv[0] == 'check-header' and ok:
+        same = os.path.isfile(argv[1]) and open(argv[1], 'r', newline='').read() == header(blobs)
+        print('header', argv[1], 'matches the proven shaders' if same else 'DIFFERS from the proven shaders: regenerate it')
+        ok &= same
     return 0 if ok else 1
 
 

@@ -2,8 +2,8 @@
  "id": "photomode",
  "name": "TruPhotoMode",
  "title": "Photo mode",
- "description": "Press F10 (or L3 + R3 on the pad) to freeze the game or slow it down and move a free camera with keyboard, mouse or pad; it stops at walls. F6 (pad A) saves a PNG screenshot. Off by default; hiding the HUD does not work yet.",
- "version": "0.2.2",
+ "description": "Press F10 (or L3 + R3 on the pad) to freeze the game and move a free camera with keyboard, mouse or pad; it stops at walls. A panel in the look of the game's menus lists time, slow motion, field of view, roll, camera, speed, collision and screenshot size (arrows / D-pad), and a hint bar shows the keys or pad buttons; H (pad LB + Y) hides it. F6 (pad A) saves a PNG screenshot without the panel. Off by default; hiding the game's HUD does not work yet.",
+ "version": "0.3",
  "category": "enhancement",
  "authors": [
   {
@@ -15,7 +15,7 @@
  "license": "MIT",
  "source": {
   "repo": "https://github.com/andrearicci93/trudlcport",
-  "commit": "8fa001658443a30665121cc36d5f0f43938674fd",
+  "commit": "0160b05258a768f26246e54bc31c3e7dc65f8a09",
   "path": "extras/photomode/src",
   "asset": null,
   "note": "this repository; written from scratch (TRLAU-menu-hook only pointed at addresses, no code taken). Sites generated and checked by tools/photomode_sites.py"
@@ -45,6 +45,18 @@
    "core": "exe chain stage 52 (c2b13f5f)",
    "level": "offline",
    "note": "0.2.2: tools/photomode_sites.py 55 sites PASS (15 new, each fails with one changed byte); test/engine_camera.cmd PASS (yaw +0.1 FAIL); test/state_check.cmd 14/14 PASS; /W4 /WX build"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f)",
+   "level": "offline",
+   "note": "0.2.3 (time keys T / R / G): tools/photomode_sites.py 55 sites PASS; test/state_check.cmd PASS (sanity variant FAIL); /W4 /WX build; not run in game"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f)",
+   "level": "offline",
+   "note": "0.3 (on-screen UI): tools/photomode_sites.py 55 sites PASS (no new site), --selftest PASS; test/ui_check.cmd 49/49 PASS (no-limits variant FAIL); test/render_check.cmd 26/26 + 2/2 PASS on a D3D9 HAL device (no-restore variant FAIL): panel and band drawn, device state put back, the PNG of a UI frame equals the scene; state_check, capture_png, engine_math, engine_camera PASS; /W4 /WX build, imports KERNEL32 USER32 SHELL32 ole32 GDI32; not run in game"
   }
  ],
  "files": [
@@ -52,7 +64,7 @@
   "TruPhotoMode.ini"
  ],
  "registry": [],
- "profile": "TruPhotoMode.ini: Enabled=0 (off by default). Two code writes: the per-frame hook at 0x5dfbe0 and, with Screenshot=1, the present hook at 0x524f20 (reads the back buffer when a screenshot is requested); everything else is calls into the engine and run-time values (freeze bit, time scale, player control); entry only from plain gameplay, the pause menu / a load / a cinematic leave the photo mode, and leaving gives back only what the plugin changed. The hide-UI byte is written only with ExperimentalHudFlag=1. With Enabled=0 nothing is written, not even TruPhotoMode.log. PNG files go to Pictures\\Tomb Raider Underworld\\PhotoMode or ScreenshotDir. Keys avoid F2-F5, F8, F9, F11 (TRLAU-menu-hook / TruMenu) and F12 (Steam). Outfits offered = those IsUnlocked reports (outfit sites unused until a later version); DLC 2 doppelganger: no outfit switch until analysed",
+ "profile": "TruPhotoMode.ini: Enabled=0 (off by default). Two code writes: the per-frame hook at 0x5dfbe0 and, with Screenshot=1 or Ui=1, the present hook at 0x524f20 (reads the back buffer when a screenshot is requested, then draws the photo-mode UI with Direct3D 9: state block and render targets put back, a run-time GDI font texture released whenever the UI is not shown; no game asset used); everything else is calls into the engine and run-time values (freeze bit, time scale, player control); entry only from plain gameplay, the pause menu / a load / a cinematic leave the photo mode, and leaving gives back only what the plugin changed. The hide-UI byte is written only with ExperimentalHudFlag=1 (key J). With Enabled=0 nothing is written, not even TruPhotoMode.log. PNG files go to Pictures\\Tomb Raider Underworld\\PhotoMode or ScreenshotDir. Keys avoid F2-F5, F8, F9, F11 (TRLAU-menu-hook / TruMenu) and F12 (Steam). Outfits offered = those IsUnlocked reports (outfit sites unused until a later version); DLC 2 doppelganger: no outfit switch until analysed",
  "sites": [
   {
    "va": "0x5dfbe0",
@@ -326,8 +338,8 @@
    "len": 9,
    "orig": "a1e475ad0083781000",
    "writes": true,
-   "when": "Screenshot=1",
-   "what": "cdc::PCRenderContext::Present(src, dst, window) prologue: mov eax,[0xad75e4]; cmp [eax+0x10],0 -> 5-byte jmp to the screenshot hook (the trampoline runs the 9 original bytes, then 0x524f29)",
+   "when": "Screenshot=1 or Ui=1",
+   "what": "cdc::PCRenderContext::Present(src, dst, window) prologue: mov eax,[0xad75e4]; cmp [eax+0x10],0 -> 5-byte jmp to the present hook: screenshot read, then the UI (the trampoline runs the 9 original bytes, then 0x524f29)",
    "calls": [
     "0x524f29"
    ]
@@ -337,7 +349,7 @@
    "len": 47,
    "orig": "753980b85a01000000753083794000742a8b54240c8b41408b086a006a00528b542414528b54241452508b410cffd0",
    "writes": false,
-   "when": "Screenshot=1",
+   "when": "Screenshot=1 or Ui=1",
    "what": "the present goes on only while byte [dm + 0x15a] == 0 and the swap chain [this + 0x40] != 0, then calls its vtable +0xc (IDirect3DSwapChain9::Present) (guard)"
   },
   {
@@ -345,7 +357,7 @@
    "len": 13,
    "orig": "b801000000c20c0033c0c20c00",
    "writes": false,
-   "when": "Screenshot=1",
+   "when": "Screenshot=1 or Ui=1",
    "what": "Present returns with ret 0xc (thiscall, three arguments) (guard)"
   },
   {

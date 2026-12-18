@@ -1,15 +1,16 @@
-// TruPhotoMode.asi 0.2.2 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
-// freezes the game (or runs it in slow motion), takes Lara's controls away and hands the camera to the player (orbit around Lara, or free flight
-// within a radius); the same key gives everything back exactly as it was. In the photo mode a capture key (or pad A)
-// writes the next frame to a PNG file. Written from scratch; the engine facts it relies on are in
-// extras/photomode/README.md, each site checked offline by tools/photomode_sites.py.
+// TruPhotoMode.asi 0.3 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
+// freezes the game (or runs it in slow motion), takes Lara's controls away and hands the camera to the player (orbit
+// around Lara, or free flight within a radius); the same key gives everything back exactly as it was. In the photo
+// mode a capture key (or pad A) writes the next frame to a PNG file, and an on-screen panel with a hint bar
+// (TruPhotoMode_ui.h, drawn by TruPhotoMode_overlay.h) lists the settings and the controls. Written from scratch; the
+// engine facts it relies on are in extras/photomode/README.md, each site checked offline by tools/photomode_sites.py.
 //
 // Two code writes, both 5-byte jmps with a trampoline that replays the original bytes: GAMELOOP_Process (0x5dfbe0),
 // where the photo mode runs once per game loop on the game thread, and cdc::PCRenderContext::Present (0x524f20),
-// where a requested screenshot reads the finished back buffer just before the swap chain presents it (only with
-// Screenshot=1). Everything else is a call into the engine (camera mode, camera restore, matrix build / inverse, the
-// euler of a matrix, the collision segment query) or a run-time flag the game itself owns (freeze bit, hide-UI byte,
-// player control byte); the flags are put back to the values they had on entry. While the photo mode is on with
+// where a requested screenshot reads the finished back buffer just before the swap chain presents it and the panel is
+// drawn after that read (with Screenshot=1 or Ui=1). Everything else is a call into the engine (camera mode, camera
+// restore, matrix build / inverse, the euler of a matrix, the collision segment query), a Direct3D 9 call on the
+// game's own device (the UI) or a run-time flag the game itself owns (freeze bit, hide-UI byte, player control byte); the flags are put back to the values they had on entry. While the photo mode is on with
 // Mouse=1 the game window is subclassed for mouse look and the wheel (taken out again on leave). Nothing is installed
 // unless every guard site holds the expected bytes (TruPhotoMode_sites.h, generated).
 
@@ -25,6 +26,7 @@
 #include <stdarg.h>
 
 #include "TruPhotoMode_sites.h"
+#include "TruPhotoMode_overlay.h"
 
 // PNG encoder: stb_image_write (public domain or MIT, see third_party/README.md), compiled into this file only
 #pragma warning(push, 0)
@@ -37,10 +39,11 @@
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "gdi32.lib")
 
 namespace {
 
-const char kVersion[] = "0.2.2";
+const char kVersion[] = "0.3";
 const float kPi = 3.14159265f;
 
 // engine (offline: tools/photomode_sites.py)
@@ -103,6 +106,7 @@ struct Config {
     float radius = 6.0f;        // limit around Lara, in initial camera distances; 0 = no limit
     float slowMotion = 0.25f;   // time scale of the slow-motion state
     int timeKey = 'T';
+    int slowKey = 'R';
     int stepKey = 'G';
     int log = 1;
     int screenshot = 1;
@@ -120,6 +124,11 @@ struct Config {
     int mouse = 1;              // Mouse: mouse look and wheel = field of view (game window subclassed while on)
     float mouseSpeed = 1.0f;
     int mouseInvertY = 0;
+    int ui = 1;                 // Ui: the panel and the hint bar (drawn in the present hook)
+    float uiScale = 1.0f;       // UiScale: 1 = the size made for 1080 lines, scaled with the window height
+    int uiKey = 'H';            // UiKey: hide / show the panel and the hint bar (pad: LB + Y)
+    int hudKey = 'J';           // ExperimentalHudFlag only: toggles the hide-UI byte
+    wchar_t uiFont[64] = L"Segoe UI";
 };
 
 Config g_cfg;
@@ -251,7 +260,8 @@ bool PadPressed(WORD bits) { return PadDown(bits) && (g_pad.prev & bits) != bits
 
 // the keys the photo mode reads (the configured ones are added by PollKeys); outside the photo mode only the toggle
 const BYTE kKeys[] = {VK_TAB, VK_BACK, VK_SHIFT, VK_CONTROL, VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_PRIOR, VK_NEXT,
-                      VK_ADD, VK_SUBTRACT, 'W', 'A', 'S', 'D', 'Q', 'E', 'Z', 'C', 'X', 'H'};
+                      VK_ADD, VK_SUBTRACT, 'W', 'A', 'S', 'D', 'Q', 'E', 'Z', 'C', 'X', VK_NUMPAD2, VK_NUMPAD4,
+                      VK_NUMPAD6, VK_NUMPAD8};
 
 void PollKey(int k, bool focus) {
     bool now = focus && (GetAsyncKeyState(k) & 0x8000) != 0;
@@ -266,7 +276,10 @@ void PollKeys(bool all) {
         for (BYTE k : kKeys) PollKey(k, focus);
         PollKey(g_cfg.captureKey, focus);
         PollKey(g_cfg.timeKey, focus);
+        PollKey(g_cfg.slowKey, focus);
         PollKey(g_cfg.stepKey, focus);
+        PollKey(g_cfg.uiKey, focus);
+        PollKey(g_cfg.hudKey, focus);
     }
     PollPad(focus);
 }
@@ -596,7 +609,7 @@ void Capture(BYTE *context) {
 }
 
 void RequestShot() {
-    if (!g_present) return;
+    if (!g_present || !g_cfg.screenshot) return;
     if (g_shotsSaving > 2) {
         Log(0, "screenshot: still saving the previous ones, skipped");
         return;
@@ -624,8 +637,61 @@ void SafeCapture(BYTE *context) {
     }
 }
 
+// --------------------------------------------------------------- on-screen UI
+
+// the game loop builds the frame (what the panel and the hint bar show), the present draws it; the present may run on
+// another thread than the game loop, so the frame is handed over as a copy under a lock
+SRWLOCK g_uiLock = SRWLOCK_INIT;
+pmui::Frame g_uiFrame;    // written by the game loop
+pmui::Overlay g_overlay;  // used by the present only
+bool g_uiBroken;
+const char *g_uiError;    // the last draw failure, logged when it changes
+bool (*g_uiFocus)() = GameHasFocus;  // the offline render test stands in for the game window
+
+void PublishUi(const pmui::Frame *frame) {
+    AcquireSRWLockExclusive(&g_uiLock);
+    if (frame) g_uiFrame = *frame;
+    else g_uiFrame.visible = false;
+    ReleaseSRWLockExclusive(&g_uiLock);
+}
+
+void DrawUi(BYTE *context) {
+    pmui::Frame frame;
+    AcquireSRWLockShared(&g_uiLock);
+    frame = g_uiFrame;
+    ReleaseSRWLockShared(&g_uiLock);
+    // the font texture lives only while the UI is shown, and not while the game is in the background (alt-tab: the
+    // game may re-create its device then, see TruPhotoMode_overlay.h)
+    if (!frame.visible || !g_uiFocus()) {
+        g_overlay.Release();
+        return;
+    }
+    // the same tests the engine's present makes: nothing is drawn into a frame that is not shown
+    const BYTE *dm = At<const BYTE *>(kDeviceManager);
+    IDirect3DSwapChain9 *chain = *reinterpret_cast<IDirect3DSwapChain9 **>(context + kSwapChain);
+    if (!dm || *reinterpret_cast<const DWORD *>(dm + 0x10) != 0 || dm[0x15a] != 0 || !chain) return;
+    const char *error = g_overlay.Draw(chain, frame, g_cfg.uiScale, g_cfg.uiFont) ? nullptr : g_overlay.LastError();
+    if (error != g_uiError && error) Log(0, "ui: nothing drawn (%s)", error);
+    g_uiError = error;
+}
+
+int UiFilter(unsigned code) {
+    Log(0, "exception 0x%08x in the photo-mode UI: the UI is switched off for this session", code);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+void SafeDrawUi(BYTE *context) {
+    __try {
+        DrawUi(context);
+    } __except (UiFilter(GetExceptionCode())) {
+        g_uiBroken = true;
+    }
+}
+
+// a requested screenshot reads the back buffer first, then the UI is drawn on it: on screen, never in the PNG
 int __fastcall PresentDetour(void *self, void *unused, RECT *src, RECT *dst, HWND window) {
     if (g_shotPending && !g_shotBroken) SafeCapture(static_cast<BYTE *>(self));
+    if (g_cfg.ui && !g_uiBroken) SafeDrawUi(static_cast<BYTE *>(self));
     return g_present(self, unused, src, dst, window);
 }
 
@@ -636,7 +702,12 @@ struct PhotoMode {
     bool orbit = true;
     bool hudHidden = true;
     int time = 0;              // 0 = frozen, 1 = slow motion, 2 = normal speed
+    int runSpeed = 2;          // the speed TimeKey resumes at: 1 = slow motion, 2 = normal speed
     bool step = false;         // frozen: let one game loop run
+    bool uiShown = true;       // the panel and the hint bar (UiKey / pad LB + Y), kept between entries
+    pmui::Menu menu;
+    pmui::Device device = pmui::kKeyboard;  // the hint bar follows the device used last
+    pmui::Repeat repeat[4];    // up, down, left, right held in the panel
     // what the photo mode wrote, so that leaving puts back only that (the game may have changed the rest meanwhile)
     bool froze = false;        // the freeze bit was set by the photo mode in the last loop
     float timeScaleWas = 1;    // time scale at entry
@@ -851,6 +922,7 @@ void Leave(const char *why, bool engine) {
     if (control) At<BYTE>(kPlayerControl) = 1;
     if (g_pm.hideUiWritten && At<BYTE>(kHideUi) == g_pm.hideUiSet) At<BYTE>(kHideUi) = g_pm.hideUiWas;
     g_pm.hideUiWritten = false;
+    PublishUi(nullptr);
     MouseOff();
     Log(1, "leave (%s): active camera %p, main state %d, game mode %d, control %s", why, At<void *>(kActiveCamera),
         state, mode, control ? "given back" : "left to the game");
@@ -879,60 +951,166 @@ float Key(int vk) { return g_down[vk] ? 1.0f : 0.0f; }
 
 float PadKey(WORD bit) { return (g_pad.buttons & bit) ? 1.0f : 0.0f; }
 
+// orbit <-> free, keeping the view where it is
+void SwitchCamera(float limit) {
+    Vec3 target = Add(PlayerPos(), {0, 0, 1}, g_pm.lift);
+    if (g_pm.orbit) {
+        // with Collision=1 g_pm.pos is the position shown last loop (pulled in front of a wall if needed)
+        if (!g_cfg.collision) g_pm.pos = Add(target, Forward(g_pm.pitch, g_pm.yaw), -g_pm.distance);
+    } else {
+        Vec3 dir = Add(target, g_pm.pos, -1);
+        g_pm.distance = Clamp(Length(dir), g_pm.unit * 0.1f, limit);
+        LookAlong(dir);
+    }
+    g_pm.orbit = !g_pm.orbit;
+    Log(1, "mode %s", g_pm.orbit ? "orbit" : "free");
+}
+
+// the panel's view of the photo-mode state (TruPhotoMode_ui.h); the values it changes are session values: the ini
+// is never written
+pmui::Settings UiSettings() {
+    pmui::Settings u;
+    u.time = g_pm.time;
+    u.runSpeed = g_pm.runSpeed;
+    u.slowMotion = g_cfg.slowMotion;
+    u.fov = g_pm.fov;
+    u.roll = g_pm.roll;
+    u.orbit = g_pm.orbit;
+    u.moveSpeed = g_cfg.moveSpeed;
+    u.collision = g_cfg.collision != 0;
+    u.shotScale = g_cfg.shotScale;
+    return u;
+}
+
+pmui::Keys UiKeys() {
+    pmui::Keys k;
+    k.toggle = g_cfg.toggleKey;
+    k.capture = g_cfg.captureKey;
+    k.time = g_cfg.timeKey;
+    k.ui = g_cfg.uiKey;
+    k.padToggle = g_cfg.padToggle;
+    return k;
+}
+
+// the panel: up / down select a row, left / right change its value (held keys repeat)
+void Panel(float dt, float limit) {
+    const bool held[4] = {g_down[VK_UP] || PadDown(XINPUT_GAMEPAD_DPAD_UP),
+                          g_down[VK_DOWN] || PadDown(XINPUT_GAMEPAD_DPAD_DOWN),
+                          g_down[VK_LEFT] || PadDown(XINPUT_GAMEPAD_DPAD_LEFT),
+                          g_down[VK_RIGHT] || PadDown(XINPUT_GAMEPAD_DPAD_RIGHT)};
+    int steps[4];
+    for (int i = 0; i < 4; ++i) steps[i] = pmui::RepeatSteps(g_pm.repeat[i], held[i], dt);
+    pmui::Settings u = UiSettings();
+    unsigned changed = pmui::Navigate(g_pm.menu, u, steps[1] - steps[0], steps[3] - steps[2]);
+    if (!(changed & (pmui::kChangedTime | pmui::kChangedValue | pmui::kChangedCamera))) return;
+    g_pm.time = u.time;
+    g_pm.runSpeed = u.runSpeed;
+    g_cfg.slowMotion = u.slowMotion;
+    g_pm.fov = u.fov;
+    g_pm.roll = u.roll;
+    g_cfg.moveSpeed = u.moveSpeed;
+    g_cfg.collision = u.collision ? 1 : 0;
+    g_cfg.shotScale = u.shotScale;
+    if (changed & pmui::kChangedCamera) SwitchCamera(limit);
+    char value[24];
+    pmui::RowValue(g_pm.menu.sel, u, value, sizeof(value));
+    Log(1, "panel: %s = %s", pmui::RowLabel(g_pm.menu.sel), value);
+}
+
+// the game loop publishes what the panel shows; the present hook draws it
+void UpdateUi() {
+    if (!g_cfg.ui) return;
+    if (!g_pm.uiShown) {
+        PublishUi(nullptr);
+        return;
+    }
+    pmui::Frame frame;
+    pmui::BuildFrame(frame, g_pm.menu, UiSettings(), g_pm.device, UiKeys());
+    PublishUi(&frame);
+}
+
 void Control(float dt) {
     // keys give -1 / 0 / 1, the pad adds its analog values (Start and Back stay with the game)
+    const bool padLb = PadDown(XINPUT_GAMEPAD_LEFT_SHOULDER);
     bool fast = g_down[VK_SHIFT] || PadDown(XINPUT_GAMEPAD_RIGHT_SHOULDER);
-    bool slow = g_down[VK_CONTROL] || PadDown(XINPUT_GAMEPAD_LEFT_SHOULDER);
+    bool slow = g_down[VK_CONTROL] || padLb;
     float speed = fast ? g_cfg.fast : (slow ? g_cfg.slow : 1.0f);
     float move = g_cfg.moveSpeed * g_pm.unit * speed * dt;
     float turn = g_cfg.turnSpeed * speed * dt;
     float limit = g_cfg.radius > 0 ? g_cfg.radius * g_pm.unit : 1e9f;
+    // UiKey / pad LB + Y: hide or show the panel and the hint bar
+    if (g_cfg.ui && (g_pressed[g_cfg.uiKey] || (padLb && PadPressed(XINPUT_GAMEPAD_Y)))) {
+        g_pm.uiShown = !g_pm.uiShown;
+        Log(1, "ui %s", g_pm.uiShown ? "shown" : "hidden");
+    }
+    // while the panel is shown the arrows and the D-pad drive it (look: mouse, right stick, numpad 8 / 4 / 6 / 2;
+    // roll and field of view: the panel, Z / C, PgUp / PgDn, the wheel); with the panel hidden they work as in 0.2
+    const bool panel = g_cfg.ui && g_pm.uiShown;
     float look = g_cfg.padLook * (g_pad.ry * (g_cfg.padInvertY ? -1.0f : 1.0f));
     float forward = Key('W') - Key('S') + g_pad.ly;
     float sideways = Key('D') - Key('A') + g_pad.lx;
     float up = Key('E') - Key('Q') + g_pad.rt - g_pad.lt;
-    float yaw = Key(VK_LEFT) - Key(VK_RIGHT) - g_cfg.padLook * g_pad.rx;
-    float pitch = Key(VK_UP) - Key(VK_DOWN) + look;
-    float roll = Key('C') - Key('Z') + PadKey(XINPUT_GAMEPAD_DPAD_RIGHT) - PadKey(XINPUT_GAMEPAD_DPAD_LEFT);
-    float zoom = Key(VK_NEXT) + Key(VK_SUBTRACT) - Key(VK_PRIOR) - Key(VK_ADD) + PadKey(XINPUT_GAMEPAD_DPAD_DOWN) -
-                 PadKey(XINPUT_GAMEPAD_DPAD_UP);
+    float yaw = Key(VK_NUMPAD4) - Key(VK_NUMPAD6) - g_cfg.padLook * g_pad.rx;
+    float pitch = Key(VK_NUMPAD8) - Key(VK_NUMPAD2) + look;
+    float roll = Key('C') - Key('Z');
+    float zoom = Key(VK_NEXT) + Key(VK_SUBTRACT) - Key(VK_PRIOR) - Key(VK_ADD);
+    if (!panel) {
+        yaw += Key(VK_LEFT) - Key(VK_RIGHT);
+        pitch += Key(VK_UP) - Key(VK_DOWN);
+        roll += PadKey(XINPUT_GAMEPAD_DPAD_RIGHT) - PadKey(XINPUT_GAMEPAD_DPAD_LEFT);
+        zoom += PadKey(XINPUT_GAMEPAD_DPAD_DOWN) - PadKey(XINPUT_GAMEPAD_DPAD_UP);
+    }
     // mouse: what the window saw since the last loop, used only while the game is in front
     LONG mdx = InterlockedExchange(&g_mouseDx, 0), mdy = InterlockedExchange(&g_mouseDy, 0);
     LONG wheel = InterlockedExchange(&g_wheel, 0);
     if (!g_mouseOn || !GameHasFocus()) mdx = mdy = wheel = 0;
     const float perPixel = 0.0025f * g_cfg.mouseSpeed;  // radians per pixel at MouseSpeed=1
 
-    if (g_pressed[VK_TAB] || PadPressed(XINPUT_GAMEPAD_Y)) {
-        // keep the view where it is when switching mode
-        Vec3 target = Add(PlayerPos(), {0, 0, 1}, g_pm.lift);
-        if (g_pm.orbit) {
-            // with Collision=1 g_pm.pos is the position shown last loop (pulled in front of a wall if needed)
-            if (!g_cfg.collision) g_pm.pos = Add(target, Forward(g_pm.pitch, g_pm.yaw), -g_pm.distance);
-        } else {
-            Vec3 dir = Add(target, g_pm.pos, -1);
-            g_pm.distance = Clamp(Length(dir), g_pm.unit * 0.1f, limit);
-            LookAlong(dir);
-        }
-        g_pm.orbit = !g_pm.orbit;
-        Log(1, "mode %s", g_pm.orbit ? "orbit" : "free");
-    }
+    // the hint bar shows the glyphs of the device used last
+    bool keyboardInput = mdx || mdy || wheel;
+    for (int k = 1; k < 256 && !keyboardInput; ++k) keyboardInput = g_down[k];
+    bool padInput = g_pad.buttons || g_pad.lx || g_pad.ly || g_pad.rx || g_pad.ry || g_pad.lt || g_pad.rt;
+    g_pm.device = pmui::PickDevice(g_pm.device, keyboardInput, padInput);
+
+    if (g_pressed[VK_TAB] || (PadPressed(XINPUT_GAMEPAD_Y) && !padLb)) SwitchCamera(limit);
     if (g_pressed[VK_BACK] || PadPressed(XINPUT_GAMEPAD_X)) LoadEntry();
     if (g_pressed[g_cfg.captureKey] || PadPressed(XINPUT_GAMEPAD_A)) RequestShot();
 
+    const int timeWas = g_pm.time;
+    if (panel) {
+        Panel(dt, limit);
+    } else {
+        for (pmui::Repeat &r : g_pm.repeat) pmui::RepeatSteps(r, false, dt);
+    }
     g_pm.yaw += turn * yaw - perPixel * mdx;
     g_pm.pitch += turn * pitch - perPixel * mdy * (g_cfg.mouseInvertY ? -1.0f : 1.0f);
     g_pm.pitch = Clamp(g_pm.pitch, -kPi + 0.05f, -0.05f);
     g_pm.roll += turn * 0.5f * roll;
     if (g_pressed['X']) g_pm.roll = 0;
-    if (g_pressed[g_cfg.timeKey] || PadPressed(XINPUT_GAMEPAD_B)) {
-        g_pm.time = (g_pm.time + 1) % 3;
-        Log(1, "time: %s", g_pm.time == 0 ? "frozen" : (g_pm.time == 1 ? "slow motion" : "normal speed"));
+    g_pm.roll = pmui::WrapAngle(g_pm.roll);
+    // TimeKey (pad B): frozen <-> running at the chosen speed; SlowKey (pad LB + B): running speed slow <-> normal
+    // (from frozen it starts the world in slow motion); StepKey: one game loop while frozen
+    const bool padB = PadPressed(XINPUT_GAMEPAD_B);
+    if (g_pressed[g_cfg.slowKey] || (padB && padLb)) {
+        g_pm.runSpeed = g_pm.time == 0 ? 1 : (g_pm.runSpeed == 1 ? 2 : 1);
+        g_pm.time = g_pm.runSpeed;
+    } else if (g_pressed[g_cfg.timeKey] || padB) {
+        g_pm.time = g_pm.time == 0 ? g_pm.runSpeed : 0;
     }
-    if (g_pressed[g_cfg.stepKey] && g_pm.time == 0) g_pm.step = true;
+    if (g_pm.time != timeWas)
+        Log(1, "time: %s", g_pm.time == 0 ? "frozen" : (g_pm.time == 1 ? "slow motion" : "normal speed"));
+    if (g_pressed[g_cfg.stepKey]) {
+        if (g_pm.time == 0) {
+            g_pm.step = true;
+            Log(1, "time: one step");
+        } else {
+            Log(1, "time: step ignored (the world is running)");
+        }
+    }
     g_pm.fov += turn * 0.5f * zoom;
     if (wheel) g_pm.fov *= powf(0.92f, wheel / static_cast<float>(WHEEL_DELTA));  // wheel up = narrower
-    g_pm.fov = Clamp(g_pm.fov, 0.1f, 2.6f);
-    if (g_pressed['H'] && g_cfg.hudFlag) g_pm.hudHidden = !g_pm.hudHidden;
+    g_pm.fov = Clamp(g_pm.fov, pmui::kFovMin, pmui::kFovMax);
+    if (g_pressed[g_cfg.hudKey] && g_cfg.hudFlag) g_pm.hudHidden = !g_pm.hudHidden;
 
     Vec3 fwd = Forward(g_pm.pitch, g_pm.yaw);
     Vec3 right = {cosf(g_pm.yaw), sinf(g_pm.yaw), 0};  // matrix column 0 at roll 0
@@ -993,6 +1171,8 @@ void Apply() {
 void OnLoop() {
     PollKeys(g_pm.active);
     if (g_pressed[g_cfg.toggleKey] || PadPressed(static_cast<WORD>(g_cfg.padToggle))) {
+        // the hint bar starts with the glyphs of the device that entered
+        g_pm.device = g_pressed[g_cfg.toggleKey] ? pmui::kKeyboard : pmui::kPad;
         if (g_pm.active) Leave("key", true);
         else Enter();
         if (g_pm.active) PollKeys(true);  // entered: read the photo mode keys from this loop on
@@ -1036,6 +1216,7 @@ void OnLoop() {
     g_pm.last = now;
     Control(dt);
     Apply();
+    UpdateUi();
 }
 
 int Filter(unsigned code) {
@@ -1139,6 +1320,7 @@ void Install(HMODULE self) {
     g_cfg.radius = IniFloat(ini, "Radius", g_cfg.radius, true);
     g_cfg.slowMotion = Clamp(IniFloat(ini, "SlowMotion", g_cfg.slowMotion), 0.01f, 1.0f);
     g_cfg.timeKey = GetPrivateProfileIntA("PhotoMode", "TimeKey", 'T', ini) & 0xff;
+    g_cfg.slowKey = GetPrivateProfileIntA("PhotoMode", "SlowKey", 'R', ini) & 0xff;
     g_cfg.stepKey = GetPrivateProfileIntA("PhotoMode", "StepKey", 'G', ini) & 0xff;
     g_cfg.log = GetPrivateProfileIntA("PhotoMode", "LogLevel", 1, ini);
     g_cfg.screenshot = GetPrivateProfileIntA("PhotoMode", "Screenshot", 1, ini);
@@ -1156,18 +1338,23 @@ void Install(HMODULE self) {
     g_cfg.mouse = GetPrivateProfileIntA("PhotoMode", "Mouse", 1, ini);
     g_cfg.mouseSpeed = IniFloat(ini, "MouseSpeed", g_cfg.mouseSpeed);
     g_cfg.mouseInvertY = GetPrivateProfileIntA("PhotoMode", "MouseInvertY", 0, ini);
+    g_cfg.ui = GetPrivateProfileIntA("PhotoMode", "Ui", 1, ini);
+    g_cfg.uiScale = Clamp(IniFloat(ini, "UiScale", g_cfg.uiScale), 0.5f, 2.0f);
+    g_cfg.uiKey = GetPrivateProfileIntA("PhotoMode", "UiKey", 'H', ini) & 0xff;
     if (!MultiByteToWideChar(CP_ACP, 0, ini, -1, g_iniW, MAX_PATH)) g_iniW[0] = 0;
+    if (g_iniW[0]) GetPrivateProfileStringW(L"PhotoMode", L"UiFont", L"Segoe UI", g_cfg.uiFont, 64, g_iniW);
     Log(0, "TruPhotoMode %s - ToggleKey 0x%02x Screenshot %d CaptureKey 0x%02x Pad %d PadToggle 0x%04x HudFlag %d "
-        "ViewSync %d Collision %d (margin %.3f) Mouse %d (speed %.2f, invert %d)",
+        "ViewSync %d Collision %d (margin %.3f) Mouse %d (speed %.2f, invert %d) Ui %d (scale %.2f, key 0x%02x, font %ls)",
         kVersion, g_cfg.toggleKey, g_cfg.screenshot, g_cfg.captureKey, g_cfg.pad, g_cfg.padToggle, g_cfg.hudFlag,
-        g_cfg.viewSync, g_cfg.collision, g_cfg.margin, g_cfg.mouse, g_cfg.mouseSpeed, g_cfg.mouseInvertY);
+        g_cfg.viewSync, g_cfg.collision, g_cfg.margin, g_cfg.mouse, g_cfg.mouseSpeed, g_cfg.mouseInvertY, g_cfg.ui,
+        g_cfg.uiScale, g_cfg.uiKey, g_cfg.uiFont);
     if (GetModuleHandleA("TR8-Menu-Hook.asi") || GetModuleHandleA("TR8-Menu-Hook.dll")) {
         Log(0, "refused: TRLAU-menu-hook is loaded (it hooks the same game loop and has its own free camera)");
         return;
     }
     for (const GuardSite &s : kGuardSites) {
         if (s.outfits) continue;                          // outfits come with a later version
-        if (s.screenshot && !g_cfg.screenshot) continue;  // the present sites matter only with Screenshot=1
+        if (s.present && !g_cfg.screenshot && !g_cfg.ui) continue;  // the present sites: Screenshot=1 or Ui=1
         if (!Readable(s.va, s.len) || memcmp(reinterpret_cast<const void *>(s.va), s.orig, s.len) != 0) {
             Log(0, "refused: bytes at 0x%08lx differ (%s) - not the expected tru.exe, nothing installed", s.va, s.what);
             return;
@@ -1178,9 +1365,9 @@ void Install(HMODULE self) {
         Log(0, "refused: could not install the game loop hook (%lu)", GetLastError());
         return;
     }
-    if (g_cfg.screenshot) {
+    if (g_cfg.screenshot || g_cfg.ui) {
         g_present = reinterpret_cast<PresentFn>(Hook(kPresent, kPresentCopy, reinterpret_cast<void *>(&PresentDetour)));
-        if (!g_present) Log(0, "no screenshots: could not install the present hook (%lu)", GetLastError());
+        if (!g_present) Log(0, "no screenshots and no UI: could not install the present hook (%lu)", GetLastError());
     }
     Log(0, "installed: press 0x%02x in game", g_cfg.toggleKey);
 }

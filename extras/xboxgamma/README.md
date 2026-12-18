@@ -28,11 +28,14 @@ slightly darker (compressed shadows, near-linear highlights).
 
 ## What the plugin does
 
-- Hooks the `Direct3DCreate9` export of `d3d9.dll` (the exe loads `d3d9.dll` lazily and resolves
-  `Direct3DCreate9` by name), `IDirect3D9::CreateDevice` (vtable slot 16), `IDirect3DDevice9::Reset` (slot 16) and
-  `IDirect3DDevice9::SetGammaRamp` (slot 21; `UINT iSwapChain, DWORD Flags, const D3DGAMMARAMP*`). No exe byte is
-  written. The device vtable hooks are re-installed on every `CreateDevice`: d3d9 restores the vtable on device
-  recreation (the game reuses the same pointer, but the slots no longer hold our hooks).
+- Replaces the exe's in-memory `GetProcAddress` import slot (kernel32.dll, found from the PE import directory) so
+  that `GetProcAddress(h, "Direct3DCreate9")` returns this plugin's hook; the real `Direct3DCreate9` (whichever
+  `d3d9.dll` is loaded - system, dxwrapper, dgVoodoo, DXVK) is resolved by the exe's own call and called directly.
+  No byte of `tru.exe` code or of `d3d9.dll` is written, so wrappers and overlays that patch the export keep
+  working. Also hooks `IDirect3D9::CreateDevice` (vtable slot 16), `IDirect3DDevice9::Reset` (slot 16) and
+  `IDirect3DDevice9::SetGammaRamp` (slot 21; `UINT iSwapChain, DWORD Flags, const D3DGAMMARAMP*`). The device
+  vtable hooks are re-installed on every `CreateDevice`: d3d9 restores the vtable on device recreation (the game
+  reuses the same pointer, but the slots no longer hold our hooks).
 - On every successful `CreateDevice` it applies the selected ramp to the implicit swap chain with
   `IDirect3DDevice9::SetGammaRamp(0, D3DSGR_NO_CALIBRATION, ...)`: the captured Xbox ramp when enabled, the identity
   ramp (`i * 257`) when disabled. The game recreates its D3D9 device when entering gameplay and when regaining
@@ -48,7 +51,8 @@ slightly darker (compressed shadows, near-linear highlights).
   `[0, 64, 128, 192, 255]` to `TruXboxGamma.log`.
 - Before hooking it compares two strings in the exe with the expected bytes and refuses to hook when they differ:
   `"Direct3DCreate9"` at `0x84b600` (16 bytes) and `"d3d9.dll"` at `0x84b610` (9 bytes). These are the guard sites in
-  `extra.json`; the exe resolves the hooked export by these names (`0x5239e1` / `0x5239d0`).
+  `extra.json`; the exe resolves the export by these names (`0x5239e1` / `0x5239d0`) through its `GetProcAddress`
+  import slot (`0x83e08c`), which the plugin replaces in memory.
 - No hotkey is needed or enabled by default: `Enabled` in `TruXboxGamma.ini` decides at start (the installer can
   show and change it through the `enabled` option declared in `extra.json`). An optional comparison hotkey
   (`ToggleKey`, default `0` = off) is polled with `GetAsyncKeyState` (press edge, 50 ms) and only acts while the
@@ -84,6 +88,20 @@ slightly darker (compressed shadows, near-linear highlights).
 - `src\build.bat`: builds clean with `/W4 /WX` (32-bit PE).
 - These checks cover the v0.2 source (no-hotkey default, `options` in `extra.json`, foreground re-apply,
   `SetGammaRamp` override); the v0.2 in-game results are below.
+- v0.2.1: `extras_check.py <exe>` `xboxgamma` OK and `--selftest` PASS, `build.bat` clean (`/W4 /WX`), ASI md5
+  `42fa49672deaafe86f8db07961983aa8`. The 5-byte `Direct3DCreate9` export detour of v0.2 is removed: it crashed
+  with dxwrapper as `d3d9.dll` (copied bytes not whole instructions) and with the system `d3d9.dll` plus Steam
+  overlay on the owner's PC (crash inside the trampoline). The plugin now replaces the exe's `GetProcAddress`
+  import slot (`0x83e08c`) instead and never writes to the export.
+
+### In game (v0.2.1, Steam 1.1, stage-52 core exe `c2b13f5f`, 2026-12-18, joeyxo-rgb)
+
+- `Enabled=1`, `ToggleKey=0`: log `TruXboxGamma 0.2.1 init. Enabled=1 ToggleKey=off (no hotkey)`, `Exe guard ok`,
+  `Hooked GetProcAddress IAT slot 0083E08C orig=76ECF7F0`, `GetProcAddress("Direct3DCreate9") -> hook,
+  real=742C4B20`, `Direct3DCreate9 called sdk=0x20` / `returned 0130BCE0`, `Hooked IDirect3D9::CreateDevice
+  vt[16]`. Then `CreateDevice hr=0 dev=01376840`, `HookDevice`, `Hooked Reset` / `Hooked SetGammaRamp`,
+  `ApplyRamp(on)` read-back `0,12428,29661,47534,65535`, then twice `SetGammaRamp overridden (enabled)`.
+  The darker Xbox gamma was visible at the menu from startup.
 
 ### In game (v0.2, Steam 1.1, stage-52 core exe `c2b13f5f`, 2026-12-17, joeyxo-rgb)
 
@@ -137,5 +155,9 @@ slightly darker (compressed shadows, near-linear highlights).
 - v0.2: `ToggleKey=0` default (no hotkey), `Enabled` option declared in `extra.json`, foreground re-apply,
   external `SetGammaRamp` redirected to the captured ramp while enabled, device vtable hooks re-installed on every
   `CreateDevice`. Optional `ToggleKey=0x2D` toggles the captured/identity ramps in game.
+- v0.2.1: `Direct3DCreate9` is hooked through the exe's `GetProcAddress` import slot; v0.2's 5-byte detour of the
+  export crashed on the owner's PC with dxwrapper as `d3d9.dll` and with the system `d3d9.dll` + Steam overlay.
+  v0.2.1 is verified in game on the Steam 1.1 stage-52 PC (system `d3d9.dll`); the owner's dxwrapper / overlay PC
+  and other exes were not available here.
 - The D3D9 gamma ramp is applied at scanout after the framebuffer, so software capture on the PC cannot show it.
 - The table is a 512-byte calibration table captured from the trace, not a game asset.

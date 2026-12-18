@@ -1,4 +1,4 @@
-// TruXboxGamma 0.2 - Xbox 360 colour profile extra for Tomb Raider: Underworld (Steam PC 1.1, D3D9 x86).
+// TruXboxGamma 0.2.1 - Xbox 360 colour profile extra for Tomb Raider: Underworld (Steam PC 1.1, D3D9 x86).
 // MIT License (see LICENSE in the repository root).
 //
 // Applies the Xbox 360 DC_LUT gamma ramp captured from a gameplay GPU trace in Xenia canary:
@@ -10,8 +10,9 @@
 //   default ramp (0,4,8,12,...), so the game sets this table before / at gameplay.
 // PC 16-bit mapping: out16 = round(v10 * 65535 / 1023); [0,64,128,192,255] = [0,12428,29661,47534,65535].
 //
-// Hooks: Direct3DCreate9 export of d3d9.dll (the exe resolves it lazily by name), IDirect3D9::CreateDevice
-// (vt[16]), IDirect3DDevice9::Reset (vt[16]) and IDirect3DDevice9::SetGammaRamp (vt[21]). Every successful
+// Hooks: the exe's GetProcAddress import slot (it answers "Direct3DCreate9" with this plugin; the export's own
+// code is never patched, so wrappers - dxwrapper, dgVoodoo, DXVK - and overlays keep working), IDirect3D9::
+// CreateDevice (vt[16]), IDirect3DDevice9::Reset (vt[16]) and IDirect3DDevice9::SetGammaRamp (vt[21]). Every successful
 // CreateDevice applies the ramp: the game recreates its device when entering gameplay and when regaining focus,
 // sometimes reusing the same pointer. While enabled, external SetGammaRamp calls are redirected to the captured
 // ramp: the game sets its own PC gamma ramp right after device creation, which otherwise overwrites ours. The
@@ -24,6 +25,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdarg.h>
+#include <string.h>
 #pragma comment(lib, "user32.lib")
 
 static const uint16_t kXboxGammaRamp256[256] = {
@@ -47,7 +49,9 @@ static const uint16_t kXboxGammaRamp256[256] = {
 
 namespace {
 // Guard strings in tru.exe (stage-52 core exe c2b13f5f): the exe calls LoadLibraryA("d3d9.dll") and
-// GetProcAddress(h, "Direct3DCreate9"), the export this plugin hooks. Virtual addresses at image base 0x400000.
+// GetProcAddress(h, "Direct3DCreate9"). The plugin replaces the exe's GetProcAddress import slot in memory
+// and never writes to the export's code (the old 5-byte trampoline crashed with wrappers and overlays).
+// Virtual addresses at image base 0x400000.
 const DWORD kGuardRvaDllName = 0x44b610;    // VA 0x84b610: "d3d9.dll\0"
 const DWORD kGuardRvaExportName = 0x44b600; // VA 0x84b600: "Direct3DCreate9\0"
 const char kGuardDllName[] = "d3d9.dll";
@@ -126,10 +130,12 @@ typedef void (STDMETHODCALLTYPE *SetGammaRamp_t)(IDirect3DDevice9*, UINT, DWORD,
 typedef HRESULT (STDMETHODCALLTYPE *CreateDevice_t)(IDirect3D9*, UINT, D3DDEVTYPE, HWND, DWORD,
                                                     D3DPRESENT_PARAMETERS*, IDirect3DDevice9**);
 typedef IDirect3D9* (WINAPI *Direct3DCreate9_t)(UINT);
+typedef FARPROC (WINAPI *GetProcAddress_t)(HMODULE, LPCSTR);
 Reset_t g_origReset = nullptr;
 SetGammaRamp_t g_origSetGammaRamp = nullptr;
 CreateDevice_t g_origCreateDevice = nullptr;
-Direct3DCreate9_t g_origDirect3DCreate9 = nullptr;
+Direct3DCreate9_t g_realDirect3DCreate9 = nullptr; // resolved by the exe's own GetProcAddress call
+GetProcAddress_t g_origGetProcAddress = nullptr;
 
 void STDMETHODCALLTYPE HookSetGammaRamp(IDirect3DDevice9* self, UINT iSwapChain, DWORD flags,
                                         const D3DGAMMARAMP* ramp) {
@@ -223,9 +229,24 @@ void HookD3D9Object(IDirect3D9* d3d) {
     Log("Hooked IDirect3D9::CreateDevice vt[16] orig=%p", (void*)g_origCreateDevice);
 }
 
+IDirect3D9* WINAPI HookDirect3DCreate9(UINT sdk);
+
+FARPROC WINAPI HookGetProcAddress(HMODULE module, LPCSTR name) {
+    FARPROC p = g_origGetProcAddress ? g_origGetProcAddress(module, name) : nullptr;
+    // String names only (an ordinal import has its high word 0).
+    if (p && name && ((ULONG_PTR)name >> 16) != 0 && strcmp(name, kGuardExportName) == 0) {
+        if (!g_realDirect3DCreate9) {
+            g_realDirect3DCreate9 = (Direct3DCreate9_t)p;
+            Log("GetProcAddress(\"%s\") -> hook, real=%p", kGuardExportName, (void*)p);
+        }
+        return (FARPROC)&HookDirect3DCreate9;
+    }
+    return p;
+}
+
 IDirect3D9* WINAPI HookDirect3DCreate9(UINT sdk) {
     Log("Direct3DCreate9 called sdk=0x%X", (unsigned)sdk);
-    IDirect3D9* d3d = g_origDirect3DCreate9 ? g_origDirect3DCreate9(sdk) : nullptr;
+    IDirect3D9* d3d = g_realDirect3DCreate9 ? g_realDirect3DCreate9(sdk) : nullptr;
     Log("Direct3DCreate9 returned %p", (void*)d3d);
     if (d3d) HookD3D9Object(d3d);
     return d3d;
@@ -239,44 +260,45 @@ bool ExeGuardOk() {
            memcmp(base + kGuardRvaExportName, kGuardExportName, sizeof(kGuardExportName)) == 0;
 }
 
-bool InstallCreate9Hook() {
-    HMODULE d3d9 = GetModuleHandleA("d3d9.dll");
-    if (!d3d9) d3d9 = LoadLibraryA("d3d9.dll");
-    if (!d3d9) {
-        Log("d3d9.dll not found");
+// Replaces the exe's GetProcAddress IAT entry (found from the PE import directory in memory; nothing in the
+// game's code or in d3d9.dll is touched, so wrappers and overlays that patch d3d9 exports are left alone).
+bool InstallGetProcAddressHook() {
+    HMODULE exe = GetModuleHandleA(nullptr);
+    if (!exe) return false;
+    const unsigned char* base = (const unsigned char*)exe;
+    const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)base;
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
+    const IMAGE_NT_HEADERS32* nt = (const IMAGE_NT_HEADERS32*)(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE || nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR32_MAGIC)
         return false;
+    const IMAGE_DATA_DIRECTORY& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dir.VirtualAddress || dir.Size < sizeof(IMAGE_IMPORT_DESCRIPTOR)) return false;
+    const IMAGE_IMPORT_DESCRIPTOR* imp = (const IMAGE_IMPORT_DESCRIPTOR*)(base + dir.VirtualAddress);
+    for (; imp->Name; ++imp) {
+        const char* dll = (const char*)(base + imp->Name);
+        if (_stricmp(dll, "kernel32.dll") != 0) continue;
+        if (!imp->OriginalFirstThunk || !imp->FirstThunk) continue;
+        const IMAGE_THUNK_DATA32* names = (const IMAGE_THUNK_DATA32*)(base + imp->OriginalFirstThunk);
+        IMAGE_THUNK_DATA32* iat = (IMAGE_THUNK_DATA32*)(base + imp->FirstThunk);
+        for (DWORD i = 0; names[i].u1.AddressOfData; ++i) {
+            if (names[i].u1.Ordinal & IMAGE_ORDINAL_FLAG32) continue;
+            const IMAGE_IMPORT_BY_NAME* ibn = (const IMAGE_IMPORT_BY_NAME*)(base + names[i].u1.AddressOfData);
+            if (strcmp((const char*)ibn->Name, "GetProcAddress") != 0) continue;
+            void** slot = (void**)&iat[i].u1.Function;
+            DWORD old = 0;
+            if (!VirtualProtect(slot, sizeof(void*), PAGE_EXECUTE_READWRITE, &old)) {
+                Log("VirtualProtect failed for GetProcAddress IAT slot %p", (void*)slot);
+                return false;
+            }
+            g_origGetProcAddress = (GetProcAddress_t)slot[0];
+            slot[0] = (void*)&HookGetProcAddress;
+            VirtualProtect(slot, sizeof(void*), old, &old);
+            Log("Hooked GetProcAddress IAT slot %p orig=%p", (void*)slot, (void*)g_origGetProcAddress);
+            return true;
+        }
     }
-    unsigned char* fn = (unsigned char*)GetProcAddress(d3d9, "Direct3DCreate9");
-    if (!fn) {
-        Log("Direct3DCreate9 export not found");
-        return false;
-    }
-    // 32-bit JMP detour (E9 rel32) at the export, with a trampoline for the first 5 bytes.
-    DWORD old = 0;
-    if (!VirtualProtect(fn, 16, PAGE_EXECUTE_READWRITE, &old)) {
-        Log("VirtualProtect failed for Direct3DCreate9");
-        return false;
-    }
-    unsigned char* tramp = (unsigned char*)VirtualAlloc(nullptr, 32, MEM_COMMIT | MEM_RESERVE,
-                                                        PAGE_EXECUTE_READWRITE);
-    if (!tramp) {
-        VirtualProtect(fn, 16, old, &old);
-        Log("VirtualAlloc trampoline failed");
-        return false;
-    }
-    // The export's prologue on Windows' d3d9.dll is instruction-aligned for the first 5 bytes.
-    memcpy(tramp, fn, 5);
-    DWORD backRel = (DWORD)(fn + 5 - (tramp + 5 + 5));
-    tramp[5] = 0xE9;
-    *(DWORD*)(tramp + 6) = backRel;
-    g_origDirect3DCreate9 = (Direct3DCreate9_t)tramp;
-    DWORD rel = (DWORD)((unsigned char*)&HookDirect3DCreate9 - (fn + 5));
-    fn[0] = 0xE9;
-    *(DWORD*)(fn + 1) = rel;
-    VirtualProtect(fn, 16, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), fn, 5);
-    Log("Hooked Direct3DCreate9 at %p tramp=%p", (void*)fn, (void*)tramp);
-    return true;
+    Log("GetProcAddress import not found in exe");
+    return false;
 }
 
 bool GameForeground() {
@@ -329,9 +351,9 @@ DWORD WINAPI InitThread(LPVOID) {
     LONG en = ReadEnabled() ? 1 : 0;
     InterlockedExchange(&g_enabled, en);
     if (g_toggleKey)
-        Log("TruXboxGamma 0.2 init. Enabled=%ld ToggleKey=0x%02X", (long)en, g_toggleKey);
+        Log("TruXboxGamma 0.2.1 init. Enabled=%ld ToggleKey=0x%02X", (long)en, g_toggleKey);
     else
-        Log("TruXboxGamma 0.2 init. Enabled=%ld ToggleKey=off (no hotkey)", (long)en);
+        Log("TruXboxGamma 0.2.1 init. Enabled=%ld ToggleKey=off (no hotkey)", (long)en);
     Log("Ramp: 256 entries, R=G=B, [0,64,128,192,255]=%u,%u,%u,%u,%u (Xenia trace 534307EC_6385.xtr)",
         (unsigned)kXboxGammaRamp256[0], (unsigned)kXboxGammaRamp256[64],
         (unsigned)kXboxGammaRamp256[128], (unsigned)kXboxGammaRamp256[192],
@@ -341,7 +363,7 @@ DWORD WINAPI InitThread(LPVOID) {
         return 0;
     }
     Log("Exe guard ok");
-    if (!InstallCreate9Hook()) return 0;
+    if (!InstallGetProcAddressHook()) return 0;
     CreateThread(nullptr, 0, KeyThread, nullptr, 0, nullptr);
     return 0;
 }

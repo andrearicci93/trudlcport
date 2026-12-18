@@ -2,8 +2,8 @@
  "id": "photomode",
  "name": "TruPhotoMode",
  "title": "Photo mode",
- "description": "Press F10 (or L3 + R3 on the pad) to freeze the game or slow it down and move a free camera; F6 (pad A) saves a PNG screenshot. Off by default; hiding the HUD does not work yet.",
- "version": "0.2.1",
+ "description": "Press F10 (or L3 + R3 on the pad) to freeze the game or slow it down and move a free camera with keyboard, mouse or pad; it stops at walls. F6 (pad A) saves a PNG screenshot. Off by default; hiding the HUD does not work yet.",
+ "version": "0.2.2",
  "category": "enhancement",
  "authors": [
   {
@@ -33,6 +33,18 @@
    "core": "exe chain stage 52 (c2b13f5f) + stock Steamless exe (56d1ce2d) + B270 (2b7ee74c)",
    "level": "offline",
    "note": "0.2.1: tools/photomode_sites.py 40 sites PASS; test/engine_math.cmd PASS; test/capture_png.cmd 3/3 PASS (swapped 3/3 FAIL); test/state_check.cmd 14/14 PASS (sanity variant FAIL); /W4 /WX build; screenshots, slow motion, pad and the game-state rules not run in game"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f) + B320",
+   "level": "in game",
+   "note": "0.2.1 by the owner (2026-12-18): F6 PNG 1920x1080 without photo-mode text, Start leaves the photo mode; free camera went through walls and the DLC 1 waterfall moved with it. 0.2.2: effects stay in place (ViewSync), wall collision with sliding, mouse look; window subclassed on entry, given back on leave; no exception"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f)",
+   "level": "offline",
+   "note": "0.2.2: tools/photomode_sites.py 55 sites PASS (15 new, each fails with one changed byte); test/engine_camera.cmd PASS (yaw +0.1 FAIL); test/state_check.cmd 14/14 PASS; /W4 /WX build"
   }
  ],
  "files": [
@@ -367,6 +379,126 @@
    "writes": false,
    "when": "always",
    "what": "main state [0xe7ed60] = 1 (playing) (guard)"
+  },
+  {
+   "va": "0x5f2bda",
+   "len": 59,
+   "orig": "8dbef0080000518bcfc746600b0000008986c00900000f294424240f29442414e821c4ffff0f284424208d542420528bcf0f29442424e8cbc4ffff",
+   "writes": false,
+   "when": "always",
+   "what": "mode 11 sets the debug camera (manager + 0x8f0, RTTI CinematicCamera) to position 0 and rotation 0 through its setters 0x5ef020 / 0x5ef0e0 (guard)"
+  },
+  {
+   "va": "0x5ef020",
+   "len": 49,
+   "orig": "558bec83e4f083ec208bc18b4d088b118990900000008b51048990940000008b51088990980000008b510c89909c000000",
+   "writes": false,
+   "when": "always",
+   "what": "camera SetPosition: +0x90 = position (vec4) (guard)"
+  },
+  {
+   "va": "0x5ef112",
+   "len": 121,
+   "orig": "8d7e108d56505752e8f1cceaff0f2846400f294424188b4424188b4c241c8b5424208986c00000008b442424898ec400000083c408578d4c2414518996c80000008bce8986cc000000e8502bffff8b108996a00000008b4804898ea40000008b50088996a80000008b400c5f8986ac0000005e8be55dc20400",
+   "writes": false,
+   "when": "always",
+   "what": "camera SetRotation tail: inverse +0x50 of the transform +0x10, then +0xc0 = transform column 3 and +0xa0 = EulerOf(transform) 0x5e1cb0 (result, matrix on the stack, no caller cleanup) (guard)"
+  },
+  {
+   "va": "0x5e1cb0",
+   "len": 26,
+   "orig": "558bec83e4f083ec6453568b750c57b9100000008d7c2430f3a5",
+   "writes": false,
+   "when": "always",
+   "what": "EulerOf(result, matrix) prologue: copies the 16 floats of the matrix; ecx is overwritten before any read (stdcall use) (guard)"
+  },
+  {
+   "va": "0x5e1d9b",
+   "len": 16,
+   "orig": "e8a096ebff5f5e8bc35b8be55dc20800",
+   "writes": false,
+   "when": "always",
+   "what": "EulerOf returns the result pointer with ret 8 (two stack arguments) (guard)"
+  },
+  {
+   "va": "0x5e1e50",
+   "len": 7,
+   "orig": "8d81c0000000c3",
+   "writes": false,
+   "when": "always",
+   "what": "camera vtable +0x30 (slot 12 of the debug camera vtable 0x855c54) = &camera +0xc0 (guard)"
+  },
+  {
+   "va": "0x5f3e3a",
+   "len": 149,
+   "orig": "8b068b503083c4048bceffd20f2808f30f1005301184008d442410508d4c24240fc6c00068a004e8000f59c1510f2944241ce85f7beaff0f28000f2944241cd9442424f30f1005dc04e800d95c2410d9442420f30f11442428f30f10442410d95c2414d944241cf30f11442424f30f10442414d95c2418f30f11442420f30f10442418f30f1144241c0f2844241c0f2905d004e800",
+   "writes": false,
+   "when": "always",
+   "what": "view global 0xe804a0: translation 0xe804d0 = -(active camera vtable +0x30, i.e. +0xc0) through the view rotation; read by the effects draw 0x548cf0 (guard)"
+  },
+  {
+   "va": "0x5dff14",
+   "len": 5,
+   "orig": "e8d73e0100",
+   "writes": false,
+   "when": "always",
+   "what": "GAMELOOP_Process rebuilds the view global after the per-frame hook ran (same loop) (guard)"
+  },
+  {
+   "va": "0x493330",
+   "len": 22,
+   "orig": "558bec83e4f081ec94000000538b5d08f7c300400000",
+   "writes": false,
+   "when": "always",
+   "what": "collision segment query Query(flags, from, to, result, ignore) prologue, cdecl (guard)"
+  },
+  {
+   "va": "0x493585",
+   "len": 13,
+   "orig": "833b000f95c05f5e5b8be55dc3",
+   "writes": false,
+   "when": "always",
+   "what": "Query returns result[0] != 0 with a plain ret (cdecl) (guard)"
+  },
+  {
+   "va": "0x5e8de4",
+   "len": 51,
+   "orig": "6a008d4c24145157506881592c30e839a5eaff83c41484c07426f30f1045140f284c24300fc6c0000f59c10f284c24200f58c1",
+   "writes": false,
+   "when": "always",
+   "what": "camera line of sight 0x5e8dd0: Query(0x302c5981, from, to, result, 0), caller cleans 0x14; hit = result +0x10 + margin * result +0x20 (normal) (guard)"
+  },
+  {
+   "va": "0x5f5454",
+   "len": 35,
+   "orig": "d986100100008d442414d91c24508d4c2438518d54247c528d8fe0000000e85939ffff",
+   "writes": false,
+   "when": "always",
+   "what": "ExplorationCamera (vtable 0x855d04) pulls its position in with that line of sight, margin [esi + 0x110] (guard)"
+  },
+  {
+   "va": "0x47917e",
+   "len": 19,
+   "orig": "ff1578e283006a0350a3eced9e00a3e8ed9e00",
+   "writes": false,
+   "when": "always",
+   "what": "CreateWindowExW result stored in [0x9eede8] (the game window) (guard)"
+  },
+  {
+   "va": "0x478ef5",
+   "len": 38,
+   "orig": "e8d69800008b5424348b44242083c40803ea5503d853c7052404890000000000ff1508e38300",
+   "writes": false,
+   "when": "always",
+   "what": "window procedure 0x478bc0, WM_MOUSEMOVE while the cursor is hidden: offset from the client centre to the input, then SetCursorPos back to the centre (guard)"
+  },
+  {
+   "va": "0x479035",
+   "len": 47,
+   "orig": "8b842480000000c1e8100fbfc8894c241051db442414dc3548468400d95c2414d9442414d91c24e8ef98000083c404",
+   "writes": false,
+   "when": "always",
+   "what": "window procedure, WM_MOUSEWHEEL: delta / 120 to the input 0x482950 (guard)"
   }
  ],
  "runtime": [
@@ -414,6 +546,21 @@
    "va": "0xe7f1d0",
    "what": "time scale (GameTracker + 0x148): 1.0 at init, multiplies the frame time step; the slow-motion state writes a smaller value and puts the old one back",
    "level": "offline (guards above)"
+  },
+  {
+   "va": "0xe80de0+0x90",
+   "what": "debug camera +0x90 position, +0xa0 euler (EulerOf of the transform), +0xc0 = transform column 3: zeroed by mode 11 (0x5f2bfa), written by the photo mode every frame from 0.2.2 (ViewSync=1)",
+   "level": "offline (guards above)"
+  },
+  {
+   "va": "0xe804a0",
+   "what": "view global (scaled view rotation + translation 0xe804d0 from the active camera +0xc0), rebuilt every loop by 0x5f3df0, used by the effects draw 0x548cf0",
+   "level": "offline"
+  },
+  {
+   "va": "0x9eede8",
+   "what": "game window handle (CreateWindowExW); subclassed only while the photo mode is on with Mouse=1",
+   "level": "offline (guard above)"
   },
   {
    "va": "0xad75e4",

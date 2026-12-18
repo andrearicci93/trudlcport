@@ -4,11 +4,13 @@ Optional extra, category `enhancement` (the Xbox has no photo mode): off by defa
 Written from scratch; TRLAU-menu-hook (GPL-3) only pointed at addresses, which are re-verified here, and no code is
 taken from it.
 
-Status: **0.2.1**: offline only. 0.1 was checked offline and run once in game (Steam, core exe stage 49 `817b2ddc`):
-enter / leave, freeze, camera controls and FOV work; **H (HUD) has no effect** (see the HUD rows below). 0.2 adds
-screenshots to PNG, slow motion and a one-frame step, the pad (XInput, so also the Steam Deck), an optional radius
-limit and a key map that stays off the TRLAU-menu-hook / TruMenu keys; 0.2.1 makes entering and leaving safe (review
-on #153, section "Game state" below). None of 0.2 / 0.2.1 has run in game yet.
+Status: **0.2.2**: run in game (Steam, core exe stage 52 `c2b13f5f` + B320, 2026-12-18): enter / leave, pause-menu
+exit, F6 screenshot (1920x1080 PNG, nothing of the photo mode on it), mouse look, effects that stay in place (the DLC 1
+waterfall) and wall collision with sliding work. 0.1 was run once on stage 49 `817b2ddc` (enter / leave, freeze, camera,
+FOV; **H (HUD) has no effect**). 0.2 added screenshots, slow motion and a one-frame step, the pad (XInput, so also the
+Steam Deck), a radius limit and a key map off the TRLAU-menu-hook / TruMenu keys; 0.2.1 made entering and leaving safe
+(section "Game state"); 0.2.2 fixes the free camera: effects drawn from the camera position, collision, mouse
+(section "Camera fixes (0.2.2)"). Not yet run in game: slow motion / step, the pad toggle, the Steam Deck.
 
 ## Game state (0.2.1)
 
@@ -51,6 +53,7 @@ photo mode is on, Lara takes no input (player control byte off), so the other ke
 | Z / C | D-pad left / right | roll |
 | X | - | reset roll |
 | PgUp / PgDn (or numpad + / -) | D-pad up / down | narrower / wider field of view |
+| mouse (`Mouse=1`) | - | look (yaw / pitch); `MouseSpeed`, `MouseInvertY`; wheel up / down = narrower / wider field of view |
 | Shift / Ctrl | RB / LB (held) | fast / slow |
 | Backspace | X | back to the framing at entry (roll 0) |
 | H | - | only with `ExperimentalHudFlag=1`: writes the hide-UI byte, which is **not** the HUD (see below) |
@@ -189,6 +192,52 @@ cinematic -> control left to the game; a time scale the game changed is kept; en
 load / cinematic, without control and while frozen; the hide-UI byte untouched: 14 / 14 PASS; a variant whose freeze
 is not marked as the plugin's FAILs (harness check).
 
+## Camera fixes (0.2.2)
+
+### 1. Waterfall that follows the camera (`ViewSync=1`)
+
+| Fact | Level |
+|---|---|
+| The "debug camera" `0xe80de0` (manager `0xe804f0` + `0x8f0`) has vtable `0x855c54`, RTTI `CinematicCamera` | offline (RTTI) |
+| Camera record: transform `+0x10`, inverse `+0x50`, position `+0x90` (input of SetPosition `0x5ef020`), euler `+0xa0`, fov `+0xb0`, view position `+0xc0` (= transform column 3). SetRotation `0x5ef0e0` ends with inverse, `+0xc0` = column 3, `+0xa0` = EulerOf(transform) `0x5e1cb0` | offline (code) |
+| Mode 11 (`0x5f2ba0`, guard `0x5f2bda`) sets that camera to position 0 and rotation 0 through those setters; the plugin then writes only transform, inverse, fov, so `+0x90/+0xa0/+0xc0` stay at the world origin / rotation 0 | offline (code) |
+| `0x5f3df0`, called by `GAMELOOP_Process` at `0x5dff14` (after the plugin's hook), builds the view global `0xe804a0` from the active camera: rotation from the inverse, translation `0xe804d0` = -(vtable `+0x30` = `+0xc0`) through that rotation | offline (code) |
+| The world draw `0x5d9f90` hands `0xe804a0` to the effects (`0x5462d0`, `0x548cf0` -> `0x53e320`, `0x5346a0` ...). In the photo mode these are drawn as if the camera stood at the origin: they turn with the view but do not move with the photo camera's position = "the waterfall moves with the camera" | offline (code) + hypothesis (that the DLC 1 waterfall is such an effect) |
+| Fix: every loop `Apply()` also writes `+0x90` = position (w kept), `+0xc0` = transform column 3, `+0xa0` = the engine's `EulerOf(transform)` (stdcall use: `result, matrix`, `ret 8`, ecx overwritten before use) - what the camera's own setters write | offline |
+| `test/engine_camera.cmd`: EulerOf of the plugin's matrix, rebuilt by the engine's camera builder `0x5eda10`, gives the plugin's matrix back (6 cases incl. roll, max 3.2e-4, the engine's own precision); stack balanced; with the yaw moved by 0.1 every case fails (harness check) | offline |
+| Nothing to restore on leave: the game re-sets these fields at every mode 11 entry, and `0xe804a0` is rebuilt every loop from the active camera (the gameplay one after the restore) | offline (code) |
+| Side effects of a correct `0xe804a0` on anything else that reads it (sound listener?) | hypothesis |
+
+### 2. Collision (`Collision=1`, `CollisionMargin=0.03`)
+
+| Fact | Level |
+|---|---|
+| Segment query `0x493330`: `bool __cdecl Query(flags, const vec4 *from, const vec4 *to, result *out, instance *ignore)`; returns `out[0] != 0` (1 terrain, 2 instance); `out+0x10` hit point, `out+0x20` normal; 120+ callers | offline (code) |
+| The game's camera line of sight `0x5e8dd0` calls it with `0x302c5981`, ignore 0, caller cleans `0x14`, and returns hit + margin * normal; ExplorationCamera (vtable `0x855d04`) uses it with margin `[esi+0x110]` (`0x5f5454`) | offline (code) |
+| `test/engine_camera.cmd`: `Query(0, ...)` (no world needed): returns false, `out[0] = 0`, stack balanced (cdecl, 5 args). A real hit needs a loaded level | offline / in game |
+| Plugin: same flags, ignore 0, 16-byte aligned vec4s. Orbit: Lara (+ half the lift, at least 5 % of the entry distance) -> orbit target -> camera, each leg stopped `margin` before a hit on the segment; the orbit distance is kept, only the shown position comes in. Free: from the last shown position to the new one, stop before the hit, then one slide along the surface (second cast). A hit point not on the segment is ignored. Tab orbit -> free keeps the shown position | offline (plugin logic) |
+
+### 3. Mouse (`Mouse=1`, `MouseSpeed=1.0`, `MouseInvertY=0`)
+
+| Fact | Level |
+|---|---|
+| No DirectInput / raw input in `tru.exe`. Window proc `0x478bc0`: WM_MOUSEMOVE with hidden cursor sends the offset from the client centre to the input and `SetCursorPos` back to the centre (`0x478f15`); WM_MOUSEWHEEL -> `0x482950` | offline (code) |
+| So `GetCursorPos` polling from the game loop sees the re-centred cursor (no delta): a subclass is needed | offline (code) |
+| Game window: `CreateWindowExW` -> `[0x9eede8]` (`0x47917e`), Unicode | offline (code) |
+| Plugin: on entry `SetWindowLongW(GWL_WNDPROC)` on that window (checked: valid, our process); WM_MOUSEMOVE adds (message position - last position), calls the game's proc, then takes the cursor position after it (the re-centred one) as the next reference; WM_MOUSEWHEEL is kept from the game (notch = FOV x 0.92, up = narrower). Used only while the game is in front. On leave (and DLL unload) the old procedure goes back only if ours is still first, else it stays in the chain inactive (logged). No new DLL (USER32 only) | offline (code, build) |
+
+Offline checks: `tools/photomode_sites.py` 55 sites PASS on stage 52 (15 new, each turns red with one changed byte);
+`test/engine_camera.cmd` PASS (EulerOf round trip through the engine camera builder, Query stack balance; a yaw moved
+by 0.1 fails every case); `test/state_check.cmd` 14 / 14 PASS with the 0.2.2 source (leave / restore unchanged).
+
+## In-game test of 0.2.1 / 0.2.2 (owner, Steam, core exe stage 52 `c2b13f5f` + B320, 1920x1080, 2026-12-18)
+
+- 0.2.1: F6 wrote `Pictures\Tomb Raider Underworld\PhotoMode\TRU_<date>.png` (1920x1080, the frame on screen, no
+  photo-mode text); Start in the photo mode left it (`leave (pause menu)`, control given back). Free camera: went
+  through walls, and the waterfall of the first DLC 1 room moved with the camera.
+- 0.2.2: the waterfall and the other effects stay in place; the camera stops at walls and slides along them; mouse
+  look works; the log shows the window subclassed on entry and given back on leave, no exception line.
+
 ## In-game test of 0.1 (owner, Steam, core exe stage 49 `817b2ddc`)
 
 - F10: game frozen, Lara still, the view did not jump. Log at entry: gameplay camera `0x00E83860`, FOV 0.785 (pi/4),
@@ -198,24 +247,29 @@ is not marked as the plugin's FAILs (harness check).
 - H: no visible effect (the flag is not the HUD).
 - still open: what the freeze stops on screen (hair, cloth, particles, water).
 
-## In-game checks for 0.2 / 0.2.1 (to do)
+## In-game checks still to do
 
-1. F6 in the photo mode: a PNG appears in `Pictures\Tomb Raider Underworld\PhotoMode` and the log names it; the
-   picture is the frame on screen (not black or stale, colours right). With dgVoodoo and with native D3D9.
+1. F6 with dgVoodoo (native D3D9 done, above).
 2. T / pad B: slow motion runs the world at about a quarter speed; then normal speed; then frozen again; F10 leaves
    with the game at normal speed. G while frozen advances one frame.
 3. Pad: L3 + R3 enters and leaves; does L3 + R3 trigger anything in gameplay (actions 23 / 24)? Sticks, triggers,
    D-pad and A / B / X / Y as in the table; does the view jitter (that would mean the debug camera reads the pad too)?
 4. Steam Deck (when available): the Steam Input template imports; L4 / R4 work; the PNG lands in the prefix path.
-5. Game state: F10 in the pause menu, during a cinematic and on a loading screen does nothing (log says why); Start
+5. `ViewSync=0` brings the moving waterfall back (proves the lever); `Collision=0` passes through walls; `Mouse=0`
+   logs no subclass lines; wheel zoom; `MouseInvertY=1`.
+6. Game state: F10 in the pause menu, during a cinematic and on a loading screen does nothing (log says why); Start
    in the photo mode leaves it and the pause menu works; save from that pause menu, reload: Lara moves, the game is not
    frozen, normal speed. Slow motion into a scripted event: control after it as without the photo mode.
 
 ## Next steps
 
-1. The real HUD switch (the gameplay HUD is script driven, `hudscreenmgr`).
-2. Depth of field in the photo mode (focus distance, strength) on top of TruDoF (#143): the radius comes from the
-   active camera / scene record (+0x1300, gated by +0x130e) times TruDoF's scale `[effect + 0x1330]`; a photo-mode
-   control must push its own record or scale without writing the TruDoF site. Design first.
-3. Outfit switch on DLC 1 / base game (only outfits `IsUnlocked` reports), restored on exit. One in-game check.
-4. Grid / letterbox; DLC 2 doppelganger after a dedicated analysis.
+1. A photo-mode panel and a control hint bar in the look of the game (game font / sprites if the engine draws them
+   for us; hidden in screenshots), driven by keyboard, mouse and pad.
+2. Manual focus on top of TruDoF (#143): the composite takes its focus range from the scene record +0x1310 / +0x1314
+   when +0x130f is set, else from the camera near / far planes (TruDoF findings); a photo-mode control would set its
+   own focus distance and strength without writing the TruDoF site. Design first.
+3. Filters and frames: colour (black and white, sepia, contrast, the Xbox ramp of #165), vignette, grain, letterbox
+   ratios and a rule-of-thirds grid on screen only.
+4. The real HUD switch (the gameplay HUD is script driven, `hudscreenmgr`).
+5. Outfit switch on DLC 1 / base game (only outfits `IsUnlocked` reports), restored on exit; DLC 2 doppelganger after
+   a dedicated analysis.

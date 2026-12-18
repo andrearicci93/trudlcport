@@ -1,4 +1,4 @@
-// TruPhotoMode.asi 0.2 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
+// TruPhotoMode.asi 0.2.2 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
 // freezes the game (or runs it in slow motion), takes Lara's controls away and hands the camera to the player (orbit around Lara, or free flight
 // within a radius); the same key gives everything back exactly as it was. In the photo mode a capture key (or pad A)
 // writes the next frame to a PNG file. Written from scratch; the engine facts it relies on are in
@@ -7,10 +7,11 @@
 // Two code writes, both 5-byte jmps with a trampoline that replays the original bytes: GAMELOOP_Process (0x5dfbe0),
 // where the photo mode runs once per game loop on the game thread, and cdc::PCRenderContext::Present (0x524f20),
 // where a requested screenshot reads the finished back buffer just before the swap chain presents it (only with
-// Screenshot=1). Everything else is a call into the engine (camera mode, camera restore, matrix build / inverse) or a
-// run-time flag the game itself owns (freeze bit, hide-UI byte, player control byte); the flags are put back to the
-// values they had on entry. Nothing is installed unless every guard site holds the expected bytes
-// (TruPhotoMode_sites.h, generated).
+// Screenshot=1). Everything else is a call into the engine (camera mode, camera restore, matrix build / inverse, the
+// euler of a matrix, the collision segment query) or a run-time flag the game itself owns (freeze bit, hide-UI byte,
+// player control byte); the flags are put back to the values they had on entry. While the photo mode is on with
+// Mouse=1 the game window is subclassed for mouse look and the wheel (taken out again on leave). Nothing is installed
+// unless every guard site holds the expected bytes (TruPhotoMode_sites.h, generated).
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -39,7 +40,7 @@
 
 namespace {
 
-const char kVersion[] = "0.2.1";
+const char kVersion[] = "0.2.2";
 const float kPi = 3.14159265f;
 
 // engine (offline: tools/photomode_sites.py)
@@ -65,6 +66,19 @@ const DWORD kInstancePos = 0x20;           // player instance position (offline:
 const DWORD kCamTransform = 0x10;          // 4x4 matrix, column 3 = position
 const DWORD kCamInverse = 0x50;
 const DWORD kCamFov = 0xb0;                // radians
+// the rest of the camera record, kept in step with the transform (offline: tools/photomode_sites.py, 0.2.2). The
+// camera's own setters (0x5ef020 / 0x5ef0e0) write them; mode 11 sets them to position 0 / rotation 0 (0x5f2bda) and
+// the photo mode writes only the transform, so without this the view global 0xe804a0, whose translation comes from
+// +0xc0 (0x5f3e3a), keeps the camera at the world origin for whatever draws with it (the effects, 0x548cf0)
+const DWORD kCamPosition = 0x90;           // vec4, input of SetPosition 0x5ef020
+const DWORD kCamEuler = 0xa0;              // EulerOf(transform), vtable +0x34
+const DWORD kCamViewPos = 0xc0;            // transform column 3, vtable +0x30 (0x5e1e50)
+const DWORD kEulerOf = 0x005e1cb0;         // EulerOf(Euler *result, const Matrix *m): result, ret 8 (stdcall use)
+// collision (offline: tools/photomode_sites.py, 0.2.2)
+const DWORD kQuery = 0x00493330;           // bool Query(flags, from, to, result, ignore instance), cdecl
+const DWORD kCameraLos = 0x302c5981;       // the flags of the game's camera line of sight 0x5e8dd0
+// mouse (offline): the game window, created at 0x47917e
+const DWORD kGameWindow = 0x009eede8;
 // present (offline: tools/photomode_sites.py)
 const DWORD kPresent = 0x00524f20;         // cdc::PCRenderContext::Present(src, dst, window), thiscall, ret 0xc
 const DWORD kPresentCopy = 9;              // mov eax, [0xad75e4]; cmp dword ptr [eax + 0x10], 0
@@ -77,6 +91,8 @@ typedef void(__cdecl *SetModeFn)(int);
 typedef void(__fastcall *RestoreFn)(void *self, void *unused);
 typedef void(__fastcall *MatrixBuildFn)(float *matrix, void *unused, const float *euler);
 typedef void(__cdecl *InverseFn)(float *result, const float *m);
+typedef float *(__stdcall *EulerOfFn)(float *result, const float *m);
+typedef bool(__cdecl *QueryFn)(unsigned flags, const float *from, const float *to, float *result, void *ignore);
 
 struct Config {
     int toggleKey = VK_F10;
@@ -98,6 +114,12 @@ struct Config {
     float padLook = 1.0f;
     int padInvertY = 0;
     int hudFlag = 0;            // ExperimentalHudFlag: write the hide-UI byte (H); off until it is confirmed in game
+    int viewSync = 1;           // ViewSync: keep the camera's +0x90 / +0xa0 / +0xc0 in step with its transform
+    int collision = 1;          // Collision: the camera stops at walls (the game's camera line of sight)
+    float margin = 0.03f;       // CollisionMargin: distance kept from a wall, in initial camera distances
+    int mouse = 1;              // Mouse: mouse look and wheel = field of view (game window subclassed while on)
+    float mouseSpeed = 1.0f;
+    int mouseInvertY = 0;
 };
 
 Config g_cfg;
@@ -247,6 +269,92 @@ void PollKeys(bool all) {
         PollKey(g_cfg.stepKey, focus);
     }
     PollPad(focus);
+}
+
+// the mouse: while the photo mode is on (Mouse=1) the game window [0x9eede8] is subclassed. WM_MOUSEMOVE adds the
+// movement since the last cursor position the window saw; the game's own window procedure (0x478bc0) then re-centres
+// the hidden cursor (0x478f15), so the position after it is the next reference. WM_MOUSEWHEEL is kept from the game
+// while the photo mode is on (its notches go to the field of view). No raw input: nothing is registered for the process.
+volatile LONG g_mouseDx, g_mouseDy, g_wheel;
+volatile LONG g_mouseOn;
+HWND g_hwnd;
+WNDPROC g_prevProc;
+POINT g_last;
+bool g_lastValid;
+
+bool CursorInClient(HWND w, POINT *p) { return GetCursorPos(p) && ScreenToClient(w, p); }
+
+LRESULT CALLBACK MouseProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    WNDPROC prev = g_prevProc;
+    if (g_mouseOn && msg == WM_MOUSEMOVE) {
+        int x = static_cast<short>(LOWORD(lp)), y = static_cast<short>(HIWORD(lp));
+        if (g_lastValid) {
+            InterlockedExchangeAdd(&g_mouseDx, x - g_last.x);
+            InterlockedExchangeAdd(&g_mouseDy, y - g_last.y);
+        }
+        LRESULT r = CallWindowProcW(prev, w, msg, wp, lp);
+        POINT p;
+        g_lastValid = CursorInClient(w, &p);
+        if (g_lastValid) g_last = p;
+        return r;
+    }
+    if (g_mouseOn && msg == WM_MOUSEWHEEL) {
+        InterlockedExchangeAdd(&g_wheel, GET_WHEEL_DELTA_WPARAM(wp));
+        return 0;
+    }
+    return CallWindowProcW(prev, w, msg, wp, lp);
+}
+
+void MouseOn() {
+    InterlockedExchange(&g_mouseDx, 0);
+    InterlockedExchange(&g_mouseDy, 0);
+    InterlockedExchange(&g_wheel, 0);
+    if (!g_cfg.mouse) return;
+    if (!g_prevProc) {
+        HWND w = At<HWND>(kGameWindow);
+        DWORD pid = 0;
+        if (!w || !IsWindow(w) || !GetWindowThreadProcessId(w, &pid) || pid != GetCurrentProcessId()) {
+            Log(0, "mouse: no game window (%p), keyboard and pad only", w);
+            return;
+        }
+        WNDPROC prev = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(w, GWLP_WNDPROC));
+        if (!prev) {
+            Log(0, "mouse: cannot read the window procedure (%lu)", GetLastError());
+            return;
+        }
+        g_prevProc = prev;
+        g_hwnd = w;
+        SetLastError(0);
+        if (!SetWindowLongPtrW(w, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&MouseProc)) && GetLastError()) {
+            Log(0, "mouse: cannot subclass the game window (%lu)", GetLastError());
+            g_prevProc = nullptr;
+            g_hwnd = nullptr;
+            return;
+        }
+        Log(1, "mouse: game window %p subclassed (previous procedure %p)", w, prev);
+    }
+    g_lastValid = CursorInClient(g_hwnd, &g_last);
+    InterlockedExchange(&g_mouseOn, 1);
+}
+
+// the subclass comes out only if it is still the window's procedure; if another module subclassed the window after
+// the photo mode, it stays in the chain and only passes messages on (switched off by g_mouseOn)
+void MouseOff() {
+    InterlockedExchange(&g_mouseOn, 0);
+    if (!g_prevProc || !g_hwnd) return;
+    if (!IsWindow(g_hwnd)) {
+        g_prevProc = nullptr;
+        g_hwnd = nullptr;
+        return;
+    }
+    if (reinterpret_cast<WNDPROC>(GetWindowLongPtrW(g_hwnd, GWLP_WNDPROC)) == &MouseProc) {
+        SetWindowLongPtrW(g_hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(g_prevProc));
+        Log(1, "mouse: window procedure given back");
+        g_prevProc = nullptr;
+        g_hwnd = nullptr;
+    } else {
+        Log(0, "mouse: another module subclassed the game window after the photo mode; staying in the chain, inactive");
+    }
 }
 
 // --------------------------------------------------------------- screenshots
@@ -568,6 +676,66 @@ void LookAlong(Vec3 dir) {
     g_pm.yaw = atan2f(-dir.x, dir.y);
 }
 
+// --------------------------------------------------------------- collision
+
+float Dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+// the game's camera line of sight (0x5e8dd0 makes the same call): Query(0x302c5981, from, to, result, 0); result +0
+// = hit kind (0 none), +0x10 = hit point, +0x20 = surface normal. All vectors 16-byte aligned as the game passes them
+bool Cast(Vec3 from, Vec3 to, Vec3 *hit, Vec3 *normal) {
+    __declspec(align(16)) float a[4] = {from.x, from.y, from.z, 1};
+    __declspec(align(16)) float b[4] = {to.x, to.y, to.z, 1};
+    __declspec(align(16)) float r[16] = {0};
+    if (!reinterpret_cast<QueryFn>(kQuery)(kCameraLos, a, b, r, nullptr)) return false;
+    *hit = {r[4], r[5], r[6]};
+    *normal = {r[8], r[9], r[10]};
+    return true;
+}
+
+// one straight move from a free point: on a hit, stop `margin` before it on the segment (never behind `from`)
+bool Segment(Vec3 from, Vec3 to, float margin, Vec3 *out, Vec3 *normal) {
+    *out = to;
+    Vec3 d = Add(to, from, -1);
+    float len2 = Dot(d, d);
+    if (len2 < 1e-6f) return false;
+    Vec3 hit;
+    if (!Cast(from, to, &hit, normal)) return false;
+    float t = Dot(Add(hit, from, -1), d) / len2;
+    if (!(t >= -0.01f && t <= 1.01f)) return false;  // not on the segment (or NaN): ignore the answer
+    float s = t - margin / sqrtf(len2);
+    *out = Add(from, d, s > 0 ? s : 0);
+    return true;
+}
+
+// from a free point towards `want`: stop before a wall, then slide once along it (the move without its part into the
+// surface), checked by a second cast
+Vec3 Sweep(Vec3 from, Vec3 want) {
+    float margin = g_cfg.margin * g_pm.unit;
+    Vec3 p, n;
+    if (!Segment(from, want, margin, &p, &n)) return p;
+    float nl = Length(n);
+    if (nl < 0.5f || nl > 1.5f) return p;
+    n = {n.x / nl, n.y / nl, n.z / nl};
+    Vec3 rest = Add(want, p, -1);
+    rest = Add(rest, n, -Dot(rest, n));
+    if (Length(rest) < 1e-3f) return p;
+    Vec3 q, n2;
+    Segment(p, Add(p, rest, 1), margin, &q, &n2);
+    return q;
+}
+
+// orbit: Lara (a little above her position) -> target -> camera, each leg from the free end of the previous one
+Vec3 OrbitCollide(Vec3 lara, Vec3 target, Vec3 want) {
+    float up = g_pm.lift * 0.5f;
+    if (up < g_pm.unit * 0.05f) up = g_pm.unit * 0.05f;
+    Vec3 start = Add(lara, {0, 0, 1}, up);
+    Vec3 t, n;
+    Segment(start, target, g_cfg.margin * g_pm.unit, &t, &n);
+    Vec3 p;
+    Segment(t, want, g_cfg.margin * g_pm.unit, &p, &n);
+    return p;
+}
+
 void SaveEntry() {
     float v[6] = {g_pm.pitch, g_pm.yaw, g_pm.roll, g_pm.fov, g_pm.distance, g_pm.lift};
     memcpy(g_pm.entry, v, sizeof(v));
@@ -657,6 +825,7 @@ void Enter() {
     Log(1, "enter: camera mode 11, active camera now %p (debug camera %08lx)", At<void *>(kActiveCamera), kDebugCamera);
     QueryPerformanceCounter(&g_pm.last);
     g_pm.active = true;
+    MouseOn();
 }
 
 // gives back only what the photo mode changed, judged on the engine state now (not on a copy taken at entry):
@@ -665,7 +834,10 @@ void Enter() {
 // - the time scale, only if it still holds the value the plugin wrote;
 // - Lara's control (on at entry, which Enter requires), only while the game plays or shows the pause menu: during a
 //   level load or a cinematic the game owns it and switches it on itself (0x5d5f45);
-// - the hide-UI byte, only with ExperimentalHudFlag=1 and only if it still holds the plugin's value.
+// - the hide-UI byte, only with ExperimentalHudFlag=1 and only if it still holds the plugin's value;
+// - the game window's procedure (Mouse=1), only if the photo mode's subclass is still the first one.
+// The debug camera's +0x90 / +0xa0 / +0xc0 need nothing: the game sets them again whenever it enters mode 11
+// (0x5f2bda), and the view global is rebuilt every loop from the active camera, the gameplay one after the restore.
 void Leave(const char *why, bool engine) {
     g_pm.active = false;
     if (engine && At<DWORD>(kActiveCamera) == kDebugCamera)
@@ -679,6 +851,7 @@ void Leave(const char *why, bool engine) {
     if (control) At<BYTE>(kPlayerControl) = 1;
     if (g_pm.hideUiWritten && At<BYTE>(kHideUi) == g_pm.hideUiSet) At<BYTE>(kHideUi) = g_pm.hideUiWas;
     g_pm.hideUiWritten = false;
+    MouseOff();
     Log(1, "leave (%s): active camera %p, main state %d, game mode %d, control %s", why, At<void *>(kActiveCamera),
         state, mode, control ? "given back" : "left to the game");
 }
@@ -723,12 +896,18 @@ void Control(float dt) {
     float roll = Key('C') - Key('Z') + PadKey(XINPUT_GAMEPAD_DPAD_RIGHT) - PadKey(XINPUT_GAMEPAD_DPAD_LEFT);
     float zoom = Key(VK_NEXT) + Key(VK_SUBTRACT) - Key(VK_PRIOR) - Key(VK_ADD) + PadKey(XINPUT_GAMEPAD_DPAD_DOWN) -
                  PadKey(XINPUT_GAMEPAD_DPAD_UP);
+    // mouse: what the window saw since the last loop, used only while the game is in front
+    LONG mdx = InterlockedExchange(&g_mouseDx, 0), mdy = InterlockedExchange(&g_mouseDy, 0);
+    LONG wheel = InterlockedExchange(&g_wheel, 0);
+    if (!g_mouseOn || !GameHasFocus()) mdx = mdy = wheel = 0;
+    const float perPixel = 0.0025f * g_cfg.mouseSpeed;  // radians per pixel at MouseSpeed=1
 
     if (g_pressed[VK_TAB] || PadPressed(XINPUT_GAMEPAD_Y)) {
         // keep the view where it is when switching mode
         Vec3 target = Add(PlayerPos(), {0, 0, 1}, g_pm.lift);
         if (g_pm.orbit) {
-            g_pm.pos = Add(target, Forward(g_pm.pitch, g_pm.yaw), -g_pm.distance);
+            // with Collision=1 g_pm.pos is the position shown last loop (pulled in front of a wall if needed)
+            if (!g_cfg.collision) g_pm.pos = Add(target, Forward(g_pm.pitch, g_pm.yaw), -g_pm.distance);
         } else {
             Vec3 dir = Add(target, g_pm.pos, -1);
             g_pm.distance = Clamp(Length(dir), g_pm.unit * 0.1f, limit);
@@ -740,8 +919,8 @@ void Control(float dt) {
     if (g_pressed[VK_BACK] || PadPressed(XINPUT_GAMEPAD_X)) LoadEntry();
     if (g_pressed[g_cfg.captureKey] || PadPressed(XINPUT_GAMEPAD_A)) RequestShot();
 
-    g_pm.yaw += turn * yaw;
-    g_pm.pitch += turn * pitch;
+    g_pm.yaw += turn * yaw - perPixel * mdx;
+    g_pm.pitch += turn * pitch - perPixel * mdy * (g_cfg.mouseInvertY ? -1.0f : 1.0f);
     g_pm.pitch = Clamp(g_pm.pitch, -kPi + 0.05f, -0.05f);
     g_pm.roll += turn * 0.5f * roll;
     if (g_pressed['X']) g_pm.roll = 0;
@@ -751,6 +930,7 @@ void Control(float dt) {
     }
     if (g_pressed[g_cfg.stepKey] && g_pm.time == 0) g_pm.step = true;
     g_pm.fov += turn * 0.5f * zoom;
+    if (wheel) g_pm.fov *= powf(0.92f, wheel / static_cast<float>(WHEEL_DELTA));  // wheel up = narrower
     g_pm.fov = Clamp(g_pm.fov, 0.1f, 2.6f);
     if (g_pressed['H'] && g_cfg.hudFlag) g_pm.hudHidden = !g_pm.hudHidden;
 
@@ -764,14 +944,19 @@ void Control(float dt) {
         g_pm.lift += move * up;
         g_pm.lift = Clamp(g_pm.lift, -limit * 0.5f, limit * 0.5f);
         g_pm.distance = Clamp(g_pm.distance, g_pm.unit * 0.1f, limit - fabsf(g_pm.lift));
-        g_pm.pos = Add(Add(lara, {0, 0, 1}, g_pm.lift), Forward(g_pm.pitch, g_pm.yaw), -g_pm.distance);
+        Vec3 target = Add(lara, {0, 0, 1}, g_pm.lift);
+        Vec3 want = Add(target, Forward(g_pm.pitch, g_pm.yaw), -g_pm.distance);
+        // the orbit keeps its distance; only the position shown comes in front of a wall
+        g_pm.pos = g_cfg.collision ? OrbitCollide(lara, target, want) : want;
     } else {
-        g_pm.pos = Add(g_pm.pos, fwd, move * forward);
-        g_pm.pos = Add(g_pm.pos, right, move * sideways);
-        g_pm.pos.z += move * up;
-        Vec3 off = Add(g_pm.pos, lara, -1);
+        Vec3 want = Add(g_pm.pos, fwd, move * forward);
+        want = Add(want, right, move * sideways);
+        want.z += move * up;
+        Vec3 off = Add(want, lara, -1);
         float len = Length(off);
-        if (len > limit) g_pm.pos = Add(lara, off, limit / len);
+        if (len > limit) want = Add(lara, off, limit / len);
+        // from the last position shown (free of walls) to the new one
+        g_pm.pos = g_cfg.collision ? Sweep(g_pm.pos, want) : want;
     }
 }
 
@@ -792,6 +977,17 @@ void Apply() {
     transform[14] = g_pm.pos.z;
     reinterpret_cast<InverseFn>(kInverse)(reinterpret_cast<float *>(cam + kCamInverse), transform);
     *reinterpret_cast<float *>(cam + kCamFov) = g_pm.fov;
+    if (!g_cfg.viewSync) return;
+    // what the camera's own setters write next to the transform (0x5ef020, tail of 0x5ef0e0): the position (its w
+    // kept), the transform's column 3, and the engine's euler of the transform
+    float *position = reinterpret_cast<float *>(cam + kCamPosition);
+    position[0] = g_pm.pos.x;
+    position[1] = g_pm.pos.y;
+    position[2] = g_pm.pos.z;
+    memcpy(cam + kCamViewPos, transform + 12, 4 * sizeof(float));
+    __declspec(align(16)) float rot[4] = {0, 0, 0, 0};
+    reinterpret_cast<EulerOfFn>(kEulerOf)(rot, transform);
+    memcpy(cam + kCamEuler, rot, sizeof(rot));
 }
 
 void OnLoop() {
@@ -954,9 +1150,17 @@ void Install(HMODULE self) {
     g_cfg.padLook = IniFloat(ini, "PadLookSpeed", g_cfg.padLook);
     g_cfg.padInvertY = GetPrivateProfileIntA("PhotoMode", "PadInvertY", 0, ini);
     g_cfg.hudFlag = GetPrivateProfileIntA("PhotoMode", "ExperimentalHudFlag", 0, ini);
+    g_cfg.viewSync = GetPrivateProfileIntA("PhotoMode", "ViewSync", 1, ini);
+    g_cfg.collision = GetPrivateProfileIntA("PhotoMode", "Collision", 1, ini);
+    g_cfg.margin = Clamp(IniFloat(ini, "CollisionMargin", g_cfg.margin, true), 0.0f, 0.5f);
+    g_cfg.mouse = GetPrivateProfileIntA("PhotoMode", "Mouse", 1, ini);
+    g_cfg.mouseSpeed = IniFloat(ini, "MouseSpeed", g_cfg.mouseSpeed);
+    g_cfg.mouseInvertY = GetPrivateProfileIntA("PhotoMode", "MouseInvertY", 0, ini);
     if (!MultiByteToWideChar(CP_ACP, 0, ini, -1, g_iniW, MAX_PATH)) g_iniW[0] = 0;
-    Log(0, "TruPhotoMode %s - ToggleKey 0x%02x Screenshot %d CaptureKey 0x%02x Pad %d PadToggle 0x%04x HudFlag %d",
-        kVersion, g_cfg.toggleKey, g_cfg.screenshot, g_cfg.captureKey, g_cfg.pad, g_cfg.padToggle, g_cfg.hudFlag);
+    Log(0, "TruPhotoMode %s - ToggleKey 0x%02x Screenshot %d CaptureKey 0x%02x Pad %d PadToggle 0x%04x HudFlag %d "
+        "ViewSync %d Collision %d (margin %.3f) Mouse %d (speed %.2f, invert %d)",
+        kVersion, g_cfg.toggleKey, g_cfg.screenshot, g_cfg.captureKey, g_cfg.pad, g_cfg.padToggle, g_cfg.hudFlag,
+        g_cfg.viewSync, g_cfg.collision, g_cfg.margin, g_cfg.mouse, g_cfg.mouseSpeed, g_cfg.mouseInvertY);
     if (GetModuleHandleA("TR8-Menu-Hook.asi") || GetModuleHandleA("TR8-Menu-Hook.dll")) {
         Log(0, "refused: TRLAU-menu-hook is loaded (it hooks the same game loop and has its own free camera)");
         return;

@@ -132,6 +132,64 @@ SITES = [
      ['cmp byte ptr [0xe7f143], 6']),
     (0x5de9f0, 10, False, 'always', 'main state [0xe7ed60] = 1 (playing) (guard)',
      ['mov dword ptr [0xe7ed60], 1']),
+
+    # camera fields (0.2.2): the photo mode keeps the debug camera's +0x90 / +0xa0 / +0xc0 in step with its transform
+    (0x5f2bda, 59, False, 'always',
+     'mode 11 sets the debug camera (manager + 0x8f0, RTTI CinematicCamera) to position 0 and rotation 0 through its '
+     'setters 0x5ef020 / 0x5ef0e0 (guard)',
+     ['lea edi, [esi + 0x8f0]', 'call 0x5ef020', 'lea edx, [esp + 0x20]', 'call 0x5ef0e0']),
+    (0x5ef020, 49, False, 'always', 'camera SetPosition: +0x90 = position (vec4) (guard)',
+     ['mov eax, ecx', 'mov ecx, dword ptr [ebp + 8]', 'mov dword ptr [eax + 0x90], edx',
+      'mov dword ptr [eax + 0x9c], edx']),
+    (0x5ef112, 121, False, 'always',
+     'camera SetRotation tail: inverse +0x50 of the transform +0x10, then +0xc0 = transform column 3 and +0xa0 = '
+     'EulerOf(transform) 0x5e1cb0 (result, matrix on the stack, no caller cleanup) (guard)',
+     ['lea edi, [esi + 0x10]', 'lea edx, [esi + 0x50]', 'call 0x49be10', 'movaps xmm0, xmmword ptr [esi + 0x40]',
+      'mov dword ptr [esi + 0xc0], eax', 'push edi', 'push ecx', 'call 0x5e1cb0', 'mov dword ptr [esi + 0xa0], edx',
+      'mov dword ptr [esi + 0xac], eax', 'ret 4']),
+    (0x5e1cb0, 26, False, 'always',
+     'EulerOf(result, matrix) prologue: copies the 16 floats of the matrix; ecx is overwritten before any read '
+     '(stdcall use) (guard)',
+     ['push ebp', 'mov ebp, esp', 'mov esi, dword ptr [ebp + 0xc]', 'mov ecx, 0x10', 'lea edi, [esp + 0x30]',
+      'rep movsd']),
+    (0x5e1d9b, 16, False, 'always', 'EulerOf returns the result pointer with ret 8 (two stack arguments) (guard)',
+     ['call 0x49b440', 'mov eax, ebx', 'ret 8']),
+    (0x5e1e50, 7, False, 'always', 'camera vtable +0x30 (slot 12 of the debug camera vtable 0x855c54) = &camera +0xc0 (guard)',
+     ['lea eax, [ecx + 0xc0]', 'ret']),
+    (0x5f3e3a, 149, False, 'always',
+     'view global 0xe804a0: translation 0xe804d0 = -(active camera vtable +0x30, i.e. +0xc0) through the view '
+     'rotation; read by the effects draw 0x548cf0 (guard)',
+     ['mov edx, dword ptr [eax + 0x30]', 'call edx', 'movaps xmm1, xmmword ptr [eax]', 'push 0xe804a0',
+      'mulps xmm0, xmm1', 'call 0x49b9d0', 'movaps xmmword ptr [0xe804d0], xmm0']),
+    (0x5dff14, 5, False, 'always',
+     'GAMELOOP_Process rebuilds the view global after the per-frame hook ran (same loop) (guard)',
+     ['call 0x5f3df0']),
+
+    # camera collision (0.2.2): the segment query the game's own cameras use
+    (0x493330, 22, False, 'always',
+     'collision segment query Query(flags, from, to, result, ignore) prologue, cdecl (guard)',
+     ['push ebp', 'mov ebp, esp', 'and esp, 0xfffffff0', 'mov ebx, dword ptr [ebp + 8]', 'test ebx, 0x4000']),
+    (0x493585, 13, False, 'always', 'Query returns result[0] != 0 with a plain ret (cdecl) (guard)',
+     ['cmp dword ptr [ebx], 0', 'setne al', 'pop ebp', 'ret']),
+    (0x5e8de4, 51, False, 'always',
+     'camera line of sight 0x5e8dd0: Query(0x302c5981, from, to, result, 0), caller cleans 0x14; hit = result +0x10 '
+     '+ margin * result +0x20 (normal) (guard)',
+     ['push 0', 'push 0x302c5981', 'call 0x493330', 'add esp, 0x14', 'test al, al',
+      'movaps xmm1, xmmword ptr [esp + 0x30]', 'mulps xmm0, xmm1', 'movaps xmm1, xmmword ptr [esp + 0x20]',
+      'addps xmm0, xmm1']),
+    (0x5f5454, 35, False, 'always',
+     'ExplorationCamera (vtable 0x855d04) pulls its position in with that line of sight, margin [esi + 0x110] (guard)',
+     ['fld dword ptr [esi + 0x110]', 'call 0x5e8dd0']),
+
+    # mouse (0.2.2): the game window and what its window procedure does with the mouse
+    (0x47917e, 19, False, 'always', 'CreateWindowExW result stored in [0x9eede8] (the game window) (guard)',
+     ['call dword ptr [0x83e278]', 'mov dword ptr [0x9eedec], eax', 'mov dword ptr [0x9eede8], eax']),
+    (0x478ef5, 38, False, 'always',
+     'window procedure 0x478bc0, WM_MOUSEMOVE while the cursor is hidden: offset from the client centre to the input, '
+     'then SetCursorPos back to the centre (guard)',
+     ['call 0x4827d0', 'mov dword ptr [0x890424], 0', 'call dword ptr [0x83e308]']),
+    (0x479035, 47, False, 'always', 'window procedure, WM_MOUSEWHEEL: delta / 120 to the input 0x482950 (guard)',
+     ['shr eax, 0x10', 'movsx ecx, ax', 'call 0x482950', 'add esp, 4']),
 ]
 
 # data the plugin reads or writes at run time: no file bytes to compare, the guards above tie them to the code
@@ -152,6 +210,13 @@ RUNTIME = [
     {'va': '0x8ab4e6', 'what': 'player control byte', 'level': 'offline'},
     {'va': '0xe7f1d0', 'what': 'time scale (GameTracker + 0x148): 1.0 at init, multiplies the frame time step; the '
                                'slow-motion state writes a smaller value and puts the old one back', 'level': 'offline (guards above)'},
+    {'va': '0xe80de0+0x90', 'what': 'debug camera +0x90 position, +0xa0 euler (EulerOf of the transform), +0xc0 = '
+                                     'transform column 3: zeroed by mode 11 (0x5f2bfa), written by the photo mode '
+                                     'every frame from 0.2.2 (ViewSync=1)', 'level': 'offline (guards above)'},
+    {'va': '0xe804a0', 'what': 'view global (scaled view rotation + translation 0xe804d0 from the active camera +0xc0), '
+                               'rebuilt every loop by 0x5f3df0, used by the effects draw 0x548cf0', 'level': 'offline'},
+    {'va': '0x9eede8', 'what': 'game window handle (CreateWindowExW); subclassed only while the photo mode is on with '
+                               'Mouse=1', 'level': 'offline (guard above)'},
     {'va': '0xad75e4', 'what': 'device manager pointer: the present skips while [+0x10] != 0 or byte [+0x15a] != 0; '
                                'the render context passed to the present holds the swap chain at +0x40',
      'level': 'offline (guards above)'},
@@ -245,7 +310,7 @@ def selftest(path, md):
     fails = []
     if any(check_site(md, pe, site)[1] for site in SITES):
         fails.append('the untouched exe does not pass')
-    for site in (SITES[1], SITES[13], SITES[21]):
+    for site in (SITES[1], SITES[13], SITES[21], SITES[-1], SITES[-7]):
         mutated = bytearray(raw)
         off = pe.va2off(site[0]) + site[1] - 2
         mutated[off] ^= 0x01

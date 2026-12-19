@@ -1,0 +1,62 @@
+{
+  "id": "shadowhd",
+  "name": "TruShadowHD",
+  "title": "High-resolution dynamic shadows",
+  "description": "Raises the real-time shadow atlas resolution and allocates slots across sun, spot and flashlight shadows. Opt-in; per-level tuning and Steam/full-playthrough testing remain incomplete.",
+  "version": "0.19e",
+  "category": "enhancement",
+  "authors": [
+    {
+      "name": "Sevastopol2269",
+      "github": "Sevastopol2269",
+      "role": "plugin and tuning"
+    }
+  ],
+  "license": "MIT",
+  "source": {
+    "repo": "https://github.com/Sevastopol2269/trudlcport",
+    "commit": "4ddf819778fcbf3fdd38ed5bd92240e9b44f34b8",
+    "sites_path": "plugins/TruShadowHD/sites.json",
+    "path": "plugins/TruShadowHD",
+    "asset": null,
+    "note": "Pinned 0.19e source, normal-install INI, documentation, and executable site list; no release asset is published."
+  },
+  "exe": "steamless-56d1ce2d (written against GOG 1.1, which normalises to it)",
+  "tested": [
+    {
+      "build": "gog",
+      "core": "GOG 1.1 base game; stage-52 core untested",
+      "level": "in game",
+      "note": "The local 2026-12-20 log records Scale 3, the CreatePixelShader hook, shader rescaling, and atlas packing in l3_caverns_start. One startup reports no probe device. This confirms runtime activity, not visual quality; the installed ASI hash is not recorded."
+    },
+    {
+      "build": "gog",
+      "core": "Installed GOG executable (18 catalogued core sites; profile none)",
+      "level": "offline",
+      "note": "The extras gate passes all four fixed plugin sites with matching signatures and no core overlap against this executable. This is not a stage-52 core test."
+    }
+  ],
+  "files": [
+    "TruShadowHD.asi",
+    "TruShadowHD.ini"
+  ],
+  "files_note": "No ASI release asset is published; build from the pinned source. Keys=0 disables diagnostic controls by default.",
+  "registry": [],
+  "bss": [
+    {
+      "va": "0xe7f0c0",
+      "len": 40,
+      "writes": false,
+      "when": "area tracking",
+      "what": "Runtime area-name buffer read to label layouts and clear tuning overrides; virtual-only .data with no stable file signature."
+    }
+  ],
+  "runtime": [
+    {
+      "base": "d3d9.dll IDirect3DDevice9 vtable slot 106 (CreatePixelShader)",
+      "offset": "function entry",
+      "what": "Dynamically found and guarded by either 8B FF 55 8B EC or 6A ?? B8; installs a five-byte inline hook and preserves the original prologue in a trampoline for shader rescaling.",
+      "when": "Scale>1"
+    }
+  ]
+}

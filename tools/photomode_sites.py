@@ -108,6 +108,19 @@ SITES = [
     (0x5d5f60, 7, False, 'always', 'player control off: byte [0x8ab4e6] = 0 (guard)',
      ['mov byte ptr [0x8ab4e6], 0']),
 
+    # the render device's clock (0.3.3): the freeze bit does not stop it
+    (0x5bf841, 19, False, 'always',
+     'time step for the render device: 0 while byte [0xdb94de] is set, else the frame time step in seconds (guard)',
+     ['mov al, byte ptr [0xdb94de]', 'test al, al', 'je 0x5bf84e', 'fldz', 'jmp 0x5bf85a', 'fld']),
+    (0x5bfdf0, 10, False, 'always', 'the game sets that byte through this function (guard)',
+     ['mov al, byte ptr [esp + 4]', 'mov byte ptr [0xdb94de], al', 'ret']),
+    (0x5d47ae, 5, False, 'always', 'pause menu opens: byte = 1 (the push 1 at 0x5d47a5) (guard)', ['call 0x5bfdf0']),
+    (0x5d4765, 5, False, 'always', 'pause menu closes: byte = 0 (the push 0 at 0x5d475c) (guard)', ['call 0x5bfdf0']),
+    (0x506fb8, 6, False, 'always', 'render device: that step is added to its clock (+0xfa4c, milliseconds) (guard)',
+     ['add dword ptr [esi + 0xfa4c], eax']),
+    (0x5096c7, 6, False, 'always', 'render device: the clock is the shader constant of the time (c53) (guard)',
+     ['mov eax, dword ptr [ebp + 0xfa4c]']),
+
     # the game's HUD and its button prompts (0.3.1)
     (0x5c5a35, 5, True, 'HideHud=1',
      'end of the frame: call 0x5a4340 draws every script screen (HUD, hints, subtitles) -> call to the plugin, which '
@@ -238,6 +251,8 @@ RUNTIME = [
                                'at +0x40), inverse +0x50, fov +0xb0 (layout from TRLAU-menu-hook)', 'level': 'hypothesis'},
     {'va': '0xcdc9a0', 'what': 'the game skips the script UI draw while this byte is set (save pictures); never written '
                                'since 0.3.1', 'level': 'offline (guard above)'},
+    {'va': '0xdb94de', 'what': 'render clock stopped (water, sky and other shaders): written while the photo mode is '
+                               'frozen, given back on leaving', 'level': 'offline (guards above)'},
     {'va': '0xcdc9e0', 'what': 'list of the script screens (node +0 next, +4 screen), the HUD among them; not touched',
      'level': 'offline (guard above); list read in the running game'},
     {'va': '0xe7f0a8', 'what': 'drawn game frames; read only', 'level': 'offline (guards above)'},

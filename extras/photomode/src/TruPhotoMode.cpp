@@ -1,4 +1,4 @@
-// TruPhotoMode.asi 0.3.2 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
+// TruPhotoMode.asi 0.3.3 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
 // freezes the game (or runs it in slow motion), takes Lara's controls away and hands the camera to the player (orbit
 // around Lara, or free flight within a radius); the same key gives everything back exactly as it was. In the photo
 // mode a capture key (or pad A) writes the next frame to a PNG file, and an on-screen panel with a hint bar
@@ -12,7 +12,7 @@
 // game's own script screens (HUD, hints, subtitles): left out while the photo mode is on. Everything else is a call into the
 // engine (camera mode, camera restore, matrix build / inverse, the euler of a matrix, the collision segment query), a
 // Direct3D 9 call on the game's own device (the UI) or a run-time flag the game itself owns (freeze bit, player
-// control byte, the hidden flag of the button prompts); the flags are put back on leaving. While the photo mode is on
+// control byte, the stopped render clock, the hidden flag of the button prompts); the flags are put back on leaving. While the photo mode is on
 // with Mouse=1 the game window is subclassed for mouse look and the wheel (taken out again on leave). Nothing is installed
 // unless every guard site holds the expected bytes (TruPhotoMode_sites.h, generated).
 
@@ -45,7 +45,7 @@
 
 namespace {
 
-const char kVersion[] = "0.3.2";
+const char kVersion[] = "0.3.3";
 const float kPi = 3.14159265f;
 
 // engine (offline: tools/photomode_sites.py)
@@ -53,6 +53,8 @@ const DWORD kGameLoop = 0x005dfbe0;        // GAMELOOP_Process(GameTracker *), c
 const DWORD kGameLoopCopy = 11;            // push ecx; test [0xe7f0b4], 0x100
 const DWORD kStreamFlags = 0x00e7f0b8;     // GameTracker 0xe7f088 + 0x30
 const DWORD kFreezeBit = 0x1000;
+const DWORD kRenderPause = 0x00db94de;     // 1 = the render device gets a time step of 0 (0x5bf840): water, sky and other
+                                           // shaders stand still. The game sets it with the pause menu (0x5d47ae)
 const DWORD kPlayerInstance = 0x00e7f094;  // GameTracker + 0xc
 const DWORD kActiveCamera = 0x00e80534;
 const DWORD kDebugCamera = 0x00e80de0;
@@ -777,6 +779,7 @@ struct PhotoMode {
     pmui::Repeat repeat[4];    // up, down, left, right held in the panel
     // what the photo mode wrote, so that leaving puts back only that (the game may have changed the rest meanwhile)
     bool froze = false;        // the freeze bit was set by the photo mode in the last loop
+    bool clockHeld = false;    // the render clock was stopped by the photo mode in the last loop
     float timeScaleWas = 1;    // time scale at entry
     float timeScaleSet = 1;    // the value the photo mode wrote last
     void *player = nullptr;
@@ -1024,9 +1027,21 @@ void Enter() {
     MouseOn();
 }
 
+// stops or runs the world for the frame to come. The freeze bit does not stop the render device's own clock, which
+// moves the water and other shaders: that is stopped too, with the engine's own switch
+void HoldWorld(bool hold) {
+    if (hold) At<DWORD>(kStreamFlags) |= kFreezeBit;
+    else At<DWORD>(kStreamFlags) &= ~kFreezeBit;
+    g_pm.froze = hold;
+    if (hold) At<BYTE>(kRenderPause) = 1;
+    else if (g_pm.clockHeld) At<BYTE>(kRenderPause) = 0;
+    g_pm.clockHeld = hold;
+}
+
 // gives back only what the photo mode changed, judged on the engine state now (not on a copy taken at entry):
 // - the gameplay camera, only while the debug camera is still the active one (engine call; skipped with engine=false);
 // - the freeze bit, only if the photo mode set it (entry requires it clear, so a set bit is the plugin's);
+// - the render clock, only if the photo mode stopped it and the pause menu is not open;
 // - the time scale, only if it still holds the value the plugin wrote;
 // - Lara's control (on at entry, which Enter requires), only while the game plays or shows the pause menu: during a
 //   level load or a cinematic the game owns it and switches it on itself (0x5d5f45);
@@ -1043,6 +1058,8 @@ void Leave(const char *why, bool engine) {
     if (At<float>(kTimeScale) == g_pm.timeScaleSet) At<float>(kTimeScale) = g_pm.timeScaleWas;
     int state = At<int>(kMainState);
     BYTE mode = At<BYTE>(kGameMode);
+    if (g_pm.clockHeld && mode != 6) At<BYTE>(kRenderPause) = 0;  // the pause menu has set it itself and clears it
+    g_pm.clockHeld = false;
     bool control = state == 1 && (mode == 0 || mode == 6);
     if (control) At<BYTE>(kPlayerControl) = 1;
     ShowGameHud();
@@ -1321,9 +1338,7 @@ void OnLoop() {
     // let the world run (Lara keeps no control) with the engine's own time scale
     bool run = g_pm.time != 0 || g_pm.step;
     g_pm.step = false;
-    if (run) At<DWORD>(kStreamFlags) &= ~kFreezeBit;
-    else At<DWORD>(kStreamFlags) |= kFreezeBit;
-    g_pm.froze = !run;
+    HoldWorld(!run);
     g_pm.timeScaleSet = g_pm.time == 1 ? g_pm.timeScaleWas * g_cfg.slowMotion : g_pm.timeScaleWas;
     At<float>(kTimeScale) = g_pm.timeScaleSet;
     At<BYTE>(kPlayerControl) = 0;

@@ -46,6 +46,8 @@ void Active() {
 #else
     g_pm.froze = true;
 #endif
+    g_pm.clockHeld = true;
+    At<BYTE>(kRenderPause) = 1;
     g_pm.timeScaleWas = 1.0f;
     g_pm.timeScaleSet = 0.25f;
     At<DWORD>(kStreamFlags) = 0x20 | kFreezeBit;
@@ -155,7 +157,7 @@ int main() {
     strcpy(g_logPath, "state_check.log");
     g_cfg.log = 1;
     g_cfg.pad = 0;
-    if (!Covered(0x008ab000, 0x1000) || !Covered(0x00cdc000, 0x1000) || !Covered(0x00e7e000, 0x3000) || !Covered(kPromptList, 4) ||
+    if (!Covered(0x008ab000, 0x1000) || !Covered(0x00cdc000, 0x1000) || !Covered(0x00e7e000, 0x3000) || !Covered(kRenderPause, 1) || !Covered(kPromptList, 4) ||
         !Covered(kUiDraw, 16)) return 2;
     At<BYTE>(0x00cdc9a0) = 0x5a;
 
@@ -171,6 +173,7 @@ int main() {
     Expect((At<DWORD>(kStreamFlags) & kFreezeBit) == 0 && (At<DWORD>(kStreamFlags) & 0x20), "1 freeze bit cleared, other flags kept");
     Expect(At<float>(kTimeScale) == 1.0f, "1 time scale back to 1.0");
     Expect(At<BYTE>(kPlayerControl) == 1, "1 Lara's control back");
+    Expect(At<BYTE>(kRenderPause) == 0, "1 the render clock runs again");
 
     // 2. leave while the pause menu is open (values only: no engine code here)
     Active();
@@ -178,12 +181,30 @@ int main() {
     Leave("pause", false);
     Expect(At<BYTE>(kPlayerControl) == 1, "2 pause menu: control given back");
     Expect((At<DWORD>(kStreamFlags) & kFreezeBit) == 0, "2 pause menu: freeze bit cleared");
+    Expect(At<BYTE>(kRenderPause) == 1, "2 pause menu: the render clock stays stopped (the menu's own setting)");
 
     // 3. a cinematic started: control stays with the game
     Active();
     Playing(5, 0);
     Leave("cinematic", false);
     Expect(At<BYTE>(kPlayerControl) == 0, "3 cinematic: control left to the game");
+    Expect(At<BYTE>(kRenderPause) == 0, "3 cinematic: the render clock runs again");
+    Active();
+    Playing(1, 0);
+    g_pm.clockHeld = false;
+    Leave("not held", false);
+    Expect(At<BYTE>(kRenderPause) == 1, "3 a clock the photo mode did not stop is left alone");
+    At<BYTE>(kRenderPause) = 0;
+
+    // 3b. frozen / running: the world and the render clock (water) stop and run together, a step is one running frame
+    At<DWORD>(kStreamFlags) = 0x20;
+    HoldWorld(true);
+    Expect(At<DWORD>(kStreamFlags) == (0x20 | kFreezeBit) && At<BYTE>(kRenderPause) == 1, "3 frozen: world and render clock stopped");
+    HoldWorld(false);
+    Expect(At<DWORD>(kStreamFlags) == 0x20 && At<BYTE>(kRenderPause) == 0, "3 running or one step: both run");
+    HoldWorld(true);
+    Expect(At<BYTE>(kRenderPause) == 1, "3 frozen again after a step");
+    HoldWorld(false);
 
     // 4. the game changed the time scale meanwhile: kept
     Active();

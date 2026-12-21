@@ -47,6 +47,12 @@ static const unsigned char kOrig_5a434c[] = {0x80, 0x3d, 0xa0, 0xc9, 0xcd, 0x00,
 static const unsigned char kOrig_774ac5[] = {0xc6, 0x05, 0xa0, 0xc9, 0xcd, 0x00, 0x01};
 static const unsigned char kOrig_5d5f45[] = {0xc6, 0x05, 0xe6, 0xb4, 0x8a, 0x00, 0x01};
 static const unsigned char kOrig_5d5f60[] = {0xc6, 0x05, 0xe6, 0xb4, 0x8a, 0x00, 0x00};
+static const unsigned char kOrig_5bf841[] = {0xa0, 0xde, 0x94, 0xdb, 0x00, 0x84, 0xc0, 0x74, 0x04, 0xd9, 0xee, 0xeb, 0x0c, 0xd9, 0x05, 0x88, 0xf1, 0xe7, 0x00};
+static const unsigned char kOrig_5bfdf0[] = {0x8a, 0x44, 0x24, 0x04, 0xa2, 0xde, 0x94, 0xdb, 0x00, 0xc3};
+static const unsigned char kOrig_5d47ae[] = {0xe8, 0x3d, 0xb6, 0xfe, 0xff};
+static const unsigned char kOrig_5d4765[] = {0xe8, 0x86, 0xb6, 0xfe, 0xff};
+static const unsigned char kOrig_506fb8[] = {0x01, 0x86, 0x4c, 0xfa, 0x00, 0x00};
+static const unsigned char kOrig_5096c7[] = {0x8b, 0x85, 0x4c, 0xfa, 0x00, 0x00};
 static const unsigned char kOrig_5c5a35[] = {0xe8, 0x06, 0xe9, 0xfd, 0xff};
 static const unsigned char kOrig_5c5a3a[] = {0x8b, 0x0d, 0x7c, 0x40, 0xa1, 0x00};
 static const unsigned char kOrig_5a4340[] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf0, 0x81, 0xec, 0xbc, 0x00, 0x00, 0x00, 0x80, 0x3d, 0xa0, 0xc9, 0xcd, 0x00, 0x00, 0x56, 0x0f, 0x85, 0xf8, 0x04, 0x00, 0x00};
@@ -116,6 +122,12 @@ static const GuardSite kGuardSites[] = {
     {0x00774ac5, 7, false, false, false, false, kOrig_774ac5, "the game sets the same hide-UI byte itself (guard)"},
     {0x005d5f45, 7, false, false, false, false, kOrig_5d5f45, "player control on: byte [0x8ab4e6] = 1 (guard)"},
     {0x005d5f60, 7, false, false, false, false, kOrig_5d5f60, "player control off: byte [0x8ab4e6] = 0 (guard)"},
+    {0x005bf841, 19, false, false, false, false, kOrig_5bf841, "time step for the render device: 0 while byte [0xdb94de] is set, else the frame time step in seconds (guard)"},
+    {0x005bfdf0, 10, false, false, false, false, kOrig_5bfdf0, "the game sets that byte through this function (guard)"},
+    {0x005d47ae, 5, false, false, false, false, kOrig_5d47ae, "pause menu opens: byte = 1 (the push 1 at 0x5d47a5) (guard)"},
+    {0x005d4765, 5, false, false, false, false, kOrig_5d4765, "pause menu closes: byte = 0 (the push 0 at 0x5d475c) (guard)"},
+    {0x00506fb8, 6, false, false, false, false, kOrig_506fb8, "render device: that step is added to its clock (+0xfa4c, milliseconds) (guard)"},
+    {0x005096c7, 6, false, false, false, false, kOrig_5096c7, "render device: the clock is the shader constant of the time (c53) (guard)"},
     {0x005c5a35, 5, true, false, false, true, kOrig_5c5a35, "end of the frame: call 0x5a4340 draws every script screen (HUD, hints, subtitles) -> call to the plugin, which leaves the draw out in the photo mode"},
     {0x005c5a3a, 6, false, false, false, true, kOrig_5c5a3a, "nothing is passed to that call or read from it: ecx is loaded anew (guard)"},
     {0x005a4340, 26, false, false, false, true, kOrig_5a4340, "the script UI draw: no arguments; the game skips it itself with byte [0xcdc9a0] (guard)"},

@@ -6,6 +6,7 @@ taken from it.
 
 Status: **0.3** (offline, not yet run in game): an on-screen panel with the settings and a hint bar with the controls
 (keyboard or pad glyphs), drawn in the present hook after the screenshot read (section "On-screen UI (0.3)").
+**0.3.3** (offline): frozen also stops water and other shader animation (the 0.3 test showed water still moving).
 **0.3.2** (offline): a flash and a message when a photo is taken (section "Screenshots").
 **0.3.1** (offline): the game's HUD and button prompts are hidden in the photo mode (section "HUD and button prompts
 (0.3.1)").
@@ -32,7 +33,7 @@ toggle, the Steam Deck.
   not on a copy taken at entry: the gameplay camera only while the debug camera is still active; the freeze bit only
   if the photo mode set it; the time scale only if it still holds the plugin's value; Lara's control only while the
   game plays or shows the pause menu (during a load or a cinematic the game owns it and switches it on itself at
-  0x5d5f45); the hidden flag only on the button prompts it set it on, while they still exist.
+  0x5d5f45); the render clock only if the photo mode stopped it and the pause menu is not open; the hidden flag only on the button prompts it set it on, while they still exist.
 - **Faults**: an exception in the per-frame work switches the photo mode off for the session and leaves at once; if
   the camera restore faults too, the plain values (freeze, time scale, control) are still put back. On DLL unload
   the plain values are put back without engine calls.
@@ -210,7 +211,10 @@ TruUnlockAll, #120) is offered too; the photo mode itself never bypasses an unlo
 | per-frame hook | `GAMELOOP_Process` 0x5dfbe0; the plugin hooks its first 11 bytes | offline |
 | freeze | GameTracker 0xe7f088 + 0x30 = streamFlags; bit 0x1000 skips the timer step (0x5dfc2c) | offline |
 | freeze | the game clears bit 0x1000 itself (0x5d479b, 0x5d4810): the plugin must re-assert it while active | offline |
-| freeze | what it stops on screen (hair, cloth, particles, water) | hypothesis |
+| freeze | the bit does not stop moving water; the particles of a waterfall do stop | in game (owner, 0.2.2 / 0.3) |
+| freeze | the water moves on the render device's own clock (+0xfa4c, shader constant c53; also the clock of the water surface waves, device vtable +0x1c), advanced once a frame by 0x506f10 with the step 0x5bf840 computes; that step is 0 while byte `[0xdb94de]` is set, as the pause menu does (0x5d47ae sets, 0x5d4765 clears) | offline |
+| freeze | since 0.3.3 the photo mode sets that byte while frozen: water, sky and other shaders stand still | offline; not yet seen in game |
+| freeze | hair and cloth | hypothesis |
 | time | GameTracker + 0x148 = `[0xe7f1d0]`: time scale, 1.0 at level init (0x5d3d25, its only write), multiplied into the frame time step `timeMult` `[0xe7f188]` in all three branches of the time step (0x5da3a0, 0x5da412, 0x5da49a); slow motion writes `SlowMotion` x the entry value and puts the entry value back | offline |
 | time | slow motion and normal speed clear the freeze bit (Lara keeps no control); a game already frozen on entry stays frozen | offline (plugin logic) |
 | time | what slow motion looks like (animation, physics, particles, sound) | hypothesis |
@@ -368,7 +372,7 @@ drawn) are gone in the photo mode and in the PNG, J brings both back, and both a
   gameplay camera `0x00E83860` and the game ran on.
 - camera controls and FOV: as described (owner: "the rest looks fine").
 - H: no visible effect (whether the HUD was on screen at that moment was not recorded; see the HUD rows).
-- still open: what the freeze stops on screen (hair, cloth, particles, water).
+- still open: what the freeze stops on screen (hair, cloth).
 
 ## In-game checks still to do
 

@@ -2,8 +2,8 @@
  "id": "photomode",
  "name": "TruPhotoMode",
  "title": "Photo mode",
- "description": "Freezes the game and moves a free camera with keyboard, mouse or pad: F10 or L3 + R3. A panel in the look of the game's menus sets time, field of view, roll and speed; F6 (pad A) saves a PNG without the panel. Off by default. The game's own HUD cannot be hidden yet.",
- "version": "0.3",
+ "description": "Freezes the game and moves a free camera with keyboard, mouse or pad: F10 or L3 + R3. The game's HUD and button prompts are hidden. A panel in the look of the game's menus sets time, field of view, roll and speed; F6 (pad A) saves a PNG without the panel. Off by default.",
+ "version": "0.3.1",
  "category": "enhancement",
  "authors": [
   {
@@ -15,7 +15,7 @@
  "license": "MIT",
  "source": {
   "repo": "https://github.com/andrearicci93/trudlcport",
-  "commit": "0160b05258a768f26246e54bc31c3e7dc65f8a09",
+  "commit": "9fd9732af1a97b9309f87ad20afd6c3b0176a04a",
   "path": "extras/photomode/src",
   "asset": null,
   "note": "this repository; written from scratch (TRLAU-menu-hook only pointed at addresses, no code taken). Sites generated and checked by tools/photomode_sites.py"
@@ -26,7 +26,7 @@
    "build": "steam",
    "core": "exe chain stage 49 (817b2ddc), the owner's install",
    "level": "in game",
-   "note": "0.1 by the owner: enter / leave, freeze, camera and FOV work; H (hide HUD) has no effect - the flag is not the HUD"
+   "note": "0.1 by the owner: enter / leave, freeze, camera and FOV work; H (hide HUD) changed nothing (whether the HUD was on screen was not recorded)"
   },
   {
    "build": "steam",
@@ -57,6 +57,18 @@
    "core": "exe chain stage 52 (c2b13f5f)",
    "level": "offline",
    "note": "0.3 (on-screen UI): tools/photomode_sites.py 55 sites PASS (no new site), --selftest PASS; test/ui_check.cmd 49/49 PASS (no-limits variant FAIL); test/render_check.cmd 26/26 + 2/2 PASS on a D3D9 HAL device (no-restore variant FAIL): panel and band drawn, device state put back, the PNG of a UI frame equals the scene; state_check, capture_png, engine_math, engine_camera PASS; /W4 /WX build, imports KERNEL32 USER32 SHELL32 ole32 GDI32; not run in game"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 + #163 (d5546057) + B320",
+   "level": "in game",
+   "note": "0.3 by the owner (2026-12-21): panel, free camera, H, F6 PNG without the panel, leaving through the pause menu work; the game's HUD and button prompts stay on the picture (fixed in 0.3.1)"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f) and + #163 (d5546057)",
+   "level": "offline",
+   "note": "0.3.1 (HUD and prompts hidden): tools/photomode_sites.py 67 sites PASS on both, --selftest PASS; state_check (cases 7 and 8 new, broken variant FAIL), engine_math, engine_camera, capture_png, ui_check PASS; render_check not rerun (drawing code unchanged since 0.3); /W4 /WX build; hiding not run in game"
   }
  ],
  "files": [
@@ -64,7 +76,7 @@
   "TruPhotoMode.ini"
  ],
  "registry": [],
- "profile": "TruPhotoMode.ini: Enabled=0 (off by default). Two code writes: the per-frame hook at 0x5dfbe0 and, with Screenshot=1 or Ui=1, the present hook at 0x524f20 (reads the back buffer when a screenshot is requested, then draws the photo-mode UI with Direct3D 9: state block and render targets put back, a run-time GDI font texture released whenever the UI is not shown; no game asset used); everything else is calls into the engine and run-time values (freeze bit, time scale, player control); entry only from plain gameplay, the pause menu / a load / a cinematic leave the photo mode, and leaving gives back only what the plugin changed. The hide-UI byte is written only with ExperimentalHudFlag=1 (key J). With Enabled=0 nothing is written, not even TruPhotoMode.log. PNG files go to Pictures\\Tomb Raider Underworld\\PhotoMode or ScreenshotDir. Keys avoid F2-F5, F8, F9, F11 (TRLAU-menu-hook / TruMenu) and F12 (Steam). Outfits offered = those IsUnlocked reports (outfit sites unused until a later version); DLC 2 doppelganger: no outfit switch until analysed",
+ "profile": "TruPhotoMode.ini: Enabled=0 (off by default). Three code writes: the per-frame hook at 0x5dfbe0; with HideHud=1 the call at 0x5c5a35 (the draw of the game's script screens, left out while the photo mode is on); with Screenshot=1 or Ui=1 the present hook at 0x524f20 (reads the back buffer when a screenshot is requested, then draws the photo-mode UI with Direct3D 9: state block and render targets put back, a run-time GDI font texture released whenever the UI is not shown; no game asset used); everything else is calls into the engine and run-time values (freeze bit, time scale, player control, the hidden flag of the button prompts); entry only from plain gameplay, the pause menu / a load / a cinematic leave the photo mode, and leaving gives back only what the plugin changed. With Enabled=0 nothing is written, not even TruPhotoMode.log. PNG files go to Pictures\\Tomb Raider Underworld\\PhotoMode or ScreenshotDir. Keys avoid F2-F5, F8, F9, F11 (TRLAU-menu-hook / TruMenu) and F12 (Steam). Outfits offered = those IsUnlocked reports (outfit sites unused until a later version); DLC 2 doppelganger: no outfit switch until analysed",
  "sites": [
   {
    "va": "0x5dfbe0",
@@ -334,6 +346,105 @@
    "what": "player control off: byte [0x8ab4e6] = 0 (guard)"
   },
   {
+   "va": "0x5c5a35",
+   "len": 5,
+   "orig": "e806e9fdff",
+   "writes": true,
+   "when": "HideHud=1",
+   "what": "end of the frame: call 0x5a4340 draws every script screen (HUD, hints, subtitles) -> call to the plugin, which leaves the draw out in the photo mode",
+   "calls": [
+    "0x5a4340"
+   ]
+  },
+  {
+   "va": "0x5c5a3a",
+   "len": 6,
+   "orig": "8b0d7c40a100",
+   "writes": false,
+   "when": "HideHud=1",
+   "what": "nothing is passed to that call or read from it: ecx is loaded anew (guard)"
+  },
+  {
+   "va": "0x5a4340",
+   "len": 26,
+   "orig": "558bec83e4f081ecbc000000803da0c9cd0000560f85f8040000",
+   "writes": false,
+   "when": "HideHud=1",
+   "what": "the script UI draw: no arguments; the game skips it itself with byte [0xcdc9a0] (guard)"
+  },
+  {
+   "va": "0x5a4416",
+   "len": 7,
+   "orig": "833de0c9cd0000",
+   "writes": false,
+   "when": "HideHud=1",
+   "what": "it draws the screens on the list [0xcdc9e0] (guard)"
+  },
+  {
+   "va": "0x5e0000",
+   "len": 19,
+   "orig": "e8dbfbffff83c404e8931dfeff56e8ada1ffff",
+   "writes": false,
+   "when": "HideHud=1",
+   "what": "one frame: GAMELOOP_Process 0x5dfbe0, then the draw 0x5da1c0 (which ends in 0x5c5a30) (guard)"
+  },
+  {
+   "va": "0x5d9f9e",
+   "len": 7,
+   "orig": "8305a8f0e70001",
+   "writes": false,
+   "when": "HideHud=1",
+   "what": "the draw counts the frame, [0xe7f0a8] += 1, before that call (guard)"
+  },
+  {
+   "va": "0x70cd64",
+   "len": 19,
+   "orig": "8d4c241051b934e1fa00896c2414e84972e9ff",
+   "writes": false,
+   "when": "HideHud=1",
+   "what": "button prompt created (0x70cc50, \"MetaIcon\"): its handle goes on the list [0xfae134] (guard)"
+  },
+  {
+   "va": "0x70cef0",
+   "len": 18,
+   "orig": "8b7e0857e8d76aeaff5057e8a088f3ff8b36",
+   "writes": false,
+   "when": "HideHud=1",
+   "what": "the game walks that list: node +8 = handle, node +0 = next, until the head node (guard)"
+  },
+  {
+   "va": "0x5b39d0",
+   "len": 25,
+   "orig": "8b4c240485c9740e8b0185c074088b50443b5104740233c0c3",
+   "writes": false,
+   "when": "HideHud=1",
+   "what": "handle {instance, id}: valid while instance +0x44 == id (guard)"
+  },
+  {
+   "va": "0x6e6f20",
+   "len": 13,
+   "orig": "51e8aacaecff81481400080000",
+   "writes": false,
+   "when": "HideHud=1",
+   "what": "the game hides an instance given by a handle itself: instance +0x14 |= 0x800 (guard)"
+  },
+  {
+   "va": "0x5c69f1",
+   "len": 7,
+   "orig": "f7461400080000",
+   "writes": false,
+   "when": "HideHud=1",
+   "what": "model draw: an instance with flag 0x800 is submitted as not visible (guard)"
+  },
+  {
+   "va": "0x548c20",
+   "len": 13,
+   "orig": "f74114000800000f858d000000",
+   "writes": false,
+   "when": "HideHud=1",
+   "what": "effects draw: effects of an instance with flag 0x800 are skipped (guard)"
+  },
+  {
    "va": "0x524f20",
    "len": 9,
    "orig": "a1e475ad0083781000",
@@ -536,8 +647,23 @@
   },
   {
    "va": "0xcdc9a0",
-   "what": "hide-UI byte; not the HUD (refuted in game); written only with ExperimentalHudFlag=1",
-   "level": "in game (refuted as HUD)"
+   "what": "the game skips the script UI draw while this byte is set (save pictures); never written since 0.3.1",
+   "level": "offline (guard above)"
+  },
+  {
+   "va": "0xcdc9e0",
+   "what": "list of the script screens (node +0 next, +4 screen), the HUD among them; not touched",
+   "level": "offline (guard above); list read in the running game"
+  },
+  {
+   "va": "0xe7f0a8",
+   "what": "drawn game frames; read only",
+   "level": "offline (guards above)"
+  },
+  {
+   "va": "0xfae134",
+   "what": "list of the button prompts in the world (handles); read only. The photo mode sets and takes back flag 0x800 at instance +0x14 of the prompts",
+   "level": "offline (guards above)"
   },
   {
    "va": "0xe7ed60",

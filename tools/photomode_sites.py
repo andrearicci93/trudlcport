@@ -108,18 +108,118 @@ SITES = [
     (0x5d5f60, 7, False, 'always', 'player control off: byte [0x8ab4e6] = 0 (guard)',
      ['mov byte ptr [0x8ab4e6], 0']),
 
-    # screenshots (0.2): cdc::PCRenderContext::Present, reached through the vtable slot 0x84b864 (no direct caller)
-    (0x524f20, 9, True, 'Screenshot=1',
+    # the render device's clock (0.3.3): the freeze bit does not stop it
+    (0x5bf841, 19, False, 'always',
+     'time step for the render device: 0 while byte [0xdb94de] is set, else the frame time step in seconds (guard)',
+     ['mov al, byte ptr [0xdb94de]', 'test al, al', 'je 0x5bf84e', 'fldz', 'jmp 0x5bf85a', 'fld']),
+    (0x5bfdf0, 10, False, 'always', 'the game sets that byte through this function (guard)',
+     ['mov al, byte ptr [esp + 4]', 'mov byte ptr [0xdb94de], al', 'ret']),
+    (0x5d47ae, 5, False, 'always', 'pause menu opens: byte = 1 (the push 1 at 0x5d47a5) (guard)', ['call 0x5bfdf0']),
+    (0x5d4765, 5, False, 'always', 'pause menu closes: byte = 0 (the push 0 at 0x5d475c) (guard)', ['call 0x5bfdf0']),
+    (0x506fb8, 6, False, 'always', 'render device: that step is added to its clock (+0xfa4c, milliseconds) (guard)',
+     ['add dword ptr [esi + 0xfa4c], eax']),
+    (0x5096c7, 6, False, 'always', 'render device: the clock is the shader constant of the time (c53) (guard)',
+     ['mov eax, dword ptr [ebp + 0xfa4c]']),
+
+    # the game's HUD and its button prompts (0.3.1)
+    (0x5c5a35, 5, True, 'HideHud=1',
+     'end of the frame: call 0x5a4340 draws every script screen (HUD, hints, subtitles) -> call to the plugin, which '
+     'leaves the draw out in the photo mode',
+     ['call 0x5a4340']),
+    (0x5c5a3a, 6, False, 'HideHud=1', 'nothing is passed to that call or read from it: ecx is loaded anew (guard)',
+     ['mov ecx, dword ptr [0xa1407c]']),
+    (0x5a4340, 26, False, 'HideHud=1',
+     'the script UI draw: no arguments; the game skips it itself with byte [0xcdc9a0] (guard)',
+     ['push ebp', 'mov ebp, esp', 'and esp, 0xfffffff0', 'sub esp, 0xbc', 'cmp byte ptr [0xcdc9a0], 0', 'push esi',
+      'jne 0x5a4852']),
+    (0x5a4416, 7, False, 'HideHud=1', 'it draws the screens on the list [0xcdc9e0] (guard)',
+     ['cmp dword ptr [0xcdc9e0], 0']),
+    (0x5e0000, 19, False, 'HideHud=1',
+     'one frame: GAMELOOP_Process 0x5dfbe0, then the draw 0x5da1c0 (which ends in 0x5c5a30) (guard)',
+     ['call 0x5dfbe0', 'push esi', 'call 0x5da1c0']),
+    (0x5d9f9e, 7, False, 'HideHud=1', 'the draw counts the frame, [0xe7f0a8] += 1, before that call (guard)',
+     ['add dword ptr [0xe7f0a8], 1']),
+    (0x70cd64, 19, False, 'HideHud=1',
+     'button prompt created (0x70cc50, "MetaIcon"): its handle goes on the list [0xfae134] (guard)',
+     ['mov ecx, 0xfae134', 'call 0x5a3fc0']),
+    (0x70cef0, 18, False, 'HideHud=1',
+     'the game walks that list: node +8 = handle, node +0 = next, until the head node (guard)',
+     ['mov edi, dword ptr [esi + 8]', 'push edi', 'call 0x5b39d0', 'mov esi, dword ptr [esi]']),
+    (0x5b39d0, 25, False, 'HideHud=1', 'handle {instance, id}: valid while instance +0x44 == id (guard)',
+     ['mov eax, dword ptr [ecx]', 'mov edx, dword ptr [eax + 0x44]', 'cmp edx, dword ptr [ecx + 4]', 'ret']),
+    (0x6e6f20, 13, False, 'HideHud=1',
+     'the game hides an instance given by a handle itself: instance +0x14 |= 0x800 (guard)',
+     ['call 0x5b39d0', 'or dword ptr [eax + 0x14], 0x800']),
+    (0x5c69f1, 7, False, 'HideHud=1', 'model draw: an instance with flag 0x800 is submitted as not visible (guard)',
+     ['test dword ptr [esi + 0x14], 0x800']),
+    (0x548c20, 13, False, 'HideHud=1', 'effects draw: effects of an instance with flag 0x800 are skipped (guard)',
+     ['test dword ptr [ecx + 0x14], 0x800', 'jne 0x548cba']),
+
+    # depth of field (0.4): the settings go into the engine's own effect at the end of the main scene. The prologues of
+    # 0x517d60, 0x516e70 and 0x5177e0 and the radius scale at 0x517559 belong to the extra `dof` and are not guarded here
+    (0x5da128, 5, True, 'DepthOfField=1',
+     'frame draw: call 0x52c4c0 hands the scene settings to the effects -> call to the plugin, which calls it and notes '
+     'the scene',
+     ['call 0x52c4c0']),
+    (0x52c569, 13, False, 'DepthOfField=1', 'that function takes no arguments (guard)',
+     ['mov dword ptr [0xae4d74], 0', 'fstp st(0)', 'pop esi']),
+    (0x507c03, 12, False, 'DepthOfField=1', 'render device +0xfa50 = the scene being drawn, +0x1e4 = its children (guard)',
+     ['mov edi, dword ptr [ebp + 0xfa50]', 'mov esi, dword ptr [edi + 0x1e4]']),
+    (0x507c48, 11, False, 'DepthOfField=1', 'the end of a scene takes the same field (guard)',
+     ['mov ecx, dword ptr [ebp + 0xfa50]', 'call 0x512fa0']),
+    (0x512fac, 24, False, 'DepthOfField=1', 'effect manager = render device +0xfdd4; the scene is the second argument (guard)',
+     ['mov ecx, dword ptr [eax + 0xfdd4]', 'test ecx, ecx', 'push esi', 'lea edx, [esi + 0x658]', 'push edx']),
+    (0x512fc4, 5, True, 'DepthOfField=1',
+     'end of a scene: call 0x517de0 queues the draws of the effects -> call to the plugin, which fills in the depth of '
+     'field of the main scene and calls it',
+     ['call 0x517de0']),
+    (0x517de0, 74, False, 'DepthOfField=1',
+     'that function: manager byte 0 = effects on, +0x10 and +0xc = the two depth-of-field effects; ret 8 (guard)',
+     ['cmp byte ptr [esi], 0', 'mov ecx, dword ptr [esi + 0x10]', 'call 0x517570', 'mov ecx, dword ptr [esi + 0xc]',
+      'call 0x517570', 'ret 8']),
+    (0x517570, 17, False, 'DepthOfField=1', 'effect finish: draw only with byte +0x131e (guard)',
+     ['cmp byte ptr [esi + 0x131e], 0', 'je 0x517780']),
+    (0x517581, 3, False, 'DepthOfField=1', 'effect +4 = weight of the blurred copy settings (guard)',
+     ['fld dword ptr [esi + 4]']),
+    (0x5175a8, 46, False, 'DepthOfField=1', 'tint +0x1318 and curves +0x910 are filled up to weight 1 (guard)',
+     ['lea eax, [esi + 0x1318]', 'push 0xffffff', 'lea ecx, [esi + 0x910]', 'call 0x512c80']),
+    (0x51760d, 3, False, 'DepthOfField=1', 'effect +0xc = weight of the colour curves (guard)',
+     ['fld dword ptr [esi + 0xc]']),
+    (0x517674, 3, False, 'DepthOfField=1', 'effect +8 = weight of the palette, near and far (guard)',
+     ['fld dword ptr [esi + 8]']),
+    (0x5172de, 80, False, 'DepthOfField=1',
+     'drawable: near +0x1320, far +0x1324, amount +0x1314, radius +0x1310, tint +0x1318, curves +0x131d (guard)',
+     ['fld dword ptr [edx + 0x1320]', 'fld dword ptr [edx + 0x1324]', 'fld dword ptr [edx + 0x1314]',
+      'fld dword ptr [edx + 0x1310]', 'mov ecx, dword ptr [edx + 0x1318]', 'movzx ecx, byte ptr [edx + 0x131d]',
+      'movzx ecx, byte ptr [edx + 0x131c]']),
+    (0x517399, 19, False, 'DepthOfField=1', 'drawable: 256-byte palette from +0x1210 (guard)',
+     ['lea esi, [edx + 0x1210]', 'mov ecx, 0x40', 'rep movsd']),
+    (0x5179df, 14, False, 'DepthOfField=1', 'draw: with the palette flag the opacity follows the depth (guard)',
+     ['cmp byte ptr [edi + 0x29], 0', 'je 0x517c90']),
+    (0x517a0a, 27, False, 'DepthOfField=1', 'draw: depth scale 1 / (far - near), offset -near * scale (guard)',
+     ['fld dword ptr [edi + 0x18]', 'fsub dword ptr [edi + 0x14]', 'fdivrp st(1)', 'fchs', 'fmul']),
+    (0x516e86, 31, False, 'DepthOfField=1',
+     'the game option: device manager +0x182 depth of field, +0x181 fullscreen effects (guard)',
+     ['mov eax, dword ptr [0xad75e4]', 'cmp byte ptr [eax + 0x182], 0', 'cmp byte ptr [eax + 0x181], 0']),
+    (0x517504, 6, False, 'DepthOfField=1', 'effect +0x1534 = the palette texture, made only with those options (guard)',
+     ['mov dword ptr [esi + 0x1534], eax']),
+    (0x517230, 82, False, 'DepthOfField=1', 'the effects are cleared for every scene: nothing to put back (guard)',
+     ['fst dword ptr [esi + 0x1310]', 'fst dword ptr [esi + 0x1314]', 'mov byte ptr [esi + 0x131e], bl',
+      'lea ecx, [esi + 0x910]']),
+
+    # screenshots (0.2) and the UI (0.3): cdc::PCRenderContext::Present, reached through the vtable slot 0x84b864 (no
+    # direct caller)
+    (0x524f20, 9, True, 'Screenshot=1 or Ui=1',
      'cdc::PCRenderContext::Present(src, dst, window) prologue: mov eax,[0xad75e4]; cmp [eax+0x10],0 -> 5-byte jmp '
-     'to the screenshot hook (the trampoline runs the 9 original bytes, then 0x524f29)',
+     'to the present hook: screenshot read, then the UI (the trampoline runs the 9 original bytes, then 0x524f29)',
      ['mov eax, dword ptr [0xad75e4]', 'cmp dword ptr [eax + 0x10], 0']),
-    (0x524f29, 47, False, 'Screenshot=1',
+    (0x524f29, 47, False, 'Screenshot=1 or Ui=1',
      'the present goes on only while byte [dm + 0x15a] == 0 and the swap chain [this + 0x40] != 0, then calls its '
      'vtable +0xc (IDirect3DSwapChain9::Present) (guard)',
      ['jne 0x524f64', 'cmp byte ptr [eax + 0x15a], 0', 'jne 0x524f64', 'cmp dword ptr [ecx + 0x40], 0',
       'je 0x524f64', 'mov eax, dword ptr [ecx + 0x40]', 'mov ecx, dword ptr [eax]', 'mov eax, dword ptr [ecx + 0xc]',
       'call eax']),
-    (0x524f5c, 13, False, 'Screenshot=1', 'Present returns with ret 0xc (thiscall, three arguments) (guard)',
+    (0x524f5c, 13, False, 'Screenshot=1 or Ui=1', 'Present returns with ret 0xc (thiscall, three arguments) (guard)',
      ['mov eax, 1', 'ret 0xc', 'xor eax, eax', 'ret 0xc']),
 
     # game state (0.2.1): enter only from plain gameplay, leave when the game pauses, loads or plays a cinematic
@@ -201,8 +301,15 @@ RUNTIME = [
     {'va': '0xe80534', 'what': 'active camera pointer; the debug camera object is 0xe80de0', 'level': 'offline'},
     {'va': '0xe80de0', 'what': 'debug camera: transform +0x10 (4x4; the plugin writes the position into its column 3 '
                                'at +0x40), inverse +0x50, fov +0xb0 (layout from TRLAU-menu-hook)', 'level': 'hypothesis'},
-    {'va': '0xcdc9a0', 'what': 'hide-UI byte; not the HUD (refuted in game); written only with ExperimentalHudFlag=1',
-     'level': 'in game (refuted as HUD)'},
+    {'va': '0xcdc9a0', 'what': 'the game skips the script UI draw while this byte is set (save pictures); never written '
+                               'since 0.3.1', 'level': 'offline (guard above)'},
+    {'va': '0xdb94de', 'what': 'render clock stopped (water, sky and other shaders): written while the photo mode is '
+                               'frozen, given back on leaving', 'level': 'offline (guards above)'},
+    {'va': '0xcdc9e0', 'what': 'list of the script screens (node +0 next, +4 screen), the HUD among them; not touched',
+     'level': 'offline (guard above); list read in the running game'},
+    {'va': '0xe7f0a8', 'what': 'drawn game frames; read only', 'level': 'offline (guards above)'},
+    {'va': '0xfae134', 'what': 'list of the button prompts in the world (handles); read only. The photo mode sets and '
+                               'takes back flag 0x800 at instance +0x14 of the prompts', 'level': 'offline (guards above)'},
     {'va': '0xe7ed60', 'what': 'main state: the photo mode enters only at 1 (playing) and leaves when it changes',
      'level': 'offline (guard above; value 1 = MS_PLAYGAME per TRLAU-menu-hook)'},
     {'va': '0xe7f143', 'what': 'game mode (GameTracker + 0xbb): 0 = running, 6 = pause menu; the photo mode enters only '
@@ -220,6 +327,9 @@ RUNTIME = [
     {'va': '0xad75e4', 'what': 'device manager pointer: the present skips while [+0x10] != 0 or byte [+0x15a] != 0; '
                                'the render context passed to the present holds the swap chain at +0x40',
      'level': 'offline (guards above)'},
+    {'va': '0xa1407c', 'what': 'render device pointer: +0xfa50 scene being drawn, +0xfdd4 effect manager (+0xc / +0x10 = '
+                               'depth-of-field effects); the photo mode writes the settings of the effects of the main '
+                               'scene just before their draw is queued', 'level': 'offline (guards above)'},
 ]
 
 
@@ -277,7 +387,7 @@ def manifest_sites(rows):
     for (va, length, writes, when, what, _), data in rows:
         site = {'va': '%#x' % va, 'len': length, 'orig': data.hex(), 'writes': writes, 'when': when, 'what': what}
         if writes:
-            site['calls'] = ['%#x' % (va + length)]
+            site['calls'] = [{0x5c5a35: '0x5a4340', 0x5da128: '0x52c4c0', 0x512fc4: '0x517de0'}.get(va, '%#x' % (va + length))]
         out.append(site)
     return out
 
@@ -285,16 +395,20 @@ def manifest_sites(rows):
 def write_header(path, rows):
     """the plugin's guard table, generated so the plugin and the manifest can never disagree"""
     lines = ['// Generated by tools/photomode_sites.py --header: do not edit. Every site the plugin checks before it',
-             '// touches anything; `writes` = the plugin overwrites the range (the per-frame hook and the present hook).',
+             '// touches anything; `writes` = the plugin overwrites the range (per-frame hook, present hook, UI and effect calls);',
+             '// `present` = needed only with Screenshot=1 or Ui=1 (the present hook); `hud` = only with HideHud=1;',
+             '// `dof` = only with DepthOfField=1, and other bytes there switch only that off.',
              '#pragma once', '', 'struct GuardSite {', '    unsigned long va;', '    unsigned len;', '    bool writes;',
-             '    bool outfits;', '    bool screenshot;', '    const unsigned char *orig;', '    const char *what;', '};', '']
+             '    bool outfits;', '    bool present;', '    bool hud;', '    bool dof;',
+             '    const unsigned char *orig;', '    const char *what;', '};', '']
     for (va, _, _, _, _, _), data in rows:
         lines.append('static const unsigned char kOrig_%06x[] = {%s};' % (va, ', '.join('0x%02x' % b for b in data)))
     lines += ['', 'static const GuardSite kGuardSites[] = {']
     for (va, length, writes, when, what, _), _ in rows:
-        lines.append('    {0x%08x, %d, %s, %s, %s, kOrig_%06x, "%s"},' % (
+        lines.append('    {0x%08x, %d, %s, %s, %s, %s, %s, kOrig_%06x, "%s"},' % (
             va, length, 'true' if writes else 'false', 'true' if when.startswith('Outfits') else 'false',
-            'true' if when.startswith('Screenshot') else 'false', va,
+            'true' if 'Screenshot=1' in when else 'false', 'true' if when == 'HideHud=1' else 'false',
+            'true' if when == 'DepthOfField=1' else 'false', va,
             what.replace('\\', '/').replace('"', "'")))
     lines += ['};', '']
     with open(path, 'w', encoding='utf-8', newline='\n') as handle:

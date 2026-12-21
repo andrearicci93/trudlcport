@@ -53,6 +53,7 @@ This repository still lists every extra, so the player sees all of them in one i
 | `files` | files the installer copies next to `tru.exe` (e.g. `TruFlashShadow.asi`, `TruFlashShadow.ini`) |
 | `registry` | registry values the extra sets (key, name, type, value); the installer records the old value |
 | `inputs` | `data` extras: the player's own source files, list of `{pack, content, official_name, drm}` (see `extras/costumes`) |
+| `compose` | optional, plugin extras: pictures that contain game art, built on the player's PC (below) |
 | `sites` | every exe location the plugin reads to decide, or writes; may be left out when `source.sites_path` names the list in the author's repository |
 
 `source`:
@@ -79,6 +80,29 @@ One site:
 | `calls` | optional: code addresses the hook passes control on to (checked for nearby core patches) |
 
 Only short guard byte strings go into a manifest (instructions, vtable slots), never game data blocks.
+
+### Pictures with game art (`compose`)
+
+A picture that contains a picture of the game cannot be shipped. The author ships PNG strips (8-bit RGBA, transparent
+where the game's picture goes) and a recipe; `scripts/tru_art.py` reads the game's picture from the player's `patch.000` /
+`bigfile.000`, enlarges it into its place, lays the strips over it and writes the PNG.
+
+    "compose": {
+      "recipe": "recipe.json",
+      "stock": {
+        "pda":  {"file": "pc-w\\image\\pda_bg_1280.raw", "format": "bgra", "header": 128, "size": [1280, 720], "md5": "..."},
+        "lens": {"file": "pc-w\\g_binoculars.drm", "format": "texture", "id": 649, "size": [1024, 512], "md5": "..."}
+      },
+      "pictures": [
+        {"out": "TruAspect/PDA/pda_21x9.png", "strips": "pda_21x9_strips.png", "recipe": "pda_21x9", "stock": "pda"}
+      ]
+    }
+
+- `stock`: the game's pictures. `bgra` = a raw file (`header` bytes, then BGRA), `md5` of the whole file; `texture` = the
+  texture section `id` of a DRM, `md5` of that section. Any other content is refused (another mod changed it).
+- `pictures`: `out` = path under the game folder; `strips` and the `recipe` file are part of the author's release (found by
+  name, not copied to the game). One entry of the recipe: `canvas` [w, h], `stock_size` [w, h], `x` (`y`), `resampler`
+  (`bilinear` / `bicubic`).
 
 ## Gate
 
@@ -120,6 +144,8 @@ inline list). Without `--fetch` and without a cached copy the extra fails as `un
 - **Plugin extras**: the `files` are copied next to `tru.exe`; a file of the same name already there (e.g. the player's
   own ini) is kept as `<name>.before_trudlcport_<time>`. `registry` values are written on Windows with their old value
   recorded; on Linux / Steam Deck (Proton prefix) an extra with registry values is refused for now.
+- **Pictures** (`compose`): built before anything is written (also with `--check`), then recorded, verified and restored
+  like the plugin's own files.
 - **Data extras** (`kind: data`, e.g. the costume packs): the release asset is a small kit (`manifest.json` +
   `patches/`, kit format 3) rebuilt from the player's files listed in `inputs` (found under `--dlc`), exactly like the
   core files, into `mods/`; a file the kit writes must be listed in `files`. A pack the player does not have is skipped

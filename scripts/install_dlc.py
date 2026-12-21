@@ -421,7 +421,7 @@ def plan_extras(a, exe_bytes, defaults=True):
         return None, [], ([] if a.extra else [why]), ([why] if a.extra else [])
     try:
         chosen = X.choose(ex, a.extra, a.no_extra, a.allow_cheats, defaults)
-        ready, notes, bad = X.prepare(chosen, set(a.extra), exe_bytes, a.extras_dir, download=not a.offline, dlc=a.dlc)
+        ready, notes, bad = X.prepare(chosen, set(a.extra), exe_bytes, a.extras_dir, download=not a.offline, dlc=a.dlc, game=a.game)
     except X.Problem as e:
         return X, [], [], [str(e)]
     return X, ready, notes, bad

@@ -23,6 +23,7 @@ $Known = [ordered]@{
     TruMotionBlur   = @('MotionBlur', 'extra', (T 'Xbox 360 motion blur (test)' 'Motion blur Xbox 360 (prova)'), (T 'Trail on fast weapons, gadgets and the motorcycle.' 'Scia su armi, gadget e moto in movimento.'))
     TruXboxGamma    = @('Gamma', 'extra', (T 'Xbox 360 colours' 'Colori Xbox 360'), (T 'Contrast and gamma of the Xbox.' 'Contrasto e gamma della Xbox.'))
     TruFlashShadow  = @('FlashShadow', 'extra', (T 'Flashlight shadows' 'Ombre della torcia'), (T 'The flashlight casts shadows.' 'La torcia proietta le ombre.'))
+    TruFlashParity  = @('FlashParity', 'extra', (T 'Xbox 360 flashlight shadows (test)' 'Ombre della torcia Xbox 360 (prova)'), (T 'As on the Xbox: Lara and her gear cast none. Replaces "Flashlight shadows".' 'Come su Xbox: Lara e la sua attrezzatura non ne fanno. Sostituisce "Ombre della torcia".'))
     TruShadowHD     = @('', 'extra', (T 'High-resolution shadows' 'Ombre ad alta risoluzione'), (T 'Sharper shadows; heavy on integrated graphics.' 'Ombre più nitide; pesante sulle schede integrate.'))
     TruAspect       = @('', 'extra', (T 'Ultrawide support' 'Schermi ultrawide'), (T 'Correct menus, PDA and videos at 21:9 and 32:9.' 'Menu, PDA e filmati corretti in 21:9 e 32:9.'))
     TruPhotoMode    = @('PhotoMode', 'extra', (T 'Photo mode' 'Modalità foto'), (T 'Free camera, freeze and screenshots. F10 or L3+R3.' 'Telecamera libera, pausa e foto. F10 o L3+R3.'))
@@ -33,6 +34,8 @@ $Known = [ordered]@{
     TruMenu         = @('Menu', 'tool', (T 'Debug menu' 'Menu di debug'), (T 'For testing only.' 'Solo per le prove.'))
     TruLink         = @('TruLink', 'tool', (T 'Live link' 'Collegamento live'), (T 'For testing only: lets tools talk to the game.' 'Solo per le prove: collega gli strumenti al gioco.'))
 }
+# Two plugins for the same thing: ticking one in the window clears the other.
+$Instead = @{ TruFlashParity = 'TruFlashShadow'; TruFlashShadow = 'TruFlashParity' }
 # Builds known to stop the game from starting: can be switched off, not on.
 $Broken = @{ '22719c83547c76f11732747acf177fa3' = (T 'This version (0.2) stops the game from starting: update to 0.2.1.' "Questa versione (0.2) non fa partire il gioco: serve la 0.2.1.") }
 
@@ -188,6 +191,10 @@ function Update-Rows {
         $c = New-Object Windows.Forms.CheckBox
         $c.Text = $x.Title; $c.Font = $bold; $c.AutoSize = $true; $c.UseMnemonic = $false; $c.Checked = $x.On; $c.Enabled = -not $x.Locked
         $c.Location = New-Object Drawing.Point((Px 20), $y); $panel.Controls.Add($c); $boxes[$x.Name] = $c
+        if ($Instead[$x.Name]) {
+            $c.Tag = $Instead[$x.Name]
+            $c.Add_CheckedChanged({ if ($this.Checked -and $boxes[$this.Tag]) { $boxes[$this.Tag].Checked = $false } })
+        }
         $l = New-Label $x.Text 38 ($c.Bottom) ([Drawing.Color]::DimGray); $y = $l.Bottom
         if ($x.Note) { $l = New-Label $x.Note 38 $y ([Drawing.Color]::Firebrick); $y = $l.Bottom }
         $y += Px 10

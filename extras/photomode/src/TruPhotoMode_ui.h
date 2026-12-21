@@ -303,7 +303,30 @@ struct Frame {
     char value[kRows][24];
     Hint hints[kMaxHints];
     int hintCount = 0;
+    // feedback of a screenshot, drawn also while the panel is hidden
+    float flash = 0;         // white over the scene, 0 .. 1
+    float notice = 0;        // opacity of the message, 0 .. 1; 0 = none
+    char noticeTitle[24] = "";
+    char noticeText[64] = "";
 };
+
+// a photo was taken: a short flash, then a message for a few seconds once the file is written (or not). Real time in
+// milliseconds since each began, so both also run while the game is frozen
+const unsigned kFlashMs = 280;
+const float kFlashPeak = 0.55f;
+const unsigned kNoticeMs = 2600, kNoticeFadeMs = 350;
+
+inline float FlashAlpha(unsigned long long ms) {
+    if (ms >= kFlashMs) return 0;
+    float left = 1 - static_cast<float>(ms) / kFlashMs;
+    return kFlashPeak * left * left;
+}
+
+inline float NoticeAlpha(unsigned long long ms) {
+    if (ms >= kNoticeMs) return 0;
+    unsigned left = kNoticeMs - static_cast<unsigned>(ms);
+    return left >= kNoticeFadeMs ? 1.0f : static_cast<float>(left) / kNoticeFadeMs;
+}
 
 inline void BuildFrame(Frame &f, const Menu &m, const Settings &s, Device device, const Keys &keys) {
     f.visible = true;

@@ -1,4 +1,4 @@
-// TruPhotoMode.asi 0.3.1 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
+// TruPhotoMode.asi 0.3.2 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
 // freezes the game (or runs it in slow motion), takes Lara's controls away and hands the camera to the player (orbit
 // around Lara, or free flight within a radius); the same key gives everything back exactly as it was. In the photo
 // mode a capture key (or pad A) writes the next frame to a PNG file, and an on-screen panel with a hint bar
@@ -45,7 +45,7 @@
 
 namespace {
 
-const char kVersion[] = "0.3.1";
+const char kVersion[] = "0.3.2";
 const float kPi = 3.14159265f;
 
 // engine (offline: tools/photomode_sites.py)
@@ -135,6 +135,7 @@ struct Config {
     float mouseSpeed = 1.0f;
     int mouseInvertY = 0;
     int ui = 1;                 // Ui: the panel and the hint bar (drawn in the present hook)
+    int shotNotice = 1;         // ShotNotice: flash and message for a screenshot (also with the panel hidden)
     float uiScale = 1.0f;       // UiScale: 1 = the size made for 1080 lines, scaled with the window height
     int uiKey = 'H';            // UiKey: hide / show the panel and the hint bar (pad: LB + Y)
     int hudKey = 'J';           // HudKey: show / hide the game's HUD and prompts (HideHud=1)
@@ -548,6 +549,42 @@ void WriteChunk(void *context, void *data, int size) {
 void ShotFolder(const wchar_t *ini);
 wchar_t g_iniW[MAX_PATH];
 
+// the feedback of a screenshot: a flash when the frame is taken, a message when the file is written (or not). Set by
+// the render thread, the game loop and the PNG worker, read by the present; only while the photo mode is on
+SRWLOCK g_uiLock = SRWLOCK_INIT;
+struct ShotNotice {
+    bool on;                       // photo mode active: messages are taken
+    ULONGLONG flashAt, textAt;     // 0 = none
+    char title[24], text[64];
+};
+ShotNotice g_notice;
+ULONGLONG(WINAPI *g_uiClock)() = GetTickCount64;  // the offline render test sets its own
+
+void NoticeOn(bool on) {
+    AcquireSRWLockExclusive(&g_uiLock);
+    g_notice = {};
+    g_notice.on = on;
+    ReleaseSRWLockExclusive(&g_uiLock);
+}
+
+void NoticeFlash() {
+    AcquireSRWLockExclusive(&g_uiLock);
+    if (g_notice.on) g_notice.flashAt = g_uiClock();
+    ReleaseSRWLockExclusive(&g_uiLock);
+}
+
+void NoticeText(const char *title, const char *text) {
+    AcquireSRWLockExclusive(&g_uiLock);
+    if (g_notice.on) {
+        g_notice.textAt = g_uiClock();
+        snprintf(g_notice.title, sizeof(g_notice.title), "%s", title);
+        snprintf(g_notice.text, sizeof(g_notice.text), "%s", text);
+    }
+    ReleaseSRWLockExclusive(&g_uiLock);
+}
+
+const char kNotSaved[] = "PHOTO NOT SAVED";
+
 // on a worker thread, so the game does not wait for the PNG encoder
 DWORD WINAPI SaveShot(LPVOID param) {
     Shot *shot = static_cast<Shot *>(param);
@@ -572,6 +609,7 @@ DWORD WINAPI SaveShot(LPVOID param) {
     }
     if (file == INVALID_HANDLE_VALUE) {
         Log(0, "screenshot: cannot write in %ls (%lu)", g_shotDir, GetLastError());
+        NoticeText(kNotSaved, "The folder cannot be written");
     } else {
         PngFile png = {file, false};
         int ok = stbi_write_png_to_func(WriteChunk, &png, shot->w, shot->h, 3, shot->rgb, shot->w * 3);
@@ -579,10 +617,15 @@ DWORD WINAPI SaveShot(LPVOID param) {
         if (!CloseHandle(file)) png.failed = true;
         if (ok && !png.failed) {
             Log(0, "screenshot: %ls (%dx%d)", path, shot->w, shot->h);
+            char name[64];
+            snprintf(name, sizeof(name), "%ls", wcsrchr(path, L'\\') + 1);  // TRU_<date>.png, plain ASCII
+            NoticeText("PHOTO SAVED", name);
         } else {
+            DWORD error = GetLastError();
             DeleteFileW(path);
             Log(0, "screenshot: %s, nothing kept (%lu)", ok ? "writing the file failed (disk full?)" : "PNG encoder failed",
-                GetLastError());
+                error);
+            NoticeText(kNotSaved, ok ? "Writing the file failed" : "PNG encoder failed");
         }
     }
     free(shot->rgb);
@@ -604,24 +647,33 @@ void Capture(BYTE *context) {
     g_capturing = nullptr;
     if (!read) {
         delete shot;
+        NoticeText(kNotSaved, "See TruPhotoMode.log");
         return;
     }
+    NoticeFlash();
     InterlockedIncrement(&g_shotsSaving);
     HANDLE th = CreateThread(nullptr, 0, SaveShot, shot, 0, nullptr);
     if (th) {
         CloseHandle(th);
     } else {
         Log(0, "screenshot: no worker thread (%lu)", GetLastError());
+        NoticeText(kNotSaved, "See TruPhotoMode.log");
         free(shot->rgb);
         delete shot;
         InterlockedDecrement(&g_shotsSaving);
     }
 }
 
+bool g_shotBroken;
+
 void RequestShot() {
-    if (!g_present || !g_cfg.screenshot) return;
+    if (!g_present || !g_cfg.screenshot || g_shotBroken) {
+        NoticeText(kNotSaved, g_shotBroken ? "See TruPhotoMode.log" : "Screenshots are off (Screenshot=0)");
+        return;
+    }
     if (g_shotsSaving > 2) {
         Log(0, "screenshot: still saving the previous ones, skipped");
+        NoticeText(kNotSaved, "Still saving the previous ones");
         return;
     }
     InterlockedExchange(&g_shotPending, 1);
@@ -631,8 +683,6 @@ int CaptureFilter(unsigned code) {
     Log(0, "exception 0x%08x in the screenshot: screenshots switched off for this session", code);
     return EXCEPTION_EXECUTE_HANDLER;
 }
-
-bool g_shotBroken;
 
 void SafeCapture(BYTE *context) {
     __try {
@@ -644,14 +694,14 @@ void SafeCapture(BYTE *context) {
             delete g_capturing;
             g_capturing = nullptr;
         }
+        NoticeText(kNotSaved, "See TruPhotoMode.log");
     }
 }
 
 // --------------------------------------------------------------- on-screen UI
 
 // the game loop builds the frame (what the panel and the hint bar show), the present draws it; the present may run on
-// another thread than the game loop, so the frame is handed over as a copy under a lock
-SRWLOCK g_uiLock = SRWLOCK_INIT;
+// another thread than the game loop, so the frame is handed over as a copy under a lock (g_uiLock)
 pmui::Frame g_uiFrame;    // written by the game loop
 pmui::Overlay g_overlay;  // used by the present only
 bool g_uiBroken;
@@ -669,10 +719,17 @@ void DrawUi(BYTE *context) {
     pmui::Frame frame;
     AcquireSRWLockShared(&g_uiLock);
     frame = g_uiFrame;
+    if (g_cfg.shotNotice && g_notice.on) {
+        ULONGLONG now = g_uiClock();
+        if (g_notice.flashAt) frame.flash = pmui::FlashAlpha(now - g_notice.flashAt);
+        if (g_notice.textAt) frame.notice = pmui::NoticeAlpha(now - g_notice.textAt);
+        memcpy(frame.noticeTitle, g_notice.title, sizeof(frame.noticeTitle));
+        memcpy(frame.noticeText, g_notice.text, sizeof(frame.noticeText));
+    }
     ReleaseSRWLockShared(&g_uiLock);
     // the font texture lives only while the UI is shown, and not while the game is in the background (alt-tab: the
     // game may re-create its device then, see TruPhotoMode_overlay.h)
-    if (!frame.visible || !g_uiFocus()) {
+    if ((!frame.visible && frame.flash <= 0 && frame.notice <= 0) || !g_uiFocus()) {
         g_overlay.Release();
         return;
     }
@@ -701,7 +758,7 @@ void SafeDrawUi(BYTE *context) {
 // a requested screenshot reads the back buffer first, then the UI is drawn on it: on screen, never in the PNG
 int __fastcall PresentDetour(void *self, void *unused, RECT *src, RECT *dst, HWND window) {
     if (g_shotPending && !g_shotBroken) SafeCapture(static_cast<BYTE *>(self));
-    if (g_cfg.ui && !g_uiBroken) SafeDrawUi(static_cast<BYTE *>(self));
+    if ((g_cfg.ui || g_cfg.shotNotice) && !g_uiBroken) SafeDrawUi(static_cast<BYTE *>(self));
     return g_present(self, unused, src, dst, window);
 }
 
@@ -963,6 +1020,7 @@ void Enter() {
     Log(1, "enter: camera mode 11, active camera now %p (debug camera %08lx)", At<void *>(kActiveCamera), kDebugCamera);
     QueryPerformanceCounter(&g_pm.last);
     g_pm.active = true;
+    NoticeOn(true);
     MouseOn();
 }
 
@@ -989,6 +1047,7 @@ void Leave(const char *why, bool engine) {
     if (control) At<BYTE>(kPlayerControl) = 1;
     ShowGameHud();
     PublishUi(nullptr);
+    NoticeOn(false);
     MouseOff();
     Log(1, "leave (%s): active camera %p, main state %d, game mode %d, control %s", why, At<void *>(kActiveCamera),
         state, mode, control ? "given back" : "left to the game");
@@ -1405,6 +1464,7 @@ void Install(HMODULE self) {
     g_cfg.mouseSpeed = IniFloat(ini, "MouseSpeed", g_cfg.mouseSpeed);
     g_cfg.mouseInvertY = GetPrivateProfileIntA("PhotoMode", "MouseInvertY", 0, ini);
     g_cfg.ui = GetPrivateProfileIntA("PhotoMode", "Ui", 1, ini);
+    g_cfg.shotNotice = GetPrivateProfileIntA("PhotoMode", "ShotNotice", 1, ini);
     g_cfg.uiScale = Clamp(IniFloat(ini, "UiScale", g_cfg.uiScale), 0.5f, 2.0f);
     g_cfg.uiKey = GetPrivateProfileIntA("PhotoMode", "UiKey", 'H', ini) & 0xff;
     if (!MultiByteToWideChar(CP_ACP, 0, ini, -1, g_iniW, MAX_PATH)) g_iniW[0] = 0;

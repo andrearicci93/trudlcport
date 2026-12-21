@@ -6,6 +6,7 @@ taken from it.
 
 Status: **0.3** (offline, not yet run in game): an on-screen panel with the settings and a hint bar with the controls
 (keyboard or pad glyphs), drawn in the present hook after the screenshot read (section "On-screen UI (0.3)").
+**0.3.2** (offline): a flash and a message when a photo is taken (section "Screenshots").
 **0.3.1** (offline): the game's HUD and button prompts are hidden in the photo mode (section "HUD and button prompts
 (0.3.1)").
 **0.2.3** (offline): time controls reworked (T freeze / resume, R slow motion <-> normal, G one frame; see the controls
@@ -96,6 +97,9 @@ unless it is hidden (H / pad LB + Y) first:
 | Windows | `Pictures\Tomb Raider Underworld\PhotoMode\TRU_<date>_<time>.png` (the user's Pictures folder, `SHGetKnownFolderPath`) | F12 (Steam overlay on): Steam's screenshot library |
 | Steam Deck / Linux (Proton) | the same path inside the game's Wine prefix: `~/.local/share/Steam/steamapps/compatdata/8140/pfx/drive_c/users/steamuser/Pictures/Tomb Raider Underworld/PhotoMode/` (`8140` = the game's Steam app id) - hypothesis, not yet seen on a Deck | Steam + R1 on the Deck, or F12: Steam's screenshot library (the Deck's gallery and upload) |
 
+- Feedback (`ShotNotice=1`, 0.3.2): a short white flash when the frame is taken and, once the file is written,
+  "PHOTO SAVED" with the file name for about 2.6 s (bottom right); "PHOTO NOT SAVED" with the reason when it is not.
+  Drawn like the panel after the back buffer has been read, so never on that PNG, and also while the panel is hidden.
 - `ScreenshotDir=` moves the PNG files: an absolute path, or a path relative to the game folder; `%VARIABLES%` are
   expanded. On a Deck a folder outside the prefix can be reached through Wine's `Z:` drive, e.g.
   `ScreenshotDir=Z:\home\deck\Pictures\TRU`.

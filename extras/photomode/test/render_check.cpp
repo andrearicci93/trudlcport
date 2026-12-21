@@ -172,6 +172,9 @@ ULONG Refs() {
     return g_dev->Release();
 }
 
+ULONGLONG g_clock = 1000;
+ULONGLONG WINAPI Clock() { return g_clock; }
+
 bool g_focus = true;
 bool Focus() { return g_focus; }
 
@@ -225,6 +228,7 @@ int main(int argc, char **argv) {
     BYTE context[0x80] = {};
     *reinterpret_cast<IDirect3DSwapChain9 **>(context + kSwapChain) = chain;
     g_present = &StubPresent;
+    g_uiClock = &Clock;
     g_uiFocus = &Focus;  // the hidden test window is never in front
 
     // the scene alone, as the reference for render_check.py
@@ -290,13 +294,50 @@ int main(int argc, char **argv) {
     snprintf(shots, sizeof(shots), "%s\\shots", dir);
     MultiByteToWideChar(CP_ACP, 0, shots, -1, g_shotDir, MAX_PATH);
     g_cfg.shotScale = 1.0f;
+    NoticeOn(true);  // as Enter does
     RequestShot();
     Expect(g_shotPending == 1, "3 screenshot requested");
     Present(context);
     for (int i = 0; i < 500 && (g_shotsSaving || g_shotPending); ++i) Sleep(10);
     Expect(!g_shotPending && !g_shotsSaving, "3 the screenshot was taken and saved");
-    Expect(Darkened(At2(px + 3, py + 3), kScene, 2), "3 the screen of that frame has the panel");
+    Expect(At2(rowX, static_cast<int>(L.rowY[pmui::kTime]) + 4) != At2(1200, 300), "3 the screen of that frame has the panel");
+    int flashed = Channel(At2(1200, 300), 1), plain = Channel(kScene, 1);
+    int want = static_cast<int>(plain + (255 - plain) * pmui::kFlashPeak + 0.5f);
+    Expect(abs(flashed - want) <= 2, "3 the screen of that frame flashes (white at the peak opacity)");
+    Save(dir, "ui_flash.png", g_screen);
     Expect(SentinelsKept(), "3 device state put back");
+    g_clock += pmui::kFlashMs;
+    Present(context);
+    Save(dir, "ui_saved.png", g_screen);
+    Expect(At2(1200, 300) == kScene && Darkened(At2(px + 3, py + 3), kScene, 2), "3 the flash is over, the panel as before");
+    const pmui::Layout N = g_overlay.LastLayout();
+    auto message = [&N]() {
+        return Bright(static_cast<int>(N.noticeX), static_cast<int>(N.noticeY), static_cast<int>(N.noticeX + N.noticeW),
+                      static_cast<int>(N.noticeY + N.noticeH), 170);
+    };
+    printf("message: %.0f,%.0f %.0fx%.0f '%s' '%s', %d bright pixels\n", N.noticeX, N.noticeY, N.noticeW, N.noticeH,
+           g_notice.title, g_notice.text, message());
+    Expect(!strcmp(g_notice.title, "PHOTO SAVED") && !strncmp(g_notice.text, "TRU_", 4) && message() > 500,
+           "3 the message names the saved file");
+    Expect(N.noticeX > L.panelX + L.panelW && N.noticeX + N.noticeW <= kW && N.noticeY + N.noticeH < L.bandY,
+           "3 the message is clear of the panel and the band");
+    g_pm.uiShown = false;
+    UpdateUi();
+    Present(context);
+    Expect(message() > 500 && At2(px + 3, py + 3) == kScene, "3 panel hidden: the message still shows");
+    g_cfg.shotNotice = 0;
+    Present(context);
+    Expect(!memcmp(g_screen, scene, sizeof(scene)), "3 ShotNotice=0: nothing drawn");
+    g_cfg.shotNotice = 1;
+    g_clock += pmui::kNoticeMs;
+    Present(context);
+    Expect(!memcmp(g_screen, scene, sizeof(scene)), "3 the message ends by itself");
+    g_shotsSaving = 3;
+    RequestShot();
+    g_shotsSaving = 0;
+    Present(context);
+    Expect(!strcmp(g_notice.title, kNotSaved) && !g_shotPending && message() > 500, "3 a refused shot says so");
+    g_clock += pmui::kNoticeMs;
 
     // 4. UI hidden: nothing drawn, font texture released
     g_pm.uiShown = false;
@@ -312,7 +353,9 @@ int main(int argc, char **argv) {
     Expect(memcmp(g_screen, scene, sizeof(scene)) != 0, "5 shown again: drawn");
     At<int>(kMainState) = 1;
     g_pm.active = true;
+    NoticeText("PHOTO SAVED", "x");
     Leave("test", false);
+    NoticeText("PHOTO SAVED", "late");  // a PNG finished after leaving
     Present(context);
     Expect(!memcmp(g_screen, scene, sizeof(scene)), "5 photo mode left: the screen is the scene");
     Expect(Refs() == baseRefs, "5 photo mode left: the font texture is released");

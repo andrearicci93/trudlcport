@@ -186,6 +186,15 @@ int main() {
     RepeatSteps(big, true, 0.016f);
     Expect(RepeatSteps(big, true, 1.0f) == 8, "a long loop (1 s) catches up: 1 + (0.6 / 0.08) = 8 steps");
 
+    // screenshot feedback: the flash only fades, both end, the message is full for most of its time
+    bool falls = true;
+    for (unsigned t = 1; t <= kFlashMs; ++t) falls = falls && FlashAlpha(t) < FlashAlpha(t - 1);
+    Expect(falls && FlashAlpha(0) == kFlashPeak && FlashAlpha(kFlashMs) == 0, "flash: fades from its peak to nothing");
+    Expect(NoticeAlpha(0) == 1 && NoticeAlpha(kNoticeMs - kNoticeFadeMs) == 1, "message: full until the fade");
+    Expect(NoticeAlpha(kNoticeMs - 1) > 0 && NoticeAlpha(kNoticeMs - 1) < 0.01f && NoticeAlpha(kNoticeMs) == 0 &&
+               NoticeAlpha(1ull << 40) == 0,
+           "message: fades out and ends");
+
     // the frame the overlay draws
     Frame f;
     s = Settings();

@@ -42,6 +42,7 @@ struct Layout {
     float rowY[kRows], rowH, titleH;
     float bandY, bandH;
     float px;  // font size in pixels
+    float noticeX, noticeY, noticeW, noticeH;  // the screenshot message
 };
 
 // glyph codes of the atlas besides the Latin-1 text: arrows and a disc
@@ -67,6 +68,8 @@ private:
 
     bool Atlas(IDirect3DDevice9 *dev, int px, const wchar_t *face);
     bool Render(IDirect3DDevice9 *dev, float w, float h, const Frame &f, float s);
+    void Panel(float w, const Frame &f, float s);
+    void Notice(float w, const Frame &f, float s);
     void Quad(float x, float y, float w, float h, DWORD c, float u0, float v0, float u1, float v1);
     void Solid(float x, float y, float w, float h, DWORD c) { Quad(x, y, w, h, c, white_[0], white_[1], white_[0], white_[1]); }
     void Disc(float x, float y, float d, DWORD c);
@@ -423,20 +426,47 @@ inline float Overlay::HintWidth(const Hint &hint, bool pad, float h, float gap) 
 
 // --------------------------------------------------------------- the frame
 
+// a colour with its opacity scaled by a (0 .. 1)
+inline DWORD Fade(DWORD c, float a) {
+    return (static_cast<DWORD>((c >> 24) * a + 0.5f) << 24) | (c & 0x00ffffff);
+}
+
 inline bool Overlay::Render(IDirect3DDevice9 *dev, float w, float h, const Frame &f, float s) {
     count_ = 0;
+    layout_.px = static_cast<float>(px_);
+    layout_.bandY = floorf(h * 0.8417f - 8 * s);  // the game's prompt band: y = 8.2 of the +-12 UI units
+    layout_.bandH = floorf(64 * s);
+    if (f.flash > 0) Solid(0, 0, w, h, Fade(0xffffffff, f.flash));  // under the panel, which stays readable
+    if (f.visible) Panel(w, f, s);
+    if (f.notice > 0) Notice(w, f, s);
+    if (!count_) return true;
+    return dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, count_ / 3, verts_, sizeof(UiVertex)) == D3D_OK;
+}
+
+// the screenshot message: right, above the prompt band (the panel is on the left)
+inline void Overlay::Notice(float w, const Frame &f, float s) {
+    Layout &L = layout_;
+    const float pad = floorf(22 * s), sub = 0.8f;
+    const float tw = TextWidth(f.noticeTitle, 1), sw = TextWidth(f.noticeText, sub);
+    L.noticeW = floorf((tw > sw ? tw : sw) + 2 * pad);
+    L.noticeH = floorf(lineH_ * (1 + sub) + 1.4f * pad);
+    L.noticeX = floorf(w - 96 * s - L.noticeW);
+    L.noticeY = floorf(L.bandY - 24 * s - L.noticeH);
+    Solid(L.noticeX, L.noticeY, L.noticeW, L.noticeH, Fade(kPanel, f.notice));
+    Text(L.noticeX + pad, L.noticeY + 0.6f * pad, f.noticeTitle, Fade(kTextOn, f.notice), 1);
+    Text(L.noticeX + pad, L.noticeY + 0.8f * pad + lineH_, f.noticeText, Fade(kText, f.notice), sub);
+}
+
+inline void Overlay::Panel(float w, const Frame &f, float s) {
     const float body = 1.0f;  // the atlas is made at the body size
     const float margin = floorf(96 * s);
     // side panel (left, above the prompt band)
     Layout &L = layout_;
-    L.px = static_cast<float>(px_);
     L.rowH = floorf(46 * s);
     L.titleH = floorf(70 * s);
     const float pad = floorf(26 * s);
     L.panelW = floorf(600 * s);
     L.panelH = L.titleH + kRows * L.rowH + pad;
-    L.bandY = floorf(h * 0.8417f - 8 * s);  // the game's prompt band: y = 8.2 of the +-12 UI units
-    L.bandH = floorf(64 * s);
     L.panelX = margin;
     L.panelY = floorf((L.bandY - L.panelH) * 0.55f);
     if (L.panelY < margin * 0.5f) L.panelY = floorf(margin * 0.5f);
@@ -489,7 +519,6 @@ inline bool Overlay::Render(IDirect3DDevice9 *dev, float w, float h, const Frame
         Text(x, gy + (gh - lineH_ * labelScale) / 2, hint.label, kText, labelScale);
         x += TextWidth(hint.label, labelScale) + gap;
     }
-    return dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, count_ / 3, verts_, sizeof(UiVertex)) == D3D_OK;
 }
 
 // what Draw changed, put back on every path (an exception included)

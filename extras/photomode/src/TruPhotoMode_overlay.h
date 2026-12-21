@@ -40,7 +40,7 @@ const DWORD kPillText = 0xff141414;
 struct Layout {
     float panelX, panelY, panelW, panelH;
     float rowY[kRows], rowH, titleH;
-    float bandY, bandH;
+    float bandY, bandH, hintsRight;
     float px;  // font size in pixels
     float noticeX, noticeY, noticeW, noticeH;  // the screenshot message
 };
@@ -419,7 +419,7 @@ inline void Overlay::DrawGlyph(const char *token, bool pad, float x, float y, fl
 }
 
 inline float Overlay::HintWidth(const Hint &hint, bool pad, float h, float gap) const {
-    float w = 0, plus = TextWidth("+", 0.8f * h / lineH_);
+    float w = 0, plus = TextWidth(hint.join, 0.8f * h / lineH_);
     for (int i = 0; i < hint.glyphs; ++i) w += GlyphWidth(hint.glyph[i], pad, h) + (i ? plus + gap * 0.5f : 0);
     return w + gap * 0.6f + TextWidth(hint.label, 0.8f * h / lineH_ * 1.1f);
 }
@@ -503,14 +503,21 @@ inline void Overlay::Panel(float w, const Frame &f, float s) {
         total = 0;
         for (int i = 0; i < f.hintCount; ++i) total += HintWidth(f.hints[i], padGlyphs, gh, gap) + (i ? gap : 0);
     }
+    if (total > w - 2 * margin) {  // still too wide (4:3, large UiScale): smaller, everything scales with gh and gap
+        float fit = (w - 2 * margin) / total;
+        gh *= fit;
+        gap *= fit;
+        total *= fit;
+    }
+    L.hintsRight = margin + total;
     float x = margin, gy = L.bandY + (L.bandH - gh) / 2;
     const float labelScale = 0.8f * gh / lineH_ * 1.1f, plusScale = 0.8f * gh / lineH_;
     for (int i = 0; i < f.hintCount; ++i) {
         const Hint &hint = f.hints[i];
         for (int g = 0; g < hint.glyphs; ++g) {
             if (g) {
-                Text(x + gap * 0.25f, gy + (gh - lineH_ * plusScale) / 2, "+", kText, plusScale);
-                x += TextWidth("+", plusScale) + gap * 0.5f;
+                Text(x + gap * 0.25f, gy + (gh - lineH_ * plusScale) / 2, hint.join, kText, plusScale);
+                x += TextWidth(hint.join, plusScale) + gap * 0.5f;
             }
             DrawGlyph(hint.glyph[g], padGlyphs, x, gy, gh);
             x += GlyphWidth(hint.glyph[g], padGlyphs, gh);

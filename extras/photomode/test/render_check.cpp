@@ -287,6 +287,15 @@ int main(int argc, char **argv) {
     Expect(green > 200, "2 the A glyph is green");
     Expect(SentinelsKept(), "2 device state put back");
 
+    const pmui::Layout P = g_overlay.LastLayout();
+    printf("hints end at: keyboard %.0f, pad %.0f of %u\n", L.hintsRight, P.hintsRight, kW);
+    Expect(L.hintsRight < kW - 90 && P.hintsRight < kW - 90, "2 both hint bars fit");
+    g_cfg.uiScale = 1.6f;  // as narrow as 4:3 and more: the bar shrinks to fit
+    Present(context);
+    Save(dir, "ui_large.png", g_screen);
+    Expect(g_overlay.LastLayout().hintsRight < kW - 100, "2 a bar too wide for the window is scaled down");
+    g_cfg.uiScale = 1.0f;
+
     // 3. screenshot requested: the PNG is read before the UI is drawn
     g_pm.device = pmui::kKeyboard;
     UpdateUi();

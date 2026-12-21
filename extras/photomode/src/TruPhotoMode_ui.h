@@ -174,12 +174,13 @@ inline void RowValue(int row, const Settings &s, char *out, size_t size) {
 
 // --------------------------------------------------------------- hint bar
 
-// a control in the hint bar: up to three glyphs joined by '+' and a label. Glyph tokens: on the keyboard a key name
+// a control in the hint bar: up to three glyphs, joined by '+' (pressed together) or '/' (one or the other), and a label. Glyph tokens: on the keyboard a key name
 // ("F6", "TAB") or "UD" / "LR" (arrow pairs); on the pad "A" "B" "X" "Y" (round, Xbox colours), "LB" "RB" "LT" "RT"
-// "L3" "R3" "BACK" "START" and "DUD" / "DLR" (D-pad pairs)
+// "L3" "R3" "LS" "BACK" "START" and "DUD" / "DLR" (D-pad pairs)
 struct Hint {
     char glyph[3][8];
     int glyphs;
+    char join[2];
     char label[20];
 };
 
@@ -222,17 +223,26 @@ inline int PadNames(int bits, char (*out)[8], int max) {
 inline void SetHint(Hint &h, const char *label, const char *g0, const char *g1 = nullptr, const char *g2 = nullptr) {
     const char *g[3] = {g0, g1, g2};
     h.glyphs = 0;
+    snprintf(h.join, sizeof(h.join), "+");
     for (const char *t : g)
         if (t) snprintf(h.glyph[h.glyphs++], sizeof(h.glyph[0]), "%s", t);
     snprintf(h.label, sizeof(h.label), "%s", label);
 }
 
-const int kMaxHints = 8;
+const int kMaxHints = 10;
 
-// the hint bar for the device used last: navigation first, then photo, time, hide UI, exit
+// two controls for the two directions of a label ("Q / E  DOWN / UP")
+inline void SetPair(Hint &h, const char *label, const char *g0, const char *g1) {
+    SetHint(h, label, g0, g1);
+    snprintf(h.join, sizeof(h.join), "/");
+}
+
+// the hint bar for the device used last: camera first, then the panel, photo, time, hide UI, exit
 inline int BuildHints(Device device, const Keys &keys, Hint *out) {
     int n = 0;
     if (device == kPad) {
+        SetHint(out[n++], "MOVE", "LS");
+        SetPair(out[n++], "DOWN / UP", "LT", "RT");
         SetHint(out[n++], "SELECT", "DUD");
         SetHint(out[n++], "CHANGE", "DLR");
         SetHint(out[n++], "PHOTO", "A");
@@ -250,6 +260,8 @@ inline int BuildHints(Device device, const Keys &keys, Hint *out) {
         KeyName(keys.time, name[1], sizeof(name[1]));
         KeyName(keys.ui, name[2], sizeof(name[2]));
         KeyName(keys.toggle, name[3], sizeof(name[3]));
+        SetHint(out[n++], "MOVE", "WASD");
+        SetPair(out[n++], "DOWN / UP", "Q", "E");
         SetHint(out[n++], "SELECT", "UD");
         SetHint(out[n++], "CHANGE", "LR");
         SetHint(out[n++], "PHOTO", name[0]);

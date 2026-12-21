@@ -1,4 +1,4 @@
-// TruPhotoMode.asi 0.3.3 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
+// TruPhotoMode.asi 0.3.4 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
 // freezes the game (or runs it in slow motion), takes Lara's controls away and hands the camera to the player (orbit
 // around Lara, or free flight within a radius); the same key gives everything back exactly as it was. In the photo
 // mode a capture key (or pad A) writes the next frame to a PNG file, and an on-screen panel with a hint bar
@@ -45,7 +45,7 @@
 
 namespace {
 
-const char kVersion[] = "0.3.3";
+const char kVersion[] = "0.3.4";
 const float kPi = 3.14159265f;
 
 // engine (offline: tools/photomode_sites.py)
@@ -140,7 +140,6 @@ struct Config {
     int shotNotice = 1;         // ShotNotice: flash and message for a screenshot (also with the panel hidden)
     float uiScale = 1.0f;       // UiScale: 1 = the size made for 1080 lines, scaled with the window height
     int uiKey = 'H';            // UiKey: hide / show the panel and the hint bar (pad: LB + Y)
-    int hudKey = 'J';           // HudKey: show / hide the game's HUD and prompts (HideHud=1)
     wchar_t uiFont[64] = L"Segoe UI";
 };
 
@@ -292,7 +291,6 @@ void PollKeys(bool all) {
         PollKey(g_cfg.slowKey, focus);
         PollKey(g_cfg.stepKey, focus);
         PollKey(g_cfg.uiKey, focus);
-        PollKey(g_cfg.hudKey, focus);
     }
     PollPad(focus);
 }
@@ -769,7 +767,6 @@ int __fastcall PresentDetour(void *self, void *unused, RECT *src, RECT *dst, HWN
 struct PhotoMode {
     bool active = false;
     bool orbit = true;
-    bool hudHidden = true;     // HudKey, kept between entries like uiShown
     int time = 0;              // 0 = frozen, 1 = slow motion, 2 = normal speed
     int runSpeed = 2;          // the speed TimeKey resumes at: 1 = slow motion, 2 = normal speed
     bool step = false;         // frozen: let one game loop run
@@ -1252,10 +1249,6 @@ void Control(float dt) {
     g_pm.fov += turn * 0.5f * zoom;
     if (wheel) g_pm.fov *= powf(0.92f, wheel / static_cast<float>(WHEEL_DELTA));  // wheel up = narrower
     g_pm.fov = Clamp(g_pm.fov, pmui::kFovMin, pmui::kFovMax);
-    if (g_pressed[g_cfg.hudKey] && g_cfg.hideHud) {
-        g_pm.hudHidden = !g_pm.hudHidden;
-        Log(1, "game HUD and prompts %s", g_pm.hudHidden ? "hidden" : "shown");
-    }
 
     Vec3 fwd = Forward(g_pm.pitch, g_pm.yaw);
     Vec3 right = {cosf(g_pm.yaw), sinf(g_pm.yaw), 0};  // matrix column 0 at roll 0
@@ -1353,8 +1346,7 @@ void OnLoop() {
     g_pm.last = now;
     Control(dt);
     Apply();
-    if (g_cfg.hideHud && g_pm.hudHidden) HideGameHud();
-    else ShowGameHud();
+    if (g_cfg.hideHud) HideGameHud();
     UpdateUi();
 }
 
@@ -1471,7 +1463,6 @@ void Install(HMODULE self) {
     g_cfg.padLook = IniFloat(ini, "PadLookSpeed", g_cfg.padLook);
     g_cfg.padInvertY = GetPrivateProfileIntA("PhotoMode", "PadInvertY", 0, ini);
     g_cfg.hideHud = GetPrivateProfileIntA("PhotoMode", "HideHud", 1, ini);
-    g_cfg.hudKey = GetPrivateProfileIntA("PhotoMode", "HudKey", 'J', ini) & 0xff;
     g_cfg.viewSync = GetPrivateProfileIntA("PhotoMode", "ViewSync", 1, ini);
     g_cfg.collision = GetPrivateProfileIntA("PhotoMode", "Collision", 1, ini);
     g_cfg.margin = Clamp(IniFloat(ini, "CollisionMargin", g_cfg.margin, true), 0.0f, 0.5f);
@@ -1484,9 +1475,9 @@ void Install(HMODULE self) {
     g_cfg.uiKey = GetPrivateProfileIntA("PhotoMode", "UiKey", 'H', ini) & 0xff;
     if (!MultiByteToWideChar(CP_ACP, 0, ini, -1, g_iniW, MAX_PATH)) g_iniW[0] = 0;
     if (g_iniW[0]) GetPrivateProfileStringW(L"PhotoMode", L"UiFont", L"Segoe UI", g_cfg.uiFont, 64, g_iniW);
-    Log(0, "TruPhotoMode %s - ToggleKey 0x%02x Screenshot %d CaptureKey 0x%02x Pad %d PadToggle 0x%04x HideHud %d (key 0x%02x) "
+    Log(0, "TruPhotoMode %s - ToggleKey 0x%02x Screenshot %d CaptureKey 0x%02x Pad %d PadToggle 0x%04x HideHud %d "
         "ViewSync %d Collision %d (margin %.3f) Mouse %d (speed %.2f, invert %d) Ui %d (scale %.2f, key 0x%02x, font %ls)",
-        kVersion, g_cfg.toggleKey, g_cfg.screenshot, g_cfg.captureKey, g_cfg.pad, g_cfg.padToggle, g_cfg.hideHud, g_cfg.hudKey,
+        kVersion, g_cfg.toggleKey, g_cfg.screenshot, g_cfg.captureKey, g_cfg.pad, g_cfg.padToggle, g_cfg.hideHud,
         g_cfg.viewSync, g_cfg.collision, g_cfg.margin, g_cfg.mouse, g_cfg.mouseSpeed, g_cfg.mouseInvertY, g_cfg.ui,
         g_cfg.uiScale, g_cfg.uiKey, g_cfg.uiFont);
     if (GetModuleHandleA("TR8-Menu-Hook.asi") || GetModuleHandleA("TR8-Menu-Hook.dll")) {

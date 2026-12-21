@@ -6,6 +6,8 @@ taken from it.
 
 Status: **0.3** (offline, not yet run in game): an on-screen panel with the settings and a hint bar with the controls
 (keyboard or pad glyphs), drawn in the present hook after the screenshot read (section "On-screen UI (0.3)").
+**0.3.4** (offline): the hint bar also shows how to move and go down / up (WASD, Q / E; pad LS, LT / RT); the key that
+brought the game's HUD back inside the photo mode is gone.
 **0.3.3** (offline): frozen also stops water and other shader animation (the 0.3 test showed water still moving).
 **0.3.2** (offline): a flash and a message when a photo is taken (section "Screenshots").
 **0.3.1** (offline): the game's HUD and button prompts are hidden in the photo mode (section "HUD and button prompts
@@ -75,7 +77,6 @@ never written. With the UI hidden (`UiKey` H, pad LB + Y) the arrows and the D-p
 | mouse (`Mouse=1`) | - | look (yaw / pitch); `MouseSpeed`, `MouseInvertY`; wheel up / down = narrower / wider field of view |
 | Shift / Ctrl | RB / LB (held) | fast / slow |
 | Backspace | X | back to the framing at entry (roll 0) |
-| J (`HudKey`) | - | show / hide the game's HUD and button prompts (hidden on entry; `HideHud=0` = never hidden) |
 
 Start and Back are left to the game: in the photo mode they would still open the pause menu / map. That is why the
 pad's UI switch is LB + Y (LB, the "slow" modifier, only slows the camera while held; Y alone keeps orbit / free). The pad toggle
@@ -111,7 +112,7 @@ unless it is hidden (H / pad LB + Y) first:
   `GetRenderTargetData` into system memory), converts it to RGB and hands it to a worker thread that writes the PNG
   (stb_image_write, MIT / public domain, see `src/third_party/README.md`). Back buffer formats: X8R8G8B8, A8R8G8B8,
   A2R10G10B10, R5G6B5, X1R5G5B5, A1R5G5B5; any other is refused with a log line.
-- The game's HUD and button prompts are on the picture only when shown with J, or with `HideHud=0`.
+- The game's HUD and button prompts are on the picture only with `HideHud=0`.
 - **Steam API (offline)**: the PC `tru.exe` (Steamless `56d1ce2d`, core stage 52 `c2b13f5f`) imports no
   `steam_api.dll` and holds no `Steam*` string: the Steam build is wrapped by SteamStub only. `ISteamScreenshots`
   (`TriggerScreenshot` / `WriteScreenshot`) is therefore not reachable from the game, and starting the Steam API from a
@@ -346,15 +347,15 @@ guard sites now apply with `Screenshot=1` or `Ui=1`), `--selftest` PASS. `test/s
 ## HUD and button prompts (0.3.1)
 
 Two screenshots of 0.3 (owner, Steam, 2026-12-21) showed the round hand prompt in the world and the health / weapon
-HUD on the picture. 0.3.1 hides both while the photo mode is on, on screen and in the PNG (`HideHud=1`, key J):
+HUD on the picture. 0.3.1 hides both while the photo mode is on, on screen and in the PNG (`HideHud=1`; no key shows them inside the photo mode, 0.3.4):
 
 - HUD: the call at 0x5c5a35 goes to the plugin, which leaves the draw out only in main state 1 and only in the one
   frame drawn right after a loop of the photo mode, so a loading screen keeps its text.
-- Prompts: every loop sets the engine's hidden flag on the live prompts of the list and remembers which; leaving (or J)
+- Prompts: every loop sets the engine's hidden flag on the live prompts of the list and remembers which; leaving
   takes it off those only, and only while the instance is still the same one.
 
 Offline: `test/state_check.cmd` cases 7 and 8. In game, still to do: a prompt (climbable ledge) and the HUD (weapon
-drawn) are gone in the photo mode and in the PNG, J brings both back, and both are there after leaving; the log has one
+drawn) are gone in the photo mode and in the PNG, and both are there after leaving; the log has one
 `prompt hidden` line per prompt.
 
 ## In-game test of 0.2.1 / 0.2.2 (owner, Steam, core exe stage 52 `c2b13f5f` + B320, 1920x1080, 2026-12-18)

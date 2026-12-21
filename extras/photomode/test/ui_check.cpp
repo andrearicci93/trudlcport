@@ -147,20 +147,26 @@ int main() {
     keys.padToggle = 0x00c0;
     Hint h[kMaxHints];
     int n = BuildHints(kKeyboard, keys, h);
-    Expect(n == 6 && !strcmp(h[2].glyph[0], "F6") && !strcmp(h[4].glyph[0], "H") && !strcmp(h[5].glyph[0], "F10") &&
-               !strcmp(h[5].label, "EXIT"),
+    Expect(n == 8 && !strcmp(h[4].glyph[0], "F6") && !strcmp(h[6].glyph[0], "H") && !strcmp(h[7].glyph[0], "F10") &&
+               !strcmp(h[7].label, "EXIT"),
            "keyboard hints: F6 photo, H hide UI, F10 exit");
+    Expect(!strcmp(h[0].glyph[0], "WASD") && !strcmp(h[1].glyph[0], "Q") && !strcmp(h[1].glyph[1], "E") &&
+               !strcmp(h[1].join, "/") && !strcmp(h[1].label, "DOWN / UP") && !strcmp(h[2].join, "+"),
+           "keyboard hints: WASD move, Q / E down / up");
     keys.capture = 0x77;
     BuildHints(kKeyboard, keys, h);
-    Expect(!strcmp(h[2].glyph[0], "F8"), "a remapped capture key is shown (F8)");
+    Expect(!strcmp(h[4].glyph[0], "F8"), "a remapped capture key is shown (F8)");
     n = BuildHints(kPad, keys, h);
-    Expect(n == 6 && !strcmp(h[2].glyph[0], "A") && h[4].glyphs == 2 && !strcmp(h[4].glyph[0], "LB") &&
-               !strcmp(h[4].glyph[1], "Y") && h[5].glyphs == 2 && !strcmp(h[5].glyph[0], "L3") &&
-               !strcmp(h[5].glyph[1], "R3"),
+    Expect(n == 8 && !strcmp(h[4].glyph[0], "A") && h[6].glyphs == 2 && !strcmp(h[6].glyph[0], "LB") &&
+               !strcmp(h[6].glyph[1], "Y") && h[7].glyphs == 2 && !strcmp(h[7].glyph[0], "L3") &&
+               !strcmp(h[7].glyph[1], "R3"),
            "pad hints: A photo, LB + Y hide UI, L3 + R3 exit");
+    Expect(!strcmp(h[0].glyph[0], "LS") && !strcmp(h[1].glyph[0], "LT") && !strcmp(h[1].glyph[1], "RT") &&
+               !strcmp(h[1].join, "/"),
+           "pad hints: LS move, LT / RT down / up");
     keys.padToggle = 0;
     n = BuildHints(kPad, keys, h);
-    Expect(n == 5, "PadToggle=0: no pad exit hint");
+    Expect(n == 7, "PadToggle=0: no pad exit hint");
     char name[8];
     KeyName(0x09, name, sizeof(name));
     Expect(!strcmp(name, "TAB"), "key name TAB");
@@ -201,7 +207,7 @@ int main() {
     m.sel = kRoll;
     keys.padToggle = 0x00c0;
     BuildFrame(f, m, s, kPad, keys);
-    Expect(f.visible && f.sel == kRoll && f.device == kPad && f.hintCount == 6 && !strcmp(f.value[kCamera], "ORBIT"),
+    Expect(f.visible && f.sel == kRoll && f.device == kPad && f.hintCount == 8 && !strcmp(f.value[kCamera], "ORBIT"),
            "frame: visible, selected row, pad hints, values");
 
     printf("%s\n", g_fails ? "FAIL" : "PASS");

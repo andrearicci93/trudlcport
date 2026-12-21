@@ -2,7 +2,7 @@
  "id": "photomode",
  "name": "TruPhotoMode",
  "title": "Photo mode",
- "description": "Press F10 (or L3 + R3 on the pad) to freeze the game and move a free camera with keyboard, mouse or pad; it stops at walls. A panel in the look of the game's menus lists time, slow motion, field of view, roll, camera, speed, collision and screenshot size (arrows / D-pad), and a hint bar shows the keys or pad buttons; H (pad LB + Y) hides it. F6 (pad A) saves a PNG screenshot without the panel. Off by default; hiding the game's HUD does not work yet.",
+ "description": "Freezes the game and moves a free camera with keyboard, mouse or pad: F10 or L3 + R3. A panel in the look of the game's menus sets time, field of view, roll and speed; F6 (pad A) saves a PNG without the panel. Off by default. The game's own HUD cannot be hidden yet.",
  "version": "0.3",
  "category": "enhancement",
  "authors": [

@@ -3,7 +3,7 @@
  "name": "TruPhotoMode",
  "title": "Photo mode",
  "description": "Freezes the game and moves a free camera with keyboard, mouse or pad: F10 or L3 + R3. The game's HUD and button prompts are hidden. A panel in the look of the game's menus sets time, field of view, roll and speed; F6 (pad A) saves a PNG without the panel. Off by default.",
- "version": "0.3.1",
+ "version": "0.3.2",
  "category": "enhancement",
  "authors": [
   {
@@ -15,7 +15,7 @@
  "license": "MIT",
  "source": {
   "repo": "https://github.com/andrearicci93/trudlcport",
-  "commit": "9fd9732af1a97b9309f87ad20afd6c3b0176a04a",
+  "commit": "1d8c54f38530b915cad9c2b7d68e5caf9d95dc9a",
   "path": "extras/photomode/src",
   "asset": null,
   "note": "this repository; written from scratch (TRLAU-menu-hook only pointed at addresses, no code taken). Sites generated and checked by tools/photomode_sites.py"
@@ -69,6 +69,12 @@
    "core": "exe chain stage 52 (c2b13f5f) and + #163 (d5546057)",
    "level": "offline",
    "note": "0.3.1 (HUD and prompts hidden): tools/photomode_sites.py 67 sites PASS on both, --selftest PASS; state_check (cases 7 and 8 new, broken variant FAIL), engine_math, engine_camera, capture_png, ui_check PASS; render_check not rerun (drawing code unchanged since 0.3); /W4 /WX build; hiding not run in game"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f) and + #163 (d5546057)",
+   "level": "offline",
+   "note": "0.3.2 (flash and message for a screenshot): 67 sites PASS on both; ui_check, state_check, capture_png, engine_math, engine_camera PASS; render_check cases (new: flash, message, refusal, message with the panel hidden, PNG equals the scene) PASS on a D3D9Ex device in a copy of the harness, because the game was running in exclusive full screen; render_check.cmd itself still to rerun; /W4 /WX build; not run in game"
   }
  ],
  "files": [
@@ -76,7 +82,7 @@
   "TruPhotoMode.ini"
  ],
  "registry": [],
- "profile": "TruPhotoMode.ini: Enabled=0 (off by default). Three code writes: the per-frame hook at 0x5dfbe0; with HideHud=1 the call at 0x5c5a35 (the draw of the game's script screens, left out while the photo mode is on); with Screenshot=1 or Ui=1 the present hook at 0x524f20 (reads the back buffer when a screenshot is requested, then draws the photo-mode UI with Direct3D 9: state block and render targets put back, a run-time GDI font texture released whenever the UI is not shown; no game asset used); everything else is calls into the engine and run-time values (freeze bit, time scale, player control, the hidden flag of the button prompts); entry only from plain gameplay, the pause menu / a load / a cinematic leave the photo mode, and leaving gives back only what the plugin changed. With Enabled=0 nothing is written, not even TruPhotoMode.log. PNG files go to Pictures\\Tomb Raider Underworld\\PhotoMode or ScreenshotDir. Keys avoid F2-F5, F8, F9, F11 (TRLAU-menu-hook / TruMenu) and F12 (Steam). Outfits offered = those IsUnlocked reports (outfit sites unused until a later version); DLC 2 doppelganger: no outfit switch until analysed",
+ "profile": "TruPhotoMode.ini: Enabled=0 (off by default). Three code writes: the per-frame hook at 0x5dfbe0; with HideHud=1 the call at 0x5c5a35 (the draw of the game's script screens, left out while the photo mode is on); with Screenshot=1 or Ui=1 the present hook at 0x524f20 (reads the back buffer when a screenshot is requested, then draws the photo-mode UI and, with ShotNotice=1, the flash and message of a screenshot with Direct3D 9: state block and render targets put back, a run-time GDI font texture released whenever the UI is not shown; no game asset used); everything else is calls into the engine and run-time values (freeze bit, time scale, player control, the hidden flag of the button prompts); entry only from plain gameplay, the pause menu / a load / a cinematic leave the photo mode, and leaving gives back only what the plugin changed. With Enabled=0 nothing is written, not even TruPhotoMode.log. PNG files go to Pictures\\Tomb Raider Underworld\\PhotoMode or ScreenshotDir. Keys avoid F2-F5, F8, F9, F11 (TRLAU-menu-hook / TruMenu) and F12 (Steam). Outfits offered = those IsUnlocked reports (outfit sites unused until a later version); DLC 2 doppelganger: no outfit switch until analysed",
  "sites": [
   {
    "va": "0x5dfbe0",

@@ -94,3 +94,9 @@ every extra matches with no overlap. Run it on the core exe (the last exe chain 
 A site list named by `source.sites_path` is read from `build/extras_cache/<id>/<commit>/sites.json`; `--fetch`
 downloads it first from `raw.githubusercontent.com` at the pinned commit (parsed as JSON data only, validated like an
 inline list). Without `--fetch` and without a cached copy the extra fails as `unresolved`.
+
+## Switching installed extras on and off (Windows)
+
+`tools/extras_panel/TruExtras.bat` opens a small window with one tick box per plugin found next to `tru.exe`. Off renames
+`Name.asi` to `Name.asi.off`, on renames it back and sets `Enabled=1` in the plugin's ini. It installs, deletes and
+overwrites nothing and refuses while the game is running. `TruExtras.ps1 -SelfTest` tests it on a made-up folder.

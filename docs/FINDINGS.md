@@ -21,6 +21,13 @@ Detail: `docs/ENGINE.md` 20.1 and 21.1.
 * PC and Xbox MaterialParams layouts differ per shader family; the mapping is a per-lib-pair permutation/compaction, derived by role signatures (`param_rules`, `work/ws/visual2/rolefix*.py`, `work/ws/contratti`). Blindly scaling them (B41) produced neon-green planks and red tints.
 * Xbox DXN (2-channel normal) textures become PC DXT5 with `x` in R, `y` in A; the translator has an option `dxn` for materials whose normal sampler isn't named `*_Normal_`.
 * DLC 1 grapple rings (`dlc1_ei_grapple_wall` 21164 / 21093, `dlc1_ei_grapple_ceiling` 20345 / 20344): the PC base ring material 16637 of `ar_ei_grapple_wall` (ShaderLibs 1704-1707, its textures) is the donor; both LODs take it whole, because the base shaders read the texture slots in the base material's roles (tested in game 2026-10-30, our build; `docs/ENGINE.md` 17.4, `tools/rule_owned.py`). B270 / B281 still carry the converted materials (offline: `check` fails on both files).
+* DLC 2 end sequence Eitr (`co_dlc2_goo`, catalogue `docs/DATA_FIXES.md` D.eitr): material 26298 (Xbox PS 2712: the CTAB of slot 0
+  declares MaterialParams[20], the fade slot 1 MaterialParams[21], so the PC material takes the Xbox's 21 vec4) and the refraction 26639 / 26640
+  (Xbox PS 2375; the engine sampler `AttenuationSampler` s15 has the same name and register on the PC) translate directly with
+  `xenos2sm3`: every constant the two shaders read (CameraPosition, TimeVector, GlobalParams, MaterialOpacity, MaterialParams)
+  has a register in the surrogate's own CTAB, so no learned name table is needed. All 16 slots equal the Xbox-register
+  translation in the VM (offline, `tools/eitr_shader_fix.py`). Before: B289 slot check 2 slot gaps (163 has no odd slots),
+  3 surrogates; after: 0 / 0.
 
 ## Model HInfo boxes and target points (model DTPs, `tools/model_point_fix.py`)
 Catalogue `docs/DATA_FIXES.md` D.modelpoint.
@@ -63,6 +70,7 @@ Detail: `docs/ENGINE.md` 5.3, 5.4, 18.2; catalogue `docs/DATA_FIXES.md` D.reclis
 * PC stock lit lib 242 has 8 slots (which slot the engine selects for a given draw was not established); the final colour is `lerp(color, c0, fog)` with `fog = tex(s15, (v4.w, c54.z)).x` (the Xbox shaders do the same with their `AttenuationSampler`/s15 read); a harness must return 0 for that fog read.
 * Harness caveats: constants are random unless set; light attenuation sampler `s15` ('ATT' sentinel `c54.z = 0.987654`); Xbox `p_Lights` uses 13 registers per light; direct-light share is only 50 %/33 %, so results about direct lighting are weak.
 * Shader acceptance: a lib with a sampler `dcl` ≥ s16 made the video driver fail at start-up (B75); stay within s0–s15 and check with `vm_ps_validate.ps1` + `vm_ps_draw.ps1`.
+* Full-screen look materials of the DLC 2 doppelganger (model record list DTP 20134 of `doppelganger_casual`): records 10 / 11 -> material 24356, 12 / 13 -> 24958 (colour 0x80ffffff, held until removed), 14 -> 20744 (event 0x32, the shadow-power look). A record with a material word is drawn as a full-screen quad with that material (instance effect type 0x85, PC `tru+0x1469a0` -> `tru+0x146340` -> `tru+0x13ef30`). The converter gives 24356 / 24958 the stand-in 405 (rgb = textures x InstanceParams c132, alpha = MaterialOpacity c98): a screen quad gets no InstanceParams, so it is black and opaque. Xbox 2368 (24958) redraws the back buffer with 13 taps towards the centre and a grey / tint mix by MaterialParams and GlobalParams[7] (c147), alpha = MaterialOpacity; Xbox 2324 (24356) draws 2 x the vertex colour. Their Xbox VS (2325 / 2402) pass `Color0` in the colour and fog slots, PC VS 406 does not. Fixed by B316_look (D.look). The kit's own translation of 20744 (lib 3100: params as `def` c209..c214 / c223, PC VS 12 which passes the colour) is the same slot-0 shader as a direct translation with the params in c100..c106.
 
 ## Engine functions and crashes (PC `tru.exe` 1.1, unpacked)
 | Address | What | Crash / fix |
@@ -236,15 +244,20 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
 * The 7 files only from the kit and their own way: `tru.exe` (the exe chain; the B138 exe = `scripts/build_exe.sh` plus the fourth guard `up.reticle` that
   `docs/data/exe_patches.json` already lists); `globalsoundinfo.drm` (`tools/globalsoundinfo_build.py`: the player's PC
   file plus the title update edit of sound DTP 792, three new sound groups for DLC 2, 88 bytes of recorded values; raw
-  DRM md5 = the kit file); `dlc_doppel_costume_a.drm` (`tools/doppel_costume_clone.py`); `MD5.txt` (not needed); and
+  DRM md5 = the kit file with `--kit-form`, see below); `dlc_doppel_costume_a.drm` (`tools/doppel_costume_clone.py`); `MD5.txt` (not needed); and
   three files that need no tool because the PC original from the bigfile covers them: `l3_main_bedroom.drm` (a
   converted Xbox unit, no DLC unit refers to it), `co_monitor_frame.drm` (object 111, requested only by two base game
   units) and `pr_handgunbullet.drm` (object 59; B270 set the three wrong words of B138 in DTP 2906 back to the PC
   values, so the PC original equals B270 apart from resident script copies and one normal byte; not checked in game).
+* Menu images (`image/*.raw`, 38 files in B306): `raw_image_convert.xbox_to_pc` of the player's Xbox image is
+  byte-equal to the baseline file for all 38 (offline, `build_patches_kit.py` `img`). 37 from the copy the kit maps;
+  `dlc_outfit_costume_n.raw` (format 13, linear) is in pack10 and pack11 with the same pixels but header flags word [4]
+  0x10 (pack10) / 0x70 (pack11): the baseline was converted from the pack10 copy, so that copy is the conversion source.
 * `globalsoundinfo.drm`, group entry `+0x7c` is a u16 DSP kind (`0x58de54` compares a word, `0x587620` reads it with
   `movzx`; base entries 58 / 59 carry it as u16 halves). The kit writes the two new values of groups 77 / 78 (4 / 1)
-  swapped as u32, so on PC their u16 reads 0 and the two groups get no DSP effect. `globalsoundinfo_build.py` keeps
-  the kit bytes by default (md5 gate) and writes the base-rule form with `--tu-form`. Offline; not heard in game.
+  swapped as u32, so on PC their u16 reads 0 and the two groups get no DSP effect. `globalsoundinfo_build.py` writes
+  the base-rule form by default (TU form, recorded md5); `--kit-form` gives the kit bytes (md5 = the kit file). Heard
+  in game on a build of our fork (DLC 2, Dec 2026): group 77 echo clearly, group 78 chorus faintly.
 
 
 ## Finisher Y (player states 1008 / 1015, Dec 2026)
@@ -337,7 +350,7 @@ Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.
 
 **Loading screen check list** (title-update version of generalbank script 6 only). PC 1.1 and B281 carry the PC
 script 6, which has no golden-shotgun entry, so nothing changes in B281. A port of the TU script 6 should end with
-these four words in section 8:6 (offsets of the fork's port, 75 348 bytes; "first port" = what the fork's first
+these five words in section 8:6 (offsets of the fork's port, 75 348 bytes; "first port" = what the fork's first
 conversion wrote):
 
 | Offset | Word | TU | first port | should be | Why |
@@ -346,6 +359,7 @@ conversion wrote):
 | `+0x10cfc` | label binding path | [16417, 361] | [16417, 363] | [16897, 363] | 16897 = the PC name of the label member (DLC Symbol shift), field 361 -> 363 |
 | `+0xeda4` | binding count | 1 | 0 | 1 | the first port took the count for a glyph-list count and zeroed it |
 | `+0xed20` | menu row word | 6 (TU `+0xed1c`) | 5 | 6 | the PC menu block has one word more in front; 5 came with the PC init block |
+| `+0x11b20` | start-list count (construction list) | 193 | 182 | 193 | the PC init block before it brings the PC count; with 182 eleven entries (six base-game backgrounds) get no parent and stay black (fork, in game) |
 
 The first three are in the fork's tree and were seen in game. `+0xed20` = 6 is the TU value and was **not tested in
 game** (the fork still has 5). The words matter only with the TU script 6; the fork's build steps for that port can
@@ -416,3 +430,54 @@ itself not played. The same translation runs in the fork as a run-time plugin.
 * After the case the TU clears the render hold byte (`0x8247f57c`, PC `0xdb94de`); retail and PC 1.1 do not.
 * The game tracker's doppelganger byte +0x1244 needs no fix: the PC tracker constructor `0x71c2d0` clears it with its
   memset (0x1310 bytes) as the TU's `0x82413878` (0x1320).
+
+## Continue after the DLC credits: end-scene checkpoints (stage 50 `continue`, Dec 2026)
+Detail: `docs/ENGINE.md` 6.2 "End-scene checkpoint", `docs/EXE_PATCHES.md` `ours.continue`,
+`work/ws/stage_continue/README_continue.md`. Offline (PC code reading, static and unicorn gates); the fault itself seen in
+game 2026-12-13 on stage 49 without plugins; the stage not played.
+* The last scene of DLC 2 (`dlc2_treasure_room_cine`) sets checkpoints 12163 / 12164 on its own `cinematic_object`; the
+  checkpoint handler copies them into the save snapshot (`SAVE_SaveGame(0)` at `0x6a1e12`). After the credits "Continue"
+  restores that snapshot (`0x78b217`) and Lara starts on the scene's stage; the countdown autosave, held during the scene,
+  fires a few frames into that level and writes the state into `Autosave.TRUSave`, so it stays broken after a restart. The
+  DLC 1 end does the same with record `dlc_treasureroom` 9459 (origin in the air).
+* Nothing else reads that snapshot before the main menu (`SAVE_RestoreGame` has 7 callers, none in the credits / menu path).
+* The TU never continues into a DLC from the main menu: its "Continue" skips saves with the DLC mark (game block `+0x1a4`).
+  The PC has no mark; stage 50 instead does not copy the end-scene checkpoints (bits 21 / 22), so "Continue" and the
+  autosave keep the checkpoint before the end scene. An autosave already written in the scene set is not repaired.
+
+## Start-up crash with more than 31 logical CPUs (stage 51 `threadcap`, Dec 2026)
+Detail: `docs/ENGINE.md` 3.1, `docs/EXE_PATCHES.md` `ours.threadcap`, `work/ws/stage_threadcap/README_threadcap.md`.
+Offline (PC code reading, static and unicorn gates); the crash seen in game on a PC with 36 logical CPUs; the stage not
+played.
+* WinMain calls the CPU count `0x4a21d0` once. With equal process / system masks it walks `1 << i` while that is not above
+  the system mask; the step `0x4a2455` shifts modulo 32, so with bit 31 set (a 32-bit process on a PC with 32 or more
+  logical CPUs sees `0xffffffff`) the loop does not end and `0x4a235d` writes past a 256-byte stack array. Unequal masks
+  return 8 at once (`0x4a2244`), which is why `start /affinity FFFF` works.
+* Stage 51 caps each mask with bit 31 to its lowest 8 set bits right after `GetProcessAffinityMask` (`0x4a2238`); 31 CPUs
+  or fewer stay unchanged. 8 is the value of the unequal-mask path; with 25 or more CPUs the first level load hung in the
+  fork's run-time test, 8 / 16 / 24 loaded equally fast.
+
+## Camera on the DLC 2 rock veins (stage 52 `veincam`, Dec 2026)
+Detail: `docs/ENGINE.md` 22.1, `docs/EXE_PATCHES.md` `ours.veincam`, `work/ws/stage_veincam/README_veincam.md`.
+Offline (TU / PC code reading, Xbox / PC generalbank tables, static and unicorn gates); the stage not played.
+* The TU gives markup type 22 (rock vein) camera mode 61 (`0x822ac0c8`); the PC keeps 1. Mode 61 has per-mode values
+  only in the TU's doppelganger camera settings DTP 21237 (sets 22194 [76] / [77], second-table key 22); the PC settings
+  DTP 20 and the retail Xbox DTP 21 have no entry for modes 0 / 32..34 / 58..63, so on DTP 20 mode 61 is only the reset
+  `0x5fee10` (fewer values than mode 1).
+* The TU picks 21237 / 21238 while the doppelganger flag is set (`0x822bc198` / `0x822c61d8`); the PC inlines the same
+  fallback 28 + 6 times and always reads GlobalInfo +0x144 / +0x148. DTP 21237 / 21238 / 22194 are not in any PC, retail
+  Xbox or DLC file, only in the TU generalbank.
+* Stage 52 translates both parts, each only when the TU DTP is loaded; without the DTPs it is stage 51. The data step that
+  adds the three DTPs to `generalbank.drm` is separate.
+
+## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
+Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
+* `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and
+  `work/render/dec3n_lut.pkl` (Xbox DEC3N 10-bit value -> PC UBYTE4N byte). `mesh_tables_build.py build` writes both on
+  the player's PC from the PC game alone: 18 vertex formats from bigfile.000 (0 conflicting hashes; the base pairs give
+  the same 18), the DEC3N table from `docs/data/mesh_tables.json`; both gated by their recorded md5.
+* The DEC3N table is learned from the base pairs (`learn`, needs the Xbox layers): 1 054 pairs, 1 501 Mesh pairs,
+  11 650 581 components, 95.92 % on the majority byte, 0 ties; 127 of 1 024 values differ from `trunc(127.5 + s / 4)`.
+* DLC Mesh sections converted with these tables against the B289 kit: 330 of 331 byte-equal outside the id words,
+  relocations 331 / 331; the one left (`co_lights.drm` Mesh 22614, no batches) differs in 8 header words the kit keeps in
+  Xbox order, not in a table byte. Without the tables 307 of 331 differ.

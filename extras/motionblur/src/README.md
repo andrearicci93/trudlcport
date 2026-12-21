@@ -2,7 +2,7 @@
 
 The Xbox 360 version draws Lara, enemies, weapons and a few gadgets with per-object motion blur; the PC version has the
 flag and the setters but not the render pass. This plugin brings the pass back. Findings: `docs/ENGINE.md` 17.5; open
-points: `docs/INVESTIGATION.md` 20; shaders: `tools/motion_blur_shaders.py` (our own assembly, proven equal to the
+points: `docs/INVESTIGATION.md` 21; shaders: `tools/motion_blur_shaders.py` (our own assembly, proven equal to the
 Xbox shaders offline; `TruMotionBlurShaders.h` is generated from it).
 
 ## State

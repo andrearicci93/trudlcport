@@ -40,7 +40,11 @@ This repository still lists every extra, so the player sees all of them in one i
 |---|---|
 | `id` | short name, also the folder name |
 | `name`, `version` | plugin name and version the sites were taken from |
+| `title` | what the **player** sees: a short speaking name, at most 40 characters (e.g. "Xbox 360 depth of field"); the technical name (`TruDoF`) and the `id` stay for flags and logs (`--extra dof`) |
+| `description` | one or two plain sentences, at most 300 characters: what it does, what the player notices, any requirement or caveat ("needs pack1.000 / pack2.000", "off by default") |
+| `title_<lang>`, `description_<lang>` | optional translations, two-letter language code (`title_de`, `description_it`) |
 | `category` | `parity`, `qol`, `cheat` or `enhancement` |
+| `kind` | optional: `plugin` (default, an ASI plugin with exe `sites`) or `data` (game files built on the player's PC, no exe site: `sites` is `[]`, `files` and `inputs` are required, the gate reports it OK) |
 | `authors` | who wrote it: list of `{name, github, role}` (at least one); shown by the installer and in the credits |
 | `license` | the plugin's licence (SPDX id, e.g. `MIT`) |
 | `source` | the one place the code lives, pinned (table below) |
@@ -48,6 +52,7 @@ This repository still lists every extra, so the player sees all of them in one i
 | `tested` | list of `{build, core, level, note}`: game build (`steam` / `gog`), core data + exe it ran on, `in game` / `offline` |
 | `files` | files the installer copies next to `tru.exe` (e.g. `TruFlashShadow.asi`, `TruFlashShadow.ini`) |
 | `registry` | registry values the extra sets (key, name, type, value); the installer records the old value |
+| `inputs` | `data` extras: the player's own source files, list of `{pack, content, official_name, drm}` (see `extras/costumes`) |
 | `sites` | every exe location the plugin reads to decide, or writes; may be left out when `source.sites_path` names the list in the author's repository |
 
 `source`:

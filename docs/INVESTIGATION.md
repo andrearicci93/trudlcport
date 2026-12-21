@@ -161,7 +161,39 @@ built by another tool is open as #78 (draft; its `verify` has not been run on a 
 **Next:** decide whether to port it (fixed converter, built on the tree's generalbank, the two images, the three workarounds
 reverted in the same build) and test it in game on a base-game load, the DLC 1 start and the DLC 2 start.
 
-## 20. Per-object motion blur (extra `motionblur`, parity)
+## 20. DLC 2 punch switch: the hit lands, then a crash in the primitive build
+**Symptom:** with the #109 target-point word in `dlc2_uo_punch_switch` (DTP 25557 `+0x520`) Lara locks onto the switch
+and the punch connects, then the game freezes and exits (**in game**, three runs, the third on the chain exe).
+**Facts (offline, three identical dumps):** `c0000005` at `005031ee` (`mov ecx,[eax+4]`, `eax = 1`), inside the
+`cdc::PCNGAPrimitive` constructor (vtable `0x848f14`). The constructor stores its first argument at `[record+0x14]` and the
+argument is the `[node+0x4c]` word of an effect node (`0x535cc0` copies `record+0x1c` to `node+0x4c`); the draw path
+`0x546340 -> 0x53ef30 -> 0x502750 -> 0x503fa0 -> 0x503990 -> 0x502ff0` passes it straight through. `0x546340` draws the
+node only when `[node+0x4c] != 0`, so `0` is the safe "no material" value; `1` is dereferenced. Detail and the
+read-only dump checker: `work/ws/punch_switch/`.
+**Root cause (offline, exact):** the word comes from the one record list still at the Xbox length in the installed
+tree, `dlc_fx_bloom` DTP 26699 (4 records at `0xa0`, next block `0x130`, the list B278 left out; the switch's own DTP
+24400 list is correct, one record with `+0x1c = 0`). Read at the PC stride, record 3 starts at `0x118` and its `+0x1c`
+is the dword at `0x134`: `01 00 00 00`, byte for byte the value the dump dereferences. With the real 0x24 length all
+four records have `+0x18..+0x23 = 0`. The fix already exists: B306_leftovers (#75, `tools/model_reclist_stride_fix.py`)
+re-spaces the list to 0x28 and widens the section 1 064 -> 1 080 bytes; the test install predates it (`dlc_fx_bloom`
+md5 `12bf3fff…` instead of `f89f1a9e…`). The dumps have no process heap, so the loaded record itself was not read.
+**Verified in game (2026-12-14):** the crash is the pre-B306 bloom data, not the exe chain. The current chain output
+(`rebuild.py catena` on `main` `7d06a81`, md5 `c2b13f5f…`, stage 52; `exe_patches.py check` says profile `b318`) crashes
+on the same save and switch exactly as before: `c0000005` at `005031ee`, `eax = 1`, bytes `8b 48 04` (dump 02:05).
+Replacing only `dlc_fx_bloom.drm` with the B306 output (`12bf3fff…` -> `f89f1a9e…`, from
+`tools/model_reclist_stride_fix.py`, byte-equal to the md5 in the B306 commit), nothing else changed: same exe, same
+save, no crash, the three machine-room switches punched. The final room holds two instances of the capsule /
+adrenaline switch (`dlc2_uo_capsuleadren_switch` DTP 25840 `+0x51c`, the second target-point word of #109,
+`71b4f0df…` -> `20a83397…`), which carried the same seg 1 / TYPE 0 word and needed it to be targetable at all; with it
+both worked and DLC 2 was played to the credits. Stages 38..45 are not involved in this crash.
+**Next:** RC1 (any kit) must ship B306 and #109 together: a B289 install crashes on this switch, and its final-room
+switches cannot be targeted. Both are already merged in `main` (B306 with #75, #109 as `b618757`), so a build from
+`main` carries both. The white glow inside the punched column is visible with the #109 word and is cosmetic
+(another word of the switch file, not the bloom list). This test applied three files only (the bloom DRM and the two
+switches); afterwards the remaining 8 DRMs of #109 and the other 2 of B306 were applied on the same install and every
+one reproduced its step's md5 byte for byte, so B306 and #109 now match the repository on a real install.
+
+## 21. Per-object motion blur (extra `motionblur`, parity)
 **Fact (offline):** who gets blur, the pass, its render state and both shaders are known (`docs/ENGINE.md` 17.5); the shaders of the extra are proven equal to the Xbox ones (`tools/motion_blur_shaders.py proof --xbox IMAGE`).
 **Fact (in game, 0.1 probe, Steam, core stage 52 + B320, 2026-12-18):** the script switch is set (byte `0x8aa838` = 1, set to 0 and back by scripts during play); about 2.7 flagged objects per frame; flagged skinned batches use up to 42 bones, 4000 of 9600 above 40; the depth-stencil at list 0x400 is an INTZ texture. The probe's `DepthBuffer` / `BackBuffer` counters read scene `+0x494` / `+0x490`, which no code reads: they prove nothing (retracted).
 **State:** 0.2 draws the pass for rigid flagged objects (offline: sites, guards, shaders, pure-device state block, depth copy; not run in game yet).

@@ -41,6 +41,8 @@ DEFAULT_EXTRAS = os.path.join(REPO, 'extras')
 DEFAULT_CACHE = os.path.join(REPO, 'build', 'extras_cache')
 NEAR = 16
 CATEGORIES = ('parity', 'qol', 'cheat', 'enhancement')
+TITLE_MAX = 40                  # player-facing name in the installer
+DESCRIPTION_MAX = 300
 REPO_URL = re.compile(r'^https://github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)$')
 COMMIT = re.compile(r'^[0-9a-f]{40}$')
 
@@ -134,6 +136,13 @@ def validate(extra, folder):
     for key in ('name', 'version', 'exe', 'license'):
         if key not in extra:
             problems.append('missing %s' % key)
+    for key, most in (('title', TITLE_MAX), ('description', DESCRIPTION_MAX)):
+        if not (isinstance(extra.get(key), str) and extra[key].strip() and len(extra[key]) <= most):
+            problems.append('%s must be a non-empty string of at most %d characters (what the player sees)' % (key, most))
+    for key in extra:
+        if re.match(r'^(title|description)_', key) and not (re.match(r'^(title|description)_[a-z]{2}$', key)
+                                                            and isinstance(extra[key], str) and extra[key].strip()):
+            problems.append('%s: translations are title_<lang> / description_<lang> (two-letter code), non-empty' % key)
     authors = extra.get('authors')
     if not (isinstance(authors, list) and authors and all(isinstance(a, dict) and a.get('name') for a in authors)):
         problems.append('authors must be a non-empty list of {name, github, role}')
@@ -157,6 +166,13 @@ def validate(extra, folder):
                 int(target, 16)
             except (ValueError, TypeError):
                 problems.append('%s: calls must be hex strings' % where)
+    if extra.get('kind', 'plugin') not in ('plugin', 'data'):
+        problems.append('kind must be plugin or data')
+    if extra.get('kind') == 'data':
+        if extra.get('sites'):
+            problems.append('a data extra has no exe sites (sites must be [])')
+        if not extra.get('files') or not isinstance(extra.get('inputs'), list) or not extra.get('inputs'):
+            problems.append('a data extra needs files (what it writes) and inputs (the player files it is built from)')
     for key in ('runtime', 'bss', 'files', 'registry', 'tested'):
         if not isinstance(extra.get(key, []), list):
             problems.append('%s must be a list' % key)
@@ -217,8 +233,11 @@ def check(exe_data, extras, cat):
     report = []
     for extra in extras:
         rows = [check_site(pe, site, core) for site in extra['sites']]
-        ok = bool(rows) and all(r['state'] == 'match' and not r['overlap'] for r in rows)
-        report.append({'id': extra['id'], 'name': extra['name'], 'version': extra['version'],
+        if extra.get('kind') == 'data':      # writes game data only, no exe byte: nothing to match
+            ok = not rows
+        else:
+            ok = bool(rows) and all(r['state'] == 'match' and not r['overlap'] for r in rows)
+        report.append({'id': extra['id'], 'name': extra['name'], 'version': extra['version'], 'title': extra['title'],
                        'category': extra['category'], 'ok': ok, 'unresolved': extra.get('unresolved'),
                        'authors': [a['name'] for a in extra['authors']], 'sites': rows})
     return report
@@ -227,8 +246,9 @@ def check(exe_data, extras, cat):
 def print_report(report, exe_md5, core_count):
     print('exe md5 %s, %d patched core sites' % (exe_md5, core_count))
     for extra in report:
-        print('\n%s %s (%s, by %s): %s' % (extra['name'], extra['version'], extra['category'],
-                                           ', '.join(extra['authors']), 'OK' if extra['ok'] else 'NOT OK'))
+        print('\n%s "%s" %s %s (%s, by %s): %s' % (extra['id'], extra['title'], extra['name'], extra['version'],
+                                                  extra['category'], ', '.join(extra['authors']),
+                                                  'OK' if extra['ok'] else 'NOT OK'))
         if extra['unresolved']:
             print('  ' + extra['unresolved'])
         for r in extra['sites']:
@@ -268,6 +288,7 @@ def selftest():
     code[0x80:0x84] = bytes.fromhex('aabbccdd')         # core patch, patched
     source = {'repo': 'https://github.com/someone/demo', 'commit': 'a' * 40, 'path': 'plugins/Demo'}
     extras = [{'id': 'demo', 'name': 'Demo', 'version': '1', 'category': 'parity', 'source': source, 'exe': '-',
+               'title': 'Demo effect', 'description': 'Shows the demo effect. Off by default.',
                'license': 'MIT', 'authors': [{'name': 'someone', 'github': 'someone', 'role': 'code'}],
                'sites': [{'va': '0x401010', 'len': 5, 'orig': 'e811223344', 'writes': True, 'calls': ['0x401078']},
                          {'va': '0x401040', 'len': 2, 'orig': '7412', 'writes': True},
@@ -303,6 +324,14 @@ def selftest():
         fails.append('validate must reject a wrong id and category')
     if validate(dict(extras[0], category='cheat'), 'demo'):
         fails.append('cheat must be a valid category')
+    if len(validate({k: v for k, v in extras[0].items() if k != 'title'}, 'demo')) != 1:
+        fails.append('validate must reject an extra without a player-facing title')
+    if len(validate(dict(extras[0], description='x' * (DESCRIPTION_MAX + 1)), 'demo')) != 1:
+        fails.append('validate must reject a description that is too long')
+    if validate(dict(extras[0], title_de='Demo-Effekt'), 'demo'):
+        fails.append('title_<lang> must be accepted')
+    if len(validate(dict(extras[0], title_german='x'), 'demo')) != 1:
+        fails.append('a translation key must be title_<two-letter code>')
     if len(validate(dict(extras[0], authors=[]), 'demo')) != 1:
         fails.append('validate must reject an extra without authors')
     if len(validate(dict(extras[0], source=dict(source, commit='8f8ce6c177')), 'demo')) != 1:

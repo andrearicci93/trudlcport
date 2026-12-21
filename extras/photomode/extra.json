@@ -3,7 +3,7 @@
  "name": "TruPhotoMode",
  "title": "Photo mode",
  "description": "Freezes the game and moves a free camera with keyboard, mouse or pad: F10 or L3 + R3. The game's HUD and button prompts are hidden. A panel in the look of the game's menus sets time, field of view, roll and speed; F6 (pad A) saves a PNG without the panel. Off by default.",
- "version": "0.3.3",
+ "version": "0.3.4",
  "category": "enhancement",
  "authors": [
   {
@@ -15,7 +15,7 @@
  "license": "MIT",
  "source": {
   "repo": "https://github.com/andrearicci93/trudlcport",
-  "commit": "894c8a2bf98ac1139dbf1cd00111826b9337130f",
+  "commit": "3afc22cae6267abdb187d2c201a30f363383cb81",
   "path": "extras/photomode/src",
   "asset": null,
   "note": "this repository; written from scratch (TRLAU-menu-hook only pointed at addresses, no code taken). Sites generated and checked by tools/photomode_sites.py"
@@ -81,6 +81,12 @@
    "core": "exe chain stage 52 (c2b13f5f) and + #163 (d5546057)",
    "level": "offline",
    "note": "0.3.3 (render clock stopped while frozen, so water stands still): 73 sites PASS on both, --selftest PASS; state_check (new: clock held, released, step, pause menu, cinematic; broken variant FAIL), render_check, ui_check, capture_png, engine_math, engine_camera PASS; /W4 /WX build; not run in game"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f) and + #163 (d5546057)",
+   "level": "offline",
+   "note": "0.3.4 (WASD and down / up in the hint bar, HudKey removed): 73 sites PASS on both; ui_check, render_check (both hint bars fit, a too wide one is scaled down), state_check, capture_png, engine_math, engine_camera PASS; /W4 /WX build; not run in game"
   }
  ],
  "files": [

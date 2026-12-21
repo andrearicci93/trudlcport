@@ -1,17 +1,19 @@
-// TruPhotoMode.asi 0.3 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
+// TruPhotoMode.asi 0.3.1 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
 // freezes the game (or runs it in slow motion), takes Lara's controls away and hands the camera to the player (orbit
 // around Lara, or free flight within a radius); the same key gives everything back exactly as it was. In the photo
 // mode a capture key (or pad A) writes the next frame to a PNG file, and an on-screen panel with a hint bar
 // (TruPhotoMode_ui.h, drawn by TruPhotoMode_overlay.h) lists the settings and the controls. Written from scratch; the
 // engine facts it relies on are in extras/photomode/README.md, each site checked offline by tools/photomode_sites.py.
 //
-// Two code writes, both 5-byte jmps with a trampoline that replays the original bytes: GAMELOOP_Process (0x5dfbe0),
+// Three code writes, two 5-byte jmps with a trampoline that replays the original bytes: GAMELOOP_Process (0x5dfbe0),
 // where the photo mode runs once per game loop on the game thread, and cdc::PCRenderContext::Present (0x524f20),
 // where a requested screenshot reads the finished back buffer just before the swap chain presents it and the panel is
-// drawn after that read (with Screenshot=1 or Ui=1). Everything else is a call into the engine (camera mode, camera
-// restore, matrix build / inverse, the euler of a matrix, the collision segment query), a Direct3D 9 call on the
-// game's own device (the UI) or a run-time flag the game itself owns (freeze bit, hide-UI byte, player control byte); the flags are put back to the values they had on entry. While the photo mode is on with
-// Mouse=1 the game window is subclassed for mouse look and the wheel (taken out again on leave). Nothing is installed
+// drawn after that read (with Screenshot=1 or Ui=1); with HideHud=1 also the call at 0x5c5a35, which draws the
+// game's own script screens (HUD, hints, subtitles): left out while the photo mode is on. Everything else is a call into the
+// engine (camera mode, camera restore, matrix build / inverse, the euler of a matrix, the collision segment query), a
+// Direct3D 9 call on the game's own device (the UI) or a run-time flag the game itself owns (freeze bit, player
+// control byte, the hidden flag of the button prompts); the flags are put back on leaving. While the photo mode is on
+// with Mouse=1 the game window is subclassed for mouse look and the wheel (taken out again on leave). Nothing is installed
 // unless every guard site holds the expected bytes (TruPhotoMode_sites.h, generated).
 
 #define WIN32_LEAN_AND_MEAN
@@ -43,7 +45,7 @@
 
 namespace {
 
-const char kVersion[] = "0.3";
+const char kVersion[] = "0.3.1";
 const float kPi = 3.14159265f;
 
 // engine (offline: tools/photomode_sites.py)
@@ -59,7 +61,15 @@ const DWORD kSetMode = 0x005f39f0;         // CAMERA_SetMode(int), cdecl; 11 = d
 const DWORD kRestore = 0x005edf50;         // CameraManager restore, thiscall
 const DWORD kMatrixBuild = 0x0049dd70;     // cdc::Matrix::Build(const Euler *), thiscall
 const DWORD kInverse = 0x0049be10;         // OrthonormalInverse3x4(Matrix *result, const Matrix *m), cdecl
-const DWORD kHideUi = 0x00cdc9a0;          // not the HUD (refuted in game): written only with ExperimentalHudFlag=1
+// the game's own HUD and button prompts (offline: tools/photomode_sites.py, 0.3.1)
+const DWORD kUiDrawCall = 0x005c5a35;      // at the end of the frame: call 0x5a4340 = draw every script screen on [0xcdc9e0]
+const DWORD kUiDraw = 0x005a4340;          // no arguments; the game skips it itself for save pictures ([0xcdc9a0])
+const DWORD kDrawnFrames = 0x00e7f0a8;     // counted up once per drawn game frame (0x5d9f9e), before the UI draw
+const DWORD kPromptList = 0x00fae134;      // button prompts in the world ("MetaIcon"): circular list, node +8 = handle
+const DWORD kInstanceObject = 0x10;        // instance fields
+const DWORD kInstanceFlags = 0x14;
+const DWORD kInstanceId = 0x44;            // unique id; a handle is {instance, id} (0x5b39d0)
+const DWORD kInstanceHidden = 0x800;       // not drawn: neither the instance nor its effects
 const DWORD kMainState = 0x00e7ed60;       // 1 = playing (TRLAU: MS_PLAYGAME); a level load or a cinematic changes it
 const DWORD kGameMode = 0x00e7f143;        // GameTracker + 0xbb: 0 = running, 6 = pause menu (set at 0x5d47a7)
 const DWORD kPlayerControl = 0x008ab4e6;
@@ -117,7 +127,7 @@ struct Config {
     int padIndex = -1;          // -1 = first connected pad
     float padLook = 1.0f;
     int padInvertY = 0;
-    int hudFlag = 0;            // ExperimentalHudFlag: write the hide-UI byte (H); off until it is confirmed in game
+    int hideHud = 1;            // HideHud: no HUD and no button prompts of the game while the photo mode is on
     int viewSync = 1;           // ViewSync: keep the camera's +0x90 / +0xa0 / +0xc0 in step with its transform
     int collision = 1;          // Collision: the camera stops at walls (the game's camera line of sight)
     float margin = 0.03f;       // CollisionMargin: distance kept from a wall, in initial camera distances
@@ -127,7 +137,7 @@ struct Config {
     int ui = 1;                 // Ui: the panel and the hint bar (drawn in the present hook)
     float uiScale = 1.0f;       // UiScale: 1 = the size made for 1080 lines, scaled with the window height
     int uiKey = 'H';            // UiKey: hide / show the panel and the hint bar (pad: LB + Y)
-    int hudKey = 'J';           // ExperimentalHudFlag only: toggles the hide-UI byte
+    int hudKey = 'J';           // HudKey: show / hide the game's HUD and prompts (HideHud=1)
     wchar_t uiFont[64] = L"Segoe UI";
 };
 
@@ -700,7 +710,7 @@ int __fastcall PresentDetour(void *self, void *unused, RECT *src, RECT *dst, HWN
 struct PhotoMode {
     bool active = false;
     bool orbit = true;
-    bool hudHidden = true;
+    bool hudHidden = true;     // HudKey, kept between entries like uiShown
     int time = 0;              // 0 = frozen, 1 = slow motion, 2 = normal speed
     int runSpeed = 2;          // the speed TimeKey resumes at: 1 = slow motion, 2 = normal speed
     bool step = false;         // frozen: let one game loop run
@@ -712,9 +722,6 @@ struct PhotoMode {
     bool froze = false;        // the freeze bit was set by the photo mode in the last loop
     float timeScaleWas = 1;    // time scale at entry
     float timeScaleSet = 1;    // the value the photo mode wrote last
-    BYTE hideUiWas = 0;        // ExperimentalHudFlag only
-    BYTE hideUiSet = 0;
-    bool hideUiWritten = false;
     void *player = nullptr;
     // camera, engine euler convention: x = pitch (-pi/2 = level, 0 = straight up), z = yaw; roll is applied here
     float pitch = -kPi / 2, yaw = 0, roll = 0, fov = kPi / 4;
@@ -822,6 +829,68 @@ void LoadEntry() {
     g_pm.orbit = true;
 }
 
+// The game's own HUD and its button prompts, hidden while the photo mode is on.
+// HUD: health, weapons, hints, subtitles and menus are script screens on one list ([0xcdc9e0]), drawn by one call per
+// frame (0x5c5a35 -> 0x5a4340); the detour leaves that call out, as the game itself does for the picture of a save.
+// The photo mode's own UI is drawn later, in the present hook; nothing of the game's state is written. Loading screens
+// go through the same call, so it is left out only while the game plays (main state 1) and only in the one frame drawn
+// right after a loop of the photo mode (the drawn-frame counter). Fades and flashes (the 2D batches, 0x5bfd60) stay.
+// Prompts: instances in the world, created only by 0x70cc50, which puts their handle on the list [0xfae134]. The photo
+// mode sets the engine's own hidden flag on them (new ones are found in every loop) and takes it off on leaving, only
+// from those it set it on and only while the instance is still the same one.
+volatile BYTE g_hideGameUi = 0;
+volatile DWORD g_hideFrame = 0;            // the value of the drawn-frame counter in the frame to come
+
+void __cdecl UiDrawDetour() {
+    if (g_hideGameUi && At<DWORD>(kMainState) == 1 && At<DWORD>(kDrawnFrames) == g_hideFrame) return;
+    reinterpret_cast<void(__cdecl *)()>(kUiDraw)();
+}
+
+struct Handle {
+    BYTE *instance;
+    DWORD id;
+};
+
+Handle g_hiddenPrompts[32];
+int g_hiddenCount = 0;
+
+void HideGameHud() {
+    g_hideFrame = At<DWORD>(kDrawnFrames) + 1;
+    g_hideGameUi = 1;
+    BYTE **sentinel = At<BYTE **>(kPromptList);
+    if (!sentinel) return;
+    int guard = 0;
+    for (BYTE **node = reinterpret_cast<BYTE **>(*sentinel); node && node != sentinel && guard < 64;
+         node = reinterpret_cast<BYTE **>(*node), ++guard) {
+        const Handle *h = reinterpret_cast<const Handle *>(node[2]);
+        if (!h || !h->instance || *reinterpret_cast<DWORD *>(h->instance + kInstanceId) != h->id) continue;
+        DWORD &flags = *reinterpret_cast<DWORD *>(h->instance + kInstanceFlags);
+        if (flags & kInstanceHidden) continue;             // hidden already: by the photo mode, or by the game
+        if (g_hiddenCount == 32) {
+            // drop the entries whose instance is gone; still full: leave the prompt visible, it could not be given back
+            int keep = 0;
+            for (int i = 0; i < g_hiddenCount; ++i)
+                if (*reinterpret_cast<DWORD *>(g_hiddenPrompts[i].instance + kInstanceId) == g_hiddenPrompts[i].id)
+                    g_hiddenPrompts[keep++] = g_hiddenPrompts[i];
+            g_hiddenCount = keep;
+            if (g_hiddenCount == 32) return;
+        }
+        g_hiddenPrompts[g_hiddenCount++] = *h;
+        flags |= kInstanceHidden;
+        Log(1, "prompt hidden: instance %p, object %p", h->instance,
+            *reinterpret_cast<void **>(h->instance + kInstanceObject));
+    }
+}
+
+void ShowGameHud() {
+    g_hideGameUi = 0;
+    while (g_hiddenCount) {
+        const Handle &h = g_hiddenPrompts[--g_hiddenCount];
+        if (*reinterpret_cast<DWORD *>(h.instance + kInstanceId) == h.id)
+            *reinterpret_cast<DWORD *>(h.instance + kInstanceFlags) &= ~kInstanceHidden;
+    }
+}
+
 // photo mode only from plain gameplay: the game running (not paused, not loading, no cinematic) and Lara in control
 bool Playing(const char **why) {
     int state = At<int>(kMainState);
@@ -884,11 +953,9 @@ void Enter() {
     g_pm.fov = (gameFov > 0.2f && gameFov < 2.6f) ? gameFov : kPi / 4;
     g_pm.roll = 0;
     g_pm.orbit = true;
-    g_pm.hudHidden = g_cfg.hudFlag != 0;
     SaveEntry();
 
     g_pm.froze = false;
-    g_pm.hideUiWritten = false;
     g_pm.timeScaleWas = g_pm.timeScaleSet = At<float>(kTimeScale);
     g_pm.time = 0;
     g_pm.step = false;
@@ -905,7 +972,7 @@ void Enter() {
 // - the time scale, only if it still holds the value the plugin wrote;
 // - Lara's control (on at entry, which Enter requires), only while the game plays or shows the pause menu: during a
 //   level load or a cinematic the game owns it and switches it on itself (0x5d5f45);
-// - the hide-UI byte, only with ExperimentalHudFlag=1 and only if it still holds the plugin's value;
+// - the game's HUD (the plugin's own switch) and the prompts the photo mode hid, if they still exist;
 // - the game window's procedure (Mouse=1), only if the photo mode's subclass is still the first one.
 // The debug camera's +0x90 / +0xa0 / +0xc0 need nothing: the game sets them again whenever it enters mode 11
 // (0x5f2bda), and the view global is rebuilt every loop from the active camera, the gameplay one after the restore.
@@ -920,8 +987,7 @@ void Leave(const char *why, bool engine) {
     BYTE mode = At<BYTE>(kGameMode);
     bool control = state == 1 && (mode == 0 || mode == 6);
     if (control) At<BYTE>(kPlayerControl) = 1;
-    if (g_pm.hideUiWritten && At<BYTE>(kHideUi) == g_pm.hideUiSet) At<BYTE>(kHideUi) = g_pm.hideUiWas;
-    g_pm.hideUiWritten = false;
+    ShowGameHud();
     PublishUi(nullptr);
     MouseOff();
     Log(1, "leave (%s): active camera %p, main state %d, game mode %d, control %s", why, At<void *>(kActiveCamera),
@@ -1110,7 +1176,10 @@ void Control(float dt) {
     g_pm.fov += turn * 0.5f * zoom;
     if (wheel) g_pm.fov *= powf(0.92f, wheel / static_cast<float>(WHEEL_DELTA));  // wheel up = narrower
     g_pm.fov = Clamp(g_pm.fov, pmui::kFovMin, pmui::kFovMax);
-    if (g_pressed[g_cfg.hudKey] && g_cfg.hudFlag) g_pm.hudHidden = !g_pm.hudHidden;
+    if (g_pressed[g_cfg.hudKey] && g_cfg.hideHud) {
+        g_pm.hudHidden = !g_pm.hudHidden;
+        Log(1, "game HUD and prompts %s", g_pm.hudHidden ? "hidden" : "shown");
+    }
 
     Vec3 fwd = Forward(g_pm.pitch, g_pm.yaw);
     Vec3 right = {cosf(g_pm.yaw), sinf(g_pm.yaw), 0};  // matrix column 0 at roll 0
@@ -1199,12 +1268,6 @@ void OnLoop() {
     g_pm.timeScaleSet = g_pm.time == 1 ? g_pm.timeScaleWas * g_cfg.slowMotion : g_pm.timeScaleWas;
     At<float>(kTimeScale) = g_pm.timeScaleSet;
     At<BYTE>(kPlayerControl) = 0;
-    if (g_cfg.hudFlag) {
-        if (!g_pm.hideUiWritten) g_pm.hideUiWas = At<BYTE>(kHideUi);
-        g_pm.hideUiSet = g_pm.hudHidden ? 1 : g_pm.hideUiWas;
-        At<BYTE>(kHideUi) = g_pm.hideUiSet;
-        g_pm.hideUiWritten = true;
-    }
     if (At<DWORD>(kActiveCamera) != kDebugCamera) {
         Log(1, "the game changed the camera (%p): debug camera again", At<void *>(kActiveCamera));
         reinterpret_cast<SetModeFn>(kSetMode)(11);
@@ -1216,6 +1279,8 @@ void OnLoop() {
     g_pm.last = now;
     Control(dt);
     Apply();
+    if (g_cfg.hideHud && g_pm.hudHidden) HideGameHud();
+    else ShowGameHud();
     UpdateUi();
 }
 
@@ -1331,7 +1396,8 @@ void Install(HMODULE self) {
     g_cfg.padIndex = GetPrivateProfileIntA("PhotoMode", "PadIndex", -1, ini);
     g_cfg.padLook = IniFloat(ini, "PadLookSpeed", g_cfg.padLook);
     g_cfg.padInvertY = GetPrivateProfileIntA("PhotoMode", "PadInvertY", 0, ini);
-    g_cfg.hudFlag = GetPrivateProfileIntA("PhotoMode", "ExperimentalHudFlag", 0, ini);
+    g_cfg.hideHud = GetPrivateProfileIntA("PhotoMode", "HideHud", 1, ini);
+    g_cfg.hudKey = GetPrivateProfileIntA("PhotoMode", "HudKey", 'J', ini) & 0xff;
     g_cfg.viewSync = GetPrivateProfileIntA("PhotoMode", "ViewSync", 1, ini);
     g_cfg.collision = GetPrivateProfileIntA("PhotoMode", "Collision", 1, ini);
     g_cfg.margin = Clamp(IniFloat(ini, "CollisionMargin", g_cfg.margin, true), 0.0f, 0.5f);
@@ -1343,9 +1409,9 @@ void Install(HMODULE self) {
     g_cfg.uiKey = GetPrivateProfileIntA("PhotoMode", "UiKey", 'H', ini) & 0xff;
     if (!MultiByteToWideChar(CP_ACP, 0, ini, -1, g_iniW, MAX_PATH)) g_iniW[0] = 0;
     if (g_iniW[0]) GetPrivateProfileStringW(L"PhotoMode", L"UiFont", L"Segoe UI", g_cfg.uiFont, 64, g_iniW);
-    Log(0, "TruPhotoMode %s - ToggleKey 0x%02x Screenshot %d CaptureKey 0x%02x Pad %d PadToggle 0x%04x HudFlag %d "
+    Log(0, "TruPhotoMode %s - ToggleKey 0x%02x Screenshot %d CaptureKey 0x%02x Pad %d PadToggle 0x%04x HideHud %d (key 0x%02x) "
         "ViewSync %d Collision %d (margin %.3f) Mouse %d (speed %.2f, invert %d) Ui %d (scale %.2f, key 0x%02x, font %ls)",
-        kVersion, g_cfg.toggleKey, g_cfg.screenshot, g_cfg.captureKey, g_cfg.pad, g_cfg.padToggle, g_cfg.hudFlag,
+        kVersion, g_cfg.toggleKey, g_cfg.screenshot, g_cfg.captureKey, g_cfg.pad, g_cfg.padToggle, g_cfg.hideHud, g_cfg.hudKey,
         g_cfg.viewSync, g_cfg.collision, g_cfg.margin, g_cfg.mouse, g_cfg.mouseSpeed, g_cfg.mouseInvertY, g_cfg.ui,
         g_cfg.uiScale, g_cfg.uiKey, g_cfg.uiFont);
     if (GetModuleHandleA("TR8-Menu-Hook.asi") || GetModuleHandleA("TR8-Menu-Hook.dll")) {
@@ -1355,6 +1421,7 @@ void Install(HMODULE self) {
     for (const GuardSite &s : kGuardSites) {
         if (s.outfits) continue;                          // outfits come with a later version
         if (s.present && !g_cfg.screenshot && !g_cfg.ui) continue;  // the present sites: Screenshot=1 or Ui=1
+        if (s.hud && !g_cfg.hideHud) continue;                      // the HUD and prompt sites: HideHud=1
         if (!Readable(s.va, s.len) || memcmp(reinterpret_cast<const void *>(s.va), s.orig, s.len) != 0) {
             Log(0, "refused: bytes at 0x%08lx differ (%s) - not the expected tru.exe, nothing installed", s.va, s.what);
             return;
@@ -1368,6 +1435,13 @@ void Install(HMODULE self) {
     if (g_cfg.screenshot || g_cfg.ui) {
         g_present = reinterpret_cast<PresentFn>(Hook(kPresent, kPresentCopy, reinterpret_cast<void *>(&PresentDetour)));
         if (!g_present) Log(0, "no screenshots and no UI: could not install the present hook (%lu)", GetLastError());
+    }
+    if (g_cfg.hideHud) {
+        DWORD rel = reinterpret_cast<DWORD>(&UiDrawDetour) - (kUiDrawCall + 5);
+        BYTE call[5] = {0xe8};
+        memcpy(call + 1, &rel, 4);
+        if (!Write(kUiDrawCall, call, sizeof(call)))
+            Log(0, "the game's HUD stays: could not write the call at 0x%08lx (%lu)", kUiDrawCall, GetLastError());
     }
     Log(0, "installed: press 0x%02x in game", g_cfg.toggleKey);
 }

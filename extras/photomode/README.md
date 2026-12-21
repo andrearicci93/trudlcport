@@ -6,11 +6,13 @@ taken from it.
 
 Status: **0.3** (offline, not yet run in game): an on-screen panel with the settings and a hint bar with the controls
 (keyboard or pad glyphs), drawn in the present hook after the screenshot read (section "On-screen UI (0.3)").
+**0.3.1** (offline): the game's HUD and button prompts are hidden in the photo mode (section "HUD and button prompts
+(0.3.1)").
 **0.2.3** (offline): time controls reworked (T freeze / resume, R slow motion <-> normal, G one frame; see the controls
 table). **0.2.2**: run in game (Steam, core exe stage 52 `c2b13f5f` + B320,
 2026-12-18): enter / leave, pause-menu exit, F6 screenshot (1920x1080 PNG, nothing of the photo mode on it), mouse
 look, effects that stay in place (the DLC 1 waterfall) and wall collision with sliding work. 0.1 was run once on stage
-49 `817b2ddc` (enter / leave, freeze, camera, FOV; **H (HUD) has no effect**). 0.2 added screenshots, slow motion and a
+49 `817b2ddc` (enter / leave, freeze, camera, FOV; H (HUD) changed nothing, see the HUD rows). 0.2 added screenshots, slow motion and a
 one-frame step, the pad (XInput, so also the Steam Deck), a radius limit and a key map off the TRLAU-menu-hook / TruMenu
 keys; 0.2.1 made entering and leaving safe (section "Game state"); 0.2.2 fixes the free camera: effects drawn from the
 camera position, collision, mouse (section "Camera fixes (0.2.2)"). Not yet run in game: slow motion / step, the pad
@@ -29,11 +31,11 @@ toggle, the Steam Deck.
   not on a copy taken at entry: the gameplay camera only while the debug camera is still active; the freeze bit only
   if the photo mode set it; the time scale only if it still holds the plugin's value; Lara's control only while the
   game plays or shows the pause menu (during a load or a cinematic the game owns it and switches it on itself at
-  0x5d5f45); the hide-UI byte only with `ExperimentalHudFlag=1`.
+  0x5d5f45); the hidden flag only on the button prompts it set it on, while they still exist.
 - **Faults**: an exception in the per-frame work switches the photo mode off for the session and leaves at once; if
   the camera restore faults too, the plain values (freeze, time scale, control) are still put back. On DLL unload
   the plain values are put back without engine calls.
-- The hide-UI byte (`0xcdc9a0`, refuted as the HUD) is never written by default (`ExperimentalHudFlag=0`).
+- The game's own hide-UI byte (`0xcdc9a0`) is never written: the HUD draw is left out in the plugin's own call.
 - With `Enabled=0` nothing runs and nothing is written (no log); with `Enabled=1` DllMain only reads the ini,
   compares the guard bytes and writes the two hooks; the screenshot folder is looked up on the first screenshot. The
   present guards are checked only with `Screenshot=1`.
@@ -71,7 +73,7 @@ never written. With the UI hidden (`UiKey` H, pad LB + Y) the arrows and the D-p
 | mouse (`Mouse=1`) | - | look (yaw / pitch); `MouseSpeed`, `MouseInvertY`; wheel up / down = narrower / wider field of view |
 | Shift / Ctrl | RB / LB (held) | fast / slow |
 | Backspace | X | back to the framing at entry (roll 0) |
-| J | - | only with `ExperimentalHudFlag=1`: writes the hide-UI byte, which is **not** the HUD (see below; was H before 0.3) |
+| J (`HudKey`) | - | show / hide the game's HUD and button prompts (hidden on entry; `HideHud=0` = never hidden) |
 
 Start and Back are left to the game: in the photo mode they would still open the pause menu / map. That is why the
 pad's UI switch is LB + Y (LB, the "slow" modifier, only slows the camera while held; Y alone keeps orbit / free). The pad toggle
@@ -104,7 +106,7 @@ unless it is hidden (H / pad LB + Y) first:
   `GetRenderTargetData` into system memory), converts it to RGB and hands it to a worker thread that writes the PNG
   (stb_image_write, MIT / public domain, see `src/third_party/README.md`). Back buffer formats: X8R8G8B8, A8R8G8B8,
   A2R10G10B10, R5G6B5, X1R5G5B5, A1R5G5B5; any other is refused with a log line.
-- The game's HUD is on the picture when the game draws it (the HUD switch is still open, see the HUD rows).
+- The game's HUD and button prompts are on the picture only when shown with J, or with `HideHud=0`.
 - **Steam API (offline)**: the PC `tru.exe` (Steamless `56d1ce2d`, core stage 52 `c2b13f5f`) imports no
   `steam_api.dll` and holds no `Steam*` string: the Steam build is wrapped by SteamStub only. `ISteamScreenshots`
   (`TriggerScreenshot` / `WriteScreenshot`) is therefore not reachable from the game, and starting the Steam API from a
@@ -224,8 +226,13 @@ TruUnlockAll, #120) is offered too; the photo mode itself never bypasses an unlo
 | present | that swap chain's back buffer holds the finished frame at that point (HUD included) | hypothesis (in-game check) |
 | pad | XInput bits -> engine pad codes (tables 0x844e40 / 0x844e78): Y 0, X 1, B 2, A 3, LB 6, RB 7, L3 8, R3 9, Start 10, Back 11, D-pad 12..15; the PC input map (generalbank DTP 47) binds every one of them (set 1 gameplay: A/B/X/Y = actions 14/13/12/11, LB/RB 21/22, L3 23, R3 24, R3 held 39; set 0: Start 9, Back 10; set 2: D-pad) | offline (data, code) |
 | HUD | byte `[0xcdc9a0]` != 0 skips the draw function 0x5a4340; the game sets it itself at 0x774ac5 | offline |
-| HUD | 0x5a4340 is the HUD draw | **refuted**: its only caller is the frame pump 0x5c5a30 and H changed nothing in game |
-| HUD | the gameplay HUD is script driven (`hudscreenmgr`, `NtHUDScreenMgr`); how to hide it | open |
+| HUD | 0x5a4340 draws every script screen on the list `[0xcdc9e0]` (node +0 next, +4 screen; widgets' Render = vtable +0x84), called once a frame at 0x5c5a35 | offline |
+| HUD | the HUD's root screen (`[[0xfae920] + 4] + 0x20`) is on that list | read in the running game (memory, read only) |
+| HUD | leaving that call out hides health, weapons, hints and subtitles | offline; not yet seen in game |
+| HUD | "H changed nothing" (0.1, which wrote `[0xcdc9a0]`) does **not** refute this, as an earlier version of this table said: the HUD's elements are hidden by the game outside combat, and whether the HUD was on screen in that test was not recorded | correction |
+| HUD | the 2D batches (0xe49990, flushed by 0x5bfd60 just before) are effects, fades and movies, not the HUD: left alone | offline |
+| prompts | the round prompts in the world are effects of an instance (object 52, `fx_saving_grab_prompt`), created only by 0x70cc50, which puts the handle {instance, id} on the list `[0xfae134]` | offline; list, id and object seen in the running game |
+| prompts | instance +0x14 bit 0x800 = hidden: skipped by the effects draw (0x548c20) and the model draw (0x5c69f1); the game sets it itself (0x6e6f20) | offline; not yet seen in game |
 | player control | byte `[0x8ab4e6]` (1 = on, set at 0x5d5f45, cleared at 0x5d5f60) | offline |
 | game state | game mode `[0xe7f143]` (GameTracker + 0xbb): the pause menu opener 0x5d4780 clears the freeze bit (0x5d479b) and sets 6 (0x5d47a7); closing sets 0 (0x5d475c); the game loop tests 6 (0x5dfc1e) | offline |
 | game state | main state `[0xe7ed60]`: 1 = playing (written at 0x5de9f0; the meaning from TRLAU-menu-hook's `MS_PLAYGAME`) | offline (address), hypothesis (meaning of the other values) |
@@ -328,6 +335,20 @@ guard sites now apply with `Screenshot=1` or `Ui=1`), `--selftest` PASS. `test/s
    UI under dgVoodoo, text size at other resolutions (`UiScale`), alt-tab and back with the UI shown (the game
    re-creates its device: no crash, UI back), any `exception` line.
 
+## HUD and button prompts (0.3.1)
+
+Two screenshots of 0.3 (owner, Steam, 2026-12-21) showed the round hand prompt in the world and the health / weapon
+HUD on the picture. 0.3.1 hides both while the photo mode is on, on screen and in the PNG (`HideHud=1`, key J):
+
+- HUD: the call at 0x5c5a35 goes to the plugin, which leaves the draw out only in main state 1 and only in the one
+  frame drawn right after a loop of the photo mode, so a loading screen keeps its text.
+- Prompts: every loop sets the engine's hidden flag on the live prompts of the list and remembers which; leaving (or J)
+  takes it off those only, and only while the instance is still the same one.
+
+Offline: `test/state_check.cmd` cases 7 and 8. In game, still to do: a prompt (climbable ledge) and the HUD (weapon
+drawn) are gone in the photo mode and in the PNG, J brings both back, and both are there after leaving; the log has one
+`prompt hidden` line per prompt.
+
 ## In-game test of 0.2.1 / 0.2.2 (owner, Steam, core exe stage 52 `c2b13f5f` + B320, 1920x1080, 2026-12-18)
 
 - 0.2.1: F6 wrote `Pictures\Tomb Raider Underworld\PhotoMode\TRU_<date>.png` (1920x1080, the frame on screen, no
@@ -342,7 +363,7 @@ guard sites now apply with `Screenshot=1` or `Ui=1`), `--selftest` PASS. `test/s
   camera-to-Lara distance 1342 units; mode 11 made the debug camera `0x00E80DE0` active; F10 again restored the
   gameplay camera `0x00E83860` and the game ran on.
 - camera controls and FOV: as described (owner: "the rest looks fine").
-- H: no visible effect (the flag is not the HUD).
+- H: no visible effect (whether the HUD was on screen at that moment was not recorded; see the HUD rows).
 - still open: what the freeze stops on screen (hair, cloth, particles, water).
 
 ## In-game checks still to do
@@ -361,12 +382,11 @@ guard sites now apply with `Screenshot=1` or `Ui=1`), `--selftest` PASS. `test/s
 
 ## Next steps
 
-1. 0.3 in game (checks above); later the game's own font through the engine text API, if wanted (route table above).
+1. 0.3 / 0.3.1 in game (checks above); later the game's own font through the engine text API, if wanted (route table above).
 2. Manual focus on top of TruDoF (#143): the composite takes its focus range from the scene record +0x1310 / +0x1314
    when +0x130f is set, else from the camera near / far planes (TruDoF findings); a photo-mode control would set its
    own focus distance and strength without writing the TruDoF site. Design first.
 3. Filters and frames (design note above): colour (black and white, sepia, contrast), vignette, grain, letterbox
    ratios and a rule-of-thirds grid on screen only.
-4. The real HUD switch (the gameplay HUD is script driven, `hudscreenmgr`).
-5. Outfit switch on DLC 1 / base game (only outfits `IsUnlocked` reports), restored on exit; DLC 2 doppelganger after
+4. Outfit switch on DLC 1 / base game (only outfits `IsUnlocked` reports), restored on exit; DLC 2 doppelganger after
    a dedicated analysis.

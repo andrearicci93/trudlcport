@@ -1,6 +1,6 @@
 @echo off
 rem Offline check of how the photo mode gives the game state back (fault path, pause menu, cinematic, time scale,
-rem refused entries, hide-UI byte): builds state_check.cpp with the plugin source compiled in and runs it. The engine
+rem refused entries, hide-UI byte, button prompts, HUD draw): builds state_check.cpp with the plugin source compiled in and runs it. The engine
 rem globals lie in zeroed memory of the test image, linked at 0x400000 (the exe is not needed). A sanity variant built with
 rem /DBREAK_LEAVE (the plugin's freeze is not marked as its own, so Leave keeps the bit) must FAIL.
 rem Usage: extras\photomode\test\state_check.cmd      (exit 0 = PASS; writes only under build\extras\photomode\test)

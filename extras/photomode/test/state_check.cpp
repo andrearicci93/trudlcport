@@ -5,7 +5,11 @@
 //      puts the time scale and Lara's control back and turns the photo mode off;
 //   2. leaving while the pause menu is open gives control back; 3. during a cinematic (main state != 1) it does not;
 //   4. a time scale the game changed meanwhile is kept; 5. entry is refused in the pause menu, without control, and
-//      while the game is frozen; 6. the hide-UI byte is never written with ExperimentalHudFlag=0.
+//      while the game is frozen; 6. the hide-UI byte 0xcdc9a0 is never written;
+//   7. button prompts: every live prompt gets the hidden flag, a stale handle and a prompt the game hid itself are left
+//      alone, a prompt born later is found, and leaving takes the flag only from the same instances;
+//   8. the game's HUD (script UI draw) is left out only in the frame drawn right after a photo-mode loop, never in a loading
+//      screen (main state not 1), in a frame drawn inside the loop, or after leaving.
 // Usage: state_check.exe   (exit 0 = PASS)
 #include "../src/TruPhotoMode.cpp"
 
@@ -44,11 +48,105 @@ void Active() {
 #endif
     g_pm.timeScaleWas = 1.0f;
     g_pm.timeScaleSet = 0.25f;
-    g_pm.hideUiWritten = false;
     At<DWORD>(kStreamFlags) = 0x20 | kFreezeBit;
     At<float>(kTimeScale) = 0.25f;
     At<BYTE>(kPlayerControl) = 0;
     At<DWORD>(kActiveCamera) = kDebugCamera;
+}
+
+// 7. a list like the engine's: head node, then nodes {next, prev, handle}
+struct Node { void *next, *prev; Handle *handle; };
+unsigned char g_inst[5][0x60];
+
+DWORD &Field(int i, DWORD at) { return *reinterpret_cast<DWORD *>(g_inst[i] + at); }
+
+void Prompts() {
+    Node head = {}, node[5] = {};
+    Handle handle[5];
+    for (int i = 0; i < 5; ++i) {
+        Field(i, kInstanceFlags) = 0x20000;
+        Field(i, kInstanceId) = 100 + i;
+        handle[i] = {g_inst[i], 100u + i};
+        node[i].handle = &handle[i];
+    }
+    handle[1].id = 7;                                        // stale: the instance was reused
+    Field(2, kInstanceFlags) |= kInstanceHidden;             // hidden by the game
+    handle[3].instance = nullptr;                            // removed prompt, node still there
+    head.next = &node[0];
+    for (int i = 0; i < 3; ++i) node[i].next = &node[i + 1];
+    node[3].next = &head;
+    At<Node *>(kPromptList) = nullptr;
+    HideGameHud();                                           // no list yet
+    Expect(g_hiddenCount == 0, "7 no list: nothing hidden");
+    At<Node *>(kPromptList) = &head;
+    HideGameHud();
+    HideGameHud();
+    Expect(Field(0, kInstanceFlags) == (0x20000 | kInstanceHidden), "7 live prompt hidden");
+    Expect(Field(1, kInstanceFlags) == 0x20000, "7 stale handle: the other instance is not touched");
+    Expect(g_hiddenCount == 1, "7 a second loop does not take it twice; the game's hidden prompt is not taken");
+    node[3].next = &node[4];
+    node[4].next = &head;
+    HideGameHud();
+    Expect((Field(4, kInstanceFlags) & kInstanceHidden) != 0, "7 a prompt born later is hidden");
+    Field(4, kInstanceId) = 555;                             // that one died, its slot holds another hidden instance
+    Active();
+    Playing(1, 0);
+    Leave("prompts", false);
+    Expect(Field(0, kInstanceFlags) == 0x20000, "7 leaving: prompt back, other flags kept");
+    Expect(Field(2, kInstanceFlags) == (0x20000 | kInstanceHidden), "7 leaving: the game's own hidden prompt stays hidden");
+    Expect((Field(4, kInstanceFlags) & kInstanceHidden) != 0, "7 leaving: a reused instance is not touched");
+    // more prompts than the table holds: the rest stays visible, nothing is written beyond the table
+    static unsigned char many[40][0x60];
+    static Handle hm[40];
+    static Node nm[40];
+    head.next = &nm[0];
+    for (int i = 0; i < 40; ++i) {
+        *reinterpret_cast<DWORD *>(many[i] + kInstanceId) = 1000 + i;
+        hm[i] = {many[i], 1000u + i};
+        nm[i].handle = &hm[i];
+        nm[i].next = i < 39 ? static_cast<void *>(&nm[i + 1]) : &head;
+    }
+    HideGameHud();
+    Expect(g_hiddenCount == 32, "7 table full: 32 hidden");
+    ShowGameHud();
+    int left = 0;
+    for (int i = 0; i < 40; ++i) left += (*reinterpret_cast<DWORD *>(many[i] + kInstanceFlags) & kInstanceHidden) != 0;
+    Expect(left == 0 && g_hiddenCount == 0, "7 all given back");
+    At<Node *>(kPromptList) = nullptr;
+}
+
+// 8. the engine's UI draw is a counter here; the call goes through the detour as at 0x5c5a35
+volatile int g_draws;
+
+bool Drawn() {
+    int was = g_draws;
+    UiDrawDetour();
+    return g_draws == was + 1;
+}
+
+void HudDraw() {
+    DWORD old = 0;
+    BYTE *draw = reinterpret_cast<BYTE *>(kUiDraw);
+    if (!VirtualProtect(draw, 16, PAGE_EXECUTE_READWRITE, &old)) {
+        Expect(false, "8 VirtualProtect");
+        return;
+    }
+    draw[0] = 0xff;                                          // inc dword ptr [g_draws]; ret
+    draw[1] = 0x05;
+    *reinterpret_cast<volatile int **>(draw + 2) = &g_draws;
+    draw[6] = 0xc3;
+    Playing(1, 0);
+    At<DWORD>(kDrawnFrames) = 41;
+    Expect(Drawn(), "8 photo mode off: drawn");
+    HideGameHud();
+    Expect(Drawn(), "8 a frame drawn inside the game loop: drawn");
+    At<DWORD>(kDrawnFrames) = 42;                            // the frame draw counted up
+    Expect(!Drawn(), "8 the frame after a photo-mode loop: left out");
+    At<int>(kMainState) = 2;
+    Expect(Drawn(), "8 loading screen (main state 2): drawn");
+    At<int>(kMainState) = 1;
+    ShowGameHud();
+    Expect(Drawn(), "8 after leaving: drawn");
 }
 
 }  // namespace
@@ -57,8 +155,9 @@ int main() {
     strcpy(g_logPath, "state_check.log");
     g_cfg.log = 1;
     g_cfg.pad = 0;
-    if (!Covered(0x008ab000, 0x1000) || !Covered(0x00cdc000, 0x1000) || !Covered(0x00e7e000, 0x3000)) return 2;
-    At<BYTE>(kHideUi) = 0x5a;
+    if (!Covered(0x008ab000, 0x1000) || !Covered(0x00cdc000, 0x1000) || !Covered(0x00e7e000, 0x3000) || !Covered(kPromptList, 4) ||
+        !Covered(kUiDraw, 16)) return 2;
+    At<BYTE>(0x00cdc9a0) = 0x5a;
 
     // 1. fault in the loop: the player pointer is unreadable, the camera restore (engine code) is not mapped
     Active();
@@ -112,8 +211,11 @@ int main() {
     Enter();
     Expect(!g_pm.active, "5 refused while the game is frozen");
 
-    // 6. the hide-UI byte was never touched (ExperimentalHudFlag=0)
-    Expect(At<BYTE>(kHideUi) == 0x5a, "6 hide-UI byte untouched with ExperimentalHudFlag=0");
+    // 6. the hide-UI byte was never touched
+    Expect(At<BYTE>(0x00cdc9a0) == 0x5a, "6 hide-UI byte untouched");
+
+    Prompts();
+    HudDraw();
 
     printf("%s\n", g_fails ? "FAIL" : "PASS");
     return g_fails ? 1 : 0;

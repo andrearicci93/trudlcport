@@ -27,6 +27,7 @@ Xbox -> PC: BE->LE; vertex element types 2 float3, 3 float4, 4 D3DCOLOR, 1 float
  per batch, vertices of a sub-batch kept in their original relative order).
 """
 import struct, sys, os, pickle, hashlib
+import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R
 from mesh_tr8 import Mesh, SEM, H, tail_u16
@@ -99,10 +100,13 @@ def parse(d, endian, reloc_blob):
 # ------------------------------------------------------------------------------------------------ helpers
 def _sw32_block(src, endian_in, endian_out):
     if endian_in == endian_out: return bytearray(src)
-    out = bytearray(len(src))
-    for o in range(0, len(src) - 3, 4): out[o:o + 4] = src[o:o + 4][::-1]
-    out[len(src) & ~3:] = src[len(src) & ~3:]
-    return out
+    n = len(src) // 4
+    return bytearray(np.frombuffer(src, dtype='>u4', count=n).astype('<u4').tobytes() + bytes(src[4 * n:])) if n else bytearray(src)
+
+def _rows(vd, n, st, *offs):
+    """the vertex data as [n, st] bytes, or None when a 4-byte field at one of offs does not lie inside it"""
+    if not n or len(vd) != n * st or any(o + 4 > st for o in offs): return None
+    return np.frombuffer(vd, dtype=np.uint8).reshape(n, st)
 
 def _elems(vf):
     return {s: (o, t) for s, o, t, _ in vf['elems']}
@@ -115,6 +119,10 @@ def batch_bones(M, b):
     st = b['vf']['stride']; vd = b['vdata']; io = el[SEM_IDX][0]
     used = set()
     wo = el[SEM_W][0] if SEM_W in el else None
+    a = _rows(vd, b['numVerts'], st, io, io if wo is None else wo)
+    if a is not None:
+        i = a[:, io:io + 4]
+        return np.unique(i if wo is None else i[a[:, wo:wo + 4] != 0]).tolist()
     for v in range(b['numVerts']):
         idx = vd[v * st + io:v * st + io + 4]
         if wo is not None:
@@ -168,6 +176,21 @@ def convert_vertices(b, vmap, palette):
     vf = b['vf']; st = vf['stride']; vd = b['vdata']
     L = dec3n_lut()
     lut = {g: i for i, g in enumerate(palette)} if palette else {}
+    a = _rows(vd, len(vd) // st if st else 0, st, *[eo for s, eo, t, _ in vf['elems']])
+    if a is not None and vmap and 0 <= min(vmap) and max(vmap) < len(a):        # all vertices at once
+        src = a if len(vmap) == len(a) and vmap == list(range(len(a))) else a[np.asarray(vmap)]
+        w = st // 4 * 4; res = np.zeros_like(src)
+        res[:, :w] = src[:, :w].reshape(-1, 4)[:, ::-1].reshape(-1, w)
+        Ln = np.array(L, dtype=np.uint8); pal = np.array([lut.get(i, 0) for i in range(256)], dtype=np.uint8)
+        for s, eo, t, _ in vf['elems']:
+            q = src[:, eo:eo + 4]
+            if t == 0x13: res[:, eo:eo + 4] = q[:, [1, 0, 3, 2]]
+            elif t == 0x11:
+                x = np.ascontiguousarray(q).view('>u4')[:, 0]
+                res[:, eo:eo + 4] = np.stack([Ln[x >> 20 & 0x3ff], Ln[x >> 10 & 0x3ff], Ln[x & 0x3ff], np.full(len(x), 127, dtype=np.uint8)], 1)
+            elif t == 0x12: res[:, eo:eo + 4] = q[:, [1, 2, 3, 0]]
+            elif t == 8: res[:, eo:eo + 4] = pal[q[:, [1, 2, 3, 0]]]
+        return res.tobytes()
     out = bytearray(st * len(vmap))
     ops = []
     covered = bytearray(st)

@@ -9,6 +9,7 @@ Common rules (all types):
 Per-type field layouts: see the conv_* functions and NOTES.md "Generic converter".
 """
 import struct, sys, os, json
+import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R
 W = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'work', 'generic')
@@ -41,10 +42,12 @@ def sw16(b, out, o):
 
 def base_swap32(x):
     """swap every aligned 32-bit word, keep trailing bytes."""
-    out = bytearray(x)
-    n = len(x) // 4 * 4
-    out[:n] = b''.join(x[i:i + 4][::-1] for i in range(0, n, 4)) if n else b''
-    return out
+    n = len(x) // 4
+    return bytearray(np.frombuffer(x, dtype='>u4', count=n).astype('<u4').tobytes() + x[4 * n:]) if n else bytearray(x)
+
+def same_ids(t, v):
+    """the ids mapper that keeps every Xbox id (scripts/install_dlc.py)"""
+    return v
 
 def apply_relocs(x, out, rel, ids):
     for o in rel.pointer_offsets():
@@ -113,6 +116,9 @@ def conv_anim(x, rel, ids, sid):
 CONV = {11: conv_obj, 2: conv_anim}
 
 def convert(xdata, sec_type, xreloc, ids, sec_id=None):
+    if ids is same_ids and sec_type != 2:                 # then every rule of conv_default / conv_obj is a 32-bit swap
+        r = R.swap_blob(xreloc)
+        if R.aligned_fields(xreloc, len(xdata)): return bytes(base_swap32(xdata)), r
     rel = R.parse(xreloc, 'be')
     f = CONV.get(sec_type, conv_default)
     return bytes(f(xdata, rel, ids, sec_id)), R.write(rel, 'le')

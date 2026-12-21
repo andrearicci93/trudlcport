@@ -17,6 +17,7 @@ Layout (verified on base pairs; H = u32 at section+0, offsets below are relative
  vertex element types seen: 2 float3, 0x0A 4 x s16, 0x13 2 x s16, 0x04 D3DCOLOR (u32)
 """
 import struct, sys, os, pickle
+import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R
 W = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'work', 'render')
@@ -61,9 +62,12 @@ def convert(xd, xreloc, ids=None, stats=None):
     """ids(type, xid) -> pc id (optional). Returns (pc_data, pc_reloc)."""
     rel = R.parse(xreloc, 'be')
     T = parse(xd, '>'); H = T['H']
-    out = bytearray(len(xd))
-    for o in range(0, len(xd) - 3, 4): out[o:o + 4] = xd[o:o + 4][::-1]
+    nw = len(xd) // 4
+    out = bytearray(np.frombuffer(xd, dtype='>u4', count=nw).astype('<u4').tobytes() + bytes(len(xd) - 4 * nw))
+    X = np.frombuffer(xd, dtype=np.uint8)
     def s16(o, n):
+        if n > 8 and 0 <= o and o + 2 * n <= len(xd):
+            out[o:o + 2 * n] = X[o:o + 2 * n].reshape(-1, 2)[:, ::-1].tobytes(); return
         for k in range(n): out[o + 2 * k:o + 2 * k + 2] = xd[o + 2 * k:o + 2 * k + 2][::-1]
     def cp(o, n): out[o:o + n] = xd[o:o + n]
     ym = yhash_map()
@@ -105,6 +109,12 @@ def convert(xd, xreloc, ids=None, stats=None):
         if vf is None: continue
         base = H + voff; st = vf['stride']
         for sem, eo, typ, _p in vf['elems']:
+            nb = {0x0A: 8, 0x13: 4}.get(typ, 0)
+            if stats is None and not nb: continue
+            if nb and nv and eo + nb <= st and base >= 0 and base + nv * st <= len(xd):          # all vertices at once
+                w = np.frombuffer(out, dtype=np.uint8)[base:base + nv * st].reshape(nv, st)
+                w[:, eo:eo + nb] = X[base:base + nv * st].reshape(nv, st)[:, eo:eo + nb].reshape(nv, -1, 2)[:, :, ::-1].reshape(nv, nb)
+                del w; continue
             for v in range(nv):
                 a = base + v * st + eo
                 if typ in (0x0A,): s16(a, 4)

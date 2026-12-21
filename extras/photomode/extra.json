@@ -2,8 +2,8 @@
  "id": "photomode",
  "name": "TruPhotoMode",
  "title": "Photo mode",
- "description": "Freezes the game and moves a free camera with keyboard, mouse or pad: F10 or L3 + R3. The game's HUD and button prompts are hidden. A panel in the look of the game's menus sets time, field of view, roll and speed; F6 (pad A) saves a PNG without the panel. Off by default.",
- "version": "0.3.4",
+ "description": "Freezes the game and moves a free camera with keyboard, mouse or pad: F10 or L3 + R3. The game's HUD is hidden. A panel in the look of the game's menus sets time, field of view, roll, depth of field and speed; F6 (pad A) saves a PNG without the panel. Off by default.",
+ "version": "0.4",
  "category": "enhancement",
  "authors": [
   {
@@ -87,6 +87,12 @@
    "core": "exe chain stage 52 (c2b13f5f) and + #163 (d5546057)",
    "level": "offline",
    "note": "0.3.4 (WASD and down / up in the hint bar, HudKey removed): 73 sites PASS on both; ui_check, render_check (both hint bars fit, a too wide one is scaled down), state_check, capture_png, engine_math, engine_camera PASS; /W4 /WX build; not run in game"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f) and + #163 (d5546057)",
+   "level": "offline",
+   "note": "0.4 (depth of field: focus, sharp range, blur): 92 sites PASS on both and on the stock Steamless exe, --selftest PASS; test/dof_check.cmd PASS (palette against the shader maths, the exe's own finish and drawable code; broken variant FAIL); state_check (case 9 new), ui_check, render_check, capture_png, engine_math, engine_camera PASS; /W4 /WX build; not run in game"
   }
  ],
  "files": [
@@ -94,7 +100,7 @@
   "TruPhotoMode.ini"
  ],
  "registry": [],
- "profile": "TruPhotoMode.ini: Enabled=0 (off by default). Three code writes: the per-frame hook at 0x5dfbe0; with HideHud=1 the call at 0x5c5a35 (the draw of the game's script screens, left out while the photo mode is on); with Screenshot=1 or Ui=1 the present hook at 0x524f20 (reads the back buffer when a screenshot is requested, then draws the photo-mode UI and, with ShotNotice=1, the flash and message of a screenshot with Direct3D 9: state block and render targets put back, a run-time GDI font texture released whenever the UI is not shown; no game asset used); everything else is calls into the engine and run-time values (freeze bit, render clock switch, time scale, player control, the hidden flag of the button prompts); entry only from plain gameplay, the pause menu / a load / a cinematic leave the photo mode, and leaving gives back only what the plugin changed. With Enabled=0 nothing is written, not even TruPhotoMode.log. PNG files go to Pictures\\Tomb Raider Underworld\\PhotoMode or ScreenshotDir. Keys avoid F2-F5, F8, F9, F11 (TRLAU-menu-hook / TruMenu) and F12 (Steam). Outfits offered = those IsUnlocked reports (outfit sites unused until a later version); DLC 2 doppelganger: no outfit switch until analysed",
+ "profile": "TruPhotoMode.ini: Enabled=0 (off by default). Code writes: the per-frame hook at 0x5dfbe0; with DepthOfField=1 the calls at 0x5da128 and 0x512fc4 (the photo mode's own values for the engine's depth-of-field effect in the main scene, only while the photo mode is on; the engine clears the effect for every scene); with HideHud=1 the call at 0x5c5a35 (the draw of the game's script screens, left out while the photo mode is on); with Screenshot=1 or Ui=1 the present hook at 0x524f20 (reads the back buffer when a screenshot is requested, then draws the photo-mode UI and, with ShotNotice=1, the flash and message of a screenshot with Direct3D 9: state block and render targets put back, a run-time GDI font texture released whenever the UI is not shown; no game asset used); everything else is calls into the engine and run-time values (freeze bit, render clock switch, time scale, player control, the hidden flag of the button prompts); entry only from plain gameplay, the pause menu / a load / a cinematic leave the photo mode, and leaving gives back only what the plugin changed. With Enabled=0 nothing is written, not even TruPhotoMode.log. PNG files go to Pictures\\Tomb Raider Underworld\\PhotoMode or ScreenshotDir. Keys avoid F2-F5, F8, F9, F11 (TRLAU-menu-hook / TruMenu) and F12 (Steam). Outfits offered = those IsUnlocked reports (outfit sites unused until a later version); DLC 2 doppelganger: no outfit switch until analysed",
  "sites": [
   {
    "va": "0x5dfbe0",
@@ -511,6 +517,164 @@
    "what": "effects draw: effects of an instance with flag 0x800 are skipped (guard)"
   },
   {
+   "va": "0x5da128",
+   "len": 5,
+   "orig": "e89323f5ff",
+   "writes": true,
+   "when": "DepthOfField=1",
+   "what": "frame draw: call 0x52c4c0 hands the scene settings to the effects -> call to the plugin, which calls it and notes the scene",
+   "calls": [
+    "0x52c4c0"
+   ]
+  },
+  {
+   "va": "0x52c569",
+   "len": 13,
+   "orig": "c705744dae0000000000ddd85e",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "that function takes no arguments (guard)"
+  },
+  {
+   "va": "0x507c03",
+   "len": 12,
+   "orig": "8bbd50fa00008bb7e4010000",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "render device +0xfa50 = the scene being drawn, +0x1e4 = its children (guard)"
+  },
+  {
+   "va": "0x507c48",
+   "len": 11,
+   "orig": "8b8d50fa0000e84db30000",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "the end of a scene takes the same field (guard)"
+  },
+  {
+   "va": "0x512fac",
+   "len": 24,
+   "orig": "8b867c0600008b88d4fd000085c9740d568d965806000052",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "effect manager = render device +0xfdd4; the scene is the second argument (guard)"
+  },
+  {
+   "va": "0x512fc4",
+   "len": 5,
+   "orig": "e8174e0000",
+   "writes": true,
+   "when": "DepthOfField=1",
+   "what": "end of a scene: call 0x517de0 queues the draws of the effects -> call to the plugin, which fills in the depth of field of the main scene and calls it",
+   "calls": [
+    "0x517de0"
+   ]
+  },
+  {
+   "va": "0x517de0",
+   "len": 74,
+   "orig": "538b5c2408568bf1803e00578b7c241474288b4e105753e874f7ffff8b4e145753e85a2600008b4e185753e8403000008b4e0c5753e856f7ffff8b4e1c5753e80c3800005f5e5bc20800",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "that function: manager byte 0 = effects on, +0x10 and +0xc = the two depth-of-field effects; ret 8 (guard)"
+  },
+  {
+   "va": "0x517570",
+   "len": 17,
+   "orig": "51568bf180be1e130000000f84ff010000",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "effect finish: draw only with byte +0x131e (guard)"
+  },
+  {
+   "va": "0x517581",
+   "len": 3,
+   "orig": "d94604",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "effect +4 = weight of the blurred copy settings (guard)"
+  },
+  {
+   "va": "0x5175a8",
+   "len": 46,
+   "orig": "8d861813000068ffffff0050e8c7b5ffffd944241483c408d91c248dbe341400008d8e100900005751e8aab6ffff",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "tint +0x1318 and curves +0x910 are filled up to weight 1 (guard)"
+  },
+  {
+   "va": "0x51760d",
+   "len": 3,
+   "orig": "d9460c",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "effect +0xc = weight of the colour curves (guard)"
+  },
+  {
+   "va": "0x517674",
+   "len": 3,
+   "orig": "d94608",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "effect +8 = weight of the palette, near and far (guard)"
+  },
+  {
+   "va": "0x5172de",
+   "len": 80,
+   "orig": "d98220130000d9581456d9822413000057d958188db210090000d982141300008d782ad9581cd98210130000d958208b8a181300008948240fb68a1d130000884828807828000fb68a1c130000884829",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "drawable: near +0x1320, far +0x1324, amount +0x1314, radius +0x1310, tint +0x1318, curves +0x131d (guard)"
+  },
+  {
+   "va": "0x517399",
+   "len": 19,
+   "orig": "8db2101200008db82a120000b940000000f3a5",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "drawable: 256-byte palette from +0x1210 (guard)"
+  },
+  {
+   "va": "0x5179df",
+   "len": 14,
+   "orig": "807f2900894c24200f84a3020000",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "draw: with the palette flag the opacity follows the depth (guard)"
+  },
+  {
+   "va": "0x517a0a",
+   "len": 27,
+   "orig": "d94718d86714d9e8def1d95c241cd94714d9e0d84c241cd95c2434",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "draw: depth scale 1 / (far - near), offset -near * scale (guard)"
+  },
+  {
+   "va": "0x516e86",
+   "len": 31,
+   "orig": "a1e475ad0080b882010000000f849003000080b881010000000f8483030000",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "the game option: device manager +0x182 depth of field, +0x181 fullscreen effects (guard)"
+  },
+  {
+   "va": "0x517504",
+   "len": 6,
+   "orig": "898634150000",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "effect +0x1534 = the palette texture, made only with those options (guard)"
+  },
+  {
+   "va": "0x517230",
+   "len": 82,
+   "orig": "d9ee53568bf133dbd996101300006800090000d996141300008d4610d9962013000053d99e2413000050889e1e130000889e1c130000889e1d130000899e18130000e8f9ce2f0068000900008d8e10090000",
+   "writes": false,
+   "when": "DepthOfField=1",
+   "what": "the effects are cleared for every scene: nothing to put back (guard)"
+  },
+  {
    "va": "0x524f20",
    "len": 9,
    "orig": "a1e475ad0083781000",
@@ -774,6 +938,11 @@
   {
    "va": "0xad75e4",
    "what": "device manager pointer: the present skips while [+0x10] != 0 or byte [+0x15a] != 0; the render context passed to the present holds the swap chain at +0x40",
+   "level": "offline (guards above)"
+  },
+  {
+   "va": "0xa1407c",
+   "what": "render device pointer: +0xfa50 scene being drawn, +0xfdd4 effect manager (+0xc / +0x10 = depth-of-field effects); the photo mode writes the settings of the effects of the main scene just before their draw is queued",
    "level": "offline (guards above)"
   }
  ]

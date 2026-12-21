@@ -1,15 +1,16 @@
-// TruPhotoMode.asi 0.3.4 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
+// TruPhotoMode.asi 0.4 - photo mode (extra `photomode`, enhancement, issue #152). A key (or L3 + R3 on the pad)
 // freezes the game (or runs it in slow motion), takes Lara's controls away and hands the camera to the player (orbit
 // around Lara, or free flight within a radius); the same key gives everything back exactly as it was. In the photo
 // mode a capture key (or pad A) writes the next frame to a PNG file, and an on-screen panel with a hint bar
 // (TruPhotoMode_ui.h, drawn by TruPhotoMode_overlay.h) lists the settings and the controls. Written from scratch; the
 // engine facts it relies on are in extras/photomode/README.md, each site checked offline by tools/photomode_sites.py.
 //
-// Three code writes, two 5-byte jmps with a trampoline that replays the original bytes: GAMELOOP_Process (0x5dfbe0),
+// Code writes: two 5-byte jmps with a trampoline that replays the original bytes: GAMELOOP_Process (0x5dfbe0),
 // where the photo mode runs once per game loop on the game thread, and cdc::PCRenderContext::Present (0x524f20),
 // where a requested screenshot reads the finished back buffer just before the swap chain presents it and the panel is
 // drawn after that read (with Screenshot=1 or Ui=1); with HideHud=1 also the call at 0x5c5a35, which draws the
-// game's own script screens (HUD, hints, subtitles): left out while the photo mode is on. Everything else is a call into the
+// game's own script screens (HUD, hints, subtitles): left out while the photo mode is on; with DepthOfField=1 also the
+// calls at 0x5da128 and 0x512fc4, around the engine's depth-of-field effect (TruPhotoMode_dof.h). Everything else is a call into the
 // engine (camera mode, camera restore, matrix build / inverse, the euler of a matrix, the collision segment query), a
 // Direct3D 9 call on the game's own device (the UI) or a run-time flag the game itself owns (freeze bit, player
 // control byte, the stopped render clock, the hidden flag of the button prompts); the flags are put back on leaving. While the photo mode is on
@@ -29,6 +30,7 @@
 
 #include "TruPhotoMode_sites.h"
 #include "TruPhotoMode_overlay.h"
+#include "TruPhotoMode_dof.h"
 
 // PNG encoder: stb_image_write (public domain or MIT, see third_party/README.md), compiled into this file only
 #pragma warning(push, 0)
@@ -45,7 +47,7 @@
 
 namespace {
 
-const char kVersion[] = "0.3.4";
+const char kVersion[] = "0.4";
 const float kPi = 3.14159265f;
 
 // engine (offline: tools/photomode_sites.py)
@@ -67,6 +69,12 @@ const DWORD kInverse = 0x0049be10;         // OrthonormalInverse3x4(Matrix *resu
 const DWORD kUiDrawCall = 0x005c5a35;      // at the end of the frame: call 0x5a4340 = draw every script screen on [0xcdc9e0]
 const DWORD kUiDraw = 0x005a4340;          // no arguments; the game skips it itself for save pictures ([0xcdc9a0])
 const DWORD kDrawnFrames = 0x00e7f0a8;     // counted up once per drawn game frame (0x5d9f9e), before the UI draw
+// depth of field (offline: tools/photomode_sites.py, 0.4)
+const DWORD kFlushCall = 0x005da128;       // frame draw: call 0x52c4c0 = the scene's effect settings go to the effects
+const DWORD kFlush = 0x0052c4c0;           // no arguments
+const DWORD kFinishCall = 0x00512fc4;      // end of a scene: call 0x517de0 = queue the effects' draws
+const DWORD kFinish = 0x00517de0;          // thiscall (effect manager, stack: list, scene), ret 8
+const DWORD kRenderDevice = 0x00a1407c;    // +0xfa50 = scene being drawn, +0xfdd4 = effect manager (0 = none)
 const DWORD kPromptList = 0x00fae134;      // button prompts in the world ("MetaIcon"): circular list, node +8 = handle
 const DWORD kInstanceObject = 0x10;        // instance fields
 const DWORD kInstanceFlags = 0x14;
@@ -101,6 +109,7 @@ const DWORD kDeviceManager = 0x00ad75e4;   // the present skips while [dm + 0x10
 const DWORD kSwapChain = 0x40;             // render context + 0x40 = IDirect3DSwapChain9 *, presented through vtable +0xc
 
 typedef void(__cdecl *GameLoopFn)(void *);
+typedef void(__fastcall *FinishFn)(BYTE *manager, void *unused, void *list, void *scene);
 typedef int(__fastcall *PresentFn)(void *self, void *unused, RECT *src, RECT *dst, HWND window);
 typedef void(__cdecl *SetModeFn)(int);
 typedef void(__fastcall *RestoreFn)(void *self, void *unused);
@@ -141,6 +150,11 @@ struct Config {
     float uiScale = 1.0f;       // UiScale: 1 = the size made for 1080 lines, scaled with the window height
     int uiKey = 'H';            // UiKey: hide / show the panel and the hint bar (pad: LB + Y)
     wchar_t uiFont[64] = L"Segoe UI";
+    int dof = 1;                // DepthOfField: the rows and the two calls; 0 = nothing of the effect is touched
+    int dofMode = pmui::kDofGame;  // DofMode at start: 0 = as in the game, 1 = off, 2 = focus set here
+    int focusLara = 1;
+    float sharpRange = 0.2f;
+    float blur = 0.6f;
 };
 
 Config g_cfg;
@@ -787,6 +801,7 @@ struct PhotoMode {
     float unit = 300;          // initial camera distance: the scale of every speed and limit
     Vec3 pos = {0, 0, 0};      // free camera position
     float entry[6];            // pitch, yaw, roll, fov, distance, lift at entry (Backspace)
+    float focus = 300;         // focus distance: Lara's depth, or fixed
     LARGE_INTEGER last;
 };
 
@@ -948,6 +963,61 @@ void ShowGameHud() {
     }
 }
 
+// Depth of field: the settings of this frame go into the engine's effect at the end of the main scene, before its draw is
+// queued (TruPhotoMode_dof.h). The main scene is the one that takes the game's effect settings (the flush in the frame
+// draw); other scenes run through the same function and are left alone. Only the frame drawn right after a loop of the
+// photo mode is changed (as for the HUD), so leaving needs nothing: the engine resets the effect with the next scene.
+bool g_dofReady;                   // both calls installed
+bool g_dofBroken;
+DWORD g_dofFrame;                  // the drawn-frame counter in the frame to come; 0 = the photo mode is off
+void *g_mainScene;
+unsigned g_dofApplied;             // frames changed, for the log
+
+void __cdecl FlushDetour() {
+    reinterpret_cast<void(__cdecl *)()>(kFlush)();
+    const BYTE *device = At<const BYTE *>(kRenderDevice);
+    g_mainScene = device ? *reinterpret_cast<void *const *>(device + 0xfa50) : nullptr;
+}
+
+BYTE *EffectOf(BYTE *manager, unsigned at) { return *reinterpret_cast<BYTE **>(manager + at); }
+
+// the game's own switches made the effect: EnableFullscreenEffects, EnableDepthOfField (their gates at 0x516e86)
+bool DofAvailable() {
+    if (!g_dofReady || g_dofBroken) return false;
+    const BYTE *device = At<const BYTE *>(kRenderDevice), *dm = At<const BYTE *>(kDeviceManager);
+    if (!device || !dm || !dm[0x181] || !dm[0x182]) return false;
+    BYTE *manager = *reinterpret_cast<BYTE *const *>(device + 0xfdd4);
+    if (!manager || !manager[0]) return false;
+    BYTE *effect = EffectOf(manager, 0xc);
+    return effect && pmdof::Field<void *>(effect, pmdof::kLookup);
+}
+
+void ApplyDof(BYTE *manager) {
+    BYTE *first = EffectOf(manager, 0xc), *second = EffectOf(manager, 0x10);  // two of them, each with its own settings
+    if (second) pmdof::Off(second);
+    if (g_cfg.dofMode == pmui::kDofOff) pmdof::Off(first);
+    else pmdof::Focus(first, g_pm.focus, g_cfg.sharpRange, g_cfg.blur * pmdof::kBlurMax);
+    if (g_dofApplied++ == 0) Log(1, "depth of field: drawn with focus %.0f, range %.2f, blur %.1f", g_pm.focus,
+                                 g_cfg.sharpRange, g_cfg.blur);
+}
+
+int DofFilter(unsigned code) {
+    Log(0, "exception 0x%08x in the depth of field: it stays as in the game for this session", code);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+void __fastcall FinishDetour(BYTE *manager, void *unused, void *list, void *scene) {
+    if (g_pm.active && g_cfg.dofMode != pmui::kDofGame && scene && scene == g_mainScene &&
+        At<DWORD>(kDrawnFrames) == g_dofFrame) {
+        __try {
+            if (DofAvailable()) ApplyDof(manager);
+        } __except (DofFilter(GetExceptionCode())) {
+            g_dofBroken = true;
+        }
+    }
+    reinterpret_cast<FinishFn>(kFinish)(manager, unused, list, scene);
+}
+
 // photo mode only from plain gameplay: the game running (not paused, not loading, no cinematic) and Lara in control
 bool Playing(const char **why) {
     int state = At<int>(kMainState);
@@ -1048,6 +1118,8 @@ void HoldWorld(bool hold) {
 // (0x5f2bda), and the view global is rebuilt every loop from the active camera, the gameplay one after the restore.
 void Leave(const char *why, bool engine) {
     g_pm.active = false;
+    if (g_dofApplied) Log(1, "depth of field: %u frames", g_dofApplied);
+    g_dofApplied = 0;
     if (engine && At<DWORD>(kActiveCamera) == kDebugCamera)
         reinterpret_cast<RestoreFn>(kRestore)(reinterpret_cast<void *>(kCameraManager), nullptr);
     if (g_pm.froze) At<DWORD>(kStreamFlags) &= ~kFreezeBit;
@@ -1118,6 +1190,12 @@ pmui::Settings UiSettings() {
     u.moveSpeed = g_cfg.moveSpeed;
     u.collision = g_cfg.collision != 0;
     u.shotScale = g_cfg.shotScale;
+    u.dof = g_cfg.dofMode;
+    u.dofAvailable = DofAvailable();
+    u.focusLara = g_cfg.focusLara != 0;
+    u.focusDistance = g_pm.focus;
+    u.sharpRange = g_cfg.sharpRange;
+    u.blur = g_cfg.blur;
     return u;
 }
 
@@ -1150,6 +1228,11 @@ void Panel(float dt, float limit) {
     g_cfg.moveSpeed = u.moveSpeed;
     g_cfg.collision = u.collision ? 1 : 0;
     g_cfg.shotScale = u.shotScale;
+    g_cfg.dofMode = u.dof;
+    g_cfg.focusLara = u.focusLara ? 1 : 0;
+    g_pm.focus = u.focusDistance;
+    g_cfg.sharpRange = u.sharpRange;
+    g_cfg.blur = u.blur;
     if (changed & pmui::kChangedCamera) SwitchCamera(limit);
     char value[24];
     pmui::RowValue(g_pm.menu.sel, u, value, sizeof(value));
@@ -1166,6 +1249,13 @@ void UpdateUi() {
     pmui::Frame frame;
     pmui::BuildFrame(frame, g_pm.menu, UiSettings(), g_pm.device, UiKeys());
     PublishUi(&frame);
+}
+
+// focus on Lara: her depth along the view, at the height the camera looked at on entry
+void FollowFocus(Vec3 lara) {
+    if (!g_cfg.focusLara) return;
+    Vec3 body = Add(lara, {0, 0, 1}, g_pm.entry[5]);
+    g_pm.focus = Clamp(Dot(Add(body, g_pm.pos, -1), Forward(g_pm.pitch, g_pm.yaw)), pmdof::kFocusMin, pmdof::kFocusMax);
 }
 
 void Control(float dt) {
@@ -1274,6 +1364,7 @@ void Control(float dt) {
         // from the last position shown (free of walls) to the new one
         g_pm.pos = g_cfg.collision ? Sweep(g_pm.pos, want) : want;
     }
+    FollowFocus(lara);
 }
 
 void Apply() {
@@ -1347,6 +1438,7 @@ void OnLoop() {
     Control(dt);
     Apply();
     if (g_cfg.hideHud) HideGameHud();
+    g_dofFrame = At<DWORD>(kDrawnFrames) + 1;
     UpdateUi();
 }
 
@@ -1389,6 +1481,14 @@ void *Hook(DWORD va, DWORD copy, void *detour) {
         return nullptr;
     }
     return tramp;
+}
+
+// an existing 5-byte call at `va` goes to `detour` instead (which calls the old target itself)
+bool Redirect(DWORD va, void *detour) {
+    BYTE call[5] = {0xe8};
+    DWORD rel = reinterpret_cast<DWORD>(detour) - (va + 5);
+    memcpy(call + 1, &rel, 4);
+    return Write(va, call, sizeof(call));
 }
 
 // the folder for the PNG files: ScreenshotDir (environment variables expanded, relative = the game folder), or
@@ -1473,6 +1573,12 @@ void Install(HMODULE self) {
     g_cfg.shotNotice = GetPrivateProfileIntA("PhotoMode", "ShotNotice", 1, ini);
     g_cfg.uiScale = Clamp(IniFloat(ini, "UiScale", g_cfg.uiScale), 0.5f, 2.0f);
     g_cfg.uiKey = GetPrivateProfileIntA("PhotoMode", "UiKey", 'H', ini) & 0xff;
+    g_cfg.dof = GetPrivateProfileIntA("PhotoMode", "DepthOfField", 1, ini);
+    g_cfg.dofMode = GetPrivateProfileIntA("PhotoMode", "DofMode", pmui::kDofGame, ini);
+    if (g_cfg.dofMode < 0 || g_cfg.dofMode >= pmui::kDofModes) g_cfg.dofMode = pmui::kDofGame;
+    g_cfg.focusLara = GetPrivateProfileIntA("PhotoMode", "FocusOnLara", 1, ini);
+    g_cfg.sharpRange = Clamp(IniFloat(ini, "SharpRange", g_cfg.sharpRange), 0.01f, 3.0f);
+    g_cfg.blur = Clamp(IniFloat(ini, "Blur", g_cfg.blur), 0.1f, 1.0f);
     if (!MultiByteToWideChar(CP_ACP, 0, ini, -1, g_iniW, MAX_PATH)) g_iniW[0] = 0;
     if (g_iniW[0]) GetPrivateProfileStringW(L"PhotoMode", L"UiFont", L"Segoe UI", g_cfg.uiFont, 64, g_iniW);
     Log(0, "TruPhotoMode %s - ToggleKey 0x%02x Screenshot %d CaptureKey 0x%02x Pad %d PadToggle 0x%04x HideHud %d "
@@ -1484,8 +1590,16 @@ void Install(HMODULE self) {
         Log(0, "refused: TRLAU-menu-hook is loaded (it hooks the same game loop and has its own free camera)");
         return;
     }
+    bool dof = g_cfg.dof != 0;
     for (const GuardSite &s : kGuardSites) {
         if (s.outfits) continue;                          // outfits come with a later version
+        if (s.dof) {  // other bytes there (another plugin): the photo mode works, without its own depth of field
+            if (dof && (!Readable(s.va, s.len) || memcmp(reinterpret_cast<const void *>(s.va), s.orig, s.len) != 0)) {
+                Log(0, "no depth of field: bytes at 0x%08lx differ (%s)", s.va, s.what);
+                dof = false;
+            }
+            continue;
+        }
         if (s.present && !g_cfg.screenshot && !g_cfg.ui) continue;  // the present sites: Screenshot=1 or Ui=1
         if (s.hud && !g_cfg.hideHud) continue;                      // the HUD and prompt sites: HideHud=1
         if (!Readable(s.va, s.len) || memcmp(reinterpret_cast<const void *>(s.va), s.orig, s.len) != 0) {
@@ -1503,11 +1617,13 @@ void Install(HMODULE self) {
         if (!g_present) Log(0, "no screenshots and no UI: could not install the present hook (%lu)", GetLastError());
     }
     if (g_cfg.hideHud) {
-        DWORD rel = reinterpret_cast<DWORD>(&UiDrawDetour) - (kUiDrawCall + 5);
-        BYTE call[5] = {0xe8};
-        memcpy(call + 1, &rel, 4);
-        if (!Write(kUiDrawCall, call, sizeof(call)))
+        if (!Redirect(kUiDrawCall, reinterpret_cast<void *>(&UiDrawDetour)))
             Log(0, "the game's HUD stays: could not write the call at 0x%08lx (%lu)", kUiDrawCall, GetLastError());
+    }
+    if (dof) {
+        g_dofReady = Redirect(kFlushCall, reinterpret_cast<void *>(&FlushDetour)) &&
+                     Redirect(kFinishCall, reinterpret_cast<void *>(&FinishDetour));
+        if (!g_dofReady) Log(0, "no depth of field: could not write its calls (%lu)", GetLastError());
     }
     Log(0, "installed: press 0x%02x in game", g_cfg.toggleKey);
 }

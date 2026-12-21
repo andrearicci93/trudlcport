@@ -155,6 +155,58 @@ SITES = [
     (0x548c20, 13, False, 'HideHud=1', 'effects draw: effects of an instance with flag 0x800 are skipped (guard)',
      ['test dword ptr [ecx + 0x14], 0x800', 'jne 0x548cba']),
 
+    # depth of field (0.4): the settings go into the engine's own effect at the end of the main scene. The prologues of
+    # 0x517d60, 0x516e70 and 0x5177e0 and the radius scale at 0x517559 belong to the extra `dof` and are not guarded here
+    (0x5da128, 5, True, 'DepthOfField=1',
+     'frame draw: call 0x52c4c0 hands the scene settings to the effects -> call to the plugin, which calls it and notes '
+     'the scene',
+     ['call 0x52c4c0']),
+    (0x52c569, 13, False, 'DepthOfField=1', 'that function takes no arguments (guard)',
+     ['mov dword ptr [0xae4d74], 0', 'fstp st(0)', 'pop esi']),
+    (0x507c03, 12, False, 'DepthOfField=1', 'render device +0xfa50 = the scene being drawn, +0x1e4 = its children (guard)',
+     ['mov edi, dword ptr [ebp + 0xfa50]', 'mov esi, dword ptr [edi + 0x1e4]']),
+    (0x507c48, 11, False, 'DepthOfField=1', 'the end of a scene takes the same field (guard)',
+     ['mov ecx, dword ptr [ebp + 0xfa50]', 'call 0x512fa0']),
+    (0x512fac, 24, False, 'DepthOfField=1', 'effect manager = render device +0xfdd4; the scene is the second argument (guard)',
+     ['mov ecx, dword ptr [eax + 0xfdd4]', 'test ecx, ecx', 'push esi', 'lea edx, [esi + 0x658]', 'push edx']),
+    (0x512fc4, 5, True, 'DepthOfField=1',
+     'end of a scene: call 0x517de0 queues the draws of the effects -> call to the plugin, which fills in the depth of '
+     'field of the main scene and calls it',
+     ['call 0x517de0']),
+    (0x517de0, 74, False, 'DepthOfField=1',
+     'that function: manager byte 0 = effects on, +0x10 and +0xc = the two depth-of-field effects; ret 8 (guard)',
+     ['cmp byte ptr [esi], 0', 'mov ecx, dword ptr [esi + 0x10]', 'call 0x517570', 'mov ecx, dword ptr [esi + 0xc]',
+      'call 0x517570', 'ret 8']),
+    (0x517570, 17, False, 'DepthOfField=1', 'effect finish: draw only with byte +0x131e (guard)',
+     ['cmp byte ptr [esi + 0x131e], 0', 'je 0x517780']),
+    (0x517581, 3, False, 'DepthOfField=1', 'effect +4 = weight of the blurred copy settings (guard)',
+     ['fld dword ptr [esi + 4]']),
+    (0x5175a8, 46, False, 'DepthOfField=1', 'tint +0x1318 and curves +0x910 are filled up to weight 1 (guard)',
+     ['lea eax, [esi + 0x1318]', 'push 0xffffff', 'lea ecx, [esi + 0x910]', 'call 0x512c80']),
+    (0x51760d, 3, False, 'DepthOfField=1', 'effect +0xc = weight of the colour curves (guard)',
+     ['fld dword ptr [esi + 0xc]']),
+    (0x517674, 3, False, 'DepthOfField=1', 'effect +8 = weight of the palette, near and far (guard)',
+     ['fld dword ptr [esi + 8]']),
+    (0x5172de, 80, False, 'DepthOfField=1',
+     'drawable: near +0x1320, far +0x1324, amount +0x1314, radius +0x1310, tint +0x1318, curves +0x131d (guard)',
+     ['fld dword ptr [edx + 0x1320]', 'fld dword ptr [edx + 0x1324]', 'fld dword ptr [edx + 0x1314]',
+      'fld dword ptr [edx + 0x1310]', 'mov ecx, dword ptr [edx + 0x1318]', 'movzx ecx, byte ptr [edx + 0x131d]',
+      'movzx ecx, byte ptr [edx + 0x131c]']),
+    (0x517399, 19, False, 'DepthOfField=1', 'drawable: 256-byte palette from +0x1210 (guard)',
+     ['lea esi, [edx + 0x1210]', 'mov ecx, 0x40', 'rep movsd']),
+    (0x5179df, 14, False, 'DepthOfField=1', 'draw: with the palette flag the opacity follows the depth (guard)',
+     ['cmp byte ptr [edi + 0x29], 0', 'je 0x517c90']),
+    (0x517a0a, 27, False, 'DepthOfField=1', 'draw: depth scale 1 / (far - near), offset -near * scale (guard)',
+     ['fld dword ptr [edi + 0x18]', 'fsub dword ptr [edi + 0x14]', 'fdivrp st(1)', 'fchs', 'fmul']),
+    (0x516e86, 31, False, 'DepthOfField=1',
+     'the game option: device manager +0x182 depth of field, +0x181 fullscreen effects (guard)',
+     ['mov eax, dword ptr [0xad75e4]', 'cmp byte ptr [eax + 0x182], 0', 'cmp byte ptr [eax + 0x181], 0']),
+    (0x517504, 6, False, 'DepthOfField=1', 'effect +0x1534 = the palette texture, made only with those options (guard)',
+     ['mov dword ptr [esi + 0x1534], eax']),
+    (0x517230, 82, False, 'DepthOfField=1', 'the effects are cleared for every scene: nothing to put back (guard)',
+     ['fst dword ptr [esi + 0x1310]', 'fst dword ptr [esi + 0x1314]', 'mov byte ptr [esi + 0x131e], bl',
+      'lea ecx, [esi + 0x910]']),
+
     # screenshots (0.2) and the UI (0.3): cdc::PCRenderContext::Present, reached through the vtable slot 0x84b864 (no
     # direct caller)
     (0x524f20, 9, True, 'Screenshot=1 or Ui=1',
@@ -275,6 +327,9 @@ RUNTIME = [
     {'va': '0xad75e4', 'what': 'device manager pointer: the present skips while [+0x10] != 0 or byte [+0x15a] != 0; '
                                'the render context passed to the present holds the swap chain at +0x40',
      'level': 'offline (guards above)'},
+    {'va': '0xa1407c', 'what': 'render device pointer: +0xfa50 scene being drawn, +0xfdd4 effect manager (+0xc / +0x10 = '
+                               'depth-of-field effects); the photo mode writes the settings of the effects of the main '
+                               'scene just before their draw is queued', 'level': 'offline (guards above)'},
 ]
 
 
@@ -332,7 +387,7 @@ def manifest_sites(rows):
     for (va, length, writes, when, what, _), data in rows:
         site = {'va': '%#x' % va, 'len': length, 'orig': data.hex(), 'writes': writes, 'when': when, 'what': what}
         if writes:
-            site['calls'] = [{0x5c5a35: '0x5a4340'}.get(va, '%#x' % (va + length))]
+            site['calls'] = [{0x5c5a35: '0x5a4340', 0x5da128: '0x52c4c0', 0x512fc4: '0x517de0'}.get(va, '%#x' % (va + length))]
         out.append(site)
     return out
 
@@ -340,17 +395,20 @@ def manifest_sites(rows):
 def write_header(path, rows):
     """the plugin's guard table, generated so the plugin and the manifest can never disagree"""
     lines = ['// Generated by tools/photomode_sites.py --header: do not edit. Every site the plugin checks before it',
-             '// touches anything; `writes` = the plugin overwrites the range (per-frame hook, present hook, UI draw call);',
-             '// `present` = needed only with Screenshot=1 or Ui=1 (the present hook); `hud` = only with HideHud=1.',
+             '// touches anything; `writes` = the plugin overwrites the range (per-frame hook, present hook, UI and effect calls);',
+             '// `present` = needed only with Screenshot=1 or Ui=1 (the present hook); `hud` = only with HideHud=1;',
+             '// `dof` = only with DepthOfField=1, and other bytes there switch only that off.',
              '#pragma once', '', 'struct GuardSite {', '    unsigned long va;', '    unsigned len;', '    bool writes;',
-             '    bool outfits;', '    bool present;', '    bool hud;', '    const unsigned char *orig;', '    const char *what;', '};', '']
+             '    bool outfits;', '    bool present;', '    bool hud;', '    bool dof;',
+             '    const unsigned char *orig;', '    const char *what;', '};', '']
     for (va, _, _, _, _, _), data in rows:
         lines.append('static const unsigned char kOrig_%06x[] = {%s};' % (va, ', '.join('0x%02x' % b for b in data)))
     lines += ['', 'static const GuardSite kGuardSites[] = {']
     for (va, length, writes, when, what, _), _ in rows:
-        lines.append('    {0x%08x, %d, %s, %s, %s, %s, kOrig_%06x, "%s"},' % (
+        lines.append('    {0x%08x, %d, %s, %s, %s, %s, %s, kOrig_%06x, "%s"},' % (
             va, length, 'true' if writes else 'false', 'true' if when.startswith('Outfits') else 'false',
-            'true' if 'Screenshot=1' in when else 'false', 'true' if when == 'HideHud=1' else 'false', va,
+            'true' if 'Screenshot=1' in when else 'false', 'true' if when == 'HideHud=1' else 'false',
+            'true' if when == 'DepthOfField=1' else 'false', va,
             what.replace('\\', '/').replace('"', "'")))
     lines += ['};', '']
     with open(path, 'w', encoding='utf-8', newline='\n') as handle:

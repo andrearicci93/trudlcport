@@ -13,7 +13,9 @@ namespace pmui {
 
 const float kUiPi = 3.14159265f;
 
-enum Row { kTime, kSlowMotion, kFov, kRoll, kCamera, kMoveSpeed, kCollision, kShotScale, kRows };
+enum Row { kTime, kSlowMotion, kFov, kRoll, kDof, kFocusOn, kFocusDistance, kSharpRange, kBlur, kCamera, kMoveSpeed,
+           kCollision, kShotScale, kRows };
+enum DofMode { kDofGame, kDofOff, kDofOn, kDofModes };  // as the scene has it / none / focus set here
 enum Device { kKeyboard, kPad };
 
 // what the panel shows and changes; the plugin fills it from its own state and takes it back after Navigate
@@ -27,6 +29,12 @@ struct Settings {
     float moveSpeed = 1.0f;    // initial camera distances per second
     bool collision = true;
     float shotScale = 1.0f;
+    int dof = kDofGame;
+    bool dofAvailable = true;  // the game made the effect (its own depth-of-field option is on)
+    bool focusLara = true;     // focus follows Lara, else it stays at focusDistance
+    float focusDistance = 300; // from the camera along the view, game units
+    float sharpRange = 0.2f;   // sharp in front of and behind the focus, in focus distances
+    float blur = 0.6f;         // 0 .. 1 of the strongest blur
 };
 
 // limits (the FOV range is the one the camera controls clamp to)
@@ -35,6 +43,9 @@ const float kSlowMin = 0.05f, kSlowMax = 1.0f, kSlowStep = 0.05f;
 const float kDegree = kUiPi / 180;
 const float kMoveSteps[] = {0.1f, 0.2f, 0.35f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f};
 const float kShotSteps[] = {0.25f, 0.5f, 0.75f, 1.0f};
+const float kFocusMin = 20, kFocusMax = 20000, kFocusStep = 0.05f;  // 5 % of the distance a step
+const float kRangeSteps[] = {0.02f, 0.05f, 0.1f, 0.15f, 0.2f, 0.3f, 0.4f, 0.6f, 0.8f, 1.0f, 1.5f, 2.0f, 3.0f};
+const float kBlurStep = 0.1f;
 
 inline float UiClamp(float v, float lo, float hi) {
 #ifdef TRU_UI_BREAK_CLAMP
@@ -94,6 +105,13 @@ inline unsigned Navigate(Menu &m, Settings &s, int dy, int dx) {
     }
     if (!dx) return changed;
     int dir = dx > 0 ? 1 : -1;
+    if (m.sel >= kDof && m.sel <= kBlur) {
+        if (!s.dofAvailable) return changed;
+        if (m.sel != kDof && s.dof != kDofOn) {  // a focus row while the photo mode does not focus: that comes on first
+            s.dof = kDofOn;
+            return changed | kChangedValue;
+        }
+    }
     for (int n = dx > 0 ? dx : -dx; n > 0; --n) {
         switch (m.sel) {
         case kTime:
@@ -111,6 +129,28 @@ inline unsigned Navigate(Menu &m, Settings &s, int dy, int dx) {
             break;
         case kRoll:  // one degree a step, through +-180 (a full turn)
             s.roll = WrapAngle(GridStep(s.roll / kDegree, 1, dir) * kDegree);
+            changed |= kChangedValue;
+            break;
+        case kDof:
+            s.dof = ((s.dof + dir) % kDofModes + kDofModes) % kDofModes;
+            changed |= kChangedValue;
+            break;
+        case kFocusOn:
+            s.focusLara = !s.focusLara;
+            changed |= kChangedValue;
+            break;
+        case kFocusDistance:  // from where the focus is now; it no longer follows Lara
+            s.focusLara = false;
+            s.focusDistance = UiClamp(s.focusDistance * (dir > 0 ? 1 + kFocusStep : 1 / (1 + kFocusStep)), kFocusMin,
+                                      kFocusMax);
+            changed |= kChangedValue;
+            break;
+        case kSharpRange:
+            s.sharpRange = StepList(kRangeSteps, s.sharpRange, dir);
+            changed |= kChangedValue;
+            break;
+        case kBlur:
+            s.blur = UiClamp(GridStep(s.blur, kBlurStep, dir), kBlurStep, 1);
             changed |= kChangedValue;
             break;
         case kCamera:
@@ -135,14 +175,35 @@ inline unsigned Navigate(Menu &m, Settings &s, int dy, int dx) {
 }
 
 inline const char *RowLabel(int row) {
-    static const char *const kLabels[kRows] = {"TIME",   "SLOW MOTION", "FIELD OF VIEW", "ROLL",
-                                               "CAMERA", "MOVE SPEED",  "COLLISION",     "SCREENSHOT SIZE"};
+    static const char *const kLabels[kRows] = {"TIME", "SLOW MOTION", "FIELD OF VIEW", "ROLL", "DEPTH OF FIELD",
+                                               "FOCUS ON", "FOCUS DISTANCE", "SHARP RANGE", "BLUR", "CAMERA",
+                                               "MOVE SPEED", "COLLISION", "SCREENSHOT SIZE"};
     return row >= 0 && row < kRows ? kLabels[row] : "";
 }
 
 // the value text of a row ('\xb0' = degree sign, Latin-1: the overlay's font covers 0x20..0x7e and 0xb0)
 inline void RowValue(int row, const Settings &s, char *out, size_t size) {
+    if (row > kDof && row <= kBlur && (!s.dofAvailable || s.dof != kDofOn)) {
+        snprintf(out, size, "-");  // no effect now
+        return;
+    }
     switch (row) {
+    case kDof:
+        snprintf(out, size, "%s", !s.dofAvailable ? "OFF IN GAME OPTIONS"
+                                  : (s.dof == kDofGame ? "AS IN GAME" : (s.dof == kDofOff ? "OFF" : "ON")));
+        break;
+    case kFocusOn:
+        snprintf(out, size, "%s", s.focusLara ? "LARA" : "FIXED DISTANCE");
+        break;
+    case kFocusDistance:
+        snprintf(out, size, "%d", static_cast<int>(s.focusDistance + 0.5f));
+        break;
+    case kSharpRange:
+        snprintf(out, size, "%d %%", static_cast<int>(s.sharpRange * 100 + 0.5f));
+        break;
+    case kBlur:
+        snprintf(out, size, "%d %%", static_cast<int>(s.blur * 100 + 0.5f));
+        break;
     case kTime:
         snprintf(out, size, "%s", s.time == 0 ? "FROZEN" : (s.time == 1 ? "SLOW MOTION" : "NORMAL"));
         break;

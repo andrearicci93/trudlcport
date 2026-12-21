@@ -4,6 +4,8 @@ Optional extra, category `enhancement` (the Xbox has no photo mode): off by defa
 Written from scratch; TRLAU-menu-hook (GPL-3) only pointed at addresses, which are re-verified here, and no code is
 taken from it.
 
+**0.4** (offline, not yet run in game): depth of field set in the panel: focus on Lara or at a distance, sharp range,
+blur (section "Depth of field (0.4)").
 Status: **0.3** (offline, not yet run in game): an on-screen panel with the settings and a hint bar with the controls
 (keyboard or pad glyphs), drawn in the present hook after the screenshot read (section "On-screen UI (0.3)").
 **0.3.4** (offline): the hint bar also shows how to move and go down / up (WASD, Q / E; pad LS, LT / RT); the key that
@@ -179,6 +181,43 @@ comes through; which font `[0x9de6d4]` holds in game is open).
 
 Not used: the game hides the cursor and re-centres it on every mouse move (`0x478f15`, section "Camera fixes"), so a
 pointer has nothing to point at. The mouse keeps look and the wheel keeps the field of view.
+
+## Depth of field (0.4)
+
+The game draws a depth of field in every scene, but the scene's data keep it faint. Measured in a running game (owner's
+log of the TruDoF probe, 2026-12-21, one scene): the blurred copy covers the picture with at most 36 % opacity, the
+opacity reaches half of that only from about 8400 units on, and the focus values span the whole view. So only the far
+background gets softer. The photo mode uses the same effect with its own values:
+
+| Row | Values | Meaning |
+|---|---|---|
+| DEPTH OF FIELD | AS IN GAME, OFF, ON | OFF IN GAME OPTIONS = the game did not make the effect (its depth-of-field or fullscreen-effects option is off) |
+| FOCUS ON | LARA, FIXED DISTANCE | on Lara the focus follows her when the camera moves |
+| FOCUS DISTANCE | 20 .. 20000 units, 5 % a step | along the view; changing it leaves Lara and starts from where the focus is |
+| SHARP RANGE | 2 .. 300 % of the focus distance | sharp in front of and behind the focus; the blur then grows over half a focus distance |
+| BLUR | 10 .. 100 % | strength; does not depend on `RadiusScale` of TruDoF |
+
+Changing one of the four lower rows while DEPTH OF FIELD is not ON switches it on first. The PNG has the effect (it is
+drawn with the scene). `DepthOfField=0` leaves the effect alone.
+
+| Fact | Level |
+|---|---|
+| Effect `PCColorDOFEffect`, two per effect manager (`+0xc`, `+0x10`): `0x517230` clears both for every scene, `0x516e70` adds the scene's records, `0x517570` queues the draw if byte `+0x131e` is set | offline (code) |
+| Draw `0x5177e0`: half-size copy of the scene, blurred, drawn over the scene; opacity of a pixel = palette`[saturate((depth - near) / (far - near))]` x amount (pixel shader in the exe, linear filter, clamp). The palette can therefore blur in front of the focus as well as behind it | offline (code, shader disassembly) |
+| The plugin fills in near = 0, far = end of the ramp, a 256-byte palette, amount 1 and the radius in the first effect and takes the blur out of the second, just before `0x517de0` queues the draws of the main scene (the scene that is current when the frame draw hands over the settings, `0x5da128`) | offline (code) |
+| The blurred copy is taken before the scene's colour curves are applied, so it gets the same curves | offline (code) |
+| Nothing is put back: the engine clears the effect for the next scene. Only the frame drawn right after a loop of the photo mode is changed | offline (`test/state_check.cmd`, case 9) |
+
+Limits: the blur is one strength mixed in by opacity, so the start of the ramp looks like a soft veil, not like a lens;
+sharp edges in front of a blurred background can have a faint halo. Both are properties of the game's effect.
+
+`test/dof_check.cmd EXE`: the palette read like the shader follows the asked curve within 0.002; the exe's own finish and
+drawable code run on the filled-in effect keeps every value, with and without colour curves; the variant that does not
+switch the effect on FAILs.
+
+In game: ON with FOCUS ON LARA: Lara sharp, the background clearly blurred, no change on Lara when orbiting; FOCUS
+DISTANCE far: Lara blurred, the background sharp; F6: the PNG looks the same; leave: the picture as before; log line
+`depth of field: drawn with focus ...`.
 
 ## Filters (design note, not implemented)
 
@@ -392,9 +431,7 @@ drawn) are gone in the photo mode and in the PNG, and both are there after leavi
 ## Next steps
 
 1. 0.3 / 0.3.1 in game (checks above); later the game's own font through the engine text API, if wanted (route table above).
-2. Manual focus on top of TruDoF (#143): the composite takes its focus range from the scene record +0x1310 / +0x1314
-   when +0x130f is set, else from the camera near / far planes (TruDoF findings); a photo-mode control would set its
-   own focus distance and strength without writing the TruDoF site. Design first.
+2. Depth of field (0.4) in game (checks in its section).
 3. Filters and frames (design note above): colour (black and white, sepia, contrast), vignette, grain, letterbox
    ratios and a rule-of-thirds grid on screen only.
 4. Outfit switch on DLC 1 / base game (only outfits `IsUnlocked` reports), restored on exit; DLC 2 doppelganger after

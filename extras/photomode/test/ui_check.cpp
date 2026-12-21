@@ -35,8 +35,8 @@ int main() {
     Menu m;
     Settings s;
 
-    // rows: wrap both ways, 8 rows
-    Expect(kRows == 8, "8 rows (time, slow motion, FOV, roll, camera, move speed, collision, screenshot size)");
+    // rows: wrap both ways, 13 rows
+    Expect(kRows == 13, "13 rows (time, slow motion, FOV, roll, 5 x depth of field, camera, speed, collision, size)");
     m.sel = 0;
     unsigned c = Navigate(m, s, -1, 0);
     Expect(m.sel == kRows - 1 && (c & kChangedRow), "up from the first row goes to the last");
@@ -125,8 +125,45 @@ int main() {
     Press(m, s, kShotScale, -1, 9);
     Expect(Near(s.shotScale, 0.25f), "screenshot size stops at 25 %");
 
-    // values as shown
+    // depth of field: three states; a focus row first switches it on, then changes its value
     char v[24];
+    s = Settings();
+    Press(m, s, kDof, 1, 1);
+    Expect(s.dof == kDofOff, "depth of field: as in game -> off");
+    Press(m, s, kDof, 1, 2);
+    Expect(s.dof == kDofGame, "depth of field: off -> on -> as in game");
+    RowValue(kBlur, s, v, sizeof(v));
+    Expect(!strcmp(v, "-"), "blur shown as - while it has no effect");
+    m.sel = kBlur;
+    c = Navigate(m, s, 0, 1);
+    Expect(s.dof == kDofOn && Near(s.blur, 0.6f) && (c & kChangedValue), "blur row: the first press switches it on");
+    Press(m, s, kBlur, 1, 1);
+    Expect(Near(s.blur, 0.7f), "blur 60 % + one step = 70 %");
+    Press(m, s, kBlur, 1, 20);
+    Expect(Near(s.blur, 1), "blur stops at 100 %");
+    Press(m, s, kBlur, -1, 20);
+    Expect(Near(s.blur, 0.1f), "blur stops at 10 %");
+    s.focusDistance = 400;
+    Press(m, s, kFocusDistance, 1, 1);
+    Expect(!s.focusLara && Near(s.focusDistance, 420, 0.01f), "focus distance: leaves Lara, 400 + 5 % = 420");
+    Press(m, s, kFocusDistance, -1, 1);
+    Expect(Near(s.focusDistance, 400, 0.01f), "focus distance: one step back = 400");
+    Press(m, s, kFocusDistance, 1, 500);
+    Expect(Near(s.focusDistance, 20000), "focus distance stops at 20000");
+    Press(m, s, kFocusDistance, -1, 500);
+    Expect(Near(s.focusDistance, 20), "focus distance stops at 20");
+    Press(m, s, kFocusOn, 1, 1);
+    Expect(s.focusLara, "focus on: fixed distance -> Lara");
+    Press(m, s, kSharpRange, 1, 1);
+    Expect(Near(s.sharpRange, 0.3f), "sharp range 20 % -> 30 %");
+    s.dofAvailable = false;
+    s.dof = kDofGame;
+    Press(m, s, kDof, 1, 1);
+    Press(m, s, kFocusOn, 1, 1);
+    RowValue(kDof, s, v, sizeof(v));
+    Expect(s.dof == kDofGame && s.focusLara && !strcmp(v, "OFF IN GAME OPTIONS"), "no effect made by the game: nothing changes");
+
+    // values as shown
     s = Settings();
     RowValue(kFov, s, v, sizeof(v));
     Expect(!strcmp(v, "45\xb0"), "FOV shown as 45 + degree sign");

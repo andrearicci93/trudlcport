@@ -9,7 +9,9 @@
 //   7. button prompts: every live prompt gets the hidden flag, a stale handle and a prompt the game hid itself are left
 //      alone, a prompt born later is found, and leaving takes the flag only from the same instances;
 //   8. the game's HUD (script UI draw) is left out only in the frame drawn right after a photo-mode loop, never in a loading
-//      screen (main state not 1), in a frame drawn inside the loop, or after leaving.
+//      screen (main state not 1), in a frame drawn inside the loop, or after leaving;
+//   9. depth of field: only the main scene's effects are changed, only in the frame after a photo-mode loop, never in the
+//      "as in game" state or after leaving, and not without the game's own options.
 // Usage: state_check.exe   (exit 0 = PASS)
 #include "../src/TruPhotoMode.cpp"
 
@@ -151,6 +153,86 @@ void HudDraw() {
     Expect(Drawn(), "8 after leaving: drawn");
 }
 
+// 9. the engine's two functions are stubs here; the calls go through the detours as at 0x5da128 and 0x512fc4
+BYTE g_device[0x10000], g_dm[0x300], g_manager[0x20], g_effects[2][pmdof::kEffectSize];
+int g_scenes[2];
+
+float Finish(int scene) {  // the main scene's settings arrive, then the scene ends; returns the first effect's amount
+    for (auto &e : g_effects) {
+        memset(e, 0, 0x1330);
+        pmdof::Field<float>(e, pmdof::kAmount) = 0.36f;  // the scene's own setting
+    }
+    *reinterpret_cast<int **>(g_device + 0xfa50) = &g_scenes[0];
+    FlushDetour();
+    FinishDetour(g_manager, nullptr, nullptr, &g_scenes[scene]);
+    return pmdof::Field<float>(g_effects[0], pmdof::kAmount);
+}
+
+float Second() { return pmdof::Field<float>(g_effects[1], pmdof::kAmount); }
+
+void DepthOfField() {
+    DWORD old = 0;
+    BYTE *flush = reinterpret_cast<BYTE *>(kFlush), *finish = reinterpret_cast<BYTE *>(kFinish);
+    if (!VirtualProtect(flush, 16, PAGE_EXECUTE_READWRITE, &old) || !VirtualProtect(finish, 16, PAGE_EXECUTE_READWRITE, &old)) {
+        Expect(false, "9 VirtualProtect");
+        return;
+    }
+    flush[0] = 0xc3;                                         // ret
+    finish[0] = 0xc2;                                        // ret 8
+    finish[1] = 8;
+    At<BYTE *>(kRenderDevice) = g_device;
+    At<BYTE *>(kDeviceManager) = g_dm;
+    *reinterpret_cast<BYTE **>(g_device + 0xfdd4) = g_manager;
+    g_manager[0] = 1;
+    *reinterpret_cast<BYTE **>(g_manager + 0xc) = g_effects[0];
+    *reinterpret_cast<BYTE **>(g_manager + 0x10) = g_effects[1];
+    for (auto &e : g_effects) {
+        pmdof::Field<float>(e, pmdof::kRadiusScale) = 2.0f;
+        pmdof::Field<BYTE *>(e, pmdof::kLookup) = g_dm;
+    }
+    g_dm[0x181] = g_dm[0x182] = 1;
+    g_dofReady = true;
+    g_pm.active = true;
+    g_pm.focus = 300;
+    At<DWORD>(kDrawnFrames) = 7;
+    g_dofFrame = 7;
+    g_cfg.dofMode = pmui::kDofGame;
+    Expect(Finish(0) == 0.36f && Second() == 0.36f, "9 as in game: untouched");
+    g_cfg.dofMode = pmui::kDofOff;
+    Expect(Finish(0) == 0 && Second() == 0, "9 off: both effects without blur");
+    g_cfg.dofMode = pmui::kDofOn;
+    Expect(Finish(0) == 1 && Second() == 0 && g_effects[0][pmdof::kActive] == 1 && g_effects[1][pmdof::kActive] == 0,
+           "9 on: the first effect is ours, the second has no blur");
+    Expect(fabsf(pmdof::Field<float>(g_effects[0], pmdof::kRadius) * 2 - 0.6f * 4) < 1e-4f,
+           "9 on: the blur does not depend on the scale TruDoF sets");
+    Expect(Finish(1) == 0.36f, "9 another scene: untouched");
+    At<DWORD>(kDrawnFrames) = 8;
+    Expect(Finish(0) == 0.36f, "9 a frame without a photo-mode loop: untouched");
+    At<DWORD>(kDrawnFrames) = 7;
+    g_pm.active = false;
+    Expect(Finish(0) == 0.36f, "9 after leaving: untouched");
+    g_pm.active = true;
+    g_dm[0x182] = 0;
+    Expect(!DofAvailable() && Finish(0) == 0.36f, "9 switched off in the game's options: untouched");
+    g_dm[0x182] = 1;
+    *reinterpret_cast<BYTE **>(g_manager + 0xc) = reinterpret_cast<BYTE *>(0x10);
+    FlushDetour();
+    FinishDetour(g_manager, nullptr, nullptr, &g_scenes[0]);
+    Expect(!DofAvailable(), "9 a fault: caught, the depth of field stays as in the game for the session");
+    g_pm.active = false;
+    // focus on Lara: her depth along the view
+    g_pm.pitch = -kPi / 2;
+    g_pm.yaw = 0;                                            // looking along +y
+    g_pm.pos = {0, 0, 50};
+    g_pm.entry[5] = 100;
+    g_cfg.focusLara = 1;
+    FollowFocus({80, 250, 0});
+    Expect(fabsf(g_pm.focus - 250) < 0.01f, "9 focus on Lara: depth along the view, not the distance");
+    g_cfg.focusLara = 0;
+    FollowFocus({0, 900, 0});
+    Expect(fabsf(g_pm.focus - 250) < 0.01f, "9 fixed focus: Lara's move changes nothing");
+}
+
 }  // namespace
 
 int main() {
@@ -158,7 +240,8 @@ int main() {
     g_cfg.log = 1;
     g_cfg.pad = 0;
     if (!Covered(0x008ab000, 0x1000) || !Covered(0x00cdc000, 0x1000) || !Covered(0x00e7e000, 0x3000) || !Covered(kRenderPause, 1) || !Covered(kPromptList, 4) ||
-        !Covered(kUiDraw, 16)) return 2;
+        !Covered(kUiDraw, 16) || !Covered(kFlush, 16) || !Covered(kFinish, 16) || !Covered(kRenderDevice, 4) ||
+        !Covered(kDeviceManager, 4)) return 2;
     At<BYTE>(0x00cdc9a0) = 0x5a;
 
     // 1. fault in the loop: the player pointer is unreadable, the camera restore (engine code) is not mapped
@@ -237,6 +320,7 @@ int main() {
 
     Prompts();
     HudDraw();
+    DepthOfField();
 
     printf("%s\n", g_fails ? "FAIL" : "PASS");
     return g_fails ? 1 : 0;

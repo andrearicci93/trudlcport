@@ -293,7 +293,9 @@ int main(int argc, char **argv) {
     g_cfg.uiScale = 1.6f;  // as narrow as 4:3 and more: the bar shrinks to fit
     Present(context);
     Save(dir, "ui_large.png", g_screen);
-    Expect(g_overlay.LastLayout().hintsRight < kW - 100, "2 a bar too wide for the window is scaled down");
+    const pmui::Layout W = g_overlay.LastLayout();
+    Expect(W.hintsRight < kW - 100, "2 a bar too wide for the window is scaled down");
+    Expect(W.panelY > 0 && W.panelY + W.panelH < W.bandY, "2 a panel too high for the window is scaled down");
     g_cfg.uiScale = 1.0f;
 
     // 3. screenshot requested: the PNG is read before the UI is drawn

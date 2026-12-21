@@ -458,22 +458,28 @@ inline void Overlay::Notice(float w, const Frame &f, float s) {
 }
 
 inline void Overlay::Panel(float w, const Frame &f, float s) {
-    const float body = 1.0f;  // the atlas is made at the body size
+    float body = 1.0f;  // the atlas is made at the body size
     const float margin = floorf(96 * s);
     // side panel (left, above the prompt band)
     Layout &L = layout_;
     L.rowH = floorf(46 * s);
     L.titleH = floorf(70 * s);
     const float pad = floorf(26 * s);
+    // the rows end above the band; at a large UiScale they get lower and their text smaller
+    const float top = floorf(margin * 0.5f), rowMax = floorf((L.bandY - 16 * s - top - L.titleH - pad) / kRows);
+    if (rowMax < L.rowH) {
+        body = rowMax / L.rowH;
+        L.rowH = rowMax;
+    }
     L.panelW = floorf(600 * s);
     L.panelH = L.titleH + kRows * L.rowH + pad;
     L.panelX = margin;
     L.panelY = floorf((L.bandY - L.panelH) * 0.55f);
-    if (L.panelY < margin * 0.5f) L.panelY = floorf(margin * 0.5f);
+    if (L.panelY < top) L.panelY = top;
     Solid(L.panelX, L.panelY, L.panelW, L.panelH, kPanel);
     Text(L.panelX + pad, L.panelY + (L.titleH - lineH_ * 1.15f) / 2, "PHOTO MODE", kTextOn, 1.15f);
     Solid(L.panelX + pad, L.panelY + L.titleH - floorf(6 * s), L.panelW - 2 * pad, s < 1 ? 1 : floorf(2 * s), kRule);
-    const float arrow = floorf(lineH_ * 0.55f);
+    const float arrow = floorf(lineH_ * 0.55f * body);
     for (int r = 0; r < kRows; ++r) {
         float y = L.panelY + L.titleH + r * L.rowH;
         L.rowY[r] = y;

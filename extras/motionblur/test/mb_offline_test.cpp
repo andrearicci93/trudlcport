@@ -2,6 +2,9 @@
 //   mb_offline_test install EXE ASI [core|guard]   map EXE at its image base, load ASI with Enabled=1 Render=1 Probe=1,
 //                                                   check the log and the patched sites; `core` / `guard` first flips one
 //                                                   byte of a core site / a render guard: the plugin must refuse that part
+//   mb_offline_test engine EXE                      the plugin's own capture, history and replay on fake engine objects,
+//                                                   with the exe mapped, its matrix / palette / extras code run for real
+//                                                   and a real D3D9 device (mb_engine_test.cpp)
 //   mb_offline_test d3d                             D3D9 pure device (as the engine creates it): state block capture and
 //                                                   apply, the plugin's shaders, INTZ depth copy, blur with no motion = copy
 // Exit 0 = every check passed.
@@ -43,7 +46,7 @@ static int MapIntoChild(const char *self, const char *exe, const char *asi, cons
     sprintf_s(cmd, "\"%s\" child \"%s\" %s", self, asi, mode[0] ? mode : "-");
     STARTUPINFOA si = {sizeof(si)};
     PROCESS_INFORMATION pi = {};
-    if (!CreateProcessA(self, cmd, nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi)) { printf("FAIL child\n"); return 1; }
+    if (!CreateProcessA(self, cmd, nullptr, nullptr, TRUE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi)) { printf("FAIL child\n"); return 1; }
     void *at = VirtualAllocEx(pi.hProcess, reinterpret_cast<void *>(base), size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     SIZE_T wrote = 0;
     const bool ok = at == reinterpret_cast<void *>(base) && WriteProcessMemory(pi.hProcess, at, img, size, &wrote) && wrote == size;
@@ -66,6 +69,8 @@ static bool HookedInto(DWORD va, HMODULE m) {
                                                                                  reinterpret_cast<const IMAGE_DOS_HEADER *>(m)->e_lfanew);
     return to >= reinterpret_cast<DWORD>(m) && to < reinterpret_cast<DWORD>(m) + nt->OptionalHeader.SizeOfImage;
 }
+
+int EngineTest();                      // mb_engine_test.cpp
 
 static int Install(const char *asi, const char *mode) {
     Expect(*reinterpret_cast<const WORD *>(0x400000) == IMAGE_DOS_SIGNATURE, "exe image present at 0x400000");
@@ -118,7 +123,7 @@ static int Install(const char *asi, const char *mode) {
             got = 0;
             memset(text, 0, sizeof(text));
             if (f != INVALID_HANDLE_VALUE) { ReadFile(f, text, sizeof(text) - 1, &got, nullptr); CloseHandle(f); }
-            const char *r600 = strstr(text, " R 600 frames: rigid batches captured 0, drawn 0");
+            const char *r600 = strstr(text, " R 600 frames: batches captured 0 (skinned 0), drawn 0");
             if (r600) printf("     %.*s\n", static_cast<int>(strcspn(r600, "\r\n")), r600 + 1);
             Expect(r600 != nullptr, "600 calls of the list 0x400 hook -> one summary line, nothing captured, nothing drawn");
         }
@@ -162,9 +167,9 @@ static int D3D() {
     IDirect3DVertexShader9 *vsR = nullptr, *vsC = nullptr; IDirect3DPixelShader9 *psB = nullptr, *psC = nullptr, *psP = nullptr;
     IDirect3DVertexShader9 *vsW = nullptr;
     Expect(SUCCEEDED(dev->CreateVertexShader(g_vs_mb_rigid, &vsR)), "runtime accepts vs_mb_rigid");
-    Expect(SUCCEEDED(dev->CreateVertexShader(g_vs_mb_w4, &vsW)), "runtime accepts vs_mb_w4 (skinned, not used by 0.2)");
+    Expect(SUCCEEDED(dev->CreateVertexShader(g_vs_mb_w4, &vsW)), "runtime accepts vs_mb_w4 (skinned)");
     if (vsW) { vsW->Release(); vsW = nullptr; }
-    Expect(SUCCEEDED(dev->CreateVertexShader(g_vs_mb_w1, &vsW)), "runtime accepts vs_mb_w1 (skinned, not used by 0.2)");
+    Expect(SUCCEEDED(dev->CreateVertexShader(g_vs_mb_w1, &vsW)), "runtime accepts vs_mb_w1 (skinned, 1 weight)");
     if (vsW) vsW->Release();
     if (!vsR) return 1;                                                                   // nothing below can be drawn
     Expect(SUCCEEDED(dev->CreateVertexShader(g_vs_mb_copy, &vsC)), "runtime accepts vs_mb_copy");
@@ -236,7 +241,7 @@ static int D3D() {
     for (DWORD s = 0; s < 2; ++s) { dev->SetSamplerState(s, D3DSAMP_MINFILTER, D3DTEXF_POINT); dev->SetSamplerState(s, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
         dev->SetSamplerState(s, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP); dev->SetSamplerState(s, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP); }
     const float id[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-    const float s8[4] = {1, 0, 0, 0};
+    const float s8[4] = {1, 0, 1.0f / 32512.0f, 0};
     dev->SetVertexShaderConstantF(0, id, 4); dev->SetVertexShaderConstantF(4, id, 4); dev->SetVertexShaderConstantF(8, s8, 1);
     dev->SetVertexShaderConstantF(11, id, 4); dev->SetVertexShaderConstantF(15, id, 4);
     const float ps[12] = {1.0f / W, 1.0f / H, 0, 0, W / 32.0f, -(H / 32.0f), 0, 0, 0, 0, 0, 0};
@@ -293,8 +298,10 @@ static int D3D() {
 
 int main(int argc, char **argv) {
     if (argc >= 4 && !strcmp(argv[1], "install")) return MapIntoChild(argv[0], argv[2], argv[3], argc > 4 ? argv[4] : "");
+    if (argc >= 3 && !strcmp(argv[1], "engine")) return MapIntoChild(argv[0], argv[2], "-", "engine");
+    if (argc >= 4 && !strcmp(argv[1], "child") && !strcmp(argv[3], "engine")) return EngineTest();
     if (argc >= 4 && !strcmp(argv[1], "child")) return Install(argv[2], strcmp(argv[3], "-") ? argv[3] : "");
     if (argc >= 2 && !strcmp(argv[1], "d3d")) return D3D();
-    printf("usage: mb_offline_test install EXE ASI [core|guard] | d3d\n");
+    printf("usage: mb_offline_test install EXE ASI [core|guard] | engine EXE | d3d\n");
     return 2;
 }

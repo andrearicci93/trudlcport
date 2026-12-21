@@ -7,24 +7,28 @@ Xbox shaders offline; `TruMotionBlurShaders.h` is generated from it).
 
 ## State
 
-**0.2 draws the blur on rigid objects only**: flagged objects whose model is not skinned (weapons, PDA / binoculars /
-flashlight, motorcycle). Lara, enemies, the doppelganger and the thralls are skinned: 0.2 counts them (`skinned` in the
-log) and leaves them as they are.
+**0.3 draws the blur on every flagged object**: Lara, enemies, the doppelganger, thralls, weapons and gadgets. 0.2 only
+handled rigid models and therefore drew nothing: in the game every flagged object, weapons included, is skinned (in game,
+2026-12-21: 0 rigid batches, 3.3 million skinned ones skipped). 0.3 has passed the offline checks below; it has not run in
+the game yet.
 
 How it works (details in the source header and `docs/ENGINE.md` 17.5):
 
 1. The PC passes the Xbox gate to `SetMotionBlur` (object flag bit 7, script switch, no active sequence).
-2. After the engine draws a flagged rigid batch in the opaque pass (0x200) of the main scene, the plugin records that
-   draw from the engine's own objects (vertex declaration, streams, index buffer, draw arguments) with its World and
-   ViewProject matrices.
+2. After the engine draws a flagged batch in the opaque pass (0x200) of the main scene, the plugin records that draw from
+   the engine's own objects (vertex declaration, streams, index buffer, draw arguments, bone matrices, camera).
 3. Where the Xbox draws its pass 0x10 (right before scene list 0x400) the plugin copies the colour target, copies the
    INTZ depth into an R32F texture and draws the recorded batches again with the motion-blur shaders: vertices on the
-   trailing side are pulled back to where the object was one frame ago, and the pixel shader averages 16 taps along the
-   motion, skipping taps hidden behind nearer geometry. A D3D state block restores every device state afterwards.
+   trailing side are pulled back to where the object was, and the pixel shader averages 16 taps along the motion, skipping
+   taps hidden behind nearer geometry. A D3D state block restores every device state afterwards.
 
-The trail covers the motion of one frame, at most 1/30 s (`MotionBlurStrength = min(1, 1 / (30 dt))` as on the
-Xbox): strength 1 at 30 fps and above. At 60 fps one frame is 1/60 s, so the trail is half as long in time as on the
-Xbox at 30 fps; `StrengthScale=2` stretches it to 1/30 s (the strength is capped at 2).
+Current and previous bone matrices of a 42-bone batch do not fit into the 256 vertex shader constants together, so the
+previous ones come from a float vertex texture (one row per batch; the Xbox shader fetches its palette as well). The pass
+switches itself off, with a log line, if the graphics driver has no float vertex textures.
+
+**Length of the trail.** The Xbox runs at 30 fps and blurs over one frame, at most 1/30 s. One frame at 160 fps is only
+1/160 s, so 0.3 keeps the matrices of the last frames and blurs over 1/30 s at every frame rate (`StrengthScale=1.0`;
+2.0 = 1/15 s). A camera cut, a teleport or a frame without the object starts a new history, so nothing smears across a cut.
 
 ## Install (test machine)
 
@@ -33,29 +37,24 @@ Xbox at 30 fps; `StrengthScale=2` stretches it to 1/30 s (the strength is capped
 3. In the ini: `Enabled=1` (the pass is on with `Render=1`, the default). `Probe=1` adds the 0.1 probe lines.
 4. Remove both files to uninstall.
 
-## In-game test of 0.2
+## In-game test of 0.3
 
-Play a few minutes with a weapon drawn, ideally:
-
-- Lara running and jumping with pistols out, then aiming and turning the camera fast (weapons in her hands);
-- a scene with the motorcycle (if reachable), or the PDA / binoculars;
-- a fight, and a cutscene (the Xbox gate switches the blur off while a sequence object is active).
-
-What to look for on screen: a short smear behind the **weapons** (and gadgets / motorcycle) when they move fast across
-the screen, in the direction they came from; nothing when they stand still; no smear on Lara's body (skinned, not in
-0.2); no flicker, black or coloured blocks, holes in the scene, or changes elsewhere in the picture. A quick A/B:
-`Render=0` in the ini must give the old picture.
+1. `Show=1` in the ini first: every flagged object is painted (blue = drawn by the pass, red / green = sideways / up-down
+   motion). Lara must be coloured over her whole body. The rest of the picture must be unchanged.
+2. `Show=0`: run, jump, roll, fight, turn the camera fast. Arms, legs and weapons leave a soft trail in the direction they
+   came from; standing still changes nothing. No flicker, blocks, holes, or trails across the screen after a camera cut.
+3. `StrengthScale=2.0` and `Render=0` for comparison. These three settings are read again every few seconds: edit and save
+   the ini while the game runs.
 
 What to send: `TruMotionBlur.log`. The lines to look at:
 
 | Line | Expected |
 |---|---|
-| `TruMotionBlur 0.2 ...` then `patched 7 sites (14 render guards checked); pass armed` | the pass is armed (8 with `Probe=1`). `pass off` + a `render guard ... differs` line = the exe is not the one the sites were taken from |
-| `T3 formats at list 0x400: depth-stencil fmt 1515474505 (INTZ = 1515474505) ...` | the depth the blur samples is INTZ (as seen with 0.1) |
+| `TruMotionBlur 0.3 ...` then `patched 7 sites (18 render guards checked); pass armed` | the pass is armed (8 sites with `Probe=1`). `pass off` + a `render guard ... differs` line = the exe is not the one the sites were taken from |
+| `R vertex format ...: position type 2, normal 7, weights 8, indices 8 -> skinned` | one line per vertex format; `skipped (normal type)` = a format the blur does not know |
 | `R resources: colour copy WxH format 21, depth copy R32F yes` | the copies exist (once per resolution or device reset) |
-| `R 600 frames: rigid batches captured N, drawn N, frames with the pass F (depth test F), first sight ...; skipped: skinned S, other scenes O, vertex format V, overflow 0; last strength s, frame time t` | N > 0 while a weapon is drawn, `drawn` = `captured`, `depth test` = `frames with the pass`, `skinned` > 0 (Lara), `last strength` 1.000 at 30 fps and above |
-| `R vertex format ...: position type 2, normal type 6 -> replayed` / `skipped` | only with `Probe=1` or when a format is skipped: the formats the rigid batches use |
-| `R error: ...` or `R capture faulted` / `R replay faulted` | must not appear; if one does, the pass switched itself off: send the log |
+| `R 600 frames: batches captured N (skinned N), drawn M, frames with the pass F (depth test F), no history yet h, cuts c; skipped: ...; longest trail P px, last strength s from A ms ago, ...` | N and M > 0 and close to each other (M + h = N), `untagged` near 0, `overflow` 0, A about 33 ms |
+| `R error: ...`, `R capture faulted`, `R replay faulted` | must not appear; if one does, the pass switched itself off: send the log |
 
 Sites (all compared with the expected bytes before any write; on a mismatch nothing is patched) and the render guards
 (code whose fields the capture reads; on a mismatch the pass stays off): see `../extra.json`.
@@ -67,6 +66,7 @@ Sites (all compared with the expected bytes before any write; on a mismatch noth
     python -I tools/extras_check.py --extras <folder with motionblur> <exe>       sites and guards on an exe
     extras\motionblur\test\build_test.bat, then (from the repository root)
     build\extras\motionblur\test\mb_offline_test.exe install <exe> build\extras\motionblur\TruMotionBlur.asi [core|guard]
+    build\extras\motionblur\test\mb_offline_test.exe engine <exe>
     build\extras\motionblur\test\mb_offline_test.exe d3d
 
 `install` maps the exe into a suspended child process at its image base, loads the plugin there and checks the patched
@@ -74,14 +74,9 @@ sites, the refusal on a changed core byte (`core`) or render guard (`guard`), an
 trampolines. `d3d` creates a pure HAL device as the engine does and checks the state block, the shaders, the INTZ
 depth copy and the blur draw (no motion = the scene copy pixel for pixel; motion changes pixels).
 
-## Skinned objects (next)
-
-Most flagged objects are skinned and their palettes are large: the 0.1 probe saw up to 42 bones per batch and 4000 of
-9600 flagged batches above 40 bones (in game, 2026-12-18). The skinned VS needs the current and the previous palette
-(3 rows each), 6 registers per bone, which leaves room for 40 bones next to the 11 other registers (`vs_mb_w4`, proven
-and accepted by the D3D9 runtime) - not enough for every batch. Plan: batches up to 40 bones use that constant layout;
-larger ones keep the current rows in constants and read the previous rows from a float texture (A32B32G32R32F, 3 texels
-per bone) with `texldl` in the VS (vertex texture fetch; the Xbox VS fetches its palette too), which needs a capability
-check at start and a proof of its own. The palette of a batch is the one the engine uploads (`0x50f0e0`, VS c85,
-cached per batch: the plugin has to keep the last upload, not only watch it); the previous palette is kept per object
-and batch the same way 0.2 keeps the previous World.
+`engine` maps the exe the same way and runs the plugin's own capture, history and replay on fake engine objects with a real
+device: the engine's extras-block code (`0x4f55b0`) moves the block every frame and the plugin's tag survives; the engine's
+palette code (`0x50f0e0`) and the plugin build the same 42-bone palette; the trail has the same length from 20 to 400 fps;
+a 42-bone box drawn with the engine's skinning arithmetic is covered on every pixel (same depth), stands still without a
+changed pixel, leaves the same picture at 30 and 150 fps, and the skinned picture equals the rigid one. With the
+environment variable `MB_TEST_OUT` set to a folder the pictures are saved there.

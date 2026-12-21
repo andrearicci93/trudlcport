@@ -93,12 +93,12 @@ def conv_anim(x, rel, ids, sid):
     out[0x38:0x3a] = x[0x38:0x3a]; sw16(x, out, 0x3a)      # u8 extraChannelCount, u8, u16
     kc, = struct.unpack_from('>H', x, 0x32)
     ml, = struct.unpack_from('>I', x, 0x44)
-    pos = min(0x44 + ml, n)
+    pos = min(0x44 + ml, n); heads = []
     out[0x48:pos] = x[0x48:pos]
     ok = True
     while pos + 4 <= n:
         t, c = struct.unpack_from('>HH', x, pos)
-        sw16(x, out, pos); sw16(x, out, pos + 2)
+        heads.append(pos)
         pos += 4
         if t == 0: pos += 4 * kc
         elif t == 1: pos += 4
@@ -108,6 +108,10 @@ def conv_anim(x, rel, ids, sid):
             pos += (nb + 3) // 4 * 4 + 4 * c
         elif t >= 0x8000: pass                       # extra channel header, segment follows
         else: ok = False; break
+    if heads:                                        # the two u16 of every segment header
+        h = np.array(heads)[:, None]; o = np.frombuffer(out, dtype=np.uint8)
+        o[h + np.arange(4)] = np.frombuffer(x, dtype=np.uint8)[h + np.array([1, 0, 3, 2])]
+        del o
     ok = ok and pos == n
     ANIM_STATS['ok' if ok else 'fail'] += 1
     apply_relocs(x, out, rel, ids)

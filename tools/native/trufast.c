@@ -259,14 +259,14 @@ static i32 cpu_avx2(void) { return __builtin_cpu_supports("avx2") && __builtin_c
 
 static ALIGN32 i32 VDIFF[89][16];
 static u8 SQUEEZE[256][8];      /* lanes of the set bits of a mask, in order */
-static i32 TAILS[16];           /* sliding mask: 8 x -1, 8 x 0 */
+static i32 ABOVE[160];          /* sliding mask: 0 up to index 63, -1 from 64 */
 static i32 use_avx2;
 
 static void avx2_init(void) {
     use_avx2 = cpu_avx2();
     memcpy(VDIFF, PDIFF, sizeof(VDIFF));
     for (i32 m = 0; m < 256; ++m) { i32 n = 0; for (i32 b = 0; b < 8; ++b) if (m >> b & 1) SQUEEZE[m][n++] = (u8)b; }
-    for (i32 k = 0; k < 16; ++k) TAILS[k] = k < 8 ? -1 : 0;
+    for (i32 k = 0; k < 160; ++k) ABOVE[k] = k < 64 ? 0 : -1;
 }
 
 typedef uint32_t u32;
@@ -282,45 +282,48 @@ TGT static i32 count_le(const u32 *c, i32 n, u32 T) {
     return _mm_cvtsi128_si32(h);
 }
 
-/* order[r] = index of the r-th smallest of v[0..n-1], equal values in index order: all pairs, no branches on the data */
+/* order[r] = index of the r-th smallest of v[0..n-1], n <= 64, equal values in index order: all pairs, no branches on the
+ * data. The rank of i is the number of j with v[j] < v[i], or v[j] = v[i] and j < i. */
 TGT static void rank_order(const u32 *v, i32 n, i32 *order) {
-    ALIGN32 i32 c[72], rank[72];
+    ALIGN32 i32 rank[72]; i32 c[64];
     const __m256i flip = _mm256_set1_epi32((i32)0x80000000);
-    for (i32 i = 0; i < n; i += 8) {
-        _mm256_store_si256((__m256i *)(c + i), _mm256_xor_si256(_mm256_loadu_si256((const __m256i *)(v + i)), flip));
-        _mm256_store_si256((__m256i *)(rank + i), _mm256_setzero_si256());
-    }
-    for (i32 i = 1; i < n; ++i) {
-        __m256i ci = _mm256_set1_epi32(c[i]), a = _mm256_setzero_si256();
-        for (i32 j = 0; j < i; j += 8) {
-            __m256i gt = _mm256_cmpgt_epi32(_mm256_load_si256((__m256i *)(c + j)), ci);
-            if (i - j < 8) gt = _mm256_and_si256(gt, _mm256_loadu_si256((__m256i *)(TAILS + 8 - (i - j))));
-            _mm256_store_si256((__m256i *)(rank + j), _mm256_sub_epi32(_mm256_load_si256((__m256i *)(rank + j)), gt));
-            a = _mm256_add_epi32(a, gt);
+    for (i32 j = 0; j < n; ++j) c[j] = (i32)(v[j] ^ 0x80000000u);
+    for (i32 i = 0; i < n; i += 24) {                        /* 24 ranks at a time; +1 on the lanes above j: >= for them */
+        __m256i a = _mm256_xor_si256(_mm256_loadu_si256((const __m256i *)(v + i)), flip), ra = _mm256_setzero_si256(), rb = ra, rc = ra;
+        __m256i b = _mm256_xor_si256(_mm256_loadu_si256((const __m256i *)(v + i + 8)), flip);
+        __m256i d = _mm256_xor_si256(_mm256_loadu_si256((const __m256i *)(v + i + 16)), flip);
+        const i32 *m = ABOVE + 63 + i;
+        for (i32 j = 0; j < n; ++j, --m) {
+            __m256i x = _mm256_set1_epi32(c[j]);
+            ra = _mm256_sub_epi32(ra, _mm256_cmpgt_epi32(_mm256_sub_epi32(a, _mm256_loadu_si256((const __m256i *)m)), x));
+            rb = _mm256_sub_epi32(rb, _mm256_cmpgt_epi32(_mm256_sub_epi32(b, _mm256_loadu_si256((const __m256i *)(m + 8))), x));
+            rc = _mm256_sub_epi32(rc, _mm256_cmpgt_epi32(_mm256_sub_epi32(d, _mm256_loadu_si256((const __m256i *)(m + 16))), x));
         }
-        __m128i h = _mm_add_epi32(_mm256_castsi256_si128(a), _mm256_extracti128_si256(a, 1));
-        h = _mm_add_epi32(h, _mm_shuffle_epi32(h, 0x4e)); h = _mm_add_epi32(h, _mm_shuffle_epi32(h, 0xb1));
-        rank[i] = i + _mm_cvtsi128_si32(h);
+        _mm256_store_si256((__m256i *)(rank + i), ra); if (i + 8 < 72) _mm256_store_si256((__m256i *)(rank + i + 8), rb);
+        if (i + 16 < 72) _mm256_store_si256((__m256i *)(rank + i + 16), rc);
     }
     for (i32 i = 0; i < n; ++i) order[rank[i]] = i;
 }
 
-/* the same for many values: stable radix sort of v - base */
-static void radix_order(const u32 *v, i32 n, u32 base, u32 top, i32 *order, i32 *tmp) {
-    for (i32 i = 0; i < n; ++i) order[i] = i;
-    for (i32 sh = 0; sh < 32 && (top - base) >> sh; sh += 8) {
-        i32 h[256] = {0}, a = 0;
-        for (i32 i = 0; i < n; ++i) ++h[(v[i] - base) >> sh & 255];
-        for (i32 b = 0; b < 256; ++b) { i32 t = h[b]; h[b] = a; a += t; }
-        for (i32 i = 0; i < n; ++i) { i32 q = order[i]; tmp[h[(v[q] - base) >> sh & 255]++] = q; }
-        memcpy(order, tmp, sizeof(i32) * n);
+/* the same for many values between base and top: one stable pass into buckets of equal width, then an insertion sort */
+static void bucket_order(const u32 *v, i32 n, u32 base, u32 top, i32 *order) {
+    u8 b[WIDE * 16]; uint16_t h[257] = {0}; uint64_t mul = ((uint64_t)256 << 32) / ((uint64_t)(top - base) + 1);
+    for (i32 i = 0; i < n; ++i) { b[i] = (u8)((v[i] - base) * mul >> 32); ++h[b[i] + 1]; }
+    for (i32 i = 1; i < 256; ++i) h[i] = (uint16_t)(h[i] + h[i - 1]);
+    for (i32 i = 0; i < n; ++i) order[h[b[i]]++] = i;
+    for (i32 i = 1; i < n; ++i) {
+        i32 q = order[i], j = i; u32 k = v[q];
+        while (j > 0 && v[order[j - 1]] > k) { order[j] = order[j - 1]; --j; }
+        order[j] = q;
     }
 }
 
-/* beam_block; returns -1 when a cost does not fit in 32 bits (very loud noise): then beam_block does the block */
-TGT static i64 beam_block_avx2(const int16_t *x, u8 *out) {
+/* hint[j]: where the bound of step j lay in the last block (between the cheapest path and the first bound): only a first
+ * guess for the search of the bound, the result does not depend on it.
+ * beam_block; returns -1 when a cost does not fit in 32 bits (very loud noise): then beam_block does the block */
+TGT static i64 beam_block_avx2(const int16_t *x, u8 *out, float *hint) {
     ALIGN32 u32 c[WIDE * 16];
-    u32 cv[WIDE * 16 + 8]; i32 ci[WIDE * 16 + 8], order[WIDE * 16 + 8], tmp[WIDE * 16];
+    u32 cv[WIDE * 16 + 24]; i32 ci[WIDE * 16 + 8], order[WIDE * 16 + 8];
     i32 o1[WIDE], o2[WIDE], dl[WIDE], ix[WIDE], b1[WIDE], b2[WIDE], bd[WIDE], bi[WIDE], base[WIDE]; u32 rc[WIDE], br[WIDE];
     u8 par[64][WIDE], nib[64][WIDE];
     const __m256i lo = _mm256_set1_epi32(-32768), hi = _mm256_set1_epi32(32767), ones = _mm256_set1_epi32(-1);
@@ -329,6 +332,7 @@ TGT static i64 beam_block_avx2(const int16_t *x, u8 *out) {
     for (i32 s = 0; s < 89; ++s) { o1[s] = o2[s] = x[0]; dl[s] = 0; ix[s] = s; rc[s] = 0; }
     for (i32 j = 1; j < 64; ++j) {
         i32 keep = j < JWIDE ? WIDE : NARROW, chain = (j & 3) >= 2, n = 0, m = S * 16;
+        i32 slack = keep == NARROW ? 24 : keep + 40;            /* candidates worth sorting instead of a better bound */
         const __m256i vx = _mm256_set1_epi32(x[j]);
         __m128i tmax = _mm_setzero_si128(), tmin = _mm_set1_epi32(-1), h[4];
         for (i32 s = 0; s < S; ++s) {
@@ -359,17 +363,19 @@ TGT static i64 beam_block_avx2(const int16_t *x, u8 *out) {
         if (T == 0xffffffff) return -1;
         have = count_le(c, m, T);
         if (have < keep) return -1;
-        if (have > keep + (keep >> 2) + 8) {                        /* lower T while at least keep candidates meet it */
-            u32 bad = mn - 1, good = T;                             /* counts below / not below keep (mn = 0: wraps, see mid) */
-            for (;;) {
-                double a = (double)(u32)(bad - mn + 1) + 1.0, b = (double)(good - mn) + 1.0;
-                u32 mid = mn + (u32)_mm_cvtsd_f64(_mm_sqrt_sd(_mm_setzero_pd(), _mm_set_sd(a * b))) - 1;
-                if (mid - mn >= good - mn) mid = good - 1;
-                if ((u32)(good - mn) == 0 || (bad != mn - 1 && mid - mn <= bad - mn)) { if (good - bad <= 1) break; mid = bad + (good - bad) / 2; }
-                i32 k = count_le(c, m, mid);
-                if (k < keep) bad = mid; else { good = mid; have = k; if (k <= keep + (keep >> 2) + 8) break; }
-                if (good - bad == 1) break;
+        if (have > slack) {                        /* lower T while at least keep candidates meet it */
+            u32 bad = mn - 1, good = T;                             /* counts below / not below keep, as offsets from mn - 1 */
+            double top = (double)(T - mn) + 1.0, at = hint[j] * top;
+            for (i32 it = 0; good - bad > 1; ++it) {
+                u32 lo_ = bad - (mn - 1), hi_ = good - (mn - 1), mid = at >= (double)hi_ ? hi_ - 1 : at <= (double)lo_ ? lo_ + 1 : (u32)at;
+                i32 k = count_le(c, m, mn - 1 + mid);
+                if (k < keep) bad = mn - 1 + mid; else { good = mn - 1 + mid; have = k; if (k <= slack) break; }
+                /* next guess: the count grows about in proportion; after three guesses halve on a logarithmic scale */
+                if (it < 2) at = (double)mid * (keep + (keep >> 3)) / (k ? k : 1);
+                else at = _mm_cvtsd_f64(_mm_sqrt_sd(_mm_setzero_pd(), _mm_set_sd(((double)(bad - (mn - 1)) + 1.0) * (double)(good - (mn - 1)))));
+                if (it > 40) at = (double)(bad - (mn - 1)) + (good - bad) / 2;
             }
+            hint[j] = (float)((double)(good - (mn - 1)) / top);
             T = good;
         }
         const __m256i vT = _mm256_set1_epi32((i32)T);
@@ -381,7 +387,7 @@ TGT static i64 beam_block_avx2(const int16_t *x, u8 *out) {
             _mm256_storeu_si256((__m256i *)(ci + n), _mm256_add_epi32(_mm256_permutevar8x32_epi32(step8, sq), _mm256_set1_epi32(i)));
             n += CTZ_POPCNT(k);
         }
-        if (n <= 64) rank_order(cv, n, order); else radix_order(cv, n, mn, T, order, tmp);
+        if (n <= 64) rank_order(cv, n, order); else bucket_order(cv, n, mn, T, order);
         for (i32 q = 0; q < keep; ++q) {
             i32 o = order[q], s = ci[o] >> 4, k = ci[o] & 15, d = PDIFF[ix[s]][k];
             br[q] = cv[o] - mn; bd[q] = d; b2[q] = o1[s]; b1[q] = sat(base[s] + d); bi[q] = PNEXT[ix[s]][k];
@@ -390,6 +396,7 @@ TGT static i64 beam_block_avx2(const int16_t *x, u8 *out) {
         total += mn; S = keep;
         memcpy(o1, b1, sizeof(i32) * keep); memcpy(o2, b2, sizeof(i32) * keep); memcpy(dl, bd, sizeof(i32) * keep);
         memcpy(ix, bi, sizeof(i32) * keep); memcpy(rc, br, sizeof(i32) * keep);
+        /* STEP END */
     }
     _mm256_zeroupper();
     u8 nb[64]; i32 b = 0;
@@ -402,11 +409,11 @@ TGT static i64 beam_block_avx2(const int16_t *x, u8 *out) {
 static void avx2_init(void) {}
 #endif
 
-static i64 search_block(const int16_t *x, u8 *out) {
+static i64 search_block(const int16_t *x, u8 *out, float *hint) {
 #ifdef HAVE_AVX2_PATH
-    if (use_avx2) { i64 c = beam_block_avx2(x, out); if (c >= 0) return c; }
+    if (use_avx2) { i64 c = beam_block_avx2(x, out, hint); if (c >= 0) return c; }
 #endif
-    return beam_block(x, out);
+    (void)hint; return beam_block(x, out);
 }
 
 /* 1: the AVX2 search is in use; on = 0 / 1 switches it (for the tests), -1 only asks */
@@ -422,11 +429,12 @@ API i32 tf_avx2(i32 on) {
 /* mul_audio_nch.encode_game: x = nb whole blocks; first = 0: x[-64..-1] is the block before (warm-up of the blind
  * encoder), 1: the channel starts here. Per block the better of the beam search and the blind encode. */
 API void tf_encode_game(const int16_t *x, i64 nb, i32 first, u8 *out) {
+    float hint[64]; for (i32 j = 0; j < 64; ++j) hint[j] = 0.25f;
     i64 cost = 0; i32 have = 0; u8 last[36] = {0};           /* equal neighbour blocks (silence): searched once */
     for (i64 k = 0; k < nb; ++k, x += 64, out += 36) {
         i32 same = have && !memcmp(x, x - 64, 128);
         u8 beam[36], blind[36];
-        if (same) memcpy(beam, last, 36); else { cost = search_block(x, beam); memcpy(last, beam, 36); have = 1; }
+        if (same) memcpy(beam, last, 36); else { cost = search_block(x, beam, hint); memcpy(last, beam, 36); have = 1; }
         blind_block(x, (k == 0 && first) ? 0 : warm_index(x - 64), blind);
         memcpy(out, block_sse(blind, x) < cost ? blind : beam, 36);
     }

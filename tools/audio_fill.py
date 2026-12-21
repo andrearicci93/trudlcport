@@ -196,10 +196,9 @@ def xma_decode_many(riffs, batch=FFMPEG_BATCH):
     with tempfile.TemporaryDirectory(prefix='trudlc_xma_') as td:
         for b0 in range(0, len(riffs), batch):
             part = riffs[b0:b0 + batch]
-            cmd = [AP.FFMPEG, '-v', 'error', '-y']
-            for i, r in enumerate(part):
-                with open(os.path.join(td, '%d.xma' % i), 'wb') as f: f.write(r)
-                cmd += ['-i', '%d.xma' % i]
+            cmd = [AP.FFMPEG, '-v', 'error', '-y', '-nostdin']; o = 0
+            with open(os.path.join(td, 'all.bin'), 'wb') as f:      # one input file: half the time of one per Wave
+                for r in part: f.write(r); cmd += ['-f', 'wav', '-i', 'subfile,,start,%d,end,%d,,:all.bin' % (o, o + len(r))]; o += len(r)
             for i in range(len(part)): cmd += ['-map', '%d:a' % i, '-f', 'wav', '%d.wav' % i]
             try:
                 pr = subprocess.run(cmd, cwd=td, capture_output=True)

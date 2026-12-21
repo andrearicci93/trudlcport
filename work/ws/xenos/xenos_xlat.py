@@ -13,7 +13,7 @@ CLI
   xenos_xlat.py show   LIBID [slot]        translate lib (D/X libs from work/render/shaderlibs.pkl)
   xenos_xlat.py check                      cross-check with underworld-xenon HLSL for the captured TRU shaders
 """
-import struct, sys, os, collections, math
+import struct, sys, os, collections, functools, math
 
 SWZ = 'xyzw01__'
 
@@ -143,6 +143,11 @@ SOP = {0: 'adds', 1: 'adds_prev', 2: 'muls', 3: 'muls_prev', 4: 'muls_prev2', 5:
 
 
 def alu_decode(d0, d1, d2):
+    return dict(_alu_decode(d0, d1, d2))
+
+
+@functools.lru_cache(maxsize=1 << 14)          # a shader is walked once per pass: the same words again
+def _alu_decode(d0, d1, d2):
     f = dict(vdest=bits(d0, 0, 6), vdest_rel=bits(d0, 6, 1), absc=bits(d0, 7, 1), sdest=bits(d0, 8, 6), sdest_rel=bits(d0, 14, 1), export=bits(d0, 15, 1),
              vmask=bits(d0, 16, 4), smask=bits(d0, 20, 4), vsat=bits(d0, 24, 1), ssat=bits(d0, 25, 1), sopc=bits(d0, 26, 6),
              sw3=bits(d1, 0, 8), sw2=bits(d1, 8, 8), sw1=bits(d1, 16, 8), neg3=bits(d1, 24, 1), neg2=bits(d1, 25, 1), neg1=bits(d1, 26, 1),

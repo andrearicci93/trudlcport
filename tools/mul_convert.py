@@ -14,6 +14,7 @@ Format (verified on base pairs 001_pro_corridor / 010_pro_surprise / 080_tha_yac
           block 0 scene name (char[64] @0xc) and subtitle tails {u32 len, UTF-8 text} that end a frame block (copied raw).
 usage: mul_convert.py XBOX.mul OUT.mul   |   mul_convert.py validate NAME   (NAME in work/mul/{NAME}.xb.mul/.pc.mul)"""
 import sys, os, struct
+import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 def blocks(d, E):
@@ -35,7 +36,10 @@ def _texty(b):
 
 def subtitle_at(p):
     """offset of the {u32 len, text} subtitle tail of a BE frame block, or None"""
-    for w in range(8, len(p) - 4, 4):
+    n = len(range(8, len(p) - 4, 4))
+    if not n: return None
+    end = np.frombuffer(p, dtype='>u4', count=n, offset=8).astype(np.int64) + np.arange(12, 12 + 4 * n, 4)
+    for w in (8 + 4 * np.nonzero((end > len(p) - 16) & (end <= len(p)))[0]).tolist():     # the text ends the block
         L = struct.unpack_from('>I', p, w)[0]
         e = w + 4 + L
         if 2 <= L and len(p) - 16 < e <= len(p) and not p[e:].strip(b'\0') and _texty(p[w + 4:e]):   # text + zero pad to 16
@@ -44,9 +48,7 @@ def subtitle_at(p):
 
 def conv_cine(p, first, ids=None):
     n4 = len(p) // 4 * 4
-    out = bytearray(len(p))
-    for w in range(0, n4, 4): out[w:w + 4] = p[w:w + 4][::-1]
-    out[n4:] = p[n4:]
+    out = bytearray(np.frombuffer(p, dtype='>u4', count=n4 // 4).astype('<u4').tobytes() + p[n4:])
     if first:
         out[0xc:0x4c] = p[0xc:0x4c]                      # scene name
         if ids is not None:

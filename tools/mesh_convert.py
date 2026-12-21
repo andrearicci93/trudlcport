@@ -140,6 +140,19 @@ def vert_bones(b, v):
         return {i for i, ww in zip(idx, w) if ww}
     return set(idx)
 
+def _all_vert_bones(b):
+    """[vert_bones(b, v) for every vertex]: the few different index / weight patterns are looked at once"""
+    el = _elems(b['vf']); st = b['vf']['stride']; n = b['numVerts']; io = el[SEM_IDX][0]; wo = el[SEM_W][0] if SEM_W in el else None
+    a = _rows(b['vdata'], n, st, io, io if wo is None else wo)
+    if a is None: return [vert_bones(b, v) for v in range(n)]
+    i = a[:, io:io + 4].copy()
+    if wo is not None: z = a[:, wo:wo + 4] == 0; i[z] = 0
+    k = np.ascontiguousarray(i).view('<u4')[:, 0].astype(np.int64) << 4
+    if wo is not None: k |= z @ np.array([1, 2, 4, 8])
+    u, first, inv = np.unique(k, return_index=True, return_inverse=True)
+    sets = [vert_bones(b, v) for v in first.tolist()]
+    return [sets[q] for q in inv.reshape(-1).tolist()]
+
 # ------------------------------------------------------------------------------------------------ rebatch
 def rebatch(M, maxbones=MAXBONES):
     """Split skinned Xbox batches using > maxbones weighted bones. Works on the Xbox-endian model; returns
@@ -151,7 +164,7 @@ def rebatch(M, maxbones=MAXBONES):
         bones = batch_bones(M, b)
         if bones is None or len(bones) <= maxbones:
             out.append((b, None, groups)); continue
-        vb = [vert_bones(b, v) for v in range(b['numVerts'])]
+        vb = _all_vert_bones(b)
         subs = []   # each: dict(bones=set, verts=set, pieces={group: [tris]})
         for g in groups:
             G = M['ginfo'][g]

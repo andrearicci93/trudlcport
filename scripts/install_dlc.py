@@ -83,17 +83,34 @@ class Archive:
     def read(self, name, spec):
         return self.read_hash(crc(name), spec)
 
-    def read_hash(self, h, spec):
-        """the entry with name hash h and this spec (None if absent)"""
+    def read_hash(self, h, spec, lazy=False):
+        """the entry with name hash h and this spec (None if absent); lazy: a FileSpan when it is stored as it is"""
         for r in self.idx.get(h, []):
             if r['spec'] != spec: continue
             pos = r['offset'] << 11
             part, off = divmod(pos, ALIGN) if self.path.endswith('.000') else (0, pos)
             p = '%s.%03d' % (self.base, part) if self.path.endswith('.000') else self.path
+            if lazy and r['clen'] <= 0: return FileSpan(p, off, r['size'])
             with open(p, 'rb') as f:
                 f.seek(off)
                 return zlib.decompress(f.read(r['clen'])) if r['clen'] > 0 else f.read(r['size'])
         return None
+
+
+class FileSpan:
+    """a part of a file, read when it is sliced (plain slices, as of bytes)"""
+    _open = {}
+
+    def __init__(self, path, off, size):
+        if path not in self._open: self._open[path] = open(path, 'rb')
+        self.f, self.off = self._open[path], off
+        self.size = max(0, min(size, self.f.seek(0, 2) - off))
+
+    def __len__(self): return self.size
+
+    def __getitem__(self, s):
+        a, e, _ = s.indices(self.size)
+        self.f.seek(self.off + a); return self.f.read(max(0, e - a))
 
 
 def md5(b): return hashlib.md5(b).hexdigest()
@@ -243,10 +260,10 @@ def pc_sections(entry, arcs):
     out = bytearray()
     for g in entry.get('pcsec') or []:
         a = arcs.get(g['archive'])
-        d = a.read_hash(g['hash'], g['spec']) if a else None
+        d = a.read_hash(g['hash'], g['spec'], lazy=True) if a else None
         if d is None: return None, 'PC archive entry %08x missing in %s' % (g['hash'], g['archive'])
         got, bad = _pc_parts(LazyCdrm(d), g['parts'])         # only the blocks the parts need
-        if got is None: got, bad = _pc_parts(cdrm_decode(d, 'le'), g['parts'])   # the whole entry, as before
+        if got is None: got, bad = _pc_parts(cdrm_decode(d[:], 'le'), g['parts'])   # the whole entry, as before
         if got is None:
             return None, 'part %s of PC archive entry %08x in %s differs (different game version?)' % (bad, g['hash'], g['archive'])
         out += got
@@ -286,8 +303,7 @@ class LazyCdrm:
         self.d, self.blocks, self.cache = d, [], {}
         if d[:4] != b'CDRM': self.blocks = [(0, len(d), None, 0, len(d))]; self.n = len(d); return
         n, = struct.unpack('<I', d[8:12]); pos = (16 + 8 * n + 15) & ~15; a = 0
-        for i in range(n):
-            u, c = struct.unpack('<II', d[16 + 8 * i:24 + 8 * i])
+        for u, c in struct.iter_unpack('<II', d[16:16 + 8 * n]):
             size = u >> 8 if (u & 0xff) == 2 else c
             self.blocks.append((a, a + size, (u & 0xff) == 2, pos, c)); a += size; pos = (pos + c + 15) & ~15
         self.n = a
@@ -611,12 +627,53 @@ def finish(entry, new):
 
 # ------------------------------------------------------------------ progress
 def _cost(f):
-    """rough relative cost of a kit file (seconds on one laptop core) for the time-left estimate: the .mul audio is
-    encoded block by block (~1 ms per 64 samples per channel), a DRM costs ~2 s per MB (textures, shaders, zlib) and
-    ~0.04 s per Wave, everything else ~1 s"""
-    q = f.get('audio') if 'audio' in f['aux'] else None
-    if q and q['kind'] == 'mul': return f['size'] / 36 * 1e-3
-    return 1.0 + f['size'] * 2e-6 + (0.04 * len(q['waves']) if q else 0)
+    """rough cost of a kit file (seconds on one laptop core) for the order and the time-left estimate: the .mul audio is
+    encoded block by block (~45 us per 64 samples per channel), a DRM costs ~0.2 s per MB and ~5 ms per Wave; without
+    the native library about 1 ms per block, 2 s per MB and 40 ms per Wave"""
+    q = f.get('audio') if 'audio' in f['aux'] else None; slow = not native()
+    if q and q['kind'] == 'mul': return 0.1 + f['size'] / 36 * (1e-3 if slow else 45e-6)
+    return 0.1 + f['size'] * (2e-6 if slow else 0.2e-6) + ((0.04 if slow else 0.005) * len(q['waves']) if q else 0)
+
+
+def _ram_need(f):
+    """RAM (bytes) a file takes at its peak in a worker process, on top of the idle process (measured: big DRMs 13 - 17
+    times the file, .mul about 7 times)"""
+    return (17 if f.get('mode') == 'cdrm' else 7) * f['size'] + (10 << 20)
+
+
+def free_ram():
+    """physical RAM (bytes) free now, None when unknown"""
+    try:
+        if os.name == 'nt':
+            import ctypes
+            class M(ctypes.Structure):
+                _fields_ = [('len', ctypes.c_uint32), ('load', ctypes.c_uint32)] + [(k, ctypes.c_uint64) for k in 'total free c d e f g'.split()]
+            m = M(); m.len = ctypes.sizeof(M)
+            return m.free if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)) else None
+        return os.sysconf('SC_AVPHYS_PAGES') * os.sysconf('SC_PAGE_SIZE')
+    except (AttributeError, ValueError, OSError): return None
+
+
+class Queue:
+    """which file starts next: the long ones first, never more RAM than the budget (one file always runs). Files that need
+    much RAM get at most half of the processes while others wait, so the audio (little RAM) keeps the CPUs busy."""
+    BIG = 200 << 20
+
+    def __init__(self, files, jobs, budget):
+        files = sorted(files, key=lambda f: -_cost(f)); self.jobs, self.budget = jobs, budget; self.run = []
+        self.big = [f for f in files if _ram_need(f) > self.BIG]; self.small = [f for f in files if _ram_need(f) <= self.BIG]
+
+    def next(self):
+        """the next file to start, None when nothing (more) may start now"""
+        if len(self.run) >= self.jobs: return None
+        left = self.budget - sum(_ram_need(f) for f in self.run) if self.budget else float('inf')
+        half = sum(_ram_need(f) > self.BIG for f in self.run) >= max(1, self.jobs // 2)
+        for q in ((self.small, self.big) if half else (self.big, self.small)):
+            for i, f in enumerate(q):
+                if _ram_need(f) <= left or not self.run: self.run.append(q.pop(i)); return f
+        return None
+
+    def done(self, f): self.run.remove(f)
 
 
 def _hms(s):
@@ -625,8 +682,7 @@ def _hms(s):
 
 class Progress:
     """progress lines for the file phase: every 25 files, and at most every QUIET seconds while long files run, with
-    the share of the estimated work done, the time left (extrapolated from the work done so far) and the running files
-    (since they were handed to a process: one file per process may still wait in its queue)"""
+    the share of the estimated work done, the time left (extrapolated from the work done so far) and the running files"""
     QUIET = 120
 
     def __init__(self, files, jobs):
@@ -883,6 +939,8 @@ def main():
     skip = len(man['files']) - len(todo)
     jobs = a.jobs if a.jobs > 0 else min(os.cpu_count() or 1, 8)
     jobs = max(1, min(jobs, len(todo) or 1))
+    free = free_ram(); budget = max(0.8 * free - jobs * (70 << 20), 1) if free else None   # an idle worker takes ~70 MB
+    os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')     # numpy in the workers: no linear algebra, so no buffers for it
     threads = max(1, (os.cpu_count() or 1) // jobs)   # CPUs the processes leave free: threads (no extra RAM)
     print('Processing %d files%s with %d worker process%s%s%s' % (
         len(todo), ' and %d language files (%s)' % (len(lang_files), ','.join(sorted(langs))) if lang_files else '', jobs,
@@ -900,12 +958,14 @@ def main():
     else:
         from concurrent.futures import ProcessPoolExecutor, wait, FIRST_COMPLETED
         with ProcessPoolExecutor(max_workers=jobs, initializer=_init_worker, initargs=initargs) as ex:
-            futs = {ex.submit(_process_safe, f): f for f in order}; pending = set(futs)
-            while pending:
-                fin, pending = wait(pending, timeout=15, return_when=FIRST_COMPLETED)
-                for fu in fin: note(fu.result(), futs[fu])
-                for fu in pending:
-                    if fu.running(): prog.start(futs[fu])
+            queue = Queue(order, jobs, budget); futs = {}
+            while True:
+                f = queue.next()
+                while f is not None:
+                    futs[ex.submit(_process_safe, f)] = f; prog.start(f); f = queue.next()
+                if not futs: break
+                for fu in wait(futs, timeout=15, return_when=FIRST_COMPLETED)[0]:
+                    f = futs.pop(fu); queue.done(f); note(fu.result(), f)
                 prog.tick()
     written = {}; reenc = []
     for f in todo:                                         # manifest order, so messages and the record are deterministic

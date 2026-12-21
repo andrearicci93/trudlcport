@@ -18,13 +18,14 @@ import sys
 import zlib
 
 HEAD = struct.Struct('<16sII')
-_S = dict(dir=None, out=None, own=None, where={}, seen={})
+_S = dict(dir=None, out=None, own=None, where={}, seen={}, **{'in': {}})
 
 
 def open_dir(path):
     """share results in this folder (created); None: no cache"""
-    if _S['out']: _S['out'].close()
-    _S.update(dir=path, out=None, own=None, where={}, seen={})
+    for f in [_S['out'], *_S['in'].values()]:
+        if f: f.close()
+    _S.update(dir=path, out=None, own=None, where={}, seen={}, **{'in': {}})
     if path: os.makedirs(path, exist_ok=True)
 
 
@@ -56,8 +57,8 @@ def get(k):
     if k not in _S['where']: _scan()
     w = _S['where'].get(k)
     if w is None: return None
-    with open(w[0], 'rb') as f:
-        f.seek(w[1]); v = f.read(w[2])
+    if w[0] not in _S['in']: _S['in'][w[0]] = open(w[0], 'rb')
+    f = _S['in'][w[0]]; f.seek(w[1]); v = f.read(w[2])
     return v if len(v) == w[2] and zlib.crc32(v) == w[3] else None
 
 

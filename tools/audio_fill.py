@@ -42,7 +42,8 @@ WAVE_HDR = 16 + 0x30 + 0x50        # pre-header + FSB4 header + sample header (w
 WAVE_HASH = (16 + 0x20, 16)        # FSB4 header hash: md5(name + data[:256]) -> depends on the audio
 WAVE_NAME = b'silence.wav'         # the sample name wave_swap.py wrote (it is part of the hash)
 MIN_PLAN_DB = 30.0                 # a PC Wave is only muted when it decodes this close to our conversion of its Xbox Wave
-FFMPEG_BATCH = 48                  # Xbox Waves decoded by one ffmpeg process (starting ffmpeg costs more than a short Wave)
+FFMPEG_BATCH = 24                  # Xbox Waves decoded by one ffmpeg process (starting ffmpeg costs more than a short Wave)
+FFMPEG_WAVE_MB = 12                # RAM that process takes per Wave (48 at once: 546 MB in 8.0 s for 738 Waves; 24: 287 MB, 8.8 s)
 
 
 def md5(b): return hashlib.md5(b).hexdigest()

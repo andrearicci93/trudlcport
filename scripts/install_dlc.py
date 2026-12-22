@@ -1222,8 +1222,10 @@ def _cost(f):
 
 def _ram_need(f):
     """RAM (bytes) a file takes at its peak in a worker process, on top of the idle process (measured: big DRMs 13 - 17
-    times the file, .mul about 7 times)"""
-    return (17 if f.get('mode') == 'cdrm' else 7) * f['size'] + (10 << 20)
+    times the file, .mul about 7 times), and in the ffmpeg that decodes its Waves"""
+    need = (17 if f.get('mode') == 'cdrm' else 7) * f['size'] + (10 << 20); q = f.get('audio') or {}
+    if q.get('kind') == 'mul' or not q.get('waves'): return need
+    AF = audio_tools(); return need + (min(len(q['waves']), AF.FFMPEG_BATCH) * AF.FFMPEG_WAVE_MB << 20)
 
 
 class Queue:
@@ -1923,8 +1925,8 @@ def main():
         if os.path.isfile(q): os.remove(q)
     order.sort(key=lambda f: -_cost(f))                    # longest first
     jobs, why = auto_jobs(len(order), a.jobs)
-    ram = avail_ram_mb()                                   # what the queue may use: an idle worker takes ~70 MB
-    budget = max(int(0.8 * ram) - jobs * 70, 1) << 20 if ram else None
+    ram = avail_ram_mb()                                   # what the queue may use: a worker keeps ~200 MB between two files
+    budget = max(int(0.8 * ram) - jobs * 200, 1) << 20 if ram else None
     os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')     # numpy in the workers: no linear algebra, so no buffers for it
     threads = max(1, (os.cpu_count() or 1) // jobs)   # CPUs the processes leave free: threads (no extra RAM)
     nlang = sum('lang' in f for f in order); total = len(todo) + len(lang_files)

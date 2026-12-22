@@ -129,9 +129,9 @@ Steam, 2026-12-22, `Cinematic=1`, the DLC1 opening:
 - 0.2.1 (1.5 levels): better, still a little strong; the change from shot to shot is abrupt and there are only two
   planes, sharp and blurred. Everything behind 1.9 focus distances had the same full blur, and a shot had either all of
   it or none.
-- 0.2.2: 1.2 levels, the blur grows with the distance and with the framing. Not played yet.
+- 0.2.2: 1.2 levels, the blur grows with the distance and with the framing. Accepted by the owner as it is, in the opening cutscenes; `Cinematic` stays an option, off by default.
 
-## To check in game (0.2.2)
+## Still to check in game (0.2.2)
 
 Steam, registry as above:
 1. `Enabled=1`: log `on: blur radius scale 1.150 ...`; a DLC scene with a far background, against `Enabled=0`: the

@@ -33,13 +33,13 @@
    "build": "steam",
    "core": "exe chain stage 52 plus the proposal of #163 (d5546057)",
    "level": "offline",
-   "note": "0.2.2, Cinematic=1: test/cine_check.cmd PASS (the built plugin over the exe's own code with made-up cutscenes), negative control fails as it must; not played yet"
+   "note": "0.2.2, Cinematic=1: test/cine_check.cmd PASS (the built plugin over the exe's own code with made-up cutscenes), negative control fails as it must"
   },
   {
    "build": "steam",
    "core": "exe chain stage 52 plus the proposal of #163 (d5546057)",
    "level": "in game",
-   "note": "0.2, Cinematic=1: the focus works in the DLC1 opening, the blur was too strong; 0.2.1 (1.5 levels): better, still a little strong and abrupt from shot to shot (changed in 0.2.2)"
+   "note": "0.2, Cinematic=1: the focus works in the DLC1 opening, the blur was too strong; 0.2.1 (1.5 levels): better, still a little strong and abrupt from shot to shot; 0.2.2: accepted by the owner as it is"
   }
  ],
  "files": [

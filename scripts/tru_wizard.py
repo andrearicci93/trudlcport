@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Guided install (install_dlc.py --wizard): the same steps on Windows, Linux and the Steam Deck.
 
-  1. Python and the pinned modules      5. checks: ModLoader, tru.exe, ffmpeg with XMA, free space, credits tools
+  1. Python and the pinned modules      5. checks: game running (closed only after a question; --yes keeps it
+                                           running and stops), ModLoader, tru.exe, ffmpeg with XMA, free space, credits
   2. the game (Steam / GOG libraries)  6. extras: what they do, defaults (60 fps limiter on), cheats only when asked
   3. what to do (install / verify /    7. install_dlc.py --check, then the install, then --verify; the install record
      extras / restore)                    is written by install_dlc.py, and --restore undoes it
@@ -96,9 +97,51 @@ def choose_kit(a, ui):
     return k
 
 
-def checks(a, ui, g, kit):
-    """environment checks before the install; returns False when something blocks"""
+def running_game(ui, g):
+    """the 'game running' line (process list of tru_setup.py); True when tru.exe runs from the game folder g"""
+    try:
+        import tru_setup
+    except ImportError as e:
+        ui.say('Game running: cannot check (%s). Close the game before installing.' % e)
+        return False
+    procs = [p for p in tru_setup.list_processes(game=g) if p.under_game]
+    if not procs:
+        ui.say('Game running: no')
+        return False
+    for p in procs:
+        ui.say('Game running: YES, PID %d (%s): its tru.exe cannot be replaced while it runs' % (p.pid, p.path))
+    return True
+
+
+def close_game(ui, g):
+    """offer to close the game running from g (tru_setup.close_process: the window is asked to close, forcing only
+    after a second question); --yes answers no. True when it no longer runs"""
+    import tru_setup
+    en = tru_setup.Texts('en')
+    for p in [p for p in tru_setup.list_processes(game=g) if p.under_game]:
+        try:
+            state = tru_setup.close_process(p, tru_setup.ProcessGuard(), lambda key: ui.yesno(en.get(key), False))
+        except tru_setup.RefusedError as e:
+            ui.say('Not closed: %s' % e)
+            return False
+        ui.say('PID %d: %s' % (p.pid, state))
+        if state not in ('closed', 'killed'):
+            return False
+    return True
+
+
+def stop_if_running(ui, g):
+    """Stop before a step that writes while the game runs from g (unless the player lets the wizard close it)"""
+    if running_game(ui, g) and not close_game(ui, g):
+        raise Stop('The game is running from %s: close it, then start again (nothing was changed)' % g)
+
+
+def checks(a, ui, g, kit, writes=True):
+    """environment checks before the install; returns False when something blocks (a running game only when the
+    step writes)"""
     ok = True
+    if running_game(ui, g) and writes and not close_game(ui, g):
+        ui.say('-> close the game, then start again'); ok = False
     have, why = F.modloader(g)
     ui.say('ModLoader: %s' % why)
     if not have: ui.say('-> ' + F.hint('modloader'))
@@ -126,6 +169,41 @@ def checks(a, ui, g, kit):
         ui.say('RAD Video Tools (end credits): %s' % (rad or 'not found'))
         if not rad: ui.say('-> ' + F.hint('rad'))
     return ok
+
+
+def kit_manifest(kit):
+    """the kit's manifest.json (install_dlc.read_manifest: missing or unreadable = a clear stop, no traceback)"""
+    sys.path.insert(0, HERE)
+    import install_dlc
+    try:
+        return install_dlc.read_manifest(kit)
+    except SystemExit as e:
+        raise Stop(str(e))
+
+
+def exe_way_ok(a, ui, g, man, rec):
+    """the way to the kit's tru.exe, decided before the build like install_dlc.py does it (only planned here);
+    False when there is none and --no-exe is not set (the install would stop before its build anyway)"""
+    x = man.get('exe')
+    if not x: return True
+    sys.path.insert(0, HERE)
+    import install_dlc
+    way = install_dlc.exe_way(g, x, rec, run=False, say=lambda s: None)
+    if way['kind']:
+        ui.say('Way to the kit exe: %s' % way_text(way)); return True
+    if a.no_exe:
+        ui.say('Way to the kit exe: none here; --no-exe: tru.exe stays as it is, only the DLC files are installed')
+        return True
+    ui.say('Way to the kit exe: none here.\n-> %s\n-> Or start again with --no-exe: only the DLC files are installed, tru.exe '
+           'stays as it is.' % way['problem'])
+    return False
+
+
+def way_text(way):
+    """one line for a found exe way (install_dlc.exe_way)"""
+    info = way['info'] or {}
+    return dict(same='tru.exe is it already', source='the Steamless output (found by md5)', gog='the GOG exe',
+                migrate='migration of %s in %d step(s)' % (info.get('source'), len(info.get('steps', []))))[way['kind']]
 
 
 def choose_extras(a, ui, start=None):
@@ -161,6 +239,18 @@ def common(a):
     return o
 
 
+def same_build_again(ui, g, build):
+    """the kit's build is installed already: verify it; intact -> ask whether to install it again (default no).
+    True = go on with the install (--reinstall), False = nothing to do"""
+    ui.say('Build %s is already installed in %s.' % (build, g))
+    if run(['--game', g, '--verify'], ui, 'Verify the installed files'):
+        ui.say('-> some installed files differ: installing again repairs them')
+        return True
+    if ui.yesno('Already installed, same version, every file intact. Install it again anyway?', False): return True
+    ui.say('Nothing to do: build %s stays as it is.' % build)
+    return False
+
+
 def wizard(a, ui):
     ui.out('Tomb Raider: Underworld - Xbox 360 DLC port, guided install')
     ui.step('Python')
@@ -191,6 +281,7 @@ def wizard(a, ui):
     if act == 'restore':
         if not rec: raise Stop('Nothing to restore: no install record in %s' % g)
         if not ui.yesno('Undo the install (old mods/ and tru.exe back, extras out; nothing is deleted)?', True): return 0
+        stop_if_running(ui, g)
         return run(['--game', g, '--restore'], ui, 'Restore')
     if act == 'extras':
         if not rec: raise Stop('Install the DLC first (no install record in %s)' % g)
@@ -199,6 +290,7 @@ def wizard(a, ui):
         rows, on = choose_extras(a, ui, installed)
         args = sum((['--extra', i] for i in sorted(on - installed)), []) + sum((['--no-extra', i] for i in sorted(installed - on)), [])
         if not args: ui.say('Nothing to change.'); return 0
+        stop_if_running(ui, g)
         return run(['--game', g, '--extras-only'] + args + common(a) + (['--dlc', a.dlc] if a.dlc else []), ui, 'Extras')
     ui.step('Xbox 360 DLC files and kit')
     dlc = a.dlc or ui.ask('Folder with the Xbox 360 DLC files (searched below it for pack10.000 / pack11.000)', '')
@@ -207,10 +299,11 @@ def wizard(a, ui):
     if 'pack10.000' not in found or ('pack11.000' not in found and not a.dlc1_only):
         raise Stop('pack10.000 and pack11.000 are needed under %r (your Xbox 360 DLC files)' % dlc)
     kit = choose_kit(a, ui)
-    man = json.load(open(os.path.join(kit, 'manifest.json'), encoding='utf-8'))
+    man = kit_manifest(kit)
     ui.say('kit: %s (build %s, %d files)' % (kit, man.get('build'), len(man.get('files', []))))
     ui.step('Checks')
-    if not checks(a, ui, g, kit): raise Stop('Fix the problems above, then start again')
+    if not checks(a, ui, g, kit, writes=act != 'check'): raise Stop('Fix the problems above, then start again')
+    if not exe_way_ok(a, ui, g, man, rec): raise Stop('No way to the kit\'s tru.exe (above); nothing was built or changed')
     ui.step('Extras')
     rows, on = choose_extras(a, ui)
     xo = []
@@ -222,6 +315,10 @@ def wizard(a, ui):
     for k in ('ffmpeg', 'rad'):
         if getattr(a, k): base += ['--' + k, getattr(a, k)]
     if a.dlc1_only: base.append('--dlc1-only')
+    if a.no_exe: base.append('--no-exe')
+    if act == 'install' and rec and rec.get('build') == man.get('build'):
+        if not same_build_again(ui, g, man.get('build')): return 0
+        base.append('--reinstall')
     if run(base + ['--check'], ui, 'Check (nothing written)'): raise Stop('The check found problems (listed above); nothing was changed')
     if act == 'check': return 0
     if not ui.yesno('Install into %s now (the old mods/ and tru.exe are kept)?' % g, True): return 0
@@ -241,6 +338,7 @@ def parser():
     ap.add_argument('--extras-manifests', help=argparse.SUPPRESS)
     ap.add_argument('--jobs', type=int, default=0); ap.add_argument('--credits', action='store_true'); ap.add_argument('--rad')
     ap.add_argument('--ffmpeg'); ap.add_argument('--dlc1-only', action='store_true')
+    ap.add_argument('--no-exe', action='store_true', help='keep tru.exe as it is: only the DLC files are installed')
     ap.add_argument('--yes', action='store_true', help='take the default answer of every question (unattended)')
     ap.add_argument('--selftest', action='store_true')
     return ap
@@ -262,6 +360,7 @@ def main(argv=None):
 def selftest():
     import hashlib, shutil, struct, tempfile, time
     import bsdiff4, tru_extras as X
+    os.environ.setdefault('TRU_RUN_LOG', 'off')            # the install_dlc.py runs of the test write no run log
     ec = X._ec()
     fails = []
     md5 = lambda b: hashlib.md5(b).hexdigest()
@@ -306,6 +405,7 @@ def selftest():
                 or not any('different MD5' in ln for ln in lines):
             fails.append('a changed DLC pack must stop the install before anything is written')
         open(os.path.join(dlc, 'Content', '534307EC', '00000002', 'A', 'pack11.000'), 'wb').write(good)
+        fails += _selftest_no_exe_way(wiz, lines, g, dlc, kit)
         lines.clear()
         rc = wiz('--game', g, '--dlc', dlc, '--kit', kit, '--jobs', '1')
         rec = json.load(open(os.path.join(g, RECORD))) if os.path.isfile(os.path.join(g, RECORD)) else {}
@@ -313,6 +413,7 @@ def selftest():
                 or md5(open(os.path.join(g, 'tru.exe'), 'rb').read()) != md5(exe_b):
             fails.append('install (core + default extra): rc %s, record %s' % (rc, {k: rec.get(k) for k in ('files', 'extras')}))
         if not any('extra "Demo demo"' in ln and 'installed' in ln for ln in lines): fails.append('the extra install line is missing')
+        if not any('Game running: no' in ln for ln in lines): fails.append('the checks step must say whether the game runs')
         if list(rec.get('extras', {}).get('demo', {}).get('backups', {})) != ['TruDemo.ini']:
             fails.append('the player ini must be kept as a backup')
         open(os.path.join(g, 'TruDemo.asi'), 'ab').write(b'!')
@@ -330,6 +431,8 @@ def selftest():
         if wiz('--game', g, '--action', 'extras', '--extra', 'demo') or 'demo' not in json.load(open(os.path.join(g, RECORD))).get('extras', {}):
             fails.append('--action extras --extra must install it again')
         time.sleep(1.1)
+        fails += _selftest_same_build(wiz, lines, (g, dlc, kit, man_dir, local))
+        fails += _selftest_running(wiz, lines, g)
         lines.clear()
         if wiz('--game', g, '--action', 'restore'): fails.append('restore: %s' % lines[-6:])
         after = {n: md5(open(os.path.join(g, n), 'rb').read()) for n in ('tru.exe', 'TruDemo.ini')}
@@ -341,6 +444,80 @@ def selftest():
         open(os.environ['TRU_SELFTEST_LOG'], 'w', encoding='utf-8').write('\n'.join(log))
     print('tru_wizard selftest', 'FAIL' if fails else 'pass')
     return 1 if fails else 0
+
+
+def _selftest_no_exe_way(wiz, lines, g, dlc, kit):
+    """without the Steamless output there is no way to the kit exe: the wizard stops before any install_dlc.py run,
+    nothing is written"""
+    unpacked = os.path.join(g, 'tru.exe.unpacked.exe')
+    os.rename(unpacked, unpacked + '.off')
+    try:
+        lines.clear()
+        rc = wiz('--game', g, '--dlc', dlc, '--kit', kit, '--jobs', '1')
+        if rc == 0 or os.path.isfile(os.path.join(g, RECORD)) or not any('No way to the kit' in ln for ln in lines) \
+                or any('install_dlc.py' in ln and '--check' in ln for ln in lines):
+            return ['no exe way: the wizard must stop before install_dlc.py runs (rc %s): %s' % (rc, lines[-4:])]
+    finally:
+        os.rename(unpacked + '.off', unpacked)
+    return []
+
+
+def _selftest_same_build(wiz, lines, folders):
+    """the same kit again: the wizard (--yes) and install_dlc.py both say "nothing to do", exit 0, the record stays"""
+    g, dlc, kit, man_dir, local = folders
+    stamp = json.load(open(os.path.join(g, RECORD)))['time']
+    fails = []
+    lines.clear()
+    rc = wiz('--game', g, '--dlc', dlc, '--kit', kit, '--action', 'install', '--jobs', '1')
+    if rc or not any('Nothing to do' in ln for ln in lines) or json.load(open(os.path.join(g, RECORD)))['time'] != stamp:
+        fails.append('wizard, same build again: must verify and stop with nothing to do (rc %s): %s' % (rc, lines[-4:]))
+    cmd = [sys.executable, '-I', INSTALLER, '--game', g, '--dlc', dlc, '--kit', kit, '--jobs', '1', '--offline',
+           '--extras-manifests', man_dir, '--extras-dir', local]
+    p = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    if p.returncode or 'nothing to do' not in p.stdout or json.load(open(os.path.join(g, RECORD)))['time'] != stamp:
+        fails.append('install_dlc.py, same build again: rc %s, %s' % (p.returncode, (p.stdout + p.stderr)[-300:]))
+    return fails + _selftest_fallback_input(g, dlc)
+
+
+def _selftest_fallback_input(g, dlc):
+    """same build, but a part was built without the TU last time and the TU is there now: not "the same install" """
+    import types, install_dlc
+    a = types.SimpleNamespace(dlc1_only=False, extra=[], no_extra=[], exe_source=None, no_extras=False, no_exe=False,
+                              xbox_tu=None, dlc=dlc)
+    man = {'build': 'B', 'files': [{'rel': 'x.drm', 'fallback': {'needs': ['TitleUpdate.000']}}]}
+    rec = {'build': 'B', 'files': {}, 'extra': {}, 'fallback': ['x.drm']}
+    fails = []
+    if not install_dlc.same_install(a, man, rec, set(), g): fails.append('same_install without the TU must be True')
+    tu = os.path.join(dlc, 'TitleUpdate.000')
+    open(tu, 'wb').write(b'tu')
+    try:
+        if install_dlc.same_install(a, man, rec, set(), g): fails.append('same_install: the TU is there now, must be False')
+    finally:
+        os.remove(tu)
+    return fails
+
+
+def _selftest_running(wiz, lines, g):
+    """a (pretend) game running from g: restore must stop before anything is written. The process list is replaced by
+    a fake entry and the guard runs in test mode, so no real process is ever asked to close."""
+    import tru_setup
+    fake = tru_setup.Proc(pid=999999, name='tru.exe', path=os.path.join(g, 'tru.exe'), under_game=True)
+    real_list, real_mode = tru_setup.list_processes, os.environ.get('TRU_SETUP_TEST_MODE')
+    tru_setup.list_processes = lambda names=('tru.exe',), game=None, proc_root='/proc': [fake]
+    os.environ['TRU_SETUP_TEST_MODE'] = '1'
+    try:
+        lines.clear()
+        rc = wiz('--game', g, '--action', 'restore')
+    finally:
+        tru_setup.list_processes = real_list
+        if real_mode is None: os.environ.pop('TRU_SETUP_TEST_MODE', None)
+        else: os.environ['TRU_SETUP_TEST_MODE'] = real_mode
+    fails = []
+    if rc != 1 or not os.path.isfile(os.path.join(g, RECORD)):
+        fails.append('restore while the game runs must stop and keep the record (rc %s)' % rc)
+    if not any('Game running: YES, PID 999999' in ln for ln in lines) or not any('STOPPED' in ln for ln in lines):
+        fails.append('the running game must be named and the wizard must stop: %s' % lines[-4:])
+    return fails
 
 
 if __name__ == '__main__':

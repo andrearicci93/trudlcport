@@ -37,7 +37,7 @@ import tru_setup as S  # noqa: E402
 
 GAME_NAME = 'Tomb Raider Underworld'
 DUMMY = '''import os, signal, sys, time
-mode = sys.argv[1]
+mode, ready = sys.argv[1:3]
 if os.name == "nt":
     import tkinter as tk
     root = tk.Tk()
@@ -47,10 +47,13 @@ if os.name == "nt":
     if mode == "stubborn":
         root.protocol("WM_DELETE_WINDOW", lambda: None)
     root.after(40000, root.destroy)
+    root.wait_visibility()
+    open(ready, "w").close()
     root.mainloop()
 else:
     if mode == "stubborn":
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    open(ready, "w").close()
     end = time.time() + 40
     while time.time() < end:
         time.sleep(0.2)
@@ -467,12 +470,17 @@ def test_proc(tmp: Path, c: Checks) -> None:
 
 
 def start_dummy(tmp: Path, mode: str, guard: S.ProcessGuard) -> subprocess.Popen:
-    """the dummy process (ends itself after 40 s); its PID goes into the guard"""
+    """the dummy process (ends itself after 40 s), started and ready to be closed (its window is there / its signal
+    handler is set); its PID goes into the guard"""
     script = tmp / 'dummy.py'
     script.write_text(DUMMY, encoding='utf-8')
     exe = getattr(sys, '_base_executable', sys.executable)
-    child = subprocess.Popen([exe, '-I', str(script), mode])
+    ready = tmp / ('ready_' + mode)
+    child = subprocess.Popen([exe, '-I', str(script), mode, str(ready)])
     guard.owned.add(child.pid)
+    end = time.monotonic() + 20
+    while not ready.exists() and child.poll() is None and time.monotonic() < end:
+        time.sleep(0.05)
     return child
 
 
@@ -498,7 +506,6 @@ def test_dummy(tmp: Path, c: Checks) -> None:
     try:
         polite = start_dummy(tmp, 'polite', guard)
         children.append(polite)
-        time.sleep(2.0)
         proc = find_dummy(polite, tmp)
         c.ok(proc is not None and Path(proc.path).name.lower() == Path(sys.executable).name.lower()
              or proc is not None and os.name != 'nt', 'dummy found in the process list: %s' % proc)
@@ -507,7 +514,6 @@ def test_dummy(tmp: Path, c: Checks) -> None:
         c.ok(result == 'closed' and answers == ['Setup.CloseAsk'], 'polite dummy closed: %s %s' % (result, answers))
         stubborn = start_dummy(tmp, 'stubborn', guard)
         children.append(stubborn)
-        time.sleep(2.0)
         proc = find_dummy(stubborn, tmp)
         result = S.close_process(proc, guard, lambda q: q == 'Setup.CloseAsk', wait_s=3) if proc else 'none'
         c.ok(result == 'running' and stubborn.poll() is None, 'stubborn dummy kept after "no" to force: %s' % result)

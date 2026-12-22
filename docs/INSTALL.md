@@ -64,7 +64,7 @@ What the installer writes (nothing is deleted):
 | `trudlcport_install.json` | install record: MD5 of every installed file and the backup names | — |
 
 - `--no-exe` keeps your exe. DLC2 will not work properly without the patched one.
-- If a file is reported as *content-identical but recompressed by a different zlib build*, that is fine. Its decompressed content matches the author's byte for byte.
+- If files are reported as *content-identical, only packed differently*, that is fine. The installer packs faster than the author did; the decompressed content matches the author's byte for byte.
 
 ### Updating from B270
 
@@ -105,6 +105,8 @@ Start the game from Steam: main menu → **Downloadable Content** → **Beneath 
 | Black screen after a final cutscene | credits movie missing: `--credits` |
 | Game crashes immediately at start, sometimes | known FMOD (audio) start-up failure. Start it again |
 | The DLC entry is missing from the menu | ModLoader is not installed |
+| The DLC no longer loads after moving the game to another Steam library or after "Verify integrity of game files" | Steam put back its own `tru.exe` and `binkw32.dll` (measured for the move; very likely the same for the verify). Run the installer again (`--reinstall`); `mods\` stays |
+| Linux / Steam Deck: after moving the game to another Steam library the DirectX setup appears, the saves are gone and the language is English | Steam started the game with a new, empty Proton prefix (measured; the installer's check finds both prefixes and names them). Click the DirectX setup through (accept the licence, Next, Finish: Steam's own step, the installer cannot do it). Saves and settings are still in the moved prefix (`steamapps/compatdata/8140` next to the game): with the game closed, copy `pfx/drive_c/users/steamuser/Documents/Eidos/Tomb Raider - Underworld` into the new prefix, then set the language again |
 | "A problem has occurred with your display driver" | see [TROUBLESHOOTING.md](TROUBLESHOOTING.md): native test v3, DXVK |
 
 ## Using a coding agent

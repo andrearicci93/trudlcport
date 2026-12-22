@@ -281,7 +281,8 @@ def main(argv):
     for r in res:
         if r['status'] not in ('exact',): print('  %-10s %s  %s' % (r['status'], r['rel'], r['detail']))
     x = man.get('exe')
-    if x:
+    if x and not x.get('patch'): print('\nexe %s: no patch in the kit (profile %s), nothing to rebuild' % (x['rel'], x.get('profile')))
+    elif x:
         if not exe_old:
             print('\nexe %s (%s, md5 %s): skipped - needs the Steamless output of tru.exe, md5 %s (not available here)' % (
                 x['rel'], x.get('name'), x['md5'], x['source']['md5']))

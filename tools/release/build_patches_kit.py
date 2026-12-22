@@ -20,12 +20,16 @@
 #    bytes then match the baseline only where ffmpeg's XMA decoder gives the same PCM; the installer checks the rest.
 #  - files in map_sources_kit.PC_ORIGINAL (issue #106 step 5) are not in the kit: the manifest lists them under 'pc_original'
 #    and the installer checks the player's own copy.
-#  - tru.exe: patch dall'exe Steam sbustato con Steamless (md5 56d1ce2d...), non dall'exe Steam cifrato (che darebbe il codice in chiaro).
+#  - tru.exe: no patch and no exe bytes (format 4): the kit names only md5, size and profile; the installer makes the exe from the
+#    player's own exe with docs/data/exe_patches.json + exe_range_recipe.json (tools/exe_from_catalogue.py ExeBook). Only an exe that
+#    is no profile there gets a bsdiff4 patch, against the Steamless output (md5 56d1ce2d...), never against the encrypted Steam exe
+#    (that patch would carry the code in clear). exe_plan() decides it before the long build.
 #  - niente .bik (i crediti li genera l'utente con credits_convert.py / RAD Video Tools).
 # Copia parametrizzata di ../../build_patches.py (l'originale non e' toccato). Le funzioni build_old/finish/pc_sections sono QUELLE dell'installatore.
-# uso: python -I build_patches_kit.py --baseline B269_nativo [--exe .../tru_s8n_sap_cs2_cs.exe --exe-md5 2b7ee74c...] [--only a,b] [--jobs 3]
-import sys, os, json, hashlib, time, argparse, glob
-T = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')).replace(os.sep, '/'); sys.path.insert(0, T + '/tools')   # repository root
+# uso: python -I build_patches_kit.py --baseline B269_nativo --exe-md5 MD5 [--exe EXE --exe-source STEAMLESS_EXE] [--only a,b] [--jobs 3]
+#      python -I build_patches_kit.py --exe-only --out KIT --exe-md5 MD5      only the exe entry of an existing kit, seconds, no baseline
+import sys, os, json, hashlib, time, argparse, glob, struct
+T =os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')).replace(os.sep, '/'); sys.path.insert(0, T + '/tools')   # repository root
 HERE = os.path.dirname(os.path.abspath(__file__)); KIT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(KIT, 'scripts')); sys.path.insert(0, os.path.join(KIT, '..', 'scripts')); sys.path.insert(0, HERE)   # kit_B269/scripts oppure repo/scripts
 import bsdiff4
@@ -36,8 +40,7 @@ import pc_copies as PCC
 import bsdiff_refine as BR
 import shader_recipe as SR
 
-DEF_EXE = T + '/work/ws/b269_crash/tru_s8n_sap_cs2_cs.exe'; DEF_EXE_MD5 = '2b7ee74c37394be208195efd0952cd5f'
-EXE_SRC = T + '/work/laa/tru_steam.exe.unpacked.exe'; EXE_SRC_MD5 = '56d1ce2dffa62f16354063da2df44d5a'   # Steamless(tru.exe Steam v1.1)
+EXE_SRC_MD5 = '56d1ce2dffa62f16354063da2df44d5a'             # Steamless(tru.exe Steam v1.1)
 ARC = None
 PCIDX = None
 
@@ -578,13 +581,100 @@ def work(job):
     os.replace(os.path.join(OUT, pf) + '.tmp', os.path.join(OUT, pf))
     return e
 
+def file_md5(path):
+    with open(path, 'rb') as f: return hashlib.md5(f.read()).hexdigest()
+
+def exe_plan(a, book=None):
+    """what the kit will say about tru.exe, decided and checked before the long build; None = a kit without an exe
+    (--exe ''), else dict(entry, patch). patch None: the md5 is a profile of the exe catalogue and the recipe, the entry
+    holds only rel, md5, size and profile. Otherwise --exe and --exe-source (the Steamless output) are needed for a
+    bsdiff4 patch. Stops with a message that says what to pass"""
+    if a.exe == '': return None
+    if a.exe and not os.path.isfile(a.exe): sys.exit('--exe %s: no such file' % a.exe)
+    have = file_md5(a.exe) if a.exe else None
+    if have and a.exe_md5 and have != a.exe_md5: sys.exit('--exe %s: md5 %s, but --exe-md5 says %s' % (a.exe, have, a.exe_md5))
+    want = a.exe_md5 or have
+    if book is None:
+        book = I.exe_book()[1]
+        if book is None: sys.exit('the exe catalogue cannot be read: %s' % I._BOOK['why'])
+    if not want:
+        sys.exit('Which tru.exe does this kit install? Pass --exe-md5 MD5 of a chain exe the installer can make itself (profiles of '
+                 'docs/data/exe_patches.json: %s), or --exe FILE. --exe "" builds a kit without tru.exe.' % ', '.join(
+                     '%s %s' % (n, p['md5'][:8]) for n, p in list(book.recipe['profiles'].items())[-3:]))
+    if a.exe_source and not os.path.isfile(a.exe_source): sys.exit('--exe-source %s: no such file' % a.exe_source)
+    profile = book.profile(want)
+    if profile:
+        size = book.size(profile)
+        if have and os.path.getsize(a.exe) != size: sys.exit('--exe %s: %d bytes, the catalogue says %d' % (a.exe, os.path.getsize(a.exe), size))
+        return dict(entry=dict(rel='tru.exe', md5=want, size=size, profile=profile), patch=None)
+    if not a.exe or not a.exe_source:
+        sys.exit('tru.exe with md5 %s is no profile of the exe catalogue and recipe (docs/data/exe_patches.json, exe_range_recipe.json), so '
+                 'the installer cannot make it from the player\'s exe. Add the stage there (docs/EXE_PATCHES.md), or pass --exe FILE and '
+                 '--exe-source STEAMLESS_OUTPUT (md5 %s) for an exe patch in the kit.' % (want, EXE_SRC_MD5))
+    if file_md5(a.exe_source) != EXE_SRC_MD5: sys.exit('--exe-source %s: md5 %s, needed is the Steamless output %s' % (
+        a.exe_source, file_md5(a.exe_source), EXE_SRC_MD5))
+    tb = open(a.exe, 'rb').read(); sb = open(a.exe_source, 'rb').read()
+    return dict(entry=dict(rel='tru.exe', md5=want, size=len(tb), patch='patches/tru.exe.bsdiff', name=os.path.basename(a.exe),
+                           source=dict(file='tru.exe (Steamless-unpacked)', md5=EXE_SRC_MD5, size=len(sb), steam_md5=I.STEAM_EXE_MD5)),
+                patch=(sb, tb))
+
+def exe_proof(plan, a, book=None):
+    """the installer's own way to the exe, run here when the player's files are at hand (--exe-source, or --exe-check, any
+    exe the installer takes, and pack11.000 under --dlc): the md5 of the entry, else the build stops"""
+    src = a.exe_check or a.exe_source
+    if not plan or plan['patch'] or not src: return False
+    XFC, real = I.exe_book(); book = book or real
+    pack11 = I.find_file(a.dlc, 'pack11.000') if os.path.isdir(a.dlc) else None
+    if book.needs_pack11(plan['entry']['profile']) and not pack11: return False
+    try: tb = book.build(XFC.normalise(open(src, 'rb').read())[0], plan['entry']['profile'], pack11)
+    except (XFC.BuildError, OSError) as e: sys.exit('STOP: the installer could not make tru.exe from %s: %s' % (src, e))
+    if hashlib.md5(tb).hexdigest() != plan['entry']['md5'] or len(tb) != plan['entry']['size']: sys.exit('STOP: tru.exe made from %s is another one' % src)
+    return True
+
+def write_exe(plan, man, out):
+    """the exe entry (and its patch, only without a profile) into the manifest and the kit; an exe patch of an earlier
+    build in this kit folder that no entry names any more goes: the kit must not carry exe bytes nobody needs"""
+    man['exe'] = plan and plan['entry']
+    man['format'] = I.FORMAT_NO_EXE_PATCH if plan and not plan['patch'] else I.FORMAT
+    pf = os.path.join(out, 'patches', 'tru.exe.bsdiff')
+    if plan and plan['patch']:
+        sb, tb = plan['patch']; d = bsdiff4.diff(sb, tb)
+        if bsdiff4.patch(sb, d) != tb: sys.exit('STOP: tru.exe: the patch does not give the exe back')
+        with open(pf + '.tmp', 'wb') as f: f.write(d)
+        os.replace(pf + '.tmp', pf)
+    elif os.path.isfile(pf): os.remove(pf)
+
+def exe_text(plan, proved=False):
+    """one line about tru.exe for the log"""
+    if not plan: return 'tru.exe: not in this kit'
+    if plan['patch']: return 'tru.exe: %s is no profile of the exe catalogue: the kit carries an exe patch' % plan['entry']['md5']
+    return 'tru.exe: profile %s (%s), made by the installer from the player\'s exe: no exe patch in the kit%s' % (
+        plan['entry']['profile'], plan['entry']['md5'], '; made here once: md5 as named' if proved else
+        ' (not made here: --exe-check and pack11.000 under --dlc would prove it)')
+
+def exe_only(a):
+    """--exe-only: the exe entry of an existing kit written again, everything else in it stays"""
+    if not a.out or not os.path.isfile(os.path.join(a.out, 'manifest.json')): sys.exit('--exe-only needs --out KIT with a manifest.json')
+    plan = exe_plan(a); proved = exe_proof(plan, a)
+    path = os.path.join(a.out, 'manifest.json')
+    with open(path, encoding='utf-8') as f: man = json.load(f)
+    if man.get('format') not in I.FORMATS_READ[1:]: sys.exit('%s: format %s, --exe-only needs %s' % (path, man.get('format'), I.FORMATS_READ[1:]))
+    write_exe(plan, man, a.out)
+    with open(path + '.tmp', 'w') as f: json.dump(man, f, indent=1)      # a new file: the old one may be a hard link
+    os.replace(path + '.tmp', path)
+    print(exe_text(plan, proved)); print('format %d, %d files unchanged -> %s' % (man['format'], len(man['files']), path))
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--baseline', required=True); ap.add_argument('--sources')
-    ap.add_argument('--exe', default=DEF_EXE); ap.add_argument('--exe-md5', default=DEF_EXE_MD5)
+    ap.add_argument('--baseline', help='the build the kit installs (needed except with --exe-only)'); ap.add_argument('--sources')
+    ap.add_argument('--exe', help='the tru.exe the kit installs; not needed when --exe-md5 is a profile of docs/data/exe_patches.json and '
+                    'exe_range_recipe.json; "" = a kit without tru.exe')
+    ap.add_argument('--exe-md5', help='md5 of that exe (default: read from --exe)')
+    ap.add_argument('--exe-check', help='an exe of a player (Steamless output or GOG): make tru.exe from it once like the installer does')
+    ap.add_argument('--exe-only', action='store_true', help='only write the exe entry of the kit in --out again (no baseline, seconds)')
     ap.add_argument('--out'); ap.add_argument('--only', help='solo questi rel (virgola): prova parziale')
     ap.add_argument('--jobs', default='auto', help='worker processes, or auto (parallel.py: CPUs and free RAM; default)')
-    ap.add_argument('--exe-source', default=EXE_SRC, help='Steamless output of the Steam tru.exe v1.1 (md5 %s)' % EXE_SRC_MD5)
+    ap.add_argument('--exe-source', help='Steamless output of the Steam tru.exe v1.1 (md5 %s): needed for an exe patch' % EXE_SRC_MD5)
     ap.add_argument('--pc', default=T + '/pc', help='PC game files (patch.000, bigfile.000)')
     ap.add_argument('--dlc', default=C.R, help='Xbox DLC folder (pack10.000, pack11.000 searched recursively)')
     ap.add_argument('--no-pc-copy', action='store_true', help='format 2 behaviour: no PC-copy sections (for comparisons only)')
@@ -605,6 +695,11 @@ def main():
     ap.add_argument('--update', action='store_true', help='with --only: replace these files in the existing OUT/manifest.json '
                     '(exe and other files kept)')
     a = ap.parse_args()
+    if a.exe_only: exe_only(a); return
+    if not a.baseline: ap.error('--baseline is needed (or --exe-only)')
+    with_exe = not a.update and (not a.only or 'tru.exe' in a.only.split(','))
+    plan = exe_plan(a) if with_exe else None                   # before the long build: a wrong exe stops in seconds
+    if with_exe: print(exe_text(plan, exe_proof(plan, a)), flush=True)
     if a.no_conv: os.environ['TRU_KIT_NO_CONV'] = '1'; globals()['CONV'] = False
     if a.no_audio: os.environ['TRU_KIT_NO_AUDIO'] = '1'; globals()['AUDIO'] = False
     for f, k in ((a.no_swap, 'SWAP'), (a.no_shd, 'SHD'), (a.no_xtex, 'XTEX'), (a.no_loc, 'LOC'), (a.no_pcshd, 'PCSHD'), (a.no_shdr, 'SHDR')):
@@ -650,7 +745,7 @@ def main():
         old = json.load(open(OUT + '/manifest.json')); done = {e['rel'] for e in man['files']}
         if old.get('lang_variants') and 'lang_variants' not in man: man['lang_variants'] = old['lang_variants']
         man['files'] += [e for e in old['files'] if e['rel'] not in done and e['rel'].lower() not in M.PC_ORIGINAL]
-        man['exe'] = old.get('exe')
+        man['exe'] = old.get('exe'); man['format'] = old.get('format', man['format'])     # format 4 = no exe patch
     man['files'].sort(key=lambda e: e['rel'])
     man['pcsec_bytes'] = sum(p[2] for e in man['files'] for g in e.get('pcsec') or [] for p in g['parts'])
     lv = os.path.join(T, 'docs', 'data', 'lang_variants_md5.tsv')    # #142: the installer builds these; the kit has no bytes
@@ -660,14 +755,7 @@ def main():
     print("PC-copy source: %d files, %d parts, %.1f MB read from the user's PC archives at install time" % (
         sum(1 for e in man['files'] if e.get('pcsec')), sum(len(g['parts']) for e in man['files'] for g in e.get('pcsec') or []),
         man['pcsec_bytes'] / 1e6), flush=True)
-    if not a.update and (a.exe and not a.only or (a.only and 'tru.exe' in a.only)):
-        tb = open(a.exe, 'rb').read(); sb = open(a.exe_source, 'rb').read()
-        if hashlib.md5(tb).hexdigest() != a.exe_md5: sys.exit('exe %s: md5 %s != atteso %s' % (a.exe, hashlib.md5(tb).hexdigest(), a.exe_md5))
-        if hashlib.md5(sb).hexdigest() != EXE_SRC_MD5: sys.exit('sorgente exe Steamless con md5 inatteso')
-        d = bsdiff4.diff(sb, tb); assert bsdiff4.patch(sb, d) == tb
-        open(os.path.join(OUT, 'patches/tru.exe.bsdiff'), 'wb').write(d)
-        man['exe'] = dict(rel='tru.exe', md5=a.exe_md5, size=len(tb), patch='patches/tru.exe.bsdiff', name=os.path.basename(a.exe),
-                          source=dict(file='tru.exe (Steamless-unpacked)', md5=EXE_SRC_MD5, size=len(sb), steam_md5=I.STEAM_EXE_MD5))
+    if with_exe: write_exe(plan, man, OUT)
     json.dump(man, open(OUT + '/manifest.json', 'w'), indent=1)
     print('fatto', len(man['files']), 'file', '+ exe' if man['exe'] else '', '%.0fs' % (time.time() - t0), '->', OUT)
 

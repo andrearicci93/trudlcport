@@ -495,3 +495,37 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   2 032 blocks of the two radio lines; the sample in every block header differs where the PCM differs.
 * So the converter kit mutes the audio in its patches and the installer checks it like #142: exact bytes outside the
   audio (muted md5) plus the SNR per channel / Wave against the Xbox stream (`tools/audio_fill.py`, DEVELOPMENT step 2).
+
+
+## The port's shader libraries cannot be rebuilt byte for byte at install time (#106 step 6, offline, Dec 2026)
+* In the B306 kit of #149 the literal shader bytes (10.5 MB) are 471 ShaderLib sections with 194 ids, all pixel-shader
+  libraries (kind 1) of the port (ids 27xx - 29xx, 3100 / 3101). 3 336 of their entries carry literal bytes; 3 317 of
+  them are SM3 bytecode equal to none of the 20 777 shader entries of `patch.000` / `bigfile.000` (the other 19 are PC
+  blobs, 296 literal bytes), and only one library has an Xbox library of the same id in its source DRM (the Xbox DRMs
+  number their libraries differently). There is no CTAB in them: the literal bytes are instructions (`mov` 86 %
+  literal, `mul` 53 %, `add` 46 %, `texld` 39 %, `mad` 27 %, `dcl` 0 %).
+* How they were made (`work/ws/b255_nativo/origine_lib.txt`, PIPELINE stage 3): research builders over about 15
+  baselines, B80 - B223 (`work/ws/shader4` f10 / f12 light transplant and f13 unlit translation, `build_B87.py`, giro5 /
+  giro6, the DLC 2 lit-C rebuild of B147 - B153, the RGB bridge of B158, the slot fill of B223), then the native D3D9
+  fixes (B133 `cmp -|c|` / `sincos`, B271 constsplit). The builders read intermediate baselines (B73, B83 ...),
+  `work/render` pickles and the draw results of a VM, choose free ids from the state of the tree and keep only what the
+  VM accepted. None of that exists on a player's PC, so no library can be replayed exactly.
+* What works instead (`scripts/install_dlc.py` `shd`): every Xbox pixel shader of the DRM translated by
+  `work/ws/shader4/xenos2sm3.py` with the constants and samplers on their Xbox registers and the boolean constants unset
+  / all 0 / all 1 (256 of them: with only 32, the shaders that branch on bool 142 were refused), as a patch source. The
+  instruction stream is then close enough for bsdiff to copy most of it; probe of 8 DRMs (5 with port libraries):
+  shader literal 698 KB -> 134 KB. Constant registers taken from the PC CTAB names of the same DRM gave less than the
+  Xbox registers.
+
+## Install-time sources for the other DRM sections and the port's textures (#106, offline, Dec 2026)
+* The general, collision mesh, DTP, script and material sections of the kit, with their relocation tables, are the Xbox
+  sections in PC byte order plus the port's word fixes. `convert_generic.convert` with the ids not remapped (32-bit
+  words, relocation tables converted exactly) plus the same data with 16-bit words swapped, as a patch source (`swap`),
+  turns them into copies and small deltas: probe of 5 DRMs, these types 2.0 MB -> 5.6 KB literal; the non-zero DIFF
+  bytes went down too.
+* Texture 6610 (DLC 1 cobwebs, 12 DRMs) = `tex_convert.luma_alpha_dxt5(tex_convert.convert(Xbox 6610))`, byte-equal in
+  all 12 (`web_cutout.py`; the re-encode now lives in `tex_convert.py`). Texture 6549 of
+  `streamgroups/dlc_watertunnel_watertunnel_main` is not in its Xbox DRM; it is the converted 6549 of 14 pack10 DRMs and
+  one pack11 DRM, byte-equal. Both are install-time sources (`xtex`).
+* Texture 2226 of `doppelganger_casual` / `dlc_doppel_costume_a` (A8R8G8B8 256 x 256, 8 mips) is in no DLC pack; the
+  PC base 2226 is DXT5 and its decoded pixels differ by up to 127, so its origin is open and the kit still carries it.

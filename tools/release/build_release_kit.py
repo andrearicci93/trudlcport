@@ -15,7 +15,9 @@ Steps (each one stops the build when it fails):
                    (issue #106 steps 4 and 5); Xbox DRMs get their meshes, terrain and animations converted at install
                    time as source ('conv', step 3); the audio (.mul audio blocks, Wave sections) is muted in the patch
                    targets and built by the installer from the player's Xbox files ('audio', step 2, tools/audio_fill.py):
-                   the kit gate stops the build when a .mul with audio is not muted
+                   the kit gate stops the build when a .mul with audio is not muted; the other sections of the Xbox DRMs
+                   in PC byte order ('swap'), their pixel shaders translated ('shd', step 6) and the textures taken from
+                   other Xbox DRMs or re-encoded ('xtex', byte-equal by construction) are made at install time too
   4. audit + gate  patch_audit.py --pc: literal share and PC-copy share of the patches, and the PC-literal gate: no literal run
                    may share 128+ bytes with the content of the player's PC archives (stretches of 64+ are reported;
                    converter step 1 of issue #106). When it fails, the PC byte ranges found in the failing files ('pcsec'
@@ -23,6 +25,11 @@ Steps (each one stops the build when it fails):
                    (logs/pc_extra_parts_<n>.json), only those files are patched again (3b_patches) and the kit is audited
                    again (4b_audit), at most FEEDBACK_PASSES times; the build stops when a pass does not halve the failing
                    bytes or the gate still fails after the last pass
+     literal gate  (issue #106 step 7) patch_audit.py --baseline --allowlist: every literal byte of the kit (DRM parts by
+                   section type, other files, tru.exe) must be covered by a row of --allowlist (default
+                   docs/data/kit_literal_allowlist.tsv: the exe code written for the port and each kind of residue with its
+                   reason and a byte ceiling); the build stops when more than --literal-limit (default 0) bytes are outside
+                   it (logs/4z_literal.txt, every part with literal bytes in logs/4z_sections.tsv)
   5. install test  scripts/install_dlc.py into a scratch game folder (PC archives hard-linked, Steam tru.exe + Steamless copy),
                    then --verify, then every installed file and tru.exe compared by md5 with the baseline and --exe;
                    a PC_ORIGINAL file must be absent from mods/ (the game reads the player's own copy); a file with
@@ -39,7 +46,7 @@ Nothing is published. Output: OUT (default <repo>/out/release/<build>), a log pe
 Usage (from the repository root):
   python -I tools/release/build_release_kit.py --baseline B288_pack11 --exe PATH --exe-md5 MD5
         [--exe-source STEAMLESS_EXE] [--steam-exe STEAM_EXE] [--pc DIR] [--dlc DIR] [--out DIR] [--jobs N|auto]
-        [--keep-game] [--no-zip] [--copy-manifest]
+        [--keep-game] [--no-zip] [--copy-manifest] [--allowlist TSV] [--literal-limit 0]
   --pc          folder with the PC game archives (patch.000, bigfile.000..003); default <repo>/pc
   --dlc         folder with the Xbox DLC files (pack10.000, pack11.000 searched recursively); default convert_dlc.R
   --steam-exe   the Steam tru.exe v1.1 (md5 b36da327...) for the install test; default <pc>/tru.exe
@@ -141,9 +148,22 @@ def kit_gate(kit, logs):
         len(listed), sum('img' in f['aux'] for f in img), sum(bool(f.get('img', {}).get('exact')) for f in img),
         sum('conv' in f['aux'] for f in man['files']), sum('audio' in f['aux'] for f in mul), sum(w.get('taken', 0) for w in wv),
         len(wv), sum(w.get('other', 0) for w in wv), sum(w.get('silent', 0) for w in wv), len(bad))
+    msg += '; %d DRMs with sections in PC byte order (swap), %d with translated pixel shaders (shd), %d textures from Xbox DRMs (xtex)' % (
+        sum('swap' in f['aux'] for f in man['files']), sum('shd' in f['aux'] for f in man['files']),
+        sum(len(f.get('xtex') or []) for f in man['files']))
     open(os.path.join(logs, '3_kit_gate.txt'), 'w').write(msg + '\n' + '\n'.join(bad) + '\n')
     print('  ' + msg)
     if bad: sys.exit('STOP: ' + msg + ' (log 3_kit_gate.txt)')
+
+
+def literal_gate(kit, a, B, logs):
+    """issue #106 step 7: the literal bytes of the kit against the allowlist (patch_audit.py --allowlist)"""
+    rc, txt = run('4z_literal', PY + [os.path.join(HERE, 'patch_audit.py'), kit, '--baseline', B, '--sections',
+                                      os.path.join(logs, '4z_sections.tsv'), '--allowlist', a.allowlist,
+                                      '--literal-limit', str(a.literal_limit)], logs, ok=(0, 2))
+    for ln in txt.splitlines():
+        if ln.startswith(('  literal share', 'literal gate:')): print('  ' + ln.strip())
+    if rc: sys.exit('STOP: literal gate: literal bytes outside the allowlist %s (log 4z_literal.txt)' % a.allowlist)
 
 
 def mul_has_audio(rel):
@@ -228,6 +248,9 @@ def main():
     ap.add_argument('--out'); ap.add_argument('--jobs', default='auto', help='worker processes of every parallel step, or auto (default)')
     ap.add_argument('--keep-game', action='store_true'); ap.add_argument('--no-zip', action='store_true')
     ap.add_argument('--copy-manifest', action='store_true')
+    ap.add_argument('--allowlist', default=os.path.join(T, 'docs', 'data', 'kit_literal_allowlist.tsv'),
+                    help='literal gate (issue #106 step 7): the literal bytes the kit may carry, each kind with its reason')
+    ap.add_argument('--literal-limit', type=int, default=0, help='literal gate: bytes allowed outside the allowlist (default 0)')
     ap.add_argument('--resume', action='store_true', help='go on in an existing --out after an interruption (step 3 reuses the finished patches through patch_cache)')
     a = ap.parse_args()
     B = M.resolve_baseline(a.baseline).replace(os.sep, '/'); build = os.path.basename(B).split('-')[0]; BASE.append(B)
@@ -268,6 +291,7 @@ def main():
         rc = audit(kit, a, aj, '4%s_audit' % 'bcdefgh'[n - 1], logs)
     if rc: sys.exit('STOP: PC-literal gate failed after %d feedback passes (logs 4*_audit.txt)' % FEEDBACK_PASSES)
     kit_gate(kit, logs)                            # again on the manifest the feedback passes rewrote
+    literal_gate(kit, a, B, logs)
     install_test(a, B, kit, logs)
     if not a.no_zip:
         z = os.path.join(a.out, 'trudlcport-kit-%s.zip' % build.split('_')[0])

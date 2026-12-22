@@ -10,6 +10,10 @@
 #    the source ('img', issue #106 step 4); the Xbox copy whose conversion equals the baseline file is chosen.
 #  - render meshes, terrain and animations of an Xbox DRM: its sections converted at install time (scripts/install_dlc.py
 #    section_aux: mesh_convert / terrain_convert / conv_anim with pinned tables) join the source ('conv', #106 step 3).
+#  - the other sections of an Xbox DRM in PC byte order ('swap': data tables, scripts, general, collision meshes, ...), its
+#    pixel shaders translated to D3D9 by work/ws/shader4/xenos2sm3.py ('shd', #106 step 6: only where the baseline has
+#    shader libraries that are not PC copies) and the textures the port took from another Xbox DRM or re-encoded ('xtex':
+#    only where that conversion equals the baseline section byte for byte) join the source, made at install time too.
 #  - audio (issue #106 step 2, tools/audio_fill.py): a .mul with audio blocks and a DRM whose Wave sections come from its
 #    Xbox DRM are patched to the baseline with that audio MUTED ('audio': md5 of the muted file, the Xbox record, the SNR
 #    of the baseline per channel / Wave); the installer encodes the audio from the player's Xbox files with ffmpeg. The
@@ -62,6 +66,9 @@ def tex_md5s(raw_be):
 
 CONV = not os.environ.get('TRU_KIT_NO_CONV')                   # --no-conv (set for the workers too): comparisons only
 AUDIO = not os.environ.get('TRU_KIT_NO_AUDIO')                 # --no-audio (set for the workers too): comparisons only
+SWAP = not os.environ.get('TRU_KIT_NO_SWAP')                   # --no-swap / --no-shd / --no-xtex: comparisons only
+SHD = not os.environ.get('TRU_KIT_NO_SHD')
+XTEX = not os.environ.get('TRU_KIT_NO_XTEX')
 CACHE_VER = 3                                                  # bump when work() writes other bytes for the same inputs
 _AF = []
 
@@ -89,6 +96,7 @@ def job_key(job):
     k = [CACHE_VER, CONV, r, os.path.basename(B), os.path.basename(pcidx or ''), extra]
     if audio_candidate(r['rel'], B): k.append(['audio', 2])          # only these keys change: the other cached patches stay valid
     if mulconv_candidate(r['rel']): k.append(['mulconv', 1])
+    if r['rel'].lower().endswith('.drm'): k.append(['swap-shd-xtex', 1, SWAP, SHD, XTEX])   # #106 steps 6 / 7
     return hashlib.md5(json.dumps(k, sort_keys=True).encode()).hexdigest()
 
 
@@ -124,6 +132,69 @@ def conv_md5s(raw_be):
             else: d, r = MC.convert(data, rel)
         except Exception: continue
         out.add(hashlib.md5(d).digest()); out.add(hashlib.md5(r).digest())
+    return out
+
+
+def xbox_tex_index(dirs, cache_dir):
+    """{texture section id: [[archive, entry hash, spec], ...]} of every DRM in the kit's Xbox packs (pack11 first), as
+    a JSON file in cache_dir (game-derived metadata, next to the kit), reused while the packs' sizes and mtimes match"""
+    packs = [(n, q) for n, q, e in M.archive_paths(*dirs) if e == 'be']
+    key = hashlib.md5(json.dumps([(n, os.path.getsize(q), int(os.path.getmtime(q))) for n, q in packs]).encode()).hexdigest()[:16]
+    out = os.path.join(cache_dir, 'xbox_tex_%s.json' % key)
+    if os.path.isfile(out): return out
+    idx = {}
+    for n, q in packs:
+        a = arcs(dirs)[n]
+        for h in sorted(a.idx):
+            for rr in a.idx[h]:
+                d = a.read_hash(h, rr['spec'])
+                if d is None or d[:4] != b'CDRM': continue
+                try: secs = I.drm_parts(I.cdrm_decode(d, 'be'), 'be')[1]
+                except Exception: continue
+                for typ, sid, rl, data in secs:
+                    if typ == 5 and data: idx.setdefault(str(sid), []).append([n, h, rr['spec']])
+    with open(out + '.tmp', 'w') as f: json.dump(idx, f)
+    os.replace(out + '.tmp', out)
+    return out
+
+
+_XT = {}
+
+
+def xtex_plan(raw_le, raw_be, have, idx, dirs):
+    """'xtex' list for one DRM: every texture section of the baseline that the source does not give (have: md5 digests
+    of the source parts and conversions; idx: the PC index or None) and that one conversion gives byte for byte: the
+    same id in the source DRM re-encoded (op 'luma', tools/web_cutout.py), or the same id in another DRM of the Xbox
+    packs converted (op 'tex') or re-encoded"""
+    import tex_convert as TC
+    if 'idx' not in _XT: _XT['idx'] = json.load(open(os.environ['TRU_KIT_XTEX_INDEX'])) if os.environ.get('TRU_KIT_XTEX_INDEX') else {}
+    out = []
+    for typ, sid, rl, data in I.drm_parts(raw_le, 'le')[1]:
+        if typ != 5 or not data: continue
+        h = hashlib.md5(data).digest()
+        if h in have or (idx is not None and idx.exact(h)): continue
+        cands = [None] + [c for c in _XT['idx'].get(str(sid), [])]
+        for c in cands:
+            if c is None: raw = raw_be
+            else:
+                k = tuple(c)
+                if _XT.get('key') != k:
+                    b = arcs(dirs)[c[0]].read_hash(c[1], c[2]); _XT.update(key=k, raw=I.cdrm_decode(b, 'be'), md5=hashlib.md5(b).hexdigest())
+                raw = _XT['raw']
+            x = next((d for t, i, d in I.drm_sections(raw, 'be') if t == 5 and i == sid), None)
+            if x is None: continue
+            try: cv = TC.convert(x)
+            except Exception: continue
+            ops = (('tex', lambda: cv), ('luma', lambda: TC.luma_alpha_dxt5(cv)[0])) if c is not None else (('luma', lambda: TC.luma_alpha_dxt5(cv)[0]),)
+            hit = None
+            for op, f in ops:
+                try: y = f()
+                except Exception: continue
+                if y == data: hit = op; break
+            if hit:
+                q = dict(sid=sid, op=hit)
+                if c is not None: q.update(archive=c[0], hash=c[1], spec=c[2], md5=_XT['md5'])
+                out.append(q); have.add(h); break
     return out
 
 
@@ -201,7 +272,9 @@ def work(job):
             e['mode'] = 'cdrm'; e['raw_md5'] = hashlib.md5(raw).hexdigest(); new = raw
             if r['source']['kind'] == 'xbox':
                 e['aux'].insert(0, 'tex')
-                if CONV and any(t in I.CONV_TYPES for t, *_ in I.drm_parts(I.cdrm_decode(sb, 'be'), 'be')[1]): e['aux'].append('conv')
+                xparts = I.drm_parts(I.cdrm_decode(sb, 'be'), 'be')[1]
+                if CONV and any(t in I.CONV_TYPES for t, *_ in xparts): e['aux'].append('conv')
+                if SWAP and any(t not in I.SWAP_SKIP and d for t, i, rl, d in xparts): e['aux'].append('swap')
     new = audio_entry(e, r, tb, new, sb, dirs)
     if mulconv_candidate(rel) and r['source']['kind'] == 'xbox':
         rec = audio_fill().xbox_mul_record(arcs(dirs), rel)
@@ -209,14 +282,23 @@ def work(job):
             xd = arcs(dirs)[rec[0]].read(rec[1], rec[2]); e['aux'].append('mulconv')
             e['mulconv'] = dict(archive=rec[0], name=rec[1], spec=rec[2], md5=hashlib.md5(xd).hexdigest())
     xb = None
+    have = set()
+    if e['mode'] == 'cdrm':
+        have = PCC.parts_md5s(I.cdrm_decode(sb, 'be' if r['source']['kind'] == 'xbox' else 'le'),
+                              'be' if r['source']['kind'] == 'xbox' else 'le')
+        if pb is not None: have |= PCC.parts_md5s(I.cdrm_decode(pb, 'le'), 'le')
+        if 'tex' in e['aux']: have |= tex_md5s(I.cdrm_decode(sb, 'be'))
+        if 'conv' in e['aux']: have |= conv_md5s(I.cdrm_decode(sb, 'be'))
+    if e['mode'] == 'cdrm' and r['source']['kind'] == 'xbox':
+        idx = pc_index(pcidx) if pcidx else None; xraw = I.cdrm_decode(sb, 'be')
+        if XTEX:
+            q = xtex_plan(new, xraw, have, idx, dirs)
+            if q: e['aux'].append('xtex'); e['xtex'] = q
+        if SHD and any(t == 9 and d and d[0] == 1 for t, i, rl, d in I.drm_parts(xraw, 'be')[1]):
+            port = [i for t, i, rl, d in I.drm_parts(new, 'le')[1] if t == 9 and d and hashlib.md5(d).digest() not in have
+                    and not (idx is not None and idx.exact(hashlib.md5(d).digest()))]
+            if port: e['aux'].append('shd')
     if pcidx and (e['mode'] == 'cdrm' or extra):              # PC-copy source: parts the user's PC archives already hold
-        have = set()
-        if e['mode'] == 'cdrm':
-            have = PCC.parts_md5s(I.cdrm_decode(sb, 'be' if r['source']['kind'] == 'xbox' else 'le'),
-                                  'be' if r['source']['kind'] == 'xbox' else 'le')
-            if pb is not None: have |= PCC.parts_md5s(I.cdrm_decode(pb, 'le'), 'le')
-            if 'tex' in e['aux']: have |= tex_md5s(I.cdrm_decode(sb, 'be'))
-            if 'conv' in e['aux']: have |= conv_md5s(I.cdrm_decode(sb, 'be'))
         ps = PCC.plan(new if e['mode'] == 'cdrm' else None, have, pc_index(pcidx),
                       [PCC.locate(arcs(dirs), *x) for x in sorted(extra or (), key=lambda x: (x[0], x[1], x[2]))])
         if ps:
@@ -251,6 +333,9 @@ def main():
     ap.add_argument('--no-conv', action='store_true', help='no install-time section conversions (meshes, animations; for comparisons only)')
     ap.add_argument('--no-audio', action='store_true', help='audio carried in the patches (for comparisons only); default: muted, '
                     'built by the installer with ffmpeg (TRU_FFMPEG or PATH, also for this builder)')
+    ap.add_argument('--no-swap', action='store_true', help="no 'swap' source (Xbox sections in PC byte order; comparisons only)")
+    ap.add_argument('--no-shd', action='store_true', help="no 'shd' source (Xbox pixel shaders translated; comparisons only)")
+    ap.add_argument('--no-xtex', action='store_true', help="no 'xtex' source (textures from other Xbox DRMs / re-encoded; comparisons only)")
     ap.add_argument('--extra-parts', help='JSON {rel: [[archive, hash, spec, part, index(, size for part s)], ...]}: PC parts to add '
                     'to these files (build_release_kit.py writes PC byte ranges found by the PC-literal gate)')
     ap.add_argument('--update', action='store_true', help='with --only: replace these files in the existing OUT/manifest.json '
@@ -258,6 +343,8 @@ def main():
     a = ap.parse_args()
     if a.no_conv: os.environ['TRU_KIT_NO_CONV'] = '1'; globals()['CONV'] = False
     if a.no_audio: os.environ['TRU_KIT_NO_AUDIO'] = '1'; globals()['AUDIO'] = False
+    for f, k in ((a.no_swap, 'SWAP'), (a.no_shd, 'SHD'), (a.no_xtex, 'XTEX')):
+        if f: os.environ['TRU_KIT_NO_' + k] = '1'; globals()[k] = False
     B = M.resolve_baseline(a.baseline); name = os.path.basename(B).split('-')[0]
     SRCJ = a.sources or os.path.join(KIT, 'sources_%s.json' % name)
     if not os.path.isfile(SRCJ): sys.exit('manca %s: lanciare prima map_sources_kit.py --baseline %s' % (SRCJ, a.baseline))
@@ -268,6 +355,9 @@ def main():
     if not a.no_pc_copy:                                       # built once here, read by the workers (game-derived: next to the kit)
         t1 = time.time(); pcidx = PCC.index(a.pc, os.path.dirname(os.path.abspath(OUT)))
         print('PC-copy index ready (%.0fs): %s' % (time.time() - t1, pcidx), flush=True)
+    if XTEX:                                                   # read by the workers (os.environ is inherited)
+        t1 = time.time(); os.environ['TRU_KIT_XTEX_INDEX'] = xbox_tex_index((a.pc, a.dlc), os.path.dirname(os.path.abspath(OUT)))
+        print('Xbox texture index ready (%.0fs): %s' % (time.time() - t1, os.environ['TRU_KIT_XTEX_INDEX']), flush=True)
     rows = src['rows']
     back = sorted(r['rel'] for r in rows if r['rel'].lower() in M.PC_ORIGINAL)
     if back: sys.exit('STOP: %s must come from the PC archives of the player (map_sources_kit.PC_ORIGINAL), not from a patch' % ', '.join(back))

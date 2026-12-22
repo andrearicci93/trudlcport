@@ -151,6 +151,16 @@ def kit_gate(kit, logs):
     msg += '; %d DRMs with sections in PC byte order (swap), %d with translated pixel shaders (shd), %d textures from Xbox DRMs (xtex)' % (
         sum('swap' in f['aux'] for f in man['files']), sum('shd' in f['aux'] for f in man['files']),
         sum(len(f.get('xtex') or []) for f in man['files']))
+    msg += ', %d DRMs with the mixed 16/32-bit swap (swapmix)' % sum('swapmix' in f['aux'] for f in man['files'])
+    sh = [f.get('shdr_stats') or {} for f in man['files'] if 'shdr' in f['aux']]
+    msg += ', %d DRMs with shader-library recipes (shdr: %d libraries, %d shaders, %d not rebuilt, %d glue bytes)' % (
+        len(sh), sum(s.get('libs', 0) for s in sh), sum(s.get('shaders', 0) for s in sh), sum(s.get('libs_failed', 0) for s in sh),
+        sum(s.get('glue', 0) for s in sh))
+    msg += ', %d DRMs with PC pixel shaders (pcshd, %d shaders)' % (sum('pcshd' in f['aux'] for f in man['files']),
+                                                                   sum(len(f.get('pcshd') or []) for f in man['files']))
+    msg += ', %d text tables from the PC and Xbox tables (loc, %d byte-equal), %d files with Xbox lists (xraw)' % (
+        sum('loc' in f['aux'] for f in man['files']), sum(bool(f.get('loc_exact')) for f in man['files']),
+        sum('xraw' in f['aux'] for f in man['files']))
     open(os.path.join(logs, '3_kit_gate.txt'), 'w').write(msg + '\n' + '\n'.join(bad) + '\n')
     print('  ' + msg)
     if bad: sys.exit('STOP: ' + msg + ' (log 3_kit_gate.txt)')
@@ -188,7 +198,8 @@ def install_test(a, B, kit, logs):
     for p in arcs: link_or_copy(p, os.path.join(G, os.path.basename(p)))
     shutil.copy2(a.steam_exe, os.path.join(G, 'tru.exe')); shutil.copy2(a.exe_source, os.path.join(G, 'tru.exe.unpacked.exe'))
     inst = os.path.join(T, 'scripts', 'install_dlc.py')
-    run('5_install', PY + [inst, '--game', G, '--dlc', a.dlc, '--kit', kit, '--jobs', '0' if a.jobs == 'auto' else str(a.jobs)], logs)
+    run('5_install', PY + [inst, '--game', G, '--dlc', a.dlc, '--kit', kit, '--jobs', '0' if a.jobs == 'auto' else str(a.jobs)]
+        + (['--xbox-tu', a.xbox_tu] if a.xbox_tu else []), logs)
     run('5_verify', PY + [inst, '--game', G, '--verify'], logs)
     import map_sources_kit as M
     man = {f['rel']: f for f in json.load(open(os.path.join(kit, 'manifest.json')))['files']}
@@ -245,8 +256,10 @@ def main():
     ap.add_argument('--baseline', required=True); ap.add_argument('--exe', required=True); ap.add_argument('--exe-md5', required=True)
     ap.add_argument('--exe-source', default=P.EXE_SRC); ap.add_argument('--steam-exe')
     ap.add_argument('--pc', default=os.path.join(T, 'pc')); ap.add_argument('--dlc', default=C.R)
+    ap.add_argument('--xbox-tu', help='optional: the Xbox TitleUpdate.000 (or its folder), for the kit builder and the install test')
     ap.add_argument('--out'); ap.add_argument('--jobs', default='auto', help='worker processes of every parallel step, or auto (default)')
     ap.add_argument('--keep-game', action='store_true'); ap.add_argument('--no-zip', action='store_true')
+    ap.add_argument('--no-install-test', action='store_true', help='stop after the gates (the install test runs elsewhere)')
     ap.add_argument('--copy-manifest', action='store_true')
     ap.add_argument('--allowlist', default=os.path.join(T, 'docs', 'data', 'kit_literal_allowlist.tsv'),
                     help='literal gate (issue #106 step 7): the literal bytes the kit may carry, each kind with its reason')
@@ -271,6 +284,7 @@ def main():
         sys.exit('STOP: files without a source in the player\'s files: %s (expected only %s)' % (authored, AUTHORED))
     pk = PY + [os.path.join(HERE, 'build_patches_kit.py'), '--baseline', B, '--sources', src, '--out', kit, '--exe', a.exe,
                '--exe-md5', a.exe_md5, '--exe-source', a.exe_source, '--pc', a.pc, '--dlc', a.dlc, '--jobs', str(a.jobs)]
+    if a.xbox_tu: pk += ['--xbox-tu', a.xbox_tu]
     run('3_patches', pk, logs)
     kit_gate(kit, logs)
     aj = os.path.join(a.out, 'audit_%s.json' % build)
@@ -292,7 +306,8 @@ def main():
     if rc: sys.exit('STOP: PC-literal gate failed after %d feedback passes (logs 4*_audit.txt)' % FEEDBACK_PASSES)
     kit_gate(kit, logs)                            # again on the manifest the feedback passes rewrote
     literal_gate(kit, a, B, logs)
-    install_test(a, B, kit, logs)
+    if a.no_install_test: print('  install test skipped (--no-install-test): run it on another machine with --resume')
+    else: install_test(a, B, kit, logs)
     if not a.no_zip:
         z = os.path.join(a.out, 'trudlcport-kit-%s.zip' % build.split('_')[0])
         with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED) as f:

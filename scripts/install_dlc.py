@@ -644,6 +644,18 @@ def pad_fallback(q, pc_bytes):
     return pad_build(ver, [e for e in ents if e[0] != nm] + [(nm, new)])
 
 
+def missing_packs(files, packs, dlc):
+    """one line per Xbox package that files of the kit are made from and that is not there (said before the build)"""
+    need = {}
+    for f in files:
+        archive = (f.get('source') or {}).get('archive')
+        if archive and archive not in packs and archive not in ('patch.000', 'bigfile.000'): need.setdefault(archive, []).append(f['rel'])
+    return ['%s: %d file(s) of this kit are made from it (%s%s), but %s' % (
+        n, len(rels), ', '.join(rels[:3]), ', ...' if len(rels) > 3 else '',
+        'it is not under %s' % dlc if n in ('pack10.000', 'pack11.000') + OPTIONAL_ARCHIVES else
+        'this installer does not know the package: use the install_dlc.py that came with the kit') for n, rels in sorted(need.items())]
+
+
 def fallback(entry, arcs, src_bytes):
     """issue #106: a file whose exact bytes need an Xbox file the player may not have (OPTIONAL_ARCHIVES:
     entry['fallback']['needs']) is built without it when it is missing, from the port's own recipe:
@@ -1218,9 +1230,9 @@ def _process_safe(f):
 
 
 # ------------------------------------------------------------------ workers, order, a stopped install
-WORKER_MB = 1024         # RAM one worker process may need (measured: peak working set <= 0.61 GB for the largest DRM and
-                         # the longest .mul, 19.12.2026) plus a margin
-RESERVE_MB = 1536        # left free for the system, the main process and ffmpeg
+WORKER_MB = 640          # RAM one worker process may need (whole install, 6 workers: the largest 624 MB, all processes
+                         # together with ffmpeg 3.9 GB = 592 MB per worker and 354 MB for the main process)
+RESERVE_MB = 512         # left free for the main process and the system
 MAX_AUTO_JOBS = 64       # default ceiling without --jobs; the real limit is the physical cores and the free RAM (on an
                          # i9-9980XE 18 cores / 36 threads: 18 processes 10.1x, 32 processes 9.6x - hyperthreads add nothing)
 JOURNAL = 'trudlcport_progress.jsonl'   # in the stage folder: the build, then one line per finished file
@@ -1716,6 +1728,7 @@ def main():
             if md5(tb) != x['md5']: bad.append('tru.exe: result MD5 mismatch')
             elif a.check: exe_new = tb; ok += 1
             else: exe_out = tb
+    bad += missing_packs([f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')], packs, a.dlc)
     if bad:                                                # known before the build: nothing is built
         print('\nPROBLEMS before the build (nothing was built, nothing has been changed in the game folder):')
         for b in bad: print('  ' + b)

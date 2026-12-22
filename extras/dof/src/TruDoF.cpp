@@ -1,4 +1,4 @@
-// TruDoF.asi 0.2.1 - depth of field with the Xbox 360 blur width, and an optional focus in cutscenes. Extra `dof` (qol, off
+// TruDoF.asi 0.2.2 - depth of field with the Xbox 360 blur width, and an optional focus in cutscenes. Extra `dof` (qol, off
 // by default), sites in extras/dof/extra.json, gate tools/extras_check.py.
 //
 // The PC runs the same depth-of-field effect as the Xbox (PCColorDOFEffect, vtable 0x849c2c): the scene and camera
@@ -43,7 +43,7 @@
 
 namespace {
 
-const char kVersion[] = "0.2.1";
+const char kVersion[] = "0.2.2";
 
 // effect constructor tail: fld [esp+8] (min(1, sqrt(width / 1280))); mov eax, esi; fmul qword [0x8430c0];
 // fstp [esi+0x1330]; pop esi; ret 8 - the operand of the fmul (4 bytes at +8) is the one written
@@ -330,13 +330,13 @@ void CineStep(const BYTE *cine) {
     if (first) {
         BYTE *second = CineEffect(0x10);
         if (second) dofx::Off(second);
-        dofx::Focus(first, g_cine.focus, dofcine::kSharpRange, g_cine.blur);
+        dofx::Focus(first, g_cine.focus, dofcine::kSharpRange, g_cine.blur, dofcine::AmountFor(g_cine.blur));
         ++g_cineFrames;
     }
     if (((cut && !wasOn) || shot.id != before) && g_cineShots < 400) {
         ++g_cineShots;
-        if (shot.actor < 0) Log("cutscene frame %d: nobody in the shot, the scene's own depth of field",
-                                dofcine::At<int>(cine, dofcine::kFrame));
+        if (shot.actor < 0) Log("cutscene frame %d: nobody in the shot, %s", dofcine::At<int>(cine, dofcine::kFrame),
+                                write ? "the focus stays where it was" : "the scene's own depth of field");
         else Log("cutscene frame %d: focus on actor %d (id %d) at %.0f, half height of the frame there %.0f, blur %.2f%s",
                  dofcine::At<int>(cine, dofcine::kFrame), shot.actor, static_cast<int>(shot.id), shot.depth, shot.framing,
                  g_cine.blur, first ? "" : (write ? " (the effect is not available)" : " (too little: not drawn)"));

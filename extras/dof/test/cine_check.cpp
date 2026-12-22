@@ -140,9 +140,13 @@ void Tests() {
     float close = Set<float>(d, 0x20) * 1.15f;
     printf("     focus %.0f (subject at 400), blur %.2f levels, far %.0f\n", FocusOf(d), close, Set<float>(d, 0x18));
     Expect(Near(FocusOf(d), 400, 0.05f), "close-up: the focus is on Lara, not on the prop or the one behind");
-    Expect(Set<float>(d, 0x1c) == 1 && close > 1.45f && close < 1.55f, "close-up: full blur, 1.5 levels");
+    Expect(Set<float>(d, 0x1c) == 1 && close > 1.15f && close < 1.25f, "close-up: full blur, 1.2 levels");
     Expect(Set<float>(g_effect[1], dofx::kAmount) == 0, "the second effect is off");
-    Expect(d[0x122a + 255] == 255, "the background is fully blurred");
+    Expect(d[0x122a + 255] == 255, "the far background is fully blurred");
+    // the palette spans 8 focus distances: entry 32 k = k distances
+    int twice = d[0x122a + 64], three = d[0x122a + 96], five = d[0x122a + 160];
+    printf("     opacity at 2, 3 and 5 focus distances: %d %d %d of 255\n", twice, three, five);
+    Expect(twice > 40 && twice < three - 30 && three < five - 15 && five < 255, "the blur grows with the distance");
 
     // within the shot Lara walks away: the focus follows without a jump
     float first = FocusOf(d);
@@ -164,9 +168,28 @@ void Tests() {
     d = Frame(false, 101);
     Expect(d && Near(FocusOf(d), 520, 0.06f), "a cut without its mark is seen by the camera's jump");
 
-    // wide shot: too little blur, the scene's own depth of field stays (here none: nothing is queued)
+    // the wider the shot, the less of it: no step from full to nothing
+    Camera(0, -1500, 500, 0, 0.8f);
+    d = Frame(true, 198);
+    float medium = d ? Set<float>(d, 0x1c) : 0, blur = d ? Set<float>(d, 0x20) * 1.15f : 0;
     Camera(0, -6000, 500, 0, 1.0f);
-    Expect(!Frame(true, 200), "wide shot: nothing is written");
+    d = Frame(true, 199);
+    float wide = d ? Set<float>(d, 0x1c) : 0;
+    printf("     medium shot: %.2f levels, laid on with %.2f; wide shot: %.2f\n", blur, medium, wide);
+    Expect(medium > 0.5f && medium < 1 && blur > 0.5f && blur < 1 && wide > 0 && wide < 0.3f, "wider shots fade it out");
+    Camera(0, -22000, 500, 0, 1.0f);
+    Expect(!Frame(true, 200), "very wide shot: nothing is written");
+    // the character walks out of a running shot: the focus stays until the next cut
+    Camera(0, 0, 500, 0, 0.65f);
+    d = Frame(true, 210);
+    float kept = d ? Set<float>(d, 0x20) : 0;
+    Figure(0, 0xffffffff, 113, 9000, 520, 0, 600);
+    Figure(1, 10017, 63, 9000, 1500, 0, 600);
+    d = Frame(false, 211);
+    Expect(d && kept > 0 && Near(Set<float>(d, 0x20), kept, 0.01f) && Near(FocusOf(d), 520, 0.06f),
+           "nobody left in a running shot: the focus stays");
+    Figure(0, 0xffffffff, 113, 0, 520, 0, 600);
+    Figure(1, 10017, 63, 700, 1500, 0, 600);
     // nobody in the shot
     Camera(0, 5000, 500, 0, 0.65f);
     Expect(!Frame(true, 300), "nobody in the shot: nothing is written");

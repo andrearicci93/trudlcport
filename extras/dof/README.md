@@ -83,8 +83,10 @@ Evidence level in brackets, words as in `AGENTS.md` ("offline" = read from the c
   with its own camera plays, writes a focus into the same effect (`TruDoF_cine.h`, `TruDoF_effect.h`):
   - the focus goes to the character (50 bones or more, so no props) that fills the middle of the frame, at the median
     depth of its visible bones; another one takes over within a shot only when it is clearly ahead;
-  - full blur in close-ups, less the wider the framing; below half a blur level the scene's own depth of field stays;
-  - a new focus at every cut, a pull of about 0.3 s within a shot.
+  - the blur grows with the distance from the focus as behind a lens: nothing from 0.8 to 1.25 focus distances, 43 % at
+    twice the distance, all of it from 8 times on;
+  - full blur in close-ups, slowly less the wider the framing, fading out to the scene's own depth of field;
+  - a new focus at every cut, a pull of about 0.45 s within a shot; it stays when the character walks out of the frame.
 
   The log has a line for every shot (actor, distance, blur). The game's `EnableDepthOfField=0` also switches this off.
 
@@ -93,7 +95,7 @@ Evidence level in brackets, words as in `AGENTS.md` ("offline" = read from the c
 | `[DoF] Enabled` | 0 | 1 = use `RadiusScale` (read once at start) |
 | `[DoF] RadiusScale` | 1.15 | about as wide as on the Xbox 360; 0.75 = PC as shipped; must be in (0, 4] |
 | `[DoF] Cinematic` | 0 | 1 = focus on the character in cutscenes (an addition) |
-| `[DoF] CinematicStrength` | 1.0 | how strong that blur is: 1.0 = 1.5 blur levels in a close-up, 2.0 = twice as much (what 0.2 did) |
+| `[DoF] CinematicStrength` | 1.0 | how strong that blur is: 1.0 = 1.2 blur levels in a close-up, 2.0 = twice as much |
 | `[DoF] Probe` | 0 | 1 = diagnostic log every 5 s, changes nothing on screen |
 
 ## Build
@@ -109,7 +111,8 @@ Evidence level in brackets, words as in `AGENTS.md` ("offline" = read from the c
   `Enabled=1` -> operand points into the plugin, value as in the ini (0.1: 2.0, and 1.5 with
   `RadiusScale=1.5`); `RadiusScale=9` -> refused, nothing written.
 - `test/cine_check.cmd tru.exe` loads the built plugin over the exe's own code and feeds it made-up cutscenes: `PASS`.
-  A close-up focuses at 403 for a subject at 400 with 1.50 levels of blur; a prop and a character further back are
+  A close-up focuses at 415 for a subject at 400 (the middle of the sharp zone) with 1.20 levels of blur, laid on
+  with 109, 198 and 246 of 255 at 2, 3 and 5 focus distances; a medium shot has 0.88 levels, a very wide one none; a prop and a character further back are
   ignored; the focus pull runs over several frames; a cut is taken with and without its mark; nothing is written with
   nobody in the frame, a hidden actor, no cutscene, or `EnableDepthOfField=0`. Negative control: with the camera turned
   away it fails. Which character is picked in the real cutscenes is not covered.
@@ -121,11 +124,14 @@ Evidence level in brackets, words as in `AGENTS.md` ("offline" = read from the c
 
 ## Seen in game
 
-Steam, 2026-12-22, 0.2 with `Cinematic=1`: the focus works in the DLC1 opening, but the blur was far too strong (the log
-has 3.00 levels in every close shot). 0.2.1 halves it (1.5 levels) and keeps a wider zone sharp (0.32 instead of 0.18
-focus distances on each side). 0.2.1 itself is not played yet.
+Steam, 2026-12-22, `Cinematic=1`, the DLC1 opening:
+- 0.2 (3.0 levels): the focus works, the blur is far too strong.
+- 0.2.1 (1.5 levels): better, still a little strong; the change from shot to shot is abrupt and there are only two
+  planes, sharp and blurred. Everything behind 1.9 focus distances had the same full blur, and a shot had either all of
+  it or none.
+- 0.2.2: 1.2 levels, the blur grows with the distance and with the framing. Not played yet.
 
-## To check in game (0.2.1)
+## To check in game (0.2.2)
 
 Steam, registry as above:
 1. `Enabled=1`: log `on: blur radius scale 1.150 ...`; a DLC scene with a far background, against `Enabled=0`: the

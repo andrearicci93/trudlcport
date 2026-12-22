@@ -1,7 +1,7 @@
 // TruDoF_effect.h - writes a focus of our own into the engine's depth-of-field effect. Plain memory work: no Windows and
-// no Direct3D here, so test/cine_check.cpp compiles it alone. The same fields and curve as the photo mode's module
-// (extras/photomode/src/TruPhotoMode_dof.h, written by the same author); kept as a copy so that neither extra needs the
-// other.
+// no Direct3D here, so test/cine_check.cpp compiles it alone. The same fields as the photo mode's module
+// (extras/photomode/src/TruPhotoMode_dof.h, written by the same author), with a longer curve; kept as a copy so that
+// neither extra needs the other.
 //
 // The engine draws a blurred half-size copy of the scene over the scene; its opacity per pixel comes from a 256-byte
 // palette over the depth between a near and a far value (0x5177e0). The engine clears the effect for every scene
@@ -33,22 +33,25 @@ const unsigned kLookup = 0x1534;       // the palette's texture; made only with 
 const unsigned kEffectSize = 0x1540;
 
 const float kBlurMax = 4.0f;           // the blur has four levels (0x519f20 clamps there)
-const float kRamp = 0.6f;              // from sharp to fully blurred, in focus distances
+const float kReach = 8.0f;             // fully blurred from this many focus distances on
 
 template <typename T> T &Field(Byte *effect, unsigned at) { return *reinterpret_cast<T *>(effect + at); }
 
-// how blurred a point at view depth z is, 0 .. 1: sharp within `range` focus distances of the focus, then a soft ramp
+// how blurred a point at view depth z is, 0 .. 1. Grows as a lens does behind the focus (1 - focus / z: half of it at
+// twice the distance, the rest slowly), so near and far backgrounds differ; the same curve mirrored in front of it.
+// Sharp up to `range` on that scale (0.2: from 0.8 to 1.25 focus distances)
 inline float BlurAt(float z, float focus, float range) {
-    float d = (fabsf(z - focus) / focus - range) / kRamp;
+    float d = fabsf(z - focus) / (z > focus ? z : focus);
+    d = (d - range) / (1 - 1 / kReach - range);
     d = d < 0 ? 0 : (d > 1 ? 1 : d);
     return d * d * (3 - 2 * d);
 }
 
-// the shader holds the last entry beyond far, so far only has to reach the end of the ramp
-inline float PaletteFar(float focus, float range) { return focus * (1 + range + kRamp) * 1.02f; }
+// the shader holds the last entry beyond far
+inline float PaletteFar(float focus) { return focus * kReach; }
 
 inline void MakePalette(float focus, float range, Byte *palette) {
-    float far_ = PaletteFar(focus, range);
+    float far_ = PaletteFar(focus);
     for (int i = 0; i < 256; ++i)
         palette[i] = static_cast<Byte>(BlurAt((i + 0.5f) / 256 * far_, focus, range) * 255 + 0.5f);
     palette[255] = 255;
@@ -74,16 +77,17 @@ inline void MatchGrade(Byte *effect) {
 
 inline void Off(Byte *effect) { Field<float>(effect, kAmount) = 0; }  // no blur; the colour curves still run
 
-// blur: 0 .. kBlurMax in blur levels, whatever scale the effect was made with
-inline void Focus(Byte *effect, float focus, float range, float blur) {
+// blur: 0 .. kBlurMax in blur levels, whatever scale the effect was made with; amount: 0 .. 1, how much of it is laid
+// over the scene
+inline void Focus(Byte *effect, float focus, float range, float blur, float amount) {
     float scale = Field<float>(effect, kRadiusScale);
     if (!(scale > 0.01f)) scale = 0.75f;
     MakePalette(focus, range, effect + kPalette);
     MatchGrade(effect);
     Field<float>(effect, kNear) = 0;
-    Field<float>(effect, kFar) = PaletteFar(focus, range);
+    Field<float>(effect, kFar) = PaletteFar(focus);
     Field<float>(effect, kRadius) = blur / scale;
-    Field<float>(effect, kAmount) = 1;
+    Field<float>(effect, kAmount) = amount;
     Field<unsigned>(effect, kTint) = 0xffffff;
     Field<float>(effect, kBlurWeight) = 1;
     Field<float>(effect, kPaletteWeight) = 1;

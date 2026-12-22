@@ -28,11 +28,12 @@ const unsigned kCamTransform = 0x10, kCamFov = 0xb0;
 const int kCharacterBones = 50;     // characters have 63 and more bones, the largest prop 34
 const int kMaxBones = 256, kMaxActors = 64;
 const float kNearest = 15;          // closer bones are behind the lens
-const float kSharpRange = 0.32f;    // focus distances kept sharp on each side
-const float kCloseUp = 260;         // half height of the frame at the subject: full blur up to here, less when wider
-const float kFull = 1.5f;           // blur levels at strength 1 (3.0, the first try, was too strong in game)
-const float kLeast = 0.5f;          // below this the scene's own depth of field stays
-const float kGlide = 0.30f;         // seconds: focus pull within a shot
+const float kSharpRange = 0.20f;    // kept sharp around the focus: 0.8 .. 1.25 focus distances (dofx::BlurAt)
+const float kCloseUp = 260;         // half height of the frame at the subject: full blur up to here, slowly less when wider
+const float kFull = 1.2f;           // blur levels at strength 1 (played: 3.0 far too strong, 1.5 still a little)
+const float kLeast = 0.25f;         // up to this the scene's own depth of field stays; from here the blur fades in ...
+const float kWhole = 0.90f;         // ... and is laid on fully from here, so shots differ in degree, not on / off
+const float kGlide = 0.45f;         // seconds: focus pull within a shot
 const float kSwitch = 1.6f;         // within a shot another character must fill it this much more to take the focus
 
 template <typename T> const T &At(const Byte *p, unsigned at) { return *reinterpret_cast<const T *>(p + at); }
@@ -119,8 +120,13 @@ inline Shot Choose(const Byte *cine, const Byte *camera, float aspect, unsigned 
 }
 
 inline float BlurFor(const Shot &s, float strength) {
-    float b = kFull * strength * (s.framing > kCloseUp ? kCloseUp / s.framing : 1);
+    float b = kFull * strength * (s.framing > kCloseUp ? sqrtf(kCloseUp / s.framing) : 1);
     return b > dofx::kBlurMax ? dofx::kBlurMax : b;
+}
+
+inline float AmountFor(float blur) {
+    float a = (blur - kLeast) / (kWhole - kLeast);
+    return a < 0 ? 0 : (a > 1 ? 1 : a);
 }
 
 // a new shot: the stream says so, or the camera jumped (a dropped frame can hide the mark)
@@ -136,7 +142,8 @@ inline bool Step(const Byte *cine, const Byte *camera, float aspect, float stren
                  bool *cut) {
     *cut = IsCut(cine, camera, *st);
     *shot = Choose(cine, camera, aspect, *cut ? 0 : st->id);
-    float blur = shot->actor >= 0 ? BlurFor(*shot, strength) : 0;
+    // nobody in a new shot: no blur; the character has left a running shot: the focus stays where it was
+    float blur = shot->actor >= 0 ? BlurFor(*shot, strength) : (*cut ? 0 : st->blur);
     if (*cut) {
         st->focus = shot->depth;
         st->blur = blur;
@@ -150,7 +157,7 @@ inline bool Step(const Byte *cine, const Byte *camera, float aspect, float stren
     memcpy(st->forward, cam + 8, sizeof(st->forward));
     st->id = shot->id;
     st->on = true;
-    return st->blur >= kLeast && st->focus > kNearest;
+    return st->blur > kLeast && st->focus > kNearest;
 }
 
 }  // namespace dofcine

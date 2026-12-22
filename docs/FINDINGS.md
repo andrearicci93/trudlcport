@@ -472,6 +472,15 @@ Verified in game (Steam build, stage 52 exe + camera DTPs 21237/21238/22194 in `
 * Stage 52 translates both parts, each only when the TU DTP is loaded; without the DTPs it is stage 51. The data step that
   adds the three DTPs to `generalbank.drm` is separate (build step B319_camdtp).
 
+## Out of memory in DLC 2 (stage 53 `heap512`, Dec 2026)
+Detail: `docs/ENGINE.md` 4.5, `docs/EXE_PATCHES.md` `ours.heap512`, `work/ws/stage_heap512/README_heap512.md`.
+The crash seen three times in game (fork build); the stage offline only (static and unicorn gates), not played.
+* The main game heap is one region of 256 MB. After several unit changes its free space is in pieces, and the terrain
+  sections of the machine room (18 576 752 bytes) and goo room (18 239 056 bytes) need one piece each.
+* In the session of 2026-12-22 the largest possible block fell from 88.2 to 16.2 MB on the way from the DLC 2 start to the
+  goo room, while 1.16 GB of address space were free.
+* Stage 53 lets the heap reserve 512 MB. Two constants; memory is still committed only when it is needed.
+
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and

@@ -27,7 +27,8 @@ Conversion, per language record (the same two steps as the plain files of the au
   voice      tools/music_convert.convert_mul (silent PC stream) + mul_audio_nch.swap
 The encoder is the one of mul_audio_nch.py (default 'game'); its 64-sample blocks of all files are spread over --jobs
 processes (ranges of mul_audio_nch.JOB_BLOCKS blocks), the bytes do not depend on --jobs (mul_audio_nch.py
---selftest; measured here with 1 / 8 / 36 processes).
+--selftest; measured here with 1 / 8 / 36 processes). With more than one process the other steps of each file run
+in the same processes too (read + ffmpeg, then pack + SNR + write; run_pool), the lines still come in list order.
 
 Gate (build and check; exit 1 unless every row passes):
   ok          md5 and size = the list
@@ -66,7 +67,6 @@ import shutil
 import struct
 import sys
 import time
-from collections import deque
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import settings as S
@@ -85,7 +85,9 @@ FORBIDDEN = {'_2048': 'Dutch mask 0x800: no Dutch speech exists, the plain Engli
 # 3 changed, the same value in every language); every other lookup keeps the Xbox id. A player has no learned id map.
 UNIT_IDS = {88: 89, 103: 104, 105: 106}
 SNR_MARGIN = 1.0           # dB below the listed SNR that still passes the quality gate
-LOOKAHEAD = 4              # files decoded and queued for the processes ahead of the one being finished
+LOOKAHEAD = 4              # run_pool: one file per process in work at a time, at least LOOKAHEAD + 1, at most twice
+#                            that (measured with 18 processes: 5 files 53.7 s, 10 files 47.4 s, 18 files 47.3 s; the
+#                            main process holds the PCM of each: peak working set 0.68 / 0.90 / 1.1 GB)
 
 
 # ---- list and names --------------------------------------------------------------------------------------------------
@@ -137,11 +139,17 @@ def kind_of(rel):
 
 # ---- the player's packages -------------------------------------------------------------------------------------------
 class Packages:
-    """the Xbox DLC packages below root (the PACKS of tools/convert_dlc.py, pack11 first)"""
+    """the Xbox DLC packages below root (packs: their paths below root, default the PACKS of tools/convert_dlc.py,
+    pack11 first)"""
 
-    def __init__(self, root):
-        from convert_dlc import PACKS
-        self.root, self.packs, self.open = root, PACKS, {}
+    def __init__(self, root, packs=None):
+        if packs is None:
+            from convert_dlc import PACKS as packs
+        self.root, self.packs, self.open = root, list(packs), {}
+
+    def spec(self):
+        """what a process needs to open the same packages (packages_of): small and picklable"""
+        return self.root, tuple(self.packs)
 
     def archive(self, p):
         from archive import Archive
@@ -169,6 +177,18 @@ class Packages:
         if spec not in recs:
             raise LookupError('%s: no record %08x in your Xbox packages (%s)' % (rel, spec, p or 'stream not found'))
         return p.split('/')[-1], self.archive(p).read(recs[spec])
+
+
+_PACKAGES = {}             # per process: Packages.spec() -> Packages (each archive index read once per process)
+
+
+def packages_of(spec):
+    """the Packages of a Packages.spec() in this process (None -> None)"""
+    if spec is None:
+        return None
+    if spec not in _PACKAGES:
+        _PACKAGES[spec] = Packages(spec[0], spec[1])
+    return _PACKAGES[spec]
 
 
 def pack_root(cli_value=None):
@@ -213,8 +233,8 @@ def snr_of(pcm, planes):
     return [MN.metrics(pcm[:, k], MN.decode_game(p))['snr_db'] for k, p in enumerate(planes)]
 
 
-def prepare(row, pk, encoder):
-    """Xbox record -> stub, decoded and fitted PCM, encode work items"""
+def load(row, pk, encoder):
+    """Xbox record -> (report, silent stub, decoded and fitted PCM)"""
     import mul_audio as MA
     import mul_audio_nch as MN
     spec = int(row['spec'], 16)
@@ -224,7 +244,7 @@ def prepare(row, pk, encoder):
     pcm = MN.fit_pcm(pcm, pd)
     rep = dict(path=row['path'], pack=pack, spec=row['spec'], language=row['language'], channels=pcm.shape[1],
                samples=len(pcm), rate=rate, encoder=encoder or 'game')
-    return rep, pd, pcm, MN.plane_jobs(pcm, encoder, tag=row['path'])
+    return rep, pd, pcm
 
 
 def finish(rep, pd, pcm, results, mods):
@@ -240,35 +260,150 @@ def finish(rep, pd, pcm, results, mods):
     return rep
 
 
-def run(rows, pk, mods, jobs, encoder=None):
-    """all rows; the encode ranges of up to LOOKAHEAD + 1 files are queued at a time, files finish in list order"""
+def print_file(rep):
+    print('%-62s %-10s %s %d ch  SNR %s dB  md5 %s (%.0f s; prepare %.1f s, finish %.1f s)' % (
+          rep['path'], rep['pack'], rep['language'], rep['channels'], '/'.join('%.2f' % x for x in rep['snr']),
+          rep['md5'], rep['seconds'], rep['prepare_s'], rep['finish_s']), flush=True)
+
+
+def print_timing(jobs, reps, total, secs):
+    print('Timing language files (%d process%s, %d files, %.1f s): prepare (read + ffmpeg) %.1f s, encode %.1f s, '
+          'finish (pack + SNR + write) %.1f s (seconds of all processes); main process waiting %.1f s' % (
+              jobs, '' if jobs == 1 else 'es', len(reps), total, secs['prepare'], secs['encode'], secs['finish'],
+              secs['wait']), flush=True)
+
+
+# The steps of one file as functions of their own: a process of the pool imports this module and calls them (spawn:
+# Windows, macOS; fork: Linux - the same code either way). Each returns its seconds with the result.
+def prepare_job(job):
+    """(load function, row, Packages.spec(), encoder) -> (report with prepare_s, stub, PCM)"""
+    fn, row, spec, encoder = job
+    return prepare_timed(fn, row, packages_of(spec), encoder)
+
+
+def prepare_timed(fn, row, pk, encoder):
+    t = time.perf_counter()
+    rep, pd, pcm = fn(row, pk, encoder)
+    rep['prepare_s'] = round(time.perf_counter() - t, 2)
+    return rep, pd, pcm
+
+
+def encode_timed(item):
+    """mul_audio_nch.encode_job of one range -> (its result, seconds)"""
+    import mul_audio_nch as MN
+    t = time.perf_counter()
+    res = MN.encode_job(item)
+    return res, time.perf_counter() - t
+
+
+def finish_job(job):
+    """(report, stub, PCM, encode results, mods) -> report with finish_s (the file is written)"""
+    rep, pd, pcm, results, mods = job
+    t = time.perf_counter()
+    rep = finish(rep, pd, pcm, results, mods)
+    rep['finish_s'] = round(time.perf_counter() - t, 2)
+    return rep
+
+
+def run(rows, pk, mods, jobs, encoder=None, fn=None):
+    """all rows -> (reports in list order, seconds). jobs > 1: every step of every file in jobs processes (run_pool);
+    else this process, file by file. fn: the load function (default load; the selftest gives a synthetic one).
+    The bytes do not depend on jobs."""
+    if jobs > 1:
+        return run_pool(rows, pk, mods, jobs, encoder, fn or load)
+    return run_serial(rows, pk, mods, encoder, fn or load)
+
+
+def run_serial(rows, pk, mods, encoder, fn):
+    import mul_audio_nch as MN
+    reps, t0 = [], time.perf_counter()
+    secs = dict(prepare=0.0, encode=0.0, finish=0.0, wait=0.0)
+    for row in rows:
+        rep, pd, pcm = prepare_timed(fn, row, pk, encoder)
+        secs['prepare'] += rep['prepare_s']
+        te = time.perf_counter()
+        results = [MN.encode_job(i) for i in MN.plane_jobs(pcm, encoder, tag=row['path'])]
+        secs['encode'] += time.perf_counter() - te
+        rep = finish_job((rep, pd, pcm, results, mods))
+        secs['finish'] += rep['finish_s']
+        rep['seconds'] = round(time.perf_counter() - t0, 1)
+        print_file(rep)
+        reps.append(rep)
+    total = time.perf_counter() - t0
+    print_timing(1, reps, total, secs)
+    return reps, total
+
+
+def run_pool(rows, pk, mods, jobs, encoder, fn):
+    """Reading + ffmpeg (prepare_job), the encode ranges (encode_timed) and packing + SNR + writing (finish_job) of
+    every file run in one pool of jobs processes; this process only hands the results on. Up to `window` files are
+    in work at a time (memory: their PCM); the lines are printed in list order."""
+    import queue
     import mul_audio_nch as MN
     from concurrent.futures import ProcessPoolExecutor
-    reps, queue, t0 = [], deque(), time.perf_counter()
-    ex = ProcessPoolExecutor(max_workers=jobs) if jobs > 1 else None
+    reps, done, work, t0 = [], {}, {}, time.perf_counter()
+    secs = dict(prepare=0.0, encode=0.0, finish=0.0, wait=0.0)
+    events = queue.SimpleQueue()                  # (step, row index, future), put by the pool's done callbacks
+    spec = pk.spec() if pk is not None else None
+    window = min(max(jobs, LOOKAHEAD + 1), 2 * (LOOKAHEAD + 1))
+    ex = ProcessPoolExecutor(max_workers=jobs)
 
-    def complete():
-        rep, pd, pcm, pending = queue.popleft()
-        results = [f.result() for f in pending] if ex else pending
-        rep = finish(rep, pd, pcm, results, mods)
-        rep['seconds'] = round(time.perf_counter() - t0, 1)
-        print('%-62s %-10s %s %d ch  SNR %s dB  md5 %s (%.0f s)' % (rep['path'], rep['pack'], rep['language'],
-              rep['channels'], '/'.join('%.2f' % x for x in rep['snr']), rep['md5'], rep['seconds']), flush=True)
-        reps.append(rep)
+    def submit(step, i, func, arg):
+        ex.submit(func, arg).add_done_callback(lambda f: events.put((step, i, f)))
 
+    def to_finish(i):
+        w = work.pop(i)                           # the submitted work item keeps the data until a process has it
+        submit('finish', i, finish_job, (w['rep'], w['pd'], w['pcm'], w['results'], mods))
+
+    def prepared(i, res):
+        rep, pd, pcm = res
+        secs['prepare'] += rep['prepare_s']
+        items = MN.plane_jobs(pcm, encoder, tag=rep['path'])
+        work[i] = dict(rep=rep, pd=pd, pcm=pcm, results=[], left=len(items))
+        for item in items:
+            submit('encode', i, encode_timed, item)
+        if not items:
+            to_finish(i)
+
+    def encoded(i, res):
+        result, s = res
+        secs['encode'] += s
+        w = work[i]
+        w['results'].append(result)
+        w['left'] -= 1
+        if w['left'] == 0:
+            to_finish(i)
+
+    started = min(window, len(rows))
     try:
-        for row in rows:
-            rep, pd, pcm, items = prepare(row, pk, encoder)
-            pending = [ex.submit(MN.encode_job, i) for i in items] if ex else [MN.encode_job(i) for i in items]
-            queue.append((rep, pd, pcm, pending))
-            while len(queue) > LOOKAHEAD:
-                complete()
-        while queue:
-            complete()
+        for i in range(started):
+            submit('prepare', i, prepare_job, (fn, rows[i], spec, encoder))
+        while len(reps) < len(rows):
+            tw = time.perf_counter()
+            step, i, f = events.get()
+            secs['wait'] += time.perf_counter() - tw
+            res = f.result()                      # a failed step raises here
+            if step == 'prepare':
+                prepared(i, res)
+                continue
+            if step == 'encode':
+                encoded(i, res)
+                continue
+            secs['finish'] += res['finish_s']
+            done[i] = res
+            if started < len(rows):
+                submit('prepare', started, prepare_job, (fn, rows[started], spec, encoder))
+                started += 1
+            while len(reps) in done:
+                rep = done.pop(len(reps))
+                rep['seconds'] = round(time.perf_counter() - t0, 1)
+                print_file(rep)
+                reps.append(rep)
     finally:
-        if ex:
-            ex.shutdown()
-    return reps, time.perf_counter() - t0
+        ex.shutdown(cancel_futures=True)
+    total = time.perf_counter() - t0
+    print_timing(jobs, reps, total, secs)
+    return reps, total
 
 
 # ---- gate ------------------------------------------------------------------------------------------------------------
@@ -491,8 +626,40 @@ def selftest():
     with ProcessPoolExecutor(max_workers=3) as ex:
         three = MN.join_planes(list(ex.map(MN.encode_job, MN.plane_jobs(pcm, job_blocks=5))), 2)
     ok(MN.pack_planes(pd, one)[0] == MN.pack_planes(pd, three)[0] == o, 'build path: 1 and 3 processes, same bytes as swap')
+    selftest_run(ok)
     print('selftest: %d failed' % len(failed))
     return 1 if failed else 0
+
+
+def _selftest_load(row, pk, encoder):
+    """load() on synthetic data: a stub and two channels of mul_audio_nch._signals, other per row (no packages, no
+    ffmpeg); module level, so a pool process finds it"""
+    import mul_audio_nch as MN
+    k = int(row['path'].split('/')[-1].split('.')[0][1:])
+    pd = MN._stub(nch=2, blocks_per_audio=6 + k % 4, n_audio=3 + k % 3)
+    pcm = MN.fit_pcm(MN._signals(n=64 * (40 + 7 * k), seed=k)[:, [k % 5, (k + 2) % 5]], pd)
+    rep = dict(path=row['path'], pack='synthetic', spec=row['spec'], language=row['language'], channels=2,
+               samples=len(pcm), rate=44100, encoder=encoder or 'game')
+    return rep, pd, pcm
+
+
+def selftest_run(ok):
+    """run(): one process and a pool of 3 give the same files (= mul_audio_nch.swap_pcm), reports in list order; 9 rows,
+    more than the window, so finished files start new ones"""
+    import tempfile
+    import mul_audio_nch as MN
+    rows = [dict(path='cinstream/t%d.mul_004' % k, spec='ffffe004', language='DE') for k in range(9)]
+    out = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for jobs in (1, 3):
+            mods = os.path.join(tmp, 'j%d' % jobs)
+            reps, _ = run(rows, None, mods, jobs, fn=_selftest_load)
+            files = [open(os.path.join(mods, *r['path'].split('/')), 'rb').read() for r in rows]
+            out[jobs] = ([r['path'] for r in reps], [r['md5'] for r in reps], files)
+    want = [MN.swap_pcm(pcm, pd)[0] for _, pd, pcm in (_selftest_load(r, None, None) for r in rows)]
+    ok(out[1][0] == out[3][0] == [r['path'] for r in rows], 'run: reports in list order with 1 and 3 processes')
+    ok(out[1][2] == out[3][2] == want and out[1][1] == out[3][1] == [hashlib.md5(w).hexdigest() for w in want],
+       'run: 9 files, 1 process and a pool of 3 (every step in the pool) write the same bytes as swap_pcm')
 
 
 # ---- command line ----------------------------------------------------------------------------------------------------

@@ -93,7 +93,7 @@ Evidence level in brackets, words as in `AGENTS.md` ("offline" = read from the c
 | `[DoF] Enabled` | 0 | 1 = use `RadiusScale` (read once at start) |
 | `[DoF] RadiusScale` | 1.15 | about as wide as on the Xbox 360; 0.75 = PC as shipped; must be in (0, 4] |
 | `[DoF] Cinematic` | 0 | 1 = focus on the character in cutscenes (an addition) |
-| `[DoF] CinematicStrength` | 1.0 | how strong that blur is, up to 2.0 |
+| `[DoF] CinematicStrength` | 1.0 | how strong that blur is: 1.0 = 1.5 blur levels in a close-up, 2.0 = twice as much (what 0.2 did) |
 | `[DoF] Probe` | 0 | 1 = diagnostic log every 5 s, changes nothing on screen |
 
 ## Build
@@ -109,7 +109,7 @@ Evidence level in brackets, words as in `AGENTS.md` ("offline" = read from the c
   `Enabled=1` -> operand points into the plugin, value as in the ini (0.1: 2.0, and 1.5 with
   `RadiusScale=1.5`); `RadiusScale=9` -> refused, nothing written.
 - `test/cine_check.cmd tru.exe` loads the built plugin over the exe's own code and feeds it made-up cutscenes: `PASS`.
-  A close-up focuses at 402 for a subject at 400 with 3.00 levels of blur; a prop and a character further back are
+  A close-up focuses at 403 for a subject at 400 with 1.50 levels of blur; a prop and a character further back are
   ignored; the focus pull runs over several frames; a cut is taken with and without its mark; nothing is written with
   nobody in the frame, a hidden actor, no cutscene, or `EnableDepthOfField=0`. Negative control: with the camera turned
   away it fails. Which character is picked in the real cutscenes is not covered.
@@ -119,7 +119,13 @@ Evidence level in brackets, words as in `AGENTS.md` ("offline" = read from the c
   image size (0x1280000) and entry point (0x82583178, a function start) of the title-update exe (version 0.0.2.3), as
   read from its XEX header.
 
-## To check in game (0.2: not done yet)
+## Seen in game
+
+Steam, 2026-12-22, 0.2 with `Cinematic=1`: the focus works in the DLC1 opening, but the blur was far too strong (the log
+has 3.00 levels in every close shot). 0.2.1 halves it (1.5 levels) and keeps a wider zone sharp (0.32 instead of 0.18
+focus distances on each side). 0.2.1 itself is not played yet.
+
+## To check in game (0.2.1)
 
 Steam, registry as above:
 1. `Enabled=1`: log `on: blur radius scale 1.150 ...`; a DLC scene with a far background, against `Enabled=0`: the

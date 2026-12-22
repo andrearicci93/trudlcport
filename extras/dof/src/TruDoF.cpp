@@ -1,4 +1,4 @@
-// TruDoF.asi 0.2 - depth of field with the Xbox 360 blur width, and an optional focus in cutscenes. Extra `dof` (qol, off
+// TruDoF.asi 0.2.1 - depth of field with the Xbox 360 blur width, and an optional focus in cutscenes. Extra `dof` (qol, off
 // by default), sites in extras/dof/extra.json, gate tools/extras_check.py.
 //
 // The PC runs the same depth-of-field effect as the Xbox (PCColorDOFEffect, vtable 0x849c2c): the scene and camera
@@ -43,7 +43,7 @@
 
 namespace {
 
-const char kVersion[] = "0.2";
+const char kVersion[] = "0.2.1";
 
 // effect constructor tail: fld [esp+8] (min(1, sqrt(width / 1280))); mov eax, esi; fmul qword [0x8430c0];
 // fstp [esi+0x1330]; pop esi; ret 8 - the operand of the fmul (4 bytes at +8) is the one written

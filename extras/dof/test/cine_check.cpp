@@ -140,7 +140,7 @@ void Tests() {
     float close = Set<float>(d, 0x20) * 1.15f;
     printf("     focus %.0f (subject at 400), blur %.2f levels, far %.0f\n", FocusOf(d), close, Set<float>(d, 0x18));
     Expect(Near(FocusOf(d), 400, 0.05f), "close-up: the focus is on Lara, not on the prop or the one behind");
-    Expect(Set<float>(d, 0x1c) == 1 && close > 2.9f && close <= 4, "close-up: full blur");
+    Expect(Set<float>(d, 0x1c) == 1 && close > 1.45f && close < 1.55f, "close-up: full blur, 1.5 levels");
     Expect(Set<float>(g_effect[1], dofx::kAmount) == 0, "the second effect is off");
     Expect(d[0x122a + 255] == 255, "the background is fully blurred");
 

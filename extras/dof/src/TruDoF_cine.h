@@ -28,9 +28,9 @@ const unsigned kCamTransform = 0x10, kCamFov = 0xb0;
 const int kCharacterBones = 50;     // characters have 63 and more bones, the largest prop 34
 const int kMaxBones = 256, kMaxActors = 64;
 const float kNearest = 15;          // closer bones are behind the lens
-const float kSharpRange = 0.18f;    // focus distances kept sharp on each side
+const float kSharpRange = 0.32f;    // focus distances kept sharp on each side
 const float kCloseUp = 260;         // half height of the frame at the subject: full blur up to here, less when wider
-const float kFull = 3.0f;           // blur levels at strength 1
+const float kFull = 1.5f;           // blur levels at strength 1 (3.0, the first try, was too strong in game)
 const float kLeast = 0.5f;          // below this the scene's own depth of field stays
 const float kGlide = 0.30f;         // seconds: focus pull within a shot
 const float kSwitch = 1.6f;         // within a shot another character must fill it this much more to take the focus

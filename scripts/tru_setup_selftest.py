@@ -1008,7 +1008,7 @@ def test_missing_packs(tmp: Path, c: Checks) -> None:
     lines = I.missing_packs(files, {'pack10.000': 'x'}, 'DLCDIR')
     c.ok(len(lines) == 2 and lines[0].startswith('pack11.000: 1 file(s)') and 'b.drm' in lines[0] and 'DLCDIR' in lines[0]
          and lines[1].startswith('pack99.000: 1 file(s)') and 'does not know' in lines[1], 'missing packages: %s' % lines)
-    c.ok(I.missing_packs(files[:1] + files[3:], {'pack10.000': 'x'}, 'DLCDIR') == [], 'all packages there: nothing said')
+    c.ok(I.missing_packs([f for f in files if f['rel'] not in ('b.drm', 'c.drm')], {'pack10.000': 'x'}, 'DLCDIR') == [], 'all packages there: nothing said')
     saved = I.avail_ram_mb, I.physical_cores
     try:
         I.physical_cores = lambda: 6

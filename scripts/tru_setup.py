@@ -842,15 +842,21 @@ def _win_terminate(pid: int) -> None:
         kernel.CloseHandle(handle)
 
 
+def _posix_ended(pid: int) -> bool:
+    """True when pid has ended but its parent has not collected it yet (state Z in /proc/<pid>/stat)"""
+    stat = read_text(Path('/proc/%d/stat' % pid))
+    return stat.rpartition(')')[2].split()[:1] == ['Z']
+
+
 def _posix_alive(pid: int) -> bool:
-    """True while pid exists (signal 0 sends nothing)"""
+    """True while pid runs (signal 0 sends nothing)"""
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
     except PermissionError:
         return True
-    return True
+    return not _posix_ended(pid)
 
 
 def _posix_wait(pid: int, seconds: float) -> bool:

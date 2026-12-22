@@ -1,0 +1,52 @@
+md5	kind	stage	label	source	status
+2d3d469ffad728a7e03efe0c33f2c274	steamless_norealign	-	Steamless output WITHOUT --realign: run Steamless again with --realign (default options of the GUI)	Steamless 3.1.0.5 CLI without options on a copy of the Steam v1.1 exe (2026-12-13)	measured
+2b7ee74c37394be208195efd0952cd5f	kit	35 cs2	exe of the release kit B270_acqua (chain stage 35 cs2)	kit manifest exe.md5; rebuilt from the GOG exe (normalised) + the kit patch: same md5 (2026-12-17)	measured
+ba0568fb46a6c9f9b6ef1f5bfb7b53a3	fork	-	fork live-test exe (plugin and live-test backups 2026-12-10 .. 12-13), not an upstream chain stage	md5 of the fork backups of 2026-12-10 .. 2026-12-13; which stage it matches is not recorded	unsure
+a077a515b3d674faab281e8651a0d065	fork	-	fork exe on the stage 5 (B138) base + title-update hook 0x6fe790 (2026-12-01)	md5 of the fork test exe of 2026-12-01 (also a backup in the game folder)	measured
+66a03244628d1213d4294aa57752b57f	stage	38 combat	chain stage 38 combat (earlier numbering)	fork exe hash list (branch windows, commit 80068983)	measured
+e88d6b523e3a2d83b509613fc46fdfda	stage	38 fin1008	chain stage 38 fin1008 (earlier numbering)	fork exe hash list (branch windows, commit 80068983)	measured
+eeea535d0ee121b3b3ade56e9cfe0112	stage	38 tu696f90	chain stage 38 tu696f90 (earlier numbering)	fork exe hash list (branch windows, commit 80068983)	measured
+6b81833cf8ff477b324439a182da5b3d	stage	47 hit	chain stage 47 hit (earlier numbering)	fork exe hash list (branch windows, commit 80068983)	measured
+7f088e9d2bc601689bb10daf178f704f	stage	48 mission	chain stage 48 mission (earlier numbering)	fork exe hash list (branch windows, commit 80068983)	measured
+960d64da4b10a9965ba548298c6a6bda	mask	mask	mask variant (mask word 0x62d000 = 0x0 (default 0x5))	fork exe hash list (branch windows, commit 80068983)	measured
+07e92052af02763581d1f3bcbd7360e9	mask	mask	mask variant (mask word 0x62d000 = 0x1 (default 0x5))	fork exe hash list (branch windows, commit 80068983)	measured
+b42749487ec397b65cbeb341290a0791	mask	mask	mask variant (mask word 0x62d000 = 0x4 (default 0x5))	fork exe hash list (branch windows, commit 80068983)	measured
+0596edeec4e4fe4582d82869a6ffb7f9	mask	mask	mask variant (mask word 0x62d000 = 0x0 (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+4200c9af3bb6a758bec2403b785144cc	mask	mask	mask variant (mask word 0x62d000 = 0x3fffc (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+37dc27774d71f8aa5cc8f9d5275bf69c	mask	mask	mask variant (mask word 0x62d000 = 0x5fffc (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+d3cc43d6ce366ac6b6116953bcb48fdb	mask	mask	mask variant (mask word 0x62d000 = 0x6fffc (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+d23cde29ef447ee0056a3fd5e943410e	mask	mask	mask variant (mask word 0x62d000 = 0x77ffc (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+fbae644cf23ba79806d19da1026006af	mask	mask	mask variant (mask word 0x62d000 = 0x7bffc (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+32746066f550470bfca277f57cc690bb	mask	mask	mask variant (mask word 0x62d000 = 0x7dffc (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+f9a6a4f63d05bbcd5855ca6861130ed3	mask	mask	mask variant (mask word 0x62d000 = 0x7effc (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+a38a019e5eded498dcf2314a9044ad99	mask	mask	mask variant (mask word 0x62d000 = 0x7f7fc (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+d23ed621a53917bbf2fa2ece2c25a511	mask	mask	mask variant (mask word 0x62d000 = 0x7fbfc (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+d55c4b78cdc17b581cd1ff4e8526befd	mask	mask	mask variant (mask word 0x62d000 = 0x7fdfc (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+29284989ac71e41e928a5200a6a33edf	mask	mask	mask variant (mask word 0x62d000 = 0x7fefc (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+c666567954533bb70f70b0e84b6faa8c	mask	mask	mask variant (mask word 0x62d000 = 0x7ff7c (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+ac3dd439f435bc4fbb41d8bcb444fe9b	mask	mask	mask variant (mask word 0x62d000 = 0x7ffbc (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+101c626ae028028c525838754346a2b3	mask	mask	mask variant (mask word 0x62d000 = 0x7ffdc (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+cba9c1a891a977c23f25c0d7d7a461a6	mask	mask	mask variant (mask word 0x62d000 = 0x7ffec (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+e67ab1ed7736bad102c4c62cfd90d213	mask	mask	mask variant (mask word 0x62d000 = 0x7fff4 (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+7d07d25b14b68680e3a3a4968ac7eeb0	mask	mask	mask variant (mask word 0x62d000 = 0x7fff8 (default 0x7fffc))	fork exe hash list (branch windows, commit 80068983)	measured
+b0ed462f0d51e1bd1e0381dc33dd380e	mask	mask	mask variant (mask word 0x62d000 = 0x0 (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+bff3f22f0e7d968efd6fa8e0ef8d6dfa	mask	mask	mask variant (mask word 0x62d000 = 0xffffc (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+571294fee8afe71529027284db9ab0bc	mask	mask	mask variant (mask word 0x62d000 = 0x17fffc (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+a73a798a5f0b09e95fe7ee23484971fb	mask	mask	mask variant (mask word 0x62d000 = 0x1bfffc (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+fbeb166d18005167848167f04ef21ad7	mask	mask	mask variant (mask word 0x62d000 = 0x1dfffc (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+a6597f5750c839e22f456d36b44fba1f	mask	mask	mask variant (mask word 0x62d000 = 0x1efffc (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+d7400ab2ad3e52756bfd04b48a959ecd	mask	mask	mask variant (mask word 0x62d000 = 0x1f7ffc (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+61bcbe140c261a4590f61333b0038fad	mask	mask	mask variant (mask word 0x62d000 = 0x1fbffc (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+7040b1db494cf14aa1fcce3d7d29ccd4	mask	mask	mask variant (mask word 0x62d000 = 0x1fdffc (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+11d07224b26d04cc9473b401dfc65150	mask	mask	mask variant (mask word 0x62d000 = 0x1feffc (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+c5a261403ccffb0fe1d6303eff90ba3c	mask	mask	mask variant (mask word 0x62d000 = 0x1ff7fc (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+41b45d907d21a3c9c53571f62d344c1c	mask	mask	mask variant (mask word 0x62d000 = 0x1ffbfc (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+6c565c6e7a6474f30b3a581fa060e367	mask	mask	mask variant (mask word 0x62d000 = 0x1ffdfc (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+58336e380e1a5f19de4907fafdb5c14e	mask	mask	mask variant (mask word 0x62d000 = 0x1ffefc (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+f9fc38d10a30f52e9b2b3cba1682e4b9	mask	mask	mask variant (mask word 0x62d000 = 0x1fff7c (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+623923e20594eab30caf93dbcd5924ba	mask	mask	mask variant (mask word 0x62d000 = 0x1fffbc (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+dc3c2d67d7c0cf317c9129ddd24d0b24	mask	mask	mask variant (mask word 0x62d000 = 0x1fffdc (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+fecace44dba73bc54c650ea03d67d2bc	mask	mask	mask variant (mask word 0x62d000 = 0x1fffec (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+2b36212759843346470bd5d65203d3a0	mask	mask	mask variant (mask word 0x62d000 = 0x1ffff4 (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+4ba75cc028dea8182b6336e05923c4f9	mask	mask	mask variant (mask word 0x62d000 = 0x1ffff8 (default 0x1ffffc))	fork exe hash list (branch windows, commit 80068983)	measured
+05fb276d19b42b392fe8d51dffd798e4	mask	mask	mask variant (mask word 0x62d000 = 0x0 (default 0x1))	fork exe hash list (branch windows, commit 80068983)	measured

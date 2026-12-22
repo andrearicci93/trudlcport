@@ -126,6 +126,40 @@ def steam_games(roots):
     return out
 
 
+# compatdata/<appid>/: Proton writes pfx.lock, tracked_files and version at every start, Steam writes config_info when
+# it makes the prefix (measured 21.12.2026: the new prefix after a library move had config_info 3 min after the move,
+# pfx.lock only from its first start)
+PREFIX_STAMPS = ('pfx.lock', 'tracked_files', 'version', 'config_info')
+
+
+def prefix_used(pfx):
+    """when Steam last used or made this prefix (pfx folder): the newest mtime of the PREFIX_STAMPS next to it, 0.0 =
+    none there"""
+    base = os.path.dirname(pfx.rstrip('/\\'))
+    times = [os.path.getmtime(os.path.join(base, n)) for n in PREFIX_STAMPS if os.path.isfile(os.path.join(base, n))]
+    return max(times) if times else 0.0
+
+
+def proton_prefixes(item, roots):
+    """every Proton prefix of a Steam game: compatdata/<appid>/pfx next to the game ('library') and under each Steam
+    root ('steam_root'), the one Steam used last first. Measured 21.12.2026: after moving the game to another library
+    Steam keeps the old prefix next to the game but starts the game with a new one under the Steam root"""
+    if item.get('store') != 'steam' or not item.get('appid'):
+        return []
+    places = []
+    if item.get('library'):
+        places.append((os.path.join(item['library'], 'steamapps', 'compatdata', str(item['appid']), 'pfx'), 'library'))
+    places += [(os.path.join(r, 'steamapps', 'compatdata', str(item['appid']), 'pfx'), 'steam_root') for r in roots]
+    out, seen = [], set()
+    for path, origin in places:
+        key = os.path.normcase(os.path.realpath(path))
+        if key in seen or not os.path.isdir(path): continue
+        seen.add(key)
+        out.append(dict(path=path, origin=origin, used=prefix_used(path),
+                        started=os.path.isfile(os.path.join(os.path.dirname(path), 'pfx.lock'))))
+    return sorted(out, key=lambda p: -p['used'])
+
+
 def _read(p):
     try: return open(p, encoding='utf-8', errors='replace').read()
     except OSError: return ''
@@ -187,8 +221,15 @@ def dlc_files(folder):
     return out
 
 
+# The ffmpeg decoders a build needs: only xma1. Every XMA stream it decodes is a RIFF with format tag 0x165 (XMA1),
+# which ffmpeg hands to its xma1 decoder: the .mul channels are wrapped by tools/mul_audio.py riff_xma1_mono() with tag
+# 0x165, the Wave sections carry the Xbox RIFF as it is, and every Xbox Wave the kit fills is tag 0x165 (counted on the
+# DLC packs 21.12.2026; docs/INSTALLER.md). The same rule: tools/audio_fill.py ffmpeg_ok().
+XMA_DECODERS = ('xma1',)
+
+
 def ffmpeg(explicit=None, env=os.environ):
-    """(path or None, version line, has the XMA decoders)"""
+    """(path or None, version line, has the XMA decoder the build needs: XMA_DECODERS)"""
     p = explicit or env.get('TRU_FFMPEG') or shutil.which('ffmpeg')
     if not p or not os.path.isfile(p): return None, '', False
     try:
@@ -197,21 +238,43 @@ def ffmpeg(explicit=None, env=os.environ):
     except (OSError, subprocess.SubprocessError):
         return p, '', False
     names = {ln.split()[1] for ln in d.splitlines() if len(ln.split()) > 1}
-    return p, (v[0] if v else ''), {'xma1', 'xma2'} <= names
+    return p, (v[0] if v else ''), set(XMA_DECODERS) <= names
 
 
-def hint(tool, os_name=os.name, deck=None):
-    deck = is_steam_deck() if deck is None else deck
+def platform_key(os_name=os.name, deck=None, sys_platform=sys.platform):
+    """'windows', 'steamos', 'macos' or 'linux': which vendor way the hints name"""
+    if os_name == 'nt': return 'windows'
+    if is_steam_deck() if deck is None else deck: return 'steamos'
+    return 'macos' if sys_platform == 'darwin' else 'linux'
+
+
+# Where a missing ffmpeg comes from: the builds https://ffmpeg.org/download.html itself links (checked 2026-12-21:
+# Windows gyan.dev + BtbN, Linux packages Debian / Ubuntu / RPM Fusion + BtbN static builds, macOS evermeet.cx; the
+# winget id Gyan.FFmpeg is in microsoft/winget-pkgs manifests/g/Gyan/FFmpeg). Nothing here downloads.
+FFMPEG_WAY = {
+    'windows': 'Get a full build: "winget install Gyan.FFmpeg" in a terminal, or the zip from https://www.gyan.dev/ffmpeg/builds/ '
+               '(then --ffmpeg <path to ffmpeg.exe>).',
+    'steamos': 'SteamOS has no package manager in Desktop Mode: take the Linux static build that ffmpeg.org links '
+               '(https://github.com/BtbN/FFmpeg-Builds/releases, ffmpeg-master-latest-linux64-gpl.tar.xz), unpack it into your home '
+               'folder and pass --ffmpeg <path>/bin/ffmpeg.',
+    'linux': 'Install your distribution\'s package (Debian / Ubuntu: sudo apt install ffmpeg; Fedora: the RPM Fusion ffmpeg package; '
+             'Arch: sudo pacman -S ffmpeg) or the static build ffmpeg.org links (https://github.com/BtbN/FFmpeg-Builds/releases, '
+             'linux64-gpl).',
+    'macos': 'Take the static macOS build that ffmpeg.org links (https://evermeet.cx/ffmpeg/, an Intel build), unpack it and pass '
+             '--ffmpeg <path>/ffmpeg.',
+}
+NUMPY_WAY = ('numpy and bsdiff4 are not shipped with the port. The launcher (install.bat on Windows, ./install.sh on Linux / SteamOS / macOS) '
+             'sets up its own venv with the pinned numpy and bsdiff4 (scripts/requirements-installer.txt, checked hashes). '
+             'Starting a script directly: python -m pip install --require-hashes -r scripts/requirements-installer.txt '
+             '(numpy: https://numpy.org/install/).')
+
+
+def hint(tool, os_name=os.name, deck=None, sys_platform=sys.platform):
     if tool == 'ffmpeg':
-        if os_name == 'nt':
-            return ('ffmpeg is not shipped with the port. Get a full build: "winget install Gyan.FFmpeg" in a terminal, or the zip '
-                    'from https://www.gyan.dev/ffmpeg/builds/ (then --ffmpeg <path to ffmpeg.exe>). Its XMA decoder reads the Xbox audio.')
-        if deck:
-            return ('ffmpeg is not shipped with the port. SteamOS has no package manager in Desktop Mode: download a static build '
-                    '(https://johnvansickle.com/ffmpeg/, amd64) into your home folder and pass --ffmpeg <path>/ffmpeg.')
-        return ('ffmpeg is not shipped with the port. Install your distribution\'s package (Debian / Ubuntu: sudo apt install ffmpeg; '
-                'Fedora: the RPM Fusion ffmpeg package; Arch: sudo pacman -S ffmpeg) or a static build, then check that '
-                '"ffmpeg -decoders" lists xma1 and xma2.')
+        return ('ffmpeg is not shipped with the port. %s Its XMA1 decoder (xma1) reads the Xbox audio: check that '
+                '"ffmpeg -decoders" lists it.' % FFMPEG_WAY[platform_key(os_name, deck, sys_platform)])
+    if tool == 'numpy':
+        return NUMPY_WAY
     if tool == 'rad':
         return ('The end credits are encoded with RAD Video Tools (Windows, free download from RAD Game Tools / Epic). On Linux and '
                 'the Steam Deck build them on a Windows PC and copy movies/credits_DLC1.bik and credits_DLC2.bik into the game folder; '
@@ -226,13 +289,64 @@ def hint(tool, os_name=os.name, deck=None):
     return ''
 
 
-def modloader(game):
-    """(ok, text)"""
+# ModLoader states (code: English text); tru_setup.py check shows them translated (Setup.ModLoader.<code>)
+MODLOADER_TEXTS = {
+    'no_bink': 'binkw32.dll missing',
+    'rad_bink': 'binkw32.dll is the original RAD DLL, not the ASI loader',
+    'no_asi': 'ModLoader.asi missing',
+    'found': 'ModLoader found',
+}
+
+
+def modloader_state(game):
+    """(ok, code of MODLOADER_TEXTS)"""
     asi = os.path.isfile(os.path.join(game, 'ModLoader.asi'))
     b = os.path.join(game, 'binkw32.dll')
-    if not os.path.isfile(b): return False, 'binkw32.dll missing'
-    if md5_file(b) == '2f912c88c18c4aa65b2153339482f320': return False, 'binkw32.dll is the original RAD DLL, not the ASI loader'
-    return (True, 'ModLoader found') if asi else (False, 'ModLoader.asi missing')
+    if not os.path.isfile(b): return False, 'no_bink'
+    if md5_file(b) == '2f912c88c18c4aa65b2153339482f320': return False, 'rad_bink'
+    return (True, 'found') if asi else (False, 'no_asi')
+
+
+def modloader(game):
+    """(ok, text)"""
+    ok, code = modloader_state(game)
+    return ok, MODLOADER_TEXTS[code]
+
+
+# ------------------------------------------------------------------ RAD Video Tools (end credits)
+RAD_URL = 'https://www.radgametools.com/bnkdown.htm'
+
+
+def _credits_module():
+    """scripts/credits_convert.py (its find_rad is the one search; loaded from this folder, not from sys.path)"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('tru_find_credits_convert', os.path.join(HERE, 'credits_convert.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def rad(explicit=None, os_name=os.name):
+    """RAD Video Tools for the end credits: dict(path, found, usable, reason). The search is credits_convert.find_rad
+    (explicit path, RAD_VIDEO_TOOLS, PATH, the usual install folders); usable only on Windows (the Bink compressor is a
+    Windows program: elsewhere the credits are built on a Windows PC and copied)"""
+    try:
+        module = _credits_module()
+    except (OSError, ImportError) as err:
+        return dict(path=None, found=False, usable=False, reason='credits_convert.py not loadable: %s' % err)
+    try:
+        path = module.find_rad(explicit)
+    except module.Fail as err:                         # an explicit path that does not exist
+        return dict(path=None, found=False, usable=False, reason=str(err).replace('ERROR: ', '', 1))
+    if os_name != 'nt':
+        return dict(path=path, found=bool(path), usable=False, reason='RAD Video Tools run on Windows only')
+    return dict(path=path, found=bool(path), usable=bool(path), reason=None if path else 'radvideo64.exe not found')
+
+
+def numpy_present():
+    """numpy importable (found, not imported: the check stays fast)"""
+    import importlib.util
+    return importlib.util.find_spec('numpy') is not None
 
 
 def pins(path=os.path.join(HERE, 'requirements-installer.txt')):
@@ -296,12 +410,30 @@ def selftest():
         if sorted(dlc_files(os.path.join(home, 'xbox'))) != ['pack1.000', 'pack10.000']: fails.append('dlc_files case-insensitive search')
         osr = os.path.join(home, 'os-release'); open(osr, 'w').write('NAME="SteamOS"\nID=steamos\nVARIANT_ID=steamdeck\n')
         if not is_steam_deck(osr) or is_steam_deck(os.path.join(home, 'none')): fails.append('Steam Deck detection')
-        if 'johnvansickle' not in hint('ffmpeg', 'posix', True) or 'winget' not in hint('ffmpeg', 'nt', False): fails.append('ffmpeg hints')
-        fake = os.path.join(home, 'ffmpeg' + ('.cmd' if os.name == 'nt' else ''))
-        if os.name != 'nt':
-            open(fake, 'w').write('#!/bin/sh\ncase "$2" in -version) echo "ffmpeg version 9";; *) echo " A....D xma1  XMA 1"; echo " A....D xma2  XMA 2";; esac\n')
-            os.chmod(fake, 0o755)
-            if ffmpeg(fake)[2] is not True: fails.append('ffmpeg XMA decoders not seen')
+        ways = {k: hint('ffmpeg', o, d, p) for k, o, d, p in (('windows', 'nt', False, 'win32'), ('steamos', 'posix', True, 'linux'),
+                                                              ('linux', 'posix', False, 'linux'), ('macos', 'posix', False, 'darwin'))}
+        if ('winget install Gyan.FFmpeg' not in ways['windows'] or 'BtbN' not in ways['steamos'] or 'apt install ffmpeg' not in ways['linux']
+                or 'evermeet.cx' not in ways['macos'] or 'johnvansickle' in ''.join(ways.values())): fails.append('ffmpeg hints %s' % ways)
+        if 'requirements-installer.txt' not in hint('numpy'): fails.append('numpy hint')
+        for name, decoders, want in (('both', ('xma1', 'xma2'), True), ('xma1', ('xma1',), True), ('xma2', ('xma2',), False)):
+            fake = os.path.join(home, 'ffmpeg_%s%s' % (name, '.cmd' if os.name == 'nt' else ''))
+            if os.name == 'nt':
+                lines = ''.join('echo  A....D %s  XMA\n' % d for d in decoders)
+                open(fake, 'w').write('@echo off\nif "%%2"=="-version" (echo ffmpeg version 9\n exit /b 0)\n%s' % lines)
+            else:
+                lines = '; '.join('echo " A....D %s  XMA"' % d for d in decoders)
+                open(fake, 'w').write('#!/bin/sh\ncase "$2" in -version) echo "ffmpeg version 9";; *) %s;; esac\n' % lines)
+                os.chmod(fake, 0o755)
+            if ffmpeg(fake)[2] is not want: fails.append('ffmpeg with %s: XMA decoder the build needs %s' % (name, 'not seen' if want else 'seen'))
+        fake_rad = os.path.join(home, 'radvideo64.exe'); open(fake_rad, 'wb').write(b'x')
+        win, linux, gone = rad(fake_rad, 'nt'), rad(fake_rad, 'posix'), rad(os.path.join(home, 'no', 'radvideo64.exe'), 'nt')
+        if not (win['found'] and win['usable'] and win['path'] == fake_rad):
+            fails.append('rad: a given radvideo64.exe on Windows: %s' % win)
+        if not linux['found'] or linux['usable'] or 'Windows only' not in linux['reason']:
+            fails.append('rad: found on Linux is not usable: %s' % linux)
+        if gone['found'] or gone['usable'] or 'does not exist' not in gone['reason']:
+            fails.append('rad: a given path that does not exist: %s' % gone)
+        if RAD_URL not in _credits_module().URL_RAD: fails.append('rad: RAD_URL is the address credits_convert names')
     for f in fails: print('FAIL', f)
     print('tru_find selftest', 'FAIL' if fails else 'pass')
     return 1 if fails else 0
@@ -318,6 +450,7 @@ def main():
     p, v, xma = ffmpeg()
     print('ffmpeg: %s' % ('%s, %s, XMA %s' % (p, v, 'yes' if xma else 'NO') if p else 'not found'))
     if not xma: print('  ' + hint('ffmpeg'))
+    if not numpy_present(): print('  ' + hint('numpy'))
     for k in kits(): print('kit:', k, kit_aux(k))
     return 0
 

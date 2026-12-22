@@ -1,16 +1,27 @@
 #!/usr/bin/env python3
 """Install the Tomb Raider: Underworld Xbox 360 DLC port (Beneath the Ashes + Lara's Shadow) on the PC game (Steam or GOG).
 
-Kit format 2 (B269 and later). Every output file is rebuilt on YOUR machine from YOUR OWN files:
+Kit format 3 (format 2 kits are still read). Every output file is rebuilt on YOUR machine from YOUR OWN files:
   * the PC game (Steam, v1.1): bigfile.000-003, patch.000 and tru.exe unpacked with Steamless (see README);
     GOG: its tru.exe is used as it is (no Steamless): see gog_to_steamless() below,
   * the Xbox 360 DLC packages: pack10.000 (Beneath the Ashes) and pack11.000 (Lara's Shadow),
   * optionally credits_DLC1.wmv / credits_DLC2.wmv (end credits; converted locally with RAD Video Tools, --credits).
 How: each DRM is decompressed, its Xbox textures are converted on your PC (tex_convert.py), then a binary patch (bsdiff4)
-turns that into the PC file, which is recompressed. Every source, every intermediate and every written file is checked
-against the MD5 in manifest.json. Nothing is deleted: the old mods/ and tru.exe are kept, and --restore puts them back.
+turns that into the PC file, which is recompressed. DRM sections the port takes unchanged from the base game (animations,
+shader libraries, ...) are read from YOUR patch.000 / bigfile.000 (format 3, 'pcsec': only their location is in the kit).
+The menu images are converted from YOUR Xbox files on this PC (image_convert.py, 'img'), so are the meshes and animations
+of the Xbox DRMs ('conv': the repository's mesh_convert.py / terrain_convert.py / convert_generic.py), their other sections
+in PC byte order ('swap'), their pixel shaders translated to D3D9 ('shd': work/ws/shader4/xenos2sm3.py) and the textures
+the port took from other Xbox DRMs or re-encoded ('xtex'), and files the port takes unchanged
+from the base game are not written at all: the game reads your own copy in bigfile.000 ('pc_original'). The DLC audio is not in the kit either: the patches build every file
+with its audio muted, and the audio is decoded from YOUR Xbox files with ffmpeg and encoded on this PC ('audio',
+tools/audio_fill.py); ffmpeg with the XMA decoder is needed (not shipped: --ffmpeg, TRU_FFMPEG or PATH). When the kit
+lists them, the DLC cutscenes and voice lines in the other speech languages (<name>.mul_002 French ... _016 Spanish,
+tools/lang_variants_build.py, docs/data/lang_variants_md5.tsv) are built the same way from YOUR Xbox files.
+Every source, every intermediate and every written file is checked against the MD5 in manifest.json. Nothing is deleted:
+the old mods/ and tru.exe are kept, and --restore puts them back.
 
-Requirements: Python 3.9+ and   python -m pip install bsdiff4 numpy
+Requirements: Python 3.9+,   python -m pip install bsdiff4 numpy,   and ffmpeg (https://ffmpeg.org) for the audio
 Usage:
   python install_dlc.py --game "<game folder>" --dlc "<folder with the Xbox DLC files>" --kit kit --check   verify only
   python install_dlc.py --game ... --dlc ... --kit kit                       install (DLC1 + DLC2)
@@ -18,7 +29,8 @@ Usage:
                                                        if this build is already installed and intact, only the credits are built
   python install_dlc.py --game ... --verify                                  re-check the installed files against the record
   python install_dlc.py --game ... --restore                                 undo the last install (mods/, tru.exe, credits)
-Options: --no-exe (keep tru.exe), --dlc1-only (UNTESTED: skip DLC2 files, pack11.000 not needed).
+Options: --no-exe (keep tru.exe), --dlc1-only (UNTESTED: skip DLC2 files, pack11.000 not needed),
+         --languages EN,FR,DE,IT,ES (the speech languages to build; default all five), --no-languages.
 """
 import argparse, hashlib, json, os, shutil, struct, subprocess, sys, time, zlib
 
@@ -29,7 +41,10 @@ RECORD = 'trudlcport_install.json'
 STEAM_EXE_MD5 = 'b36da327a320eab8b5c8464b27685840'        # Steam tru.exe v1.1 (SteamStub-wrapped)
 GOG_EXE_MD5 = '76b4da2fd9178299065bb83412f324ef'          # GOG tru.exe (no DRM)
 RAD_BINK_MD5 = '2f912c88c18c4aa65b2153339482f320'         # the game's own binkw32.dll (RAD Bink, no ASI loader)
-FORMAT = 2
+FORMAT = 3
+FORMATS_READ = (2, 3)                                     # format 2 = format 3 without 'pcsec'
+KNOWN_AUX = {'tex', 'pc', 'pcsec', 'img', 'conv', 'audio', 'mulconv', 'swap', 'shd', 'xtex'}   # patch source parts this installer can build
+AUDIO_ZEROS = 1 << 20                                     # 'audio': zeros appended to the patch source (the muted audio is copied from them)
 
 
 def gog_to_steamless(b):
@@ -66,7 +81,11 @@ class Archive:
             self.idx.setdefault(h, []).append(dict(size=r[0], offset=r[1], spec=r[2], clen=r[3]))
 
     def read(self, name, spec):
-        for r in self.idx.get(crc(name), []):
+        return self.read_hash(crc(name), spec)
+
+    def read_hash(self, h, spec):
+        """the entry with name hash h and this spec (None if absent)"""
+        for r in self.idx.get(h, []):
             if r['spec'] != spec: continue
             pos = r['offset'] << 11
             part, off = divmod(pos, ALIGN) if self.path.endswith('.000') else (0, pos)
@@ -111,6 +130,20 @@ def cdrm_encode(raw, block=CDRM_BLOCK, level=9):
     return bytes(out)
 
 
+def drm_parts(raw, endian):
+    """(header bytes, [(type, id, relocation bytes, data bytes), ...]) of a decompressed DRM"""
+    e = '>' if endian == 'be' else '<'
+    ver, namesz, padsz, u0, u1, n = struct.unpack(e + 'iiiiii', raw[:24])
+    secs, p = [], 24
+    for _ in range(n):
+        size, typ, pad, vid, packed, sid, spec = struct.unpack(e + 'iBBHIII', raw[p:p + 20]); p += 20
+        secs.append((size, typ, packed >> 8, sid))
+    p += namesz + padsz; head = raw[:p]; out = []
+    for size, typ, rel, sid in secs:
+        out.append((typ, sid, raw[p:p + rel], raw[p + rel:p + rel + size])); p += rel + size
+    return head, out
+
+
 def drm_sections(raw, endian):
     e = '>' if endian == 'be' else '<'
     ver, namesz, padsz, u0, u1, n = struct.unpack(e + 'iiiiii', raw[:24])
@@ -135,16 +168,293 @@ def tex_aux(raw_be):
     return bytes(out)
 
 
-def build_old(entry, src_bytes, pc_bytes):
-    """Patch source for one file (the kit builder calls the very same function)."""
+def pc_sections(entry, arcs):
+    """Format 3: the DRM parts listed in entry['pcsec'], read from the player's own PC archives (patch.000, bigfile.000).
+    entry['pcsec'] = [{archive, hash, spec, parts: [[part, section index, size, md5], ...]}, ...] with part 'h' (the DRM
+    header: section table and names), 'r' (relocation table of a section), 'd' (data of a section) or 's' (size bytes at
+    offset 'section index' of the entry, decompressed if it is a CDRM): the kit holds only these locations (our own
+    metadata), never the bytes. Returns (bytes in list order, None) or (None, error).
+    The kit builder (tools/release/build_patches_kit.py) calls the very same function."""
+    out = bytearray()
+    for g in entry.get('pcsec') or []:
+        a = arcs.get(g['archive'])
+        d = a.read_hash(g['hash'], g['spec']) if a else None
+        if d is None: return None, 'PC archive entry %08x missing in %s' % (g['hash'], g['archive'])
+        raw = cdrm_decode(d, 'le'); head = secs = None
+        for part, i, size, h in g['parts']:
+            if part == 's': b = raw[i:i + size]              # a byte range of the entry (decompressed if CDRM), i = offset
+            else:
+                if head is None: head, secs = drm_parts(raw, 'le')
+                b = head if part == 'h' else (secs[i][2 if part == 'r' else 3] if i < len(secs) else None)
+            if b is None or len(b) != size or md5(b) != h:
+                return None, 'part %s%d of PC archive entry %08x in %s differs (different game version?)' % (part, i, g['hash'], g['archive'])
+            out += b
+    return bytes(out), None
+
+
+CONV_TYPES = (2, 12)                                      # 'conv': animation, render mesh / terrain
+SWAP_SKIP = (2, 5, 6, 9, 12)                              # 'swap': every other section type ('tex', audio, 'shd' have 5, 6, 9)
+
+
+def converters():
+    """(mesh_convert, terrain_convert, convert_generic) of the repository's tools/ (next to this file or in ../tools), with
+    their tables pinned so that every PC converts alike: the DEC3N table of docs/data/mesh_tables.json, no vertex format
+    hash table (synthetic hashes: 8 bytes per format then come from the patch), no terrain Y-hash table. Not exact
+    conversions: they are a patch source, the patch carries the difference."""
+    if 'conv' not in _CONV:
+        d = next((q for q in (HERE, os.path.join(HERE, '..', 'tools')) if os.path.isfile(os.path.join(q, 'mesh_convert.py'))), None)
+        k = next((q for q in (os.path.join(HERE, 'mesh_tables.json'), os.path.join(HERE, '..', 'docs', 'data', 'mesh_tables.json'))
+                  if os.path.isfile(q)), None)
+        if d is None or k is None:
+            raise RuntimeError('mesh_convert.py (with drm_reloc.py, mesh_tr8.py, terrain_convert.py, convert_generic.py) and '
+                               'mesh_tables.json are needed next to install_dlc.py or in the repository')
+        sys.path.insert(0, os.path.abspath(d))
+        import mesh_convert as MC, terrain_convert as TC, convert_generic as CG
+        MC._DECL = {}; MC._DEC3N_LUT = list(json.load(open(k))['dec3n_lut']); TC._YHASH = {}
+        _CONV['conv'] = (MC, TC, CG)
+    return _CONV['conv']
+
+
+_CONV = {}
+
+
+def section_aux(raw_be):
+    """'conv': the animation and render mesh sections of the player's Xbox DRM converted to the PC layout (data, then
+    relocation table, section by section); a section its converter refuses is left out (the same on every PC)"""
+    MC, TC, CG = converters()
+    out = bytearray()
+    for typ, sid, rel, data in drm_parts(raw_be, 'be')[1]:
+        if typ not in CONV_TYPES or not data: continue
+        try:
+            if typ == 2: d, r = CG.convert(data, 2, rel, lambda t, v: v, sid)
+            elif TC.is_terrain(data): d, r = TC.convert(data, rel)
+            else: d, r = MC.convert(data, rel)
+        except Exception:
+            continue
+        out += d; out += r
+    return bytes(out)
+
+
+def swap16(b):
+    """every aligned 16-bit word byte-swapped (a trailing odd byte kept)"""
+    n = len(b) // 2 * 2; out = bytearray(b); out[0:n:2] = b[1:n:2]; out[1:n:2] = b[0:n:2]
+    return bytes(out)
+
+
+def swap_aux(raw_be):
+    """'swap' (issue #106): the Xbox sections of the other types (data tables, scripts, general, collision meshes,
+    materials, objects, ...) in PC byte order: convert_generic.convert with the ids NOT remapped (32-bit words swapped,
+    pointer and id fields by the relocation table, which is converted exactly), then the data again with its 16-bit
+    words swapped. Not exact conversions (16-bit and byte fields, ids the port remapped, port fixes): a patch source, the
+    patch carries the difference. The same on every PC."""
+    CG = converters()[2]
+    out = bytearray()
+    for typ, sid, rel, data in drm_parts(raw_be, 'be')[1]:
+        if typ in SWAP_SKIP or not data: continue
+        try: d, r = CG.convert(data, typ, rel, lambda t, v: v, sid)
+        except Exception: d, r = bytes(CG.base_swap32(data)), b''
+        out += d; out += r; out += swap16(data)
+    return bytes(out)
+
+
+SHD_BOOLS = (None, {i: 0 for i in range(256)}, {i: 1 for i in range(256)})
+
+
+def shader_tools():
+    """(xenos2sm3, sm3asm, shaderlib, xenos_xlat) of the repository: work/ws/shader4 (translator, assembler),
+    work/ws/xenos (Xenos decoder), tools/shaderlib.py; found next to this file or in the repository"""
+    if 'shd' not in _CONV:
+        roots = [os.path.abspath(q) for q in (HERE, os.path.join(HERE, '..', 'tools'), os.path.join(HERE, '..', 'work', 'ws', 'shader4'),
+                                              os.path.join(HERE, '..', 'work', 'ws', 'xenos'))]
+        need = ('xenos2sm3.py', 'sm3asm.py', 'sm3opt.py', 'xenos_xlat.py', 'shaderlib.py')
+        miss = [n for n in need if not any(os.path.isfile(os.path.join(q, n)) for q in roots)]
+        if miss: raise RuntimeError('%s needed next to install_dlc.py or in the repository' % ', '.join(miss))
+        for q in reversed(roots):
+            if os.path.isdir(q) and q not in sys.path: sys.path.insert(0, q)
+        import xenos2sm3, sm3asm, shaderlib, xenos_xlat
+        _CONV['shd'] = (xenos2sm3, sm3asm, shaderlib, xenos_xlat)
+    return _CONV['shd']
+
+
+def shader_aux(raw_be):
+    """'shd' (issue #106 step 6): every Xbox pixel shader of the DRM's shader libraries translated to D3D9 ps_3_0 on this
+    PC (work/ws/shader4/xenos2sm3.py + sm3asm.py), constants and samplers on their Xbox registers, boolean constants
+    unset / all 0 / all 1; a shader the translator refuses is left out. The port's shader libraries were made from these
+    shaders by research builders over many baselines (light transplant, sampler contracts, later fixes) that cannot be
+    replayed here (docs/FINDINGS.md); this generic translation is a patch source, the patch carries the difference. The
+    same on every PC."""
+    X2S, ASM, SL, XL = shader_tools()
+    out = bytearray(); seen = set()
+    for typ, sid, rel, data in drm_parts(raw_be, 'be')[1]:
+        if typ != 9 or not data or data[0] != 1: continue      # kind 1: pixel shader library
+        try: lib = SL.parse(data, 'be')
+        except Exception: continue
+        for o, e in sorted(lib['entries'].items()):
+            if e['blob'] in seen: continue
+            seen.add(e['blob'])
+            try: xs = XL.parse(e['blob'])
+            except Exception: continue
+            xr = {c['name']: c['reg'] for c in xs.ctab if c['set'] == 2}
+            for bv in SHD_BOOLS:
+                try: out += ASM.encode(ASM.parse_text(X2S.translate(e['blob'], lambda n, j, k: xr.get(n, 0) + j, bools=bv,
+                                                                    samp=lambda n, c: c, opts={}).text))
+                except Exception: continue
+    return bytes(out)
+
+
+def xtex_aux(entry, arcs, raw_be):
+    """'xtex' (issue #106): texture sections the port took from another Xbox DRM of the DLC or re-encoded, converted on
+    this PC: entry['xtex'] = [{sid, op[, archive, hash, spec, md5]}, ...]: the Xbox texture section sid of that DRM (of
+    the source DRM when no archive is given) through tex_convert.convert, then for op 'luma' tex_convert.luma_alpha_dxt5
+    (the DXT5 re-encode of tools/web_cutout.py). Returns (bytes, None) or (None, error)."""
+    sys.path.insert(0, HERE)
+    import tex_convert as TC
+    out = bytearray(); cache = {}
+    for q in entry['xtex']:
+        raw = raw_be
+        if q.get('archive'):
+            k = (q['archive'], q['hash'], q['spec'])
+            if k not in cache:
+                a = arcs.get(q['archive']); b = a.read_hash(q['hash'], q['spec']) if a else None
+                if b is None or md5(b) != q['md5']:
+                    return None, 'Xbox DRM %08x in %s %s' % (q['hash'], q['archive'], 'missing' if b is None else 'has a different MD5')
+                cache[k] = cdrm_decode(b, 'be')
+            raw = cache[k]
+        x = next((d for t, i, d in drm_sections(raw, 'be') if t == 5 and i == q['sid']), None)
+        if x is None: return None, 'texture %d missing in its Xbox DRM' % q['sid']
+        try:
+            c = TC.convert(x)
+            if q['op'] == 'luma': c = TC.luma_alpha_dxt5(c)[0]
+        except Exception as e:
+            return None, 'texture %d: conversion failed (%s)' % (q['sid'], e)
+        out += c
+    return bytes(out), None
+
+
+def conversions(entry, arcs, src_bytes=None):
+    """Install-time conversions of the player's own Xbox files that join the patch source (issue #106 steps 3 and 4):
+    'img': entry['img'] = {archive, name, spec, md5}, that Xbox '!WAR' image converted to the PC layout (image_convert.py);
+    'conv': section_aux() of the source DRM (src_bytes); 'swap': swap_aux(), 'shd': shader_aux(), 'xtex': xtex_aux() of
+    the source DRM; 'mulconv': entry['mulconv'] = {archive, name, spec, md5}, a cutscene .mul converted to a silent PC
+    container (tools/lang_variants_build.stub_of: mul_convert.convert with the pinned unit ids of #142). Returns (bytes,
+    None) or (None, error). The kit builder calls the very same function."""
+    out = bytearray()
+    raw = cdrm_decode(src_bytes, 'be') if any(k in entry['aux'] for k in ('conv', 'swap', 'shd', 'xtex')) else None
+    try:
+        if 'conv' in entry['aux']: out += section_aux(raw)
+        if 'swap' in entry['aux']: out += swap_aux(raw)
+        if 'shd' in entry['aux']: out += shader_aux(raw)
+    except RuntimeError as e: return None, str(e)
+    if 'xtex' in entry['aux']:
+        b, why = xtex_aux(entry, arcs, raw)
+        if b is None: return None, why
+        out += b
+    if 'mulconv' in entry['aux']:                          # a cutscene .mul: its Xbox record as a silent PC container
+        q = entry['mulconv']; a = arcs.get(q['archive'])
+        b = a.read(q['name'], q['spec']) if a else None
+        if b is None or md5(b) != q['md5']:
+            return None, 'Xbox stream %s in %s %s' % (q['name'], q['archive'], 'missing' if b is None else 'has a different MD5')
+        try: out += lang_tools().stub_of(entry['rel'], b)
+        except (RuntimeError, ImportError) as e: return None, str(e)
+    if 'img' in entry['aux']:
+        q = entry['img']; a = arcs.get(q['archive'])
+        b = a.read(q['name'], q['spec']) if a else None
+        if b is None or md5(b) != q['md5']:
+            return None, 'Xbox image %s in %s %s' % (q['name'], q['archive'], 'missing' if b is None else 'has a different MD5')
+        sys.path.insert(0, HERE)
+        import image_convert as IC
+        out += IC.xbox_to_pc(b)
+    return bytes(out), None
+
+
+def audio_tools():
+    """tools/audio_fill.py of the repository (next to this file or in ../tools): the install-time audio of issue #106
+    step 2 (.mul audio encoded for the game's decoder, Wave sections), with the XMA decoder of ffmpeg"""
+    if 'audio' not in _CONV:
+        d = next((q for q in (HERE, os.path.join(HERE, '..', 'tools')) if os.path.isfile(os.path.join(q, 'audio_fill.py'))), None)
+        if d is None: raise RuntimeError('audio_fill.py (with mul_audio_nch.py, mul_audio.py, mul_convert.py, wave_convert.py, '
+                                         'audio_parse.py, drm.py, names.py) is needed next to install_dlc.py or in the repository')
+        sys.path.insert(0, os.path.abspath(d))
+        import audio_fill
+        _CONV['audio'] = audio_fill
+    return _CONV['audio']
+
+
+def fill_audio(entry, patched, src_bytes, arcs):
+    """'audio' (issue #106 step 2): the patch gives the file with its audio muted (checked by MD5); the audio is decoded
+    from the player's Xbox record with ffmpeg and encoded here. Returns (bytes, status): 'exact' (the reference MD5),
+    'equivalent' (same content, other zlib), 'audio' (other audio bytes: ffmpeg's XMA decoder differs a little between
+    PCs; every other byte is the reference's and every channel / Wave is within audio_fill.TOL_DB of the kit's SNR)"""
+    AF = audio_tools(); q = entry['audio']
+    if md5(patched) != q['muted_md5']: return None, 'muted MD5 mismatch'
+    try:
+        if q['kind'] == 'mul':
+            x = q['xbox']; xd = arcs[x['archive']].read(x['name'], x['spec']) if x['archive'] in arcs else None
+            if xd is None or md5(xd) != x['md5']:
+                return None, 'Xbox audio %s in %s %s' % (x['name'], x['archive'], 'missing' if xd is None else 'has a different MD5')
+            out, snr = AF.fill_mul(patched, xd); ref = q['snr']
+        else:
+            out, snr = AF.fill_waves(patched, cdrm_decode(src_bytes, 'be'), q['waves']); ref = [w[2] for w in q['waves']]
+    except (ValueError, OSError) as e:
+        return None, 'audio conversion failed (%s); is ffmpeg with the XMA decoder installed?' % str(e)[:200]
+    bad = AF.quality(snr, ref)
+    if bad:
+        return None, 'audio quality below the kit (%s %d: %s dB, kit %s dB): a different ffmpeg? Please report its version.' % (
+            'channel' if q['kind'] == 'mul' else 'Wave', bad[0], snr[bad[0]], ref[bad[0]])
+    if entry['mode'] == 'cdrm':
+        enc = cdrm_encode(out)
+        if md5(out) != entry['raw_md5']: return enc, 'audio'
+        return enc, 'exact' if md5(enc) == entry['md5'] else 'equivalent'
+    return out, 'exact' if md5(out) == entry['md5'] else 'audio'
+
+
+def lang_tools():
+    """tools/lang_variants_build.py of the repository (#142): the language files of the DLC cutscenes and voice lines"""
+    if 'lang' not in _CONV:
+        audio_tools()                                      # same folder, on sys.path
+        import lang_variants_build
+        _CONV['lang'] = lang_variants_build
+    return _CONV['lang']
+
+
+def build_languages(packs, stage, langs, jobs, check, dlc1_only):
+    """the language files the kit lists (issue #106 step 2, #142), built from the player's packages into stage.
+    Returns (written {rel: md5}, problems, seconds)."""
+    LV = lang_tools()
+    rows = [r for r in LV.read_list() if r['language'] in langs]
+    pk = LV.Packages('')
+    pk.packs = [packs[n] for n in ('pack11.000', 'pack10.000') if n in packs]   # the files the installer found
+    if dlc1_only: rows = [r for r in rows if pk.records(LV.stream_of(r['path']))[0] == packs.get('pack10.000')]
+    bad = []
+    for r in rows:                                         # every record there before anything is built
+        if int(r['spec'], 16) not in pk.records(LV.stream_of(r['path']))[1]:
+            bad.append('%s: no %s record %s in your Xbox packages' % (r['path'], r['language'], r['spec']))
+    if bad or check or not rows: return {}, bad, 0.0
+    print('Building %d language files (%s) with %d processes' % (len(rows), ','.join(sorted(langs)), jobs), flush=True)
+    reps, secs = LV.run(rows, pk, stage, jobs)
+    res = LV.gate(rows, {r['path']: r for r in reps}, stage, walk=False)
+    bad = ['%s: %s %s' % (x['path'], x['verdict'], x['note']) for x in res if x['verdict'] not in ('ok', 'ok-quality')]
+    return {r['path']: r['md5'] for r in reps}, bad, secs
+
+
+def build_old(entry, src_bytes, pc_bytes, pcsec_bytes=None, conv_bytes=None):
+    """Patch source for one file (the kit builder calls the very same function). pcsec_bytes: pc_sections() output,
+    conv_bytes: conversions() output."""
     if entry['mode'] == 'cdrm':
         raw = cdrm_decode(src_bytes, 'be' if entry['source']['kind'] == 'xbox' else 'le')
         old = bytearray(raw)
         if 'tex' in entry['aux']: old += tex_aux(raw)
         if 'pc' in entry['aux'] and pc_bytes is not None: old += cdrm_decode(pc_bytes, 'le')
-        return bytes(old)
-    old = bytearray(src_bytes)
-    if 'pc' in entry['aux'] and pc_bytes is not None: old += pc_bytes
+    else:
+        old = bytearray(src_bytes)
+        if 'pc' in entry['aux'] and pc_bytes is not None: old += pc_bytes
+    if any(k in entry['aux'] for k in ('img', 'conv', 'mulconv', 'swap', 'shd', 'xtex')):
+        if conv_bytes is None: raise ValueError('%s: install-time conversions not made' % entry['rel'])
+        old += conv_bytes
+    if 'pcsec' in entry['aux']:
+        if pcsec_bytes is None: raise ValueError('%s: PC sections not read' % entry['rel'])
+        old += pcsec_bytes
+    if 'audio' in entry['aux']: old += bytes(AUDIO_ZEROS)
     return bytes(old)
 
 
@@ -161,7 +471,8 @@ def finish(entry, new):
 _W = {}
 
 
-def _init_worker(pack_paths, game, kit, stage, check):
+def _init_worker(pack_paths, game, kit, stage, check, ffmpeg=None):
+    if ffmpeg: audio_tools().set_ffmpeg(ffmpeg)
     arcs = {k: Archive(q, 'be') for k, q in pack_paths.items()}
     arcs['patch.000'] = Archive(os.path.join(game, 'patch.000'), 'le')
     arcs['bigfile.000'] = Archive(os.path.join(game, 'bigfile.000'), 'le')
@@ -184,14 +495,21 @@ def _process_file(f):
         if f.get('pc_also'):
             q = f['pc_also']; pb = arcs[q['archive']].read(q['name'], q['spec'])
             if pb is None or md5(pb) != q['md5']: return dict(rel=f['rel'], err='%s: PC file %s missing or different' % (f['rel'], q['name']))
-        old = build_old(f, sb, pb)                       # also in --check: catches numpy/Python conversion drift before installing
+        xb = None
+        if 'pcsec' in f['aux']:
+            xb, why = pc_sections(f, arcs)
+            if xb is None: return dict(rel=f['rel'], err='%s: %s' % (f['rel'], why))
+        cb, why = conversions(f, arcs, sb)
+        if cb is None: return dict(rel=f['rel'], err='%s: %s' % (f['rel'], why))
+        old = build_old(f, sb, pb, xb, cb)                      # also in --check: catches numpy/Python conversion drift before installing
         if f.get('old_md5') and md5(old) != f['old_md5']:
             why = ''
             if f.get('tex_md5') and 'tex' in f['aux']:
                 why = ' (texture conversion differs: numpy %s)' % __import__('numpy').__version__ if md5(tex_aux(cdrm_decode(sb, 'be'))) != f['tex_md5'] else ' (decompression differs)'
             return dict(rel=f['rel'], err='%s: converted source differs from the kit%s. Please report your Python and numpy versions.' % (f['rel'], why or ' (numpy/python difference?)'))
         if check: return dict(rel=f['rel'], err=None)
-        tb, st = finish(f, _W['bsdiff4'].patch(old, open(os.path.join(kit, f['patch']), 'rb').read()))
+        new = _W['bsdiff4'].patch(old, open(os.path.join(kit, f['patch']), 'rb').read())
+        tb, st = fill_audio(f, new, sb, arcs) if 'audio' in f['aux'] else finish(f, new)
         if tb is None: return dict(rel=f['rel'], err='%s: %s' % (f['rel'], st))
     if st == 'bad': return dict(rel=f['rel'], err='%s: kit file damaged' % f['rel'])
     out = os.path.join(stage, f['rel']); os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -285,6 +603,9 @@ def main():
     ap.add_argument('--redo-credits', action='store_true'); ap.add_argument('--rad'); ap.add_argument('--ffmpeg'); ap.add_argument('--ffprobe')
     ap.add_argument('--jobs', '-j', type=int, default=0, help='parallel worker processes (default: CPU cores, max 8; 1 = sequential). Lower it if the PC runs out of RAM')
     ap.add_argument('--reinstall', action='store_true', help='install again even if the same build is installed and intact')
+    ap.add_argument('--languages', default='EN,FR,DE,IT,ES', help='speech languages of the DLC cutscenes / voice lines to build '
+                    '(when the kit lists them; default all five; the game falls back to English for the others)')
+    ap.add_argument('--no-languages', action='store_true', help='build no language files (every language then hears English)')
     ap.add_argument('--verify', action='store_true', help='re-check the installed files against the install record')
     ap.add_argument('--restore', action='store_true', help='undo the last install (old mods/, tru.exe; credits renamed)')
     a = ap.parse_args()
@@ -303,10 +624,25 @@ def main():
     except ImportError:
         sys.exit('Missing module: run   python -m pip install bsdiff4 numpy')
     man = json.load(open(os.path.join(a.kit, 'manifest.json')))
-    if man.get('format') != FORMAT: sys.exit('This installer needs a kit of format %d (this kit: %s). Use the install_dlc.py that came with the kit.' % (FORMAT, man.get('format')))
-    if any('tex' in f['aux'] for f in man['files']):
+    if man.get('format') not in FORMATS_READ: sys.exit('This installer reads kits of format %s (this kit: %s). Use the install_dlc.py that came with the kit.' % (
+        '/'.join(map(str, FORMATS_READ)), man.get('format')))
+    unknown = {k for f in man['files'] for k in f['aux']} - KNOWN_AUX
+    if unknown: sys.exit('This kit needs a newer install_dlc.py (unknown patch sources: %s). Use the install_dlc.py that came with the kit.' % (
+        ', '.join(sorted(unknown))))
+    ffmpeg = None
+    langs = set() if a.no_languages or not man.get('lang_variants') else {x.strip().upper() for x in a.languages.split(',') if x.strip()}
+    if langs - {'EN', 'FR', 'DE', 'IT', 'ES'}: sys.exit('--languages: only EN, FR, DE, IT, ES have speech in the Xbox DLC')
+    if langs or any('audio' in f['aux'] for f in man['files']):   # the DLC audio is built on this PC (issue #106 step 2)
+        try: AF = audio_tools()
+        except (RuntimeError, ImportError) as e: sys.exit('The audio step needs the repository tools: %s' % e)
+        if a.ffmpeg: AF.set_ffmpeg(a.ffmpeg)
+        okf, why = AF.ffmpeg_ok()
+        if not okf: sys.exit('The DLC audio is converted on your PC and needs ffmpeg with the XMA decoder (not shipped with the kit): '
+                             '%s. Install ffmpeg (e.g. winget install Gyan.FFmpeg) or pass --ffmpeg "<...\\ffmpeg.exe>".' % why)
+        ffmpeg = why; print('ffmpeg for the audio:', ffmpeg)
+    if any(k in f['aux'] for f in man['files'] for k in ('tex', 'img')):
         try:
-            import numpy  # noqa: F401  (tex_convert.py)
+            import numpy  # noqa: F401  (tex_convert.py, image_convert.py)
         except ImportError:
             sys.exit('Missing module: run   python -m pip install numpy')
     print('Reference build:', man['build'])
@@ -330,25 +666,34 @@ def main():
                  'use --dlc1-only to install without it (UNTESTED).' % a.dlc)
     ts = time.strftime('%Y%m%d_%H%M%S'); stage = os.path.join(g, 'mods.new_' + ts)
     ok = skip = 0; bad = []; equiv = []; res = {}
+    for f in man.get('pc_original') or []:                 # used as the player has it: checked, never written to mods/
+        a0 = Archive(os.path.join(g, f['archive']), 'le')
+        b = a0.read(f['name'], f['spec'])
+        if b is None or md5(b) != f['md5']:
+            bad.append('%s: the game\'s own %s in %s is %s (different game version?)' % (
+                f['rel'], f['name'], f['archive'], 'missing' if b is None else 'different (MD5 %s)' % md5(b)))
+    if man.get('pc_original'): print('%d file(s) come from your PC game unchanged: %s' % (
+        len(man['pc_original']), ', '.join(f['rel'] for f in man['pc_original'])))
     todo = [f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')]
     skip = len(man['files']) - len(todo)
     jobs = a.jobs if a.jobs > 0 else min(os.cpu_count() or 1, 8)
     jobs = max(1, min(jobs, len(todo) or 1))
     print('Processing %d files with %d worker process%s' % (len(todo), jobs, '' if jobs == 1 else 'es'), flush=True)
     t0 = time.time(); done = 0
-    initargs = (packs, g, a.kit, stage, a.check)
+    initargs = (packs, g, a.kit, stage, a.check, ffmpeg)
+    order = sorted(todo, key=lambda f: (-('audio' in f['aux']), -f['size']))   # the audio encodes are the long ones: first
     def note(r):
         nonlocal done
         done += 1; res[r['rel']] = r
         if done % 25 == 0 or done == len(todo): print('  %d/%d  %.0fs' % (done, len(todo), time.time() - t0), flush=True)
     if jobs == 1:
         _init_worker(*initargs)
-        for f in todo: note(_process_safe(f))
+        for f in order: note(_process_safe(f))
     else:
         from concurrent.futures import ProcessPoolExecutor, as_completed
         with ProcessPoolExecutor(max_workers=jobs, initializer=_init_worker, initargs=initargs) as ex:
-            for fu in as_completed([ex.submit(_process_safe, f) for f in todo]): note(fu.result())
-    written = {}
+            for fu in as_completed([ex.submit(_process_safe, f) for f in order]): note(fu.result())
+    written = {}; reenc = []
     for f in todo:                                         # manifest order, so messages and the record are deterministic
         r = res[f['rel']]
         if r['err']: bad.append(r['err']); continue
@@ -356,6 +701,13 @@ def main():
         if not a.check:
             written[f['rel']] = r['h']
             if r['st'] == 'equivalent': equiv.append(f['rel'])
+            if r['st'] == 'audio': reenc.append(f['rel'])
+    lang_written = {}
+    if langs and not bad:                                  # the language files (#142): after the plain files, same stage
+        lang_written, lbad, lsecs = build_languages(packs, stage, langs, jobs, a.check, a.dlc1_only)
+        bad += lbad
+        if lang_written: print('  %d language files in %.0f s' % (len(lang_written), lsecs), flush=True)
+        if not a.check: written.update(lang_written)
     exe_out = None
     x = man.get('exe')
     if x and not a.no_exe:
@@ -391,8 +743,8 @@ def main():
         sys.exit(1)
     if a.check:
         print('\nAll inputs OK (%d files verified, %d DLC2 files skipped). Run again without --check to install.' % (ok, skip)); return
-    rec = dict(build=man['build'], kit_format=FORMAT, time=ts, files=written, extra={}, mods_backup=None, exe_backup=None, credits=[],
-               equivalent=equiv, dlc1_only=a.dlc1_only)
+    rec = dict(build=man['build'], kit_format=man['format'], time=ts, files=written, extra={}, mods_backup=None, exe_backup=None, credits=[],
+               equivalent=equiv, audio_reencoded=reenc, dlc1_only=a.dlc1_only, languages=sorted(langs) if lang_written else [])
     mods = os.path.join(g, 'mods')
     if os.path.isdir(mods):
         rec['mods_backup'] = 'mods_backup_' + ts; os.rename(mods, os.path.join(g, rec['mods_backup'])); print('old mods/ kept as', rec['mods_backup'])
@@ -410,7 +762,8 @@ def main():
         rec['credits'] = run_credits(a, g)
         json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
     print('\nInstalled: %d files (%d DLC2 files skipped).%s' % (ok, skip, (' %d DRM are content-identical but recompressed by a different '
-          'zlib build: fine.' % len(equiv)) if equiv else ''))
+          'zlib build: fine.' % len(equiv)) if equiv else '') + ((' %d files have audio encoded on this PC with bytes other than the '
+          'reference (ffmpeg rounding; quality checked): fine.' % len(reenc)) if reenc else ''))
     bad2 = verify(g, rec)
     print('Final check of the installed files:', 'OK' if not bad2 else '%d problems: %s' % (len(bad2), bad2[:5]))
     for n in ('1', '2'):

@@ -35,57 +35,9 @@ TUPLE = (240, 241, 242, 243)
 REF = 3741                          # base PC material with this tuple (VS input order / header bytes)
 SLOT = {1: (3, 0), 2: (2, 0), 3: (0, 0), 6: (4, 1), 7: (1, 2)}
 
-def bc4_encode(a):
-    """a (N,16) uint8 -> (N,8) BC4 blocks, 8-value mode (a0 > a1) or constant."""
-    a = a.astype(np.int32); n = len(a)
-    a0 = a.max(1); a1 = a.min(1)
-    pal = np.zeros((n, 8), np.int32); pal[:, 0] = a0; pal[:, 1] = a1
-    for i in range(1, 7): pal[:, i + 1] = ((7 - i) * a0 + i * a1) // 7
-    ix = np.abs(a[:, :, None] - pal[:, None, :]).argmin(2)
-    ix = np.where((a0 == a1)[:, None], 0, ix)
-    bits = np.zeros(n, np.uint64)
-    for k in range(16): bits |= ix[:, k].astype(np.uint64) << np.uint64(3 * k)
-    out = np.zeros((n, 8), np.uint8); out[:, 0] = a0; out[:, 1] = a1
-    for i in range(6): out[:, 2 + i] = ((bits >> np.uint64(8 * i)) & np.uint64(255)).astype(np.uint8)
-    return out
+# the DXT1 -> DXT5 luminance re-encode lives in tex_convert.py (the installer runs it too, issue #106)
+bc4_encode, _to565, bc1_4colour, luma_alpha_dxt5 = TC.bc4_encode, TC._to565, TC.bc1_4colour, TC.luma_alpha_dxt5
 
-def _to565(rgb):
-    rgb = rgb.astype(np.int32)
-    return ((rgb[..., 0] >> 3) << 11) | ((rgb[..., 1] >> 2) << 5) | (rgb[..., 2] >> 3)
-
-def bc1_4colour(blk, px):
-    """DXT1 blocks -> colour blocks valid in DXT5 (always 4-colour): 4-colour blocks copied, 3-colour ones
-    re-encoded from the decoded pixels px (N,16,4) (endpoints = brightest / darkest texel)."""
-    out = blk.copy()
-    c0 = blk[:, 0].astype(np.int32) | (blk[:, 1].astype(np.int32) << 8)
-    c1 = blk[:, 2].astype(np.int32) | (blk[:, 3].astype(np.int32) << 8)
-    bad = np.nonzero(c0 <= c1)[0]
-    for b in bad:
-        p = px[b, :, :3].astype(np.int32); lum = p.sum(1)
-        e0, e1 = _to565(p[lum.argmax()]), _to565(p[lum.argmin()])
-        if e0 < e1: e0, e1 = e1, e0
-        if e0 == e1:
-            out[b] = [e0 & 255, e0 >> 8, e1 & 255, e1 >> 8, 0, 0, 0, 0]; continue
-        q0, q1 = TC._565(np.array([e0, e1]))
-        pal = np.stack([q0, q1, (2 * q0 + q1) // 3, (q0 + 2 * q1) // 3])
-        ix = ((p[:, None, :] - pal[None]) ** 2).sum(2).argmin(1)
-        bits = int(sum(int(ix[k]) << (2 * k) for k in range(16)))
-        out[b] = [e0 & 255, e0 >> 8, e1 & 255, e1 >> 8] + [(bits >> (8 * i)) & 255 for i in range(4)]
-    return out, len(bad)
-
-def luma_alpha_dxt5(d):
-    h, kind, res = TC.pc_levels(d)
-    assert kind == 'DXT1' and len(res) == 1, (kind, len(res))
-    body = bytearray(); n3 = 0
-    for blk, w, hh in res[0]:
-        px = TC.decode_bc1_color(blk)
-        lum = (px[:, :, 0].astype(np.int32) * 77 + px[:, :, 1].astype(np.int32) * 150 + px[:, :, 2].astype(np.int32) * 29) >> 8
-        alpha = np.minimum(255, 2 * lum).astype(np.uint8)
-        cb, k = bc1_4colour(blk, px); n3 += k
-        body += np.concatenate([bc4_encode(alpha), cb], 1).astype(np.uint8).tobytes()
-    hdr = bytearray(d[:24])
-    struct.pack_into('<I', hdr, 4, TC.FOURCC['DXT5']); struct.pack_into('<I', hdr, 8, len(body)); hdr[0x14] = 0
-    return bytes(hdr) + bytes(body), n3
 
 def patch_material(d, reloc, ref):
     rd, rr = ref

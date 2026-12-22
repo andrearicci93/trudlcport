@@ -101,6 +101,7 @@ Detail: `docs/ENGINE.md` 7.6; catalogue `docs/DATA_FIXES.md` D.symplace.
 * Cutscene command lists are records `{u16 type, u16 frame}{u32 uid}{u16,u8,u8}{u16 msg, u16 par}[extra]`; `length = 12 + 4*(type>>12)` (format A) or `8 + ...` (B, with initial DTP id); terminator `ffff0000`. Converting them as plain u32 words swaps type/frame and the cinematic never gets `Cine_Start`.
 * Audio: all DLC audio was initially emitted as silence on purpose; real audio = Xbox XMA decoded and re-encoded as IMA ADPCM into the same-size Wave sections / `.mul` streams.
 * `.mul` streams are decoded by tru.exe's own MMX IMA decoder `0x5957a0`, not by FMOD: nibble 0 of a block is ignored (samples 1 .. 63 from nibbles 1 .. 63, "game order"; FMOD and the Wave sections use nibble 0 for sample 1) and the step is capped at 8191 (offline, code and base pairs). An encoder for `.mul` must target that decoder: `tools/mul_audio_nch.py` `encode_game` models it exactly; the FSB-order encode decodes far worse under it and a cap-blind encode leaves clicks (offline; clicks heard in game in the DLC 1 intro). Detail: `docs/ENGINE.md` 18.5.
+* Language tracks: the Xbox DLC packages keep 16 `.mul` streams (7 cinematics, 5 DLC 1 radio lines, 4 doppelganger lines) once per speech language (specs `ffffffe1` EN, `ffffe002` FR, `ffffe004` DE, `ffffe008` IT, `ffffe010` ES; no other language). The PC ModLoader loads `<path>_%03d` of the mask `1 << language` before the plain name, so these are 80 files `<name>.mul_001 / _002 / _004 / _008 / _016`; without them every DLC cutscene plays in English. Dutch asks for `_2048` and falls back to the English file (no Dutch speech exists); `_032` is the Japanese slot. Built on the player's PC by `tools/lang_variants_build.py` (offline; German DLC 1 intro heard in game). Detail: `docs/ENGINE.md` 18.6.
 * SoundPlex Wave leaves (node type 2) name their wave by id at data `+0`; there is no relocation on that word, so a wrong id is a silent sound, not a crash. PC `+0` = the PC wave id of the Xbox id (base wave map; DLC-new waves keep their id), `+4` = {u8 priority, u8, u16}. Base game: 750 DTP pairs, 4 718 leaves, 0 against (offline, `tools/soundplex_wave_id_fix.py proof`). B281: 215 wave ids wrong in 22 DLC 2 DRMs (156 converted as DTP ids, 59 not mapped) - `fix` then `scan` exit 0 (offline). Detail: `docs/ENGINE.md` 18.1.
 * `dlc_doppel_costume_a.drm` has no Xbox DRM: it is `doppelganger_casual.drm` with the object id 857 -> 1031 (section id and object `+0x14`). Built before `wave_swap.py`, it keeps the 630 silence stubs (B281). Rebuilt after the swap with `tools/doppel_costume_clone.py`, it carries the real audio; B281 then has 0 silent wave sections in the 5 affected DRMs instead of 1 784 (offline). Detail: `docs/ENGINE.md` 19.
 * Physics records for custom-range grapple rings (tag `0x404`): the enable byte at `+4` must stay raw.
@@ -250,6 +251,10 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
   converted Xbox unit, no DLC unit refers to it), `co_monitor_frame.drm` (object 111, requested only by two base game
   units) and `pr_handgunbullet.drm` (object 59; B270 set the three wrong words of B138 in DTP 2906 back to the PC
   values, so the PC original equals B270 apart from resident script copies and one normal byte; not checked in game).
+* Menu images (`image/*.raw`, 38 files in B306): `raw_image_convert.xbox_to_pc` of the player's Xbox image is
+  byte-equal to the baseline file for all 38 (offline, `build_patches_kit.py` `img`). 37 from the copy the kit maps;
+  `dlc_outfit_costume_n.raw` (format 13, linear) is in pack10 and pack11 with the same pixels but header flags word [4]
+  0x10 (pack10) / 0x70 (pack11): the baseline was converted from the pack10 copy, so that copy is the conversion source.
 * `globalsoundinfo.drm`, group entry `+0x7c` is a u16 DSP kind (`0x58de54` compares a word, `0x587620` reads it with
   `movzx`; base entries 58 / 59 carry it as u16 halves). The kit writes the two new values of groups 77 / 78 (4 / 1)
   swapped as u32, so on PC their u16 reads 0 and the two groups get no DSP effect. `globalsoundinfo_build.py` writes
@@ -347,7 +352,7 @@ Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.
 
 **Loading screen check list** (title-update version of generalbank script 6 only). PC 1.1 and B281 carry the PC
 script 6, which has no golden-shotgun entry, so nothing changes in B281. A port of the TU script 6 should end with
-these four words in section 8:6 (offsets of the fork's port, 75 348 bytes; "first port" = what the fork's first
+these five words in section 8:6 (offsets of the fork's port, 75 348 bytes; "first port" = what the fork's first
 conversion wrote):
 
 | Offset | Word | TU | first port | should be | Why |
@@ -356,6 +361,7 @@ conversion wrote):
 | `+0x10cfc` | label binding path | [16417, 361] | [16417, 363] | [16897, 363] | 16897 = the PC name of the label member (DLC Symbol shift), field 361 -> 363 |
 | `+0xeda4` | binding count | 1 | 0 | 1 | the first port took the count for a glyph-list count and zeroed it |
 | `+0xed20` | menu row word | 6 (TU `+0xed1c`) | 5 | 6 | the PC menu block has one word more in front; 5 came with the PC init block |
+| `+0x11b20` | start-list count (construction list) | 193 | 182 | 193 | the PC init block before it brings the PC count; with 182 eleven entries (six base-game backgrounds) get no parent and stay black (fork, in game) |
 
 The first three are in the fork's tree and were seen in game. `+0xed20` = 6 is the TU value and was **not tested in
 game** (the fork still has 5). The words matter only with the TU script 6; the fork's build steps for that port can
@@ -455,7 +461,7 @@ played.
 
 ## Camera on the DLC 2 rock veins (stage 52 `veincam`, Dec 2026)
 Detail: `docs/ENGINE.md` 22.1, `docs/EXE_PATCHES.md` `ours.veincam`, `work/ws/stage_veincam/README_veincam.md`.
-Offline (TU / PC code reading, Xbox / PC generalbank tables, static and unicorn gates); the stage not played.
+Verified in game (Steam build, stage 52 exe + camera DTPs 21237/21238/22194 in `generalbank.drm`): camera on rock veins (mode 61), doppelganger camera settings (turns back behind her sooner), and combat camera all behave as on the Xbox TU.
 * The TU gives markup type 22 (rock vein) camera mode 61 (`0x822ac0c8`); the PC keeps 1. Mode 61 has per-mode values
   only in the TU's doppelganger camera settings DTP 21237 (sets 22194 [76] / [77], second-table key 22); the PC settings
   DTP 20 and the retail Xbox DTP 21 have no entry for modes 0 / 32..34 / 58..63, so on DTP 20 mode 61 is only the reset
@@ -464,7 +470,7 @@ Offline (TU / PC code reading, Xbox / PC generalbank tables, static and unicorn 
   fallback 28 + 6 times and always reads GlobalInfo +0x144 / +0x148. DTP 21237 / 21238 / 22194 are not in any PC, retail
   Xbox or DLC file, only in the TU generalbank.
 * Stage 52 translates both parts, each only when the TU DTP is loaded; without the DTPs it is stage 51. The data step that
-  adds the three DTPs to `generalbank.drm` is separate.
+  adds the three DTPs to `generalbank.drm` is separate (build step B319_camdtp).
 
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
@@ -477,3 +483,49 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * DLC Mesh sections converted with these tables against the B289 kit: 330 of 331 byte-equal outside the id words,
   relocations 331 / 331; the one left (`co_lights.drm` Mesh 22614, no batches) differs in 8 header words the kit keeps in
   Xbox order, not in a table byte. Without the tables 307 of 331 differ.
+
+## XMA decoding is not bit-exact across PCs (ffmpeg, #106 step 2, offline, Dec 2026)
+* The IMA bytes of the DLC audio (`.mul` audio blocks, Wave sections) are a function of the PCM that ffmpeg's XMA1
+  decoder gives, and that PCM is not the same everywhere: on the same three DLC streams (two `zip` radio lines, the
+  DLC 1 intro) ffmpeg's SIMD path and `-cpuflags 0` differ in 11 - 23 samples per stream by 1 LSB (Windows, ffmpeg
+  9.0.2 gyan.dev); the same ffmpeg commit (BtbN n9.1-34-g0cad0744d7) gives the same PCM on Windows and Linux for the
+  two radio lines but other PCM for the intro, with and without `-cpuflags 0`. The baseline audio was encoded on macOS.
+* Consequence: no encoder run on the player's PC can promise the baseline md5. Re-running the B138 encoder
+  (`work/ws/audio_crackle/imamul.encode_mul`, which wrote the 91 baseline `.mul`) on the Windows PCM changes 1 - 3 of
+  2 032 blocks of the two radio lines; the sample in every block header differs where the PCM differs.
+* So the converter kit mutes the audio in its patches and the installer checks it like #142: exact bytes outside the
+  audio (muted md5) plus the SNR per channel / Wave against the Xbox stream (`tools/audio_fill.py`, DEVELOPMENT step 2).
+
+
+## The port's shader libraries cannot be rebuilt byte for byte at install time (#106 step 6, offline, Dec 2026)
+* In the B306 kit of #149 the literal shader bytes (10.5 MB) are 471 ShaderLib sections with 194 ids, all pixel-shader
+  libraries (kind 1) of the port (ids 27xx - 29xx, 3100 / 3101). 3 336 of their entries carry literal bytes; 3 317 of
+  them are SM3 bytecode equal to none of the 20 777 shader entries of `patch.000` / `bigfile.000` (the other 19 are PC
+  blobs, 296 literal bytes), and only one library has an Xbox library of the same id in its source DRM (the Xbox DRMs
+  number their libraries differently). There is no CTAB in them: the literal bytes are instructions (`mov` 86 %
+  literal, `mul` 53 %, `add` 46 %, `texld` 39 %, `mad` 27 %, `dcl` 0 %).
+* How they were made (`work/ws/b255_nativo/origine_lib.txt`, PIPELINE stage 3): research builders over about 15
+  baselines, B80 - B223 (`work/ws/shader4` f10 / f12 light transplant and f13 unlit translation, `build_B87.py`, giro5 /
+  giro6, the DLC 2 lit-C rebuild of B147 - B153, the RGB bridge of B158, the slot fill of B223), then the native D3D9
+  fixes (B133 `cmp -|c|` / `sincos`, B271 constsplit). The builders read intermediate baselines (B73, B83 ...),
+  `work/render` pickles and the draw results of a VM, choose free ids from the state of the tree and keep only what the
+  VM accepted. None of that exists on a player's PC, so no library can be replayed exactly.
+* What works instead (`scripts/install_dlc.py` `shd`): every Xbox pixel shader of the DRM translated by
+  `work/ws/shader4/xenos2sm3.py` with the constants and samplers on their Xbox registers and the boolean constants unset
+  / all 0 / all 1 (256 of them: with only 32, the shaders that branch on bool 142 were refused), as a patch source. The
+  instruction stream is then close enough for bsdiff to copy most of it; probe of 8 DRMs (5 with port libraries):
+  shader literal 698 KB -> 134 KB. Constant registers taken from the PC CTAB names of the same DRM gave less than the
+  Xbox registers.
+
+## Install-time sources for the other DRM sections and the port's textures (#106, offline, Dec 2026)
+* The general, collision mesh, DTP, script and material sections of the kit, with their relocation tables, are the Xbox
+  sections in PC byte order plus the port's word fixes. `convert_generic.convert` with the ids not remapped (32-bit
+  words, relocation tables converted exactly) plus the same data with 16-bit words swapped, as a patch source (`swap`),
+  turns them into copies and small deltas: probe of 5 DRMs, these types 2.0 MB -> 5.6 KB literal; the non-zero DIFF
+  bytes went down too.
+* Texture 6610 (DLC 1 cobwebs, 12 DRMs) = `tex_convert.luma_alpha_dxt5(tex_convert.convert(Xbox 6610))`, byte-equal in
+  all 12 (`web_cutout.py`; the re-encode now lives in `tex_convert.py`). Texture 6549 of
+  `streamgroups/dlc_watertunnel_watertunnel_main` is not in its Xbox DRM; it is the converted 6549 of 14 pack10 DRMs and
+  one pack11 DRM, byte-equal. Both are install-time sources (`xtex`).
+* Texture 2226 of `doppelganger_casual` / `dlc_doppel_costume_a` (A8R8G8B8 256 x 256, 8 mips) is in no DLC pack; the
+  PC base 2226 is DXT5 and its decoded pixels differ by up to 127, so its origin is open and the kit still carries it.

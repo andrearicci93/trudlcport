@@ -52,7 +52,9 @@ Start value of the DLC units, read from the converted files. It equals the Xbox 
 | | Units |
 |---|---|
 | dark: shadow | `dlc_level1_start`, `dlc_caverns_hall`, `dlc_dungeon`, `dlc_dungeonhalla`, `dlc_dungeonhallb`, `dlc_pillory`, `dlc_water_wheel`, `dlc_yggdrasil_hall01`, `dlc_yggdrasil_hall02`, `dlc_yggdrasil_end` |
-| bright: none | `dlc_caverns`, `dlc_watertunnel`, `dlc_treasureroom`, `dlc_level2_start`, all of DLC 2 (`dlc2_*`) |
+| bright: none | `dlc_caverns`, `dlc_watertunnel`, `dlc_treasureroom` |
+
+DLC 2 does not matter here: the doppelganger has no flashlight (owner, in game). Its units all start bright.
 
 Which units change the byte by script is not looked up yet.
 

@@ -8,7 +8,8 @@ TruExtras.ps1 - small window to switch the installed extras (Tru*.asi next to tr
   TruExtras.ps1 -SelfTest               test on a made-up folder in %TEMP%; exit 0 = pass
 
 What it does: off = the plugin file is renamed Name.asi -> Name.asi.off (the ASI loader skips it), on = the name is put
-back and, when the plugin has its own switch, Enabled=1 is set in its ini. It never deletes or overwrites a file, keeps
+back and, when the plugin has its own switch, Enabled=1 is set in its ini. A few plugins have an option of their own: a
+second box under the plugin, which sets that 0/1 value in the ini (only shown when the ini has it). It never deletes or overwrites a file, keeps
 every other ini setting, does not touch the core (ModLoader, mods, tru.exe) and refuses while the game is running.
 It does not install anything: only plugins already in the game folder are listed.
 #>
@@ -34,6 +35,10 @@ $Known = [ordered]@{
     TruMenu         = @('Menu', 'tool', (T 'Debug menu' 'Menu di debug'), (T 'For testing only.' 'Solo per le prove.'))
     TruLink         = @('TruLink', 'tool', (T 'Live link' 'Collegamento live'), (T 'For testing only: lets tools talk to the game.' 'Solo per le prove: collega gli strumenti al gioco.'))
 }
+# Options: a 0/1 value in the plugin's ini section, shown under the plugin: key, title, description.
+$Options = @{
+    TruDoF = @('Cinematic', (T 'Focus on the character in cutscenes' 'Fuoco sul personaggio nelle cutscene'), (T 'An addition: the original does not have it, on the Xbox either.' 'Un''aggiunta: l''originale non ce l''ha, neanche su Xbox.'))
+}
 # Two plugins for the same thing: ticking one in the window clears the other.
 $Instead = @{ TruFlashParity = 'TruFlashShadow'; TruFlashShadow = 'TruFlashParity' }
 # Builds known to stop the game from starting: can be switched off, not on.
@@ -41,8 +46,8 @@ $Broken = @{ '22719c83547c76f11732747acf177fa3' = (T 'This version (0.2) stops t
 
 $Latin1 = [Text.Encoding]::GetEncoding(28591)   # one byte = one character, so an ini is written back unchanged
 
-function Get-IniSwitch([string]$Path, [string]$Section) {
-    # position and value of Enabled= in [Section]; $null when there is none
+function Get-IniSwitch([string]$Path, [string]$Section, [string]$Key = 'Enabled') {
+    # position and value of <Key>= in [Section]; $null when there is none
     if (-not $Section -or -not (Test-Path -LiteralPath $Path)) { return $null }
     $text = $Latin1.GetString([IO.File]::ReadAllBytes($Path))
     $head = [regex]::Match($text, '(?mi)^[ \t]*\[' + [regex]::Escape($Section) + '\]')
@@ -50,7 +55,7 @@ function Get-IniSwitch([string]$Path, [string]$Section) {
     $from = $head.Index + $head.Length
     $next = [regex]::Match($text.Substring($from), '(?m)^[ \t]*\[')
     $body = if ($next.Success) { $text.Substring($from, $next.Index) } else { $text.Substring($from) }
-    $m = [regex]::Match($body, '(?mi)^[ \t]*Enabled[ \t]*=[ \t]*([^\s;]*)')
+    $m = [regex]::Match($body, '(?mi)^[ \t]*' + [regex]::Escape($Key) + '[ \t]*=[ \t]*([^\s;]*)')
     if (-not $m.Success) { return $null }
     [pscustomobject]@{ Text = $text; At = $from + $m.Groups[1].Index; Len = $m.Groups[1].Length; On = ($m.Groups[1].Value -match '^[1-9ty]') }
 }
@@ -64,6 +69,8 @@ function Get-Extras([string]$Folder) {
         $on = Join-Path $Folder "$n.asi"; $off = "$on.off"; $ini = Join-Path $Folder "$n.ini"
         $hasOn = Test-Path -LiteralPath $on; $hasOff = Test-Path -LiteralPath $off
         $sw = Get-IniSwitch $ini $k[0]
+        $o = $Options[$n]; $optSw = if ($o) { Get-IniSwitch $ini $k[0] $o[0] }
+        $opt = if ($optSw) { [pscustomobject]@{ Key = $o[0]; Title = $o[1]; Text = $o[2]; On = $optSw.On } }
         $note = ''; $lock = $false
         $file = if ($hasOn) { $on } else { $off }
         $bad = $null
@@ -71,8 +78,19 @@ function Get-Extras([string]$Folder) {
         if ($hasOn -and $hasOff) { $lock = $true; $note = T "Both $n.asi and $n.asi.off exist: remove one by hand." "Ci sono sia $n.asi sia $n.asi.off: togline uno a mano." }
         elseif ($bad) { $note = $bad; $lock = -not $hasOn }
         [pscustomobject]@{ Name = $n; Section = $k[0]; Group = $k[1]; Title = $k[2]; Text = $k[3]; Note = $note; Locked = $lock
-            On = ($hasOn -and (-not $sw -or $sw.On)); File = $on; Ini = $ini }
+            On = ($hasOn -and (-not $sw -or $sw.On)); File = $on; Ini = $ini; Option = $opt }
     }
+}
+
+function Set-IniSwitch($Switch, [string]$Path, [bool]$On) {
+    $value = if ($On) { '1' } else { '0' }
+    [IO.File]::WriteAllBytes($Path, $Latin1.GetBytes($Switch.Text.Remove($Switch.At, $Switch.Len).Insert($Switch.At, $value)))
+}
+
+function Set-Option($Extra, [bool]$On) {
+    if ($Extra.Locked) { throw $Extra.Note }
+    $sw = Get-IniSwitch $Extra.Ini $Extra.Section $Extra.Option.Key   # read again: Set-Extra may have changed the ini
+    if ($sw -and $sw.On -ne $On) { Set-IniSwitch $sw $Extra.Ini $On }
 }
 
 function Set-Extra($Extra, [bool]$On) {
@@ -80,9 +98,7 @@ function Set-Extra($Extra, [bool]$On) {
     $off = "$($Extra.File).off"
     if ($On) {
         $sw = Get-IniSwitch $Extra.Ini $Extra.Section
-        if ($sw -and -not $sw.On) {
-            [IO.File]::WriteAllBytes($Extra.Ini, $Latin1.GetBytes($sw.Text.Remove($sw.At, $sw.Len).Insert($sw.At, '1')))
-        }
+        if ($sw -and -not $sw.On) { Set-IniSwitch $sw $Extra.Ini $true }
         if (-not (Test-Path -LiteralPath $Extra.File)) { [IO.File]::Move($off, $Extra.File) }   # Move never overwrites
     }
     elseif (Test-Path -LiteralPath $Extra.File) { [IO.File]::Move($Extra.File, $off) }
@@ -126,6 +142,14 @@ function Invoke-SelfTest {
     Set-Extra $e.TruDoF $true
     $want = $ini.Replace("Enabled=0 ; tail", "Enabled=1 ; tail")
     Check 'on: only that Enabled changed, every other byte kept' ($Latin1.GetString([IO.File]::ReadAllBytes("$d\TruDoF.ini")) -ceq $want)
+    Check 'no option when the ini has no such key' (-not $e.TruDoF.Option)
+    $want += "Cinematic = 0`r`n"; [IO.File]::WriteAllBytes("$d\TruDoF.ini", $Latin1.GetBytes($want))
+    $dof = Get-Extras $d | Where-Object Name -eq 'TruDoF'
+    Check 'option found, off' ($dof.Option -and -not $dof.Option.On)
+    Set-Option $dof $true
+    Check 'option on: only that value changed' ($Latin1.GetString([IO.File]::ReadAllBytes("$d\TruDoF.ini")) -ceq $want.Replace('Cinematic = 0', 'Cinematic = 1'))
+    $dof = Get-Extras $d | Where-Object Name -eq 'TruDoF'; $wasOn = $dof.Option.On; Set-Option $dof $false
+    Check 'option off again: back to the same bytes, plugin still on' ($wasOn -and $dof.On -and $Latin1.GetString([IO.File]::ReadAllBytes("$d\TruDoF.ini")) -ceq $want)
     Set-Extra $e.TruPhotoMode $true; Set-Extra $e.TruFoo $false
     Check 'on renames back, content kept' ([IO.File]::ReadAllText("$d\TruPhotoMode.asi") -eq 'TruPhotoMode.asi.off' -and -not (Test-Path "$d\TruPhotoMode.asi.off"))
     Check 'off renames' ((Test-Path "$d\TruFoo.asi.off") -and -not (Test-Path "$d\TruFoo.asi"))
@@ -171,7 +195,7 @@ $bold = New-Object Drawing.Font('Segoe UI Semibold', 10.5)
 $panel = New-Object Windows.Forms.Panel
 $panel.AutoScroll = $true
 $form.Controls.Add($panel)
-$boxes = @{}
+$boxes = @{}; $optionBoxes = @{}
 
 function New-Label([string]$Text, [int]$X, [int]$Y, [Drawing.Color]$Color) {
     $l = New-Object Windows.Forms.Label
@@ -180,7 +204,7 @@ function New-Label([string]$Text, [int]$X, [int]$Y, [Drawing.Color]$Color) {
     $panel.Controls.Add($l); $l
 }
 function Update-Rows {
-    $panel.Controls.Clear(); $boxes.Clear(); $script:extras = @(Get-Extras $Game); $y = Px 12; $group = 'extra'
+    $panel.Controls.Clear(); $boxes.Clear(); $optionBoxes.Clear(); $script:extras = @(Get-Extras $Game); $y = Px 12; $group = 'extra'
     if (-not $script:extras) { [void](New-Label (T 'No extra is installed in this folder.' 'In questa cartella non è installato nessun extra.') 20 $y ([Drawing.Color]::DimGray)); $y += Px 40 }
     foreach ($x in $script:extras) {
         if ($x.Group -ne $group) {
@@ -197,6 +221,15 @@ function Update-Rows {
         }
         $l = New-Label $x.Text 38 ($c.Bottom) ([Drawing.Color]::DimGray); $y = $l.Bottom
         if ($x.Note) { $l = New-Label $x.Note 38 $y ([Drawing.Color]::Firebrick); $y = $l.Bottom }
+        if ($x.Option) {
+            $o = New-Object Windows.Forms.CheckBox
+            $o.Text = $x.Option.Title; $o.AutoSize = $true; $o.UseMnemonic = $false; $o.Checked = $x.Option.On
+            $o.Enabled = $c.Enabled -and $c.Checked   # an option does nothing while its plugin is off
+            $o.Location = New-Object Drawing.Point((Px 40), ($y + (Px 4))); $panel.Controls.Add($o); $optionBoxes[$x.Name] = $o
+            $c.Name = $x.Name
+            $c.Add_CheckedChanged({ $optionBoxes[$this.Name].Enabled = $this.Checked })
+            $l = New-Label $x.Option.Text 58 ($o.Bottom) ([Drawing.Color]::DimGray); $y = $l.Bottom
+        }
         $y += Px 10
     }
     $script:rowsHeight = $y
@@ -205,6 +238,7 @@ function Save-Extras {
     if (Test-GameRunning $Game) { Show-Message (T 'Close the game first.' 'Prima chiudi il gioco.'); return $false }
     try {
         foreach ($x in $script:extras) { if (-not $x.Locked -and $boxes[$x.Name].Checked -ne $x.On) { Set-Extra $x $boxes[$x.Name].Checked } }
+        foreach ($x in $script:extras) { if ($x.Option -and -not $x.Locked -and $optionBoxes[$x.Name].Checked -ne $x.Option.On) { Set-Option $x $optionBoxes[$x.Name].Checked } }
     }
     catch { Show-Message ((T 'Not everything was saved: ' 'Non ho salvato tutto: ') + $_.Exception.Message) 'Error'; Update-Rows; return $false }
     Update-Rows; $true

@@ -99,4 +99,5 @@ inline list). Without `--fetch` and without a cached copy the extra fails as `un
 
 `tools/extras_panel/TruExtras.bat` opens a small window with one tick box per plugin found next to `tru.exe`. Off renames
 `Name.asi` to `Name.asi.off`, on renames it back and sets `Enabled=1` in the plugin's ini. It installs, deletes and
-overwrites nothing and refuses while the game is running. `TruExtras.ps1 -SelfTest` tests it on a made-up folder.
+overwrites nothing and refuses while the game is running. A plugin's own option (TruDoF: focus in cutscenes) has a
+second box under it, shown only when the ini has that key. `TruExtras.ps1 -SelfTest` tests it on a made-up folder.

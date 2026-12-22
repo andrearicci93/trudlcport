@@ -168,9 +168,10 @@ function Find-GameDir {
     if ($GameDir) {
         return $GameDir
     }
-    $SteamCandidates = @(Get-SteamLibraryFolders | ForEach-Object { Join-Path $_ 'steamapps\common\Tomb Raider Underworld' })
+    # Path.Combine, not Join-Path: Join-Path fails on a library entry whose drive is gone (unplugged disk)
+    $SteamCandidates = @(Get-SteamLibraryFolders | ForEach-Object { [System.IO.Path]::Combine($_, 'steamapps\common\Tomb Raider Underworld') })
     $Candidates = $SteamCandidates + @(Get-GogGameFolders)
-    $Found = $Candidates | Where-Object { Test-Path -LiteralPath (Join-Path $_ 'tru.exe') } | Select-Object -First 1
+    $Found = $Candidates | Where-Object { Test-Path -LiteralPath ([System.IO.Path]::Combine($_, 'tru.exe')) } | Select-Object -First 1
     if (!$Found) {
         return ''
     }

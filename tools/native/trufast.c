@@ -133,94 +133,67 @@ static i64 block_sse(const u8 *b, const int16_t *x) {   /* squared error under t
 #define JWIDE 8
 typedef struct { i32 o1, o2, dl, idx; i64 cost; } Path;
 
-static void insertion(i64 *k, i32 n) {
-    for (i32 i = 1; i < n; ++i) {
-        i64 v = k[i]; i32 j = i;
-        while (j > 0 && k[j - 1] > v) { k[j] = k[j - 1]; --j; }
-        k[j] = v;
-    }
-}
-
-static void sort_keys(i64 *k, i32 n) {
-    while (n > 24) {            /* quicksort, median of three; the keys are unique */
-        i64 a = k[0], b = k[n >> 1], c = k[n - 1], p = a < b ? (b < c ? b : a < c ? c : a) : (a < c ? a : b < c ? c : b);
-        i32 i = 0, j = n - 1;
-        for (;;) {
-            while (k[i] < p) ++i;
-            while (k[j] > p) --j;
-            if (i >= j) break;
-            i64 t = k[i]; k[i] = k[j]; k[j] = t; ++i; --j;
-        }
-        if (i < n - i) { sort_keys(k, i); k += i; n -= i; } else { sort_keys(k + i, n - i); n = i; }
-    }
-    insertion(k, n);
-}
-
-/* the keep smallest keys to the front, in any order (quickselect) */
-static void select_keys(i64 *k, i32 n, i32 keep) {
-    i32 lo = 0, hi = n - 1;
-    while (hi > lo) {
-        i64 a = k[lo], b = k[(lo + hi) >> 1], c = k[hi], p = a < b ? (b < c ? b : a < c ? c : a) : (a < c ? a : b < c ? c : b);
-        i32 i = lo, j = hi;
-        while (i <= j) {
-            while (k[i] < p) ++i;
-            while (k[j] > p) --j;
-            if (i <= j) { i64 t = k[i]; k[i] = k[j]; k[j] = t; ++i; --j; }
-        }
-        if (keep - 1 <= j) hi = j; else if (keep - 1 >= i) lo = i; else return;
-    }
-}
-
 /* Keys (cost << 12) | (path * 16 + position), as in the numpy version: unique, so the kept set and its order are too.
- * The error of a path over the rising positions falls to its best position and rises after it (also where the sum
- * saturates: it stays level there), so a walk outwards from the best position may stop at the first cost above a bound
- * that at least `keep` candidates meet. Returns the squared error of the best path. */
+ * The diffs of a path rise over the positions, so its error falls up to the first diff that reaches the sample and rises
+ * after it: walking right and left from there gives two streams of rising keys. Equal errors only come from the clipped
+ * sum; on the left those positions (0 .. level - 1) are handed out in rising order too. The keep smallest keys are the
+ * first ones of all the streams merged. */
+typedef struct { const i32 *D; i64 pre; i32 t, pos, dir, end, level; } Side;
+
+/* number of the 16 rising diffs below t, without a branch on the data */
+static inline i32 below(const i32 *D, i32 t) {
+    i32 k = D[7] < t ? 8 : 0;
+    k += D[k + 3] < t ? 4 : 0; k += D[k + 1] < t ? 2 : 0; k += D[k] < t ? 1 : 0;
+    return k + (D[k] < t);
+}
+
+static inline i64 next_key(Side *s, i32 lo, i32 hi) {
+    if (s->pos == s->end) {
+        if (!s->level) return INT64_MAX;
+        s->pos = 0; s->dir = 1; s->end = s->level; s->level = 0;
+    }
+    i32 k = s->pos; i64 e = clip(s->D[k] - s->t, lo, hi);
+    s->pos += s->dir;
+    return s->pre + (e * e << 12) + k;
+}
+
+/* the keep smallest keys, rising. Tournament: node[i] holds the loser of its match, a new key plays its way up */
+static void merge_keys(const Path *P, const i32 *base, i32 S, i32 x, i32 keep, i64 *key) {
+    Side side[2 * WIDE]; i64 node[4 * WIDE], win[4 * WIDE]; i32 up[WIDE], lo = -32768 - x, hi = 32767 - x, leaves = 2;
+    for (i32 s = 0; s < S; ++s) {
+        const i32 *D = PDIFF[P[s].idx]; i32 t = x - base[s], u = below(D, t), level = D[0] - t > lo ? 0 : below(D, t + lo + 1);
+        i64 pre = (P[s].cost << 12) + s * 16;
+        if (level > u) level = u;
+        side[2 * s] = (Side){D, pre, t, u, 1, 16, 0}; side[2 * s + 1] = (Side){D, pre, t, u - 1, -1, level - 1, level}; up[s] = u;
+    }
+    while (leaves < 2 * S) leaves *= 2;
+    for (i32 i = 0; i < leaves; ++i) win[leaves + i] = i < 2 * S ? next_key(&side[i], lo, hi) : INT64_MAX;
+    for (i32 i = leaves - 1; i > 0; --i) {
+        i64 a = win[2 * i], b = win[2 * i + 1];
+        win[i] = a < b ? a : b; node[i] = a < b ? b : a;
+    }
+    i64 top = win[1];
+    for (i32 q = 0; q < keep; ++q) {
+        i32 s = (i32)(top >> 4 & 255), id = 2 * s + ((i32)(top & 15) < up[s]);
+        key[q] = top; top = next_key(&side[id], lo, hi);
+        for (i32 i = (leaves + id) >> 1; i > 0; i >>= 1) {
+            i64 other = node[i];
+            node[i] = other < top ? top : other; top = other < top ? other : top;
+        }
+    }
+}
+
+/* Returns the squared error of the best path. */
 static i64 beam_block(const int16_t *x, u8 *out) {
     Path P[WIDE], Q[WIDE];
     u8 par[64][WIDE], nib[64][WIDE];
-    i64 key[WIDE * 16];
+    i64 key[WIDE];
     i32 S = 89;
     for (i32 s = 0; s < 89; ++s) { P[s].o1 = P[s].o2 = x[0]; P[s].dl = 0; P[s].idx = s; P[s].cost = 0; }
     for (i32 j = 1; j < 64; ++j) {
-        i32 keep = j < JWIDE ? WIDE : NARROW, xj = x[j], n = 0, chain = (j & 3) >= 2;
-        i32 base[WIDE], best[WIDE]; i64 bc[WIDE], bound = 0;
-        /* best position of every path, by its diff table */
-        for (i32 s = 0; s < S; ++s) {
-            const Path *p = &P[s]; const i32 *D = PDIFF[p->idx];
-            i32 b = chain ? p->o2 + p->dl : p->o1, t = xj - b, k;
-            /* first position with diff >= t, then the nearer neighbour; equal errors (saturation) are walked below */
-            k = (D[8] < t) ? 8 : 0;
-            k += (D[k + 4] < t) ? 4 : 0; k += (D[k + 2] < t) ? 2 : 0; k += (D[k + 1] < t) ? 1 : 0; k += D[k] < t;
-            if (k > 15) k = 15;
-            i64 e = sat(b + D[k]) - xj; e *= e;
-            if (k) { i64 f = sat(b + D[k - 1]) - xj; f *= f; if (f <= e) { e = f; --k; } }
-            base[s] = b; best[s] = k; bc[s] = p->cost + e;
-        }
-        if (S >= keep) {                       /* every path has one candidate at most this expensive */
-            if (S == keep) { for (i32 s = 0; s < S; ++s) if (bc[s] > bound) bound = bc[s]; }
-            else { memcpy(key, bc, sizeof(i64) * S); select_keys(key, S, keep); for (i32 s = 0; s < keep; ++s) if (key[s] > bound) bound = key[s]; }
-        } else {                               /* fewer paths than places: two candidates of every path */
-            for (i32 s = 0; s < S; ++s) {
-                const i32 *D = PDIFF[P[s].idx]; i32 q = best[s] ? best[s] - 1 : 1; i64 e = sat(base[s] + D[q]) - xj;
-                e = P[s].cost + e * e; if (e > bound) bound = e;
-                if (bc[s] > bound) bound = bc[s];
-            }
-        }
-        for (i32 s = 0; s < S; ++s) {
-            const i32 *D = PDIFF[P[s].idx]; i64 c = P[s].cost;
-            for (i32 k = best[s]; k >= 0; --k) {
-                i64 e = sat(base[s] + D[k]) - xj; e = c + e * e;
-                if (e > bound) break;
-                key[n++] = e << 12 | (s << 4 | k);
-            }
-            for (i32 k = best[s] + 1; k < 16; ++k) {
-                i64 e = sat(base[s] + D[k]) - xj; e = c + e * e;
-                if (e > bound) break;
-                key[n++] = e << 12 | (s << 4 | k);
-            }
-        }
-        if (n > keep) select_keys(key, n, keep);
-        sort_keys(key, keep);
+        i32 keep = j < JWIDE ? WIDE : NARROW, chain = (j & 3) >= 2, base[WIDE];
+        for (i32 s = 0; s < S; ++s) base[s] = chain ? P[s].o2 + P[s].dl : P[s].o1;
+        merge_keys(P, base, S, x[j], keep, key);
         for (i32 q = 0; q < keep; ++q) {
             i32 s = (i32)(key[q] >> 4 & 255), k = (i32)(key[q] & 15), dl = PDIFF[P[s].idx][k];
             Q[q].cost = key[q] >> 12; Q[q].dl = dl; Q[q].o2 = P[s].o1; Q[q].o1 = sat(base[s] + dl); Q[q].idx = PNEXT[P[s].idx][k];

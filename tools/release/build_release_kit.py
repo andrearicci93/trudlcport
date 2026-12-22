@@ -152,6 +152,10 @@ def kit_gate(kit, logs):
         sum('swap' in f['aux'] for f in man['files']), sum('shd' in f['aux'] for f in man['files']),
         sum(len(f.get('xtex') or []) for f in man['files']))
     msg += ', %d DRMs with the mixed 16/32-bit swap (swapmix)' % sum('swapmix' in f['aux'] for f in man['files'])
+    sh = [f.get('shdr_stats') or {} for f in man['files'] if 'shdr' in f['aux']]
+    msg += ', %d DRMs with shader-library recipes (shdr: %d libraries, %d shaders, %d not rebuilt, %d glue bytes)' % (
+        len(sh), sum(s.get('libs', 0) for s in sh), sum(s.get('shaders', 0) for s in sh), sum(s.get('libs_failed', 0) for s in sh),
+        sum(s.get('glue', 0) for s in sh))
     msg += ', %d DRMs with PC pixel shaders (pcshd, %d shaders)' % (sum('pcshd' in f['aux'] for f in man['files']),
                                                                    sum(len(f.get('pcshd') or []) for f in man['files']))
     msg += ', %d text tables from the PC and Xbox tables (loc, %d byte-equal), %d files with Xbox lists (xraw)' % (
@@ -255,6 +259,7 @@ def main():
     ap.add_argument('--xbox-tu', help='optional: the Xbox TitleUpdate.000 (or its folder), for the kit builder and the install test')
     ap.add_argument('--out'); ap.add_argument('--jobs', default='auto', help='worker processes of every parallel step, or auto (default)')
     ap.add_argument('--keep-game', action='store_true'); ap.add_argument('--no-zip', action='store_true')
+    ap.add_argument('--no-install-test', action='store_true', help='stop after the gates (the install test runs elsewhere)')
     ap.add_argument('--copy-manifest', action='store_true')
     ap.add_argument('--allowlist', default=os.path.join(T, 'docs', 'data', 'kit_literal_allowlist.tsv'),
                     help='literal gate (issue #106 step 7): the literal bytes the kit may carry, each kind with its reason')
@@ -301,7 +306,8 @@ def main():
     if rc: sys.exit('STOP: PC-literal gate failed after %d feedback passes (logs 4*_audit.txt)' % FEEDBACK_PASSES)
     kit_gate(kit, logs)                            # again on the manifest the feedback passes rewrote
     literal_gate(kit, a, B, logs)
-    install_test(a, B, kit, logs)
+    if a.no_install_test: print('  install test skipped (--no-install-test): run it on another machine with --resume')
+    else: install_test(a, B, kit, logs)
     if not a.no_zip:
         z = os.path.join(a.out, 'trudlcport-kit-%s.zip' % build.split('_')[0])
         with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED) as f:

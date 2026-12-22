@@ -570,3 +570,21 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   are a good patch source (`pcshd`): `yeti_thrall_armored_dlc2_` shader literal 62 KB -> 33 KB. In other files the
   donors mislead bsdiff (`dlc2_uo_natlapod` 15 KB -> 29 KB), so the kit builder makes both patches and keeps the one
   with fewer literal bytes.
+
+## The port's shader libraries rebuilt from recipes (#106, offline, Dec 2026)
+* What a port shader is made of (40 sampled, 18 117 instructions, registers normalised): 47 % instructions of the Xbox
+  shader translated by `xenos2sm3`, 44 % PC light code (shadow-map filtering, light loops) transplanted from PC base
+  shaders, 9 % neither; with swizzles and write masks compared too, only 18 / 36 % match: most of the difference is
+  register binding and the B158 RGB permutation, not logic.
+* A recipe per shader (`tools/release/shader_recipe.py`, installer `shdr`) takes every instruction from a pool the
+  player's files give - the Xbox pixel shaders of the DRM translated as for `shd`, PC pixel shaders of the player's
+  archives (3 + 6 per shader by 4-token windows, plus those that hold an otherwise missing instruction, from an index of
+  all 5 536), the shaders rebuilt before it - as it is or with register numbers / swizzles / write masks changed (an xor
+  over those bits only); a `def` whose floats are words of the player's Xbox DRM (the material values the builders baked
+  in) is read from there. B306: 486 libraries, 3 475 shaders, every library byte-equal (installer code, fresh pools).
+* Left stored: 38 instructions (608 bytes) of the native D3D9 fixes (B133 `cmp -|c|` rewritten as a `def` + `cmp` with a
+  constant swizzle, `rcp ..._abs`; the rewrite of `tools/win_diag/fix_ps.py` / constsplit): in no translation (today's
+  `xenos2sm3` and the oldest in git, 8367da09) and in none of the PC shaders. And 1 222 entry hashes (728 distinct):
+  `work/ws/shader4/f4_build.py make_hash` (blake2b, salt) over the bytecode before those fixes, which keep hashes and ids
+  ("entry hashes and ids stay unchanged", `fix_ps.py`); 2 253 others are recomputed (the salt is stored). None of the
+  stored hashes occurs in an Xbox or PC shader library.

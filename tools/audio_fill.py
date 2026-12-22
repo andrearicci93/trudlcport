@@ -41,6 +41,7 @@ WAVE_HDR = 16 + 0x30 + 0x50        # pre-header + FSB4 header + sample header (w
 WAVE_HASH = (16 + 0x20, 16)        # FSB4 header hash: md5(name + data[:256]) -> depends on the audio
 WAVE_NAME = b'silence.wav'         # the sample name wave_swap.py wrote (it is part of the hash)
 MIN_PLAN_DB = 30.0                 # a PC Wave is only muted when it decodes this close to our conversion of its Xbox Wave
+FFMPEG_BATCH = 48                  # Xbox Waves decoded by one ffmpeg process (starting ffmpeg costs more than a short Wave)
 
 
 def md5(b): return hashlib.md5(b).hexdigest()
@@ -107,11 +108,12 @@ def mul_snr(pd, pcm):
     return [round_db(MN.metrics(pcm[:, k], MN.decode_game(b))['snr_db']) for k, b in enumerate(MN.plane_blocks(pd))]
 
 
-def fill_mul(muted, xd, encoder=ENCODER, jobs=1):
-    """muted .mul + Xbox .mul -> (bytes, SNR per channel of the new audio against the decoded Xbox streams)"""
+def fill_mul(muted, xd, encoder=ENCODER, jobs=1, threads=1):
+    """muted .mul + Xbox .mul -> (bytes, SNR per channel of the new audio against the decoded Xbox streams);
+    threads: encode threads of this process (mul_audio_nch.encode_planes, same bytes)"""
     rate, total, pcm = MA.xb_pcm(xd)
     pcm = MN.fit_pcm(pcm, muted)
-    out, nsw = MN.pack_planes(muted, MN.encode_planes(pcm, encoder, jobs))
+    out, nsw = MN.pack_planes(muted, MN.encode_planes(pcm, encoder, jobs, threads=threads))
     return out, mul_snr(out, pcm)
 
 
@@ -180,18 +182,83 @@ def mute_waves(raw, pairs, v=1):
     return bytes(out)
 
 
+def _wav_pcm(w):
+    """WAV bytes from ffmpeg -> (int16 array [n, ch], rate, ch), parsed as audio_parse.xma_decode parses them"""
+    if len(w) < 44: return None, 0, 0
+    ch, = struct.unpack('<H', w[22:24]); sr, = struct.unpack('<I', w[24:28]); p = 12
+    while p < len(w):
+        cid = w[p:p + 4]; sz, = struct.unpack('<I', w[p + 4:p + 8])
+        if cid == b'data':
+            return np.frombuffer(w[p + 8:p + 8 + sz] if sz != 0xffffffff else w[p + 8:], dtype='<i2').reshape(-1, ch), sr, ch
+        p += 8 + sz
+    return None, 0, 0
+
+
+def xma_decode_many(riffs, batch=FFMPEG_BATCH):
+    """audio_parse.xma_decode of many XMA RIFF blobs, one ffmpeg process per batch (temporary files): [(a, rate, ch,
+    err)]. A batch ffmpeg does not finish cleanly is decoded one by one, so a failure reads as in xma_decode."""
+    import subprocess, tempfile
+    out = []
+    with tempfile.TemporaryDirectory(prefix='trudlc_xma_') as td:
+        for b0 in range(0, len(riffs), batch):
+            part = riffs[b0:b0 + batch]
+            cmd = [AP.FFMPEG, '-v', 'error', '-y']
+            for i, r in enumerate(part):
+                with open(os.path.join(td, '%d.xma' % i), 'wb') as f: f.write(r)
+                cmd += ['-i', '%d.xma' % i]
+            for i in range(len(part)): cmd += ['-map', '%d:a' % i, '-f', 'wav', '%d.wav' % i]
+            try:
+                pr = subprocess.run(cmd, cwd=td, capture_output=True)
+                res = [_wav_pcm(open(os.path.join(td, '%d.wav' % i), 'rb').read()) for i in range(len(part))] if pr.returncode == 0 else None
+            except OSError:
+                res = None
+            if res is None or any(a is None for a, sr, ch in res):
+                out += [AP.xma_decode(r) for r in part]
+            else:
+                out += [(a, sr, ch, '') for a, sr, ch in res]
+    return out
+
+
+def _xbox_waves(xdatas):
+    """_xbox_wave of many Xbox Wave payloads (ffmpeg and the IMA encoder in batches, same bytes)"""
+    dec = xma_decode_many([x[16:] for x in xdatas])
+    pcms = []
+    for a, sr, ch, err in dec:
+        if a is None: raise ValueError('xma decode failed: ' + err[:200])
+        pcms.append(a[:, 0])
+    datas = WC.ima_encode_fsb_many(pcms)
+    out = []
+    for x, (a, sr, ch, err), pcm, data in zip(xdatas, dec, pcms, datas):
+        rate, z, pre2, pre3 = struct.unpack('>IIII', x[:16])
+        out.append((WC.build_pc_wave(pcm, sr, WAVE_NAME, pre2, pre3, data=data), np.asarray(pcm, dtype=np.int32)))
+    return out
+
+
+def _wave_snrs(news, xpcms):
+    """_wave_pcm_snr of many PC Waves (one FSB decode for all: every block decodes on its own)"""
+    nbs = [(len(d) - WAVE_HDR) // 36 for d in news]
+    y = AP.ima_decode_fsb(b''.join(d[WAVE_HDR:WAVE_HDR + nb * 36] for d, nb in zip(news, nbs)))
+    snr, a = [], 0
+    for d, nb, xpcm in zip(news, nbs, xpcms):
+        n = min(len(xpcm), struct.unpack_from('<I', d, 16 + 0x30 + 0x20)[0])
+        snr.append(round_db(MN.metrics(xpcm[:n], y[a:a + n])['snr_db'])); a += nb * 64
+    return snr
+
+
 def fill_waves(muted, raw_xb, pairs, v=1, hdr=None):
     """muted DRM (little endian, decompressed) + Xbox DRM (big endian, decompressed) -> (bytes, SNR per pair);
     v: mute version, hdr: wave_header_md5 per pair (version 2)"""
     pw, xw = waves(muted, 'le'), waves(raw_xb, 'be')
     out = bytearray(muted); snr = []
-    for j, (k, xk, ref) in enumerate(pairs):
-        s = pw[k]; d = s['data']
-        new, xpcm = _xbox_wave(xw[xk]['data'])
-        if len(new) != len(d) or _mute_wave_bytes(new, v) != d or (v == 2 and wave_header_md5(new) != hdr[j]):
-            raise ValueError('Wave %d: the converted header or length differs from the kit (%d / %d bytes)' % (k, len(new), len(d)))
-        out[s['data_off']:s['data_off'] + s['size']] = new
-        snr.append(_wave_pcm_snr(new, xpcm))
+    for b0 in range(0, len(pairs), FFMPEG_BATCH):                  # a batch at a time: the samples of all Waves are big
+        part = pairs[b0:b0 + FFMPEG_BATCH]
+        conv = _xbox_waves([xw[xk]['data'] for k, xk, ref in part])
+        for j, ((k, xk, ref), (new, xpcm)) in enumerate(zip(part, conv), b0):
+            s = pw[k]; d = s['data']
+            if len(new) != len(d) or _mute_wave_bytes(new, v) != d or (v == 2 and wave_header_md5(new) != hdr[j]):
+                raise ValueError('Wave %d: the converted header or length differs from the kit (%d / %d bytes)' % (k, len(new), len(d)))
+            out[s['data_off']:s['data_off'] + s['size']] = new
+        snr += _wave_snrs([n for n, x in conv], [x for n, x in conv])
     return bytes(out), snr
 
 
@@ -260,6 +327,16 @@ def _selftest():
     chk('wave: mute 2 also zeroes the FSB4 / sample header, keeps the pre-header', m2[:16] == w[:16] and m2[16:] == bytes(len(w) - 16)
         and _mute_wave_bytes(m2, 2) == m2 and wave_header_md5(w) == wave_header_md5(bytes(w[:WAVE_HASH[0]]) + b'x' * 16 + w[WAVE_HASH[0] + 16:]))
     chk('wave: FSB-order SNR of the encode (slow start from index 0) > 15 dB', _wave_pcm_snr(w, pcm[:, 0]) > 15)
+    rng = np.random.default_rng(5)
+    sounds = [rng.integers(-32768, 32767, n).astype(np.int16) for n in (0, 1, 63, 64, 65, 640, 3000)] + [pcm[:, 1]]
+    many = WC.ima_encode_fsb_many(sounds)
+    chk('wave: ima_encode_fsb_many = ima_encode_fsb of every sound (8 sounds, 0 .. 3000 samples)',
+        all(m == WC.ima_encode_fsb(p)[0] for m, p in zip(many, sounds)))
+    news = [WC.build_pc_wave(p, 44100, WAVE_NAME, data=m) for p, m in zip(sounds, many)]
+    chk('wave: build_pc_wave(data=) = build_pc_wave', news[-1] == WC.build_pc_wave(sounds[-1], 44100, WAVE_NAME))
+    xs = [np.asarray(p, dtype=np.int32) for p in sounds]
+    chk('wave: SNR of many Waves in one decode = one by one', _wave_snrs(news, xs) == [_wave_pcm_snr(n, x) for n, x in zip(news, xs)])
+    chk('mul: 3 encode threads give the same bytes', MN.pack_planes(mu, MN.encode_planes(pcm, ENCODER, 1, chunk=1, threads=3))[0] == out)
     print('selftest: %d / %d ok' % (sum(ok), len(ok)))
     return all(ok)
 

@@ -106,11 +106,11 @@ def mul_snr(pd, pcm):
     return [round_db(MN.snr_db(pcm[:, k], MN.decode_game(b))) for k, b in enumerate(MN.plane_blocks(pd))]
 
 
-def fill_mul(muted, xd, encoder=ENCODER, jobs=1, threads=1):
+def fill_mul(muted, xd, encoder=ENCODER, jobs=1, threads=1, share=False):
     """muted .mul + Xbox .mul -> (bytes, SNR per channel of the new audio against the decoded Xbox streams);
-    threads: encode threads of this process (mul_audio_nch.encode_planes, same bytes)"""
+    threads: encode threads of this process (mul_audio_nch.encode_planes, same bytes); share: see xbox_planes"""
     if jobs <= 1:
-        planes, snr, rate = MN.xbox_planes(xd, muted, encoder, threads)
+        planes, snr, rate = MN.xbox_planes(xd, muted, encoder, threads, share)
         return MN.pack_planes(muted, planes)[0], [round_db(s) for s in snr]
     rate, total, pcm = MA.xb_pcm(xd)
     pcm = MN.fit_pcm(pcm, muted)

@@ -544,7 +544,7 @@ def fill_audio(entry, patched, src_bytes, arcs):
             x = q['xbox']; xd = arcs[x['archive']].read(x['name'], x['spec']) if x['archive'] in arcs else None
             if xd is None or md5(xd) != x['md5']:
                 return None, 'Xbox audio %s in %s %s' % (x['name'], x['archive'], 'missing' if xd is None else 'has a different MD5')
-            out, snr = AF.fill_mul(patched, xd, threads=_W.get('threads', 1)); ref = q['snr']
+            out, snr = AF.fill_mul(patched, xd, threads=_W.get('threads', 1), share=entry.get('twin', False)); ref = q['snr']
         else:
             out, snr = AF.fill_waves(patched, cdrm_decode(src_bytes, 'be'), q['waves']); ref = [w[2] for w in q['waves']]
     except (ValueError, OSError) as e:
@@ -656,11 +656,22 @@ def free_ram():
 
 class Queue:
     """which file starts next: the long ones first, never more RAM than the budget (one file always runs). Files that need
-    much RAM get at most half of the processes while others wait, so the audio (little RAM) keeps the CPUs busy."""
+    much RAM get at most half of the processes while others wait, so the audio (little RAM) keeps the CPUs busy. A .mul
+    of the same size as one before it ('twin': the English language file of a plain file, music with common channels)
+    comes last: by then the channels it shares are encoded (run_cache.py)."""
     BIG = 200 << 20
 
     def __init__(self, files, jobs, budget):
-        files = sorted(files, key=lambda f: -_cost(f)); self.jobs, self.budget = jobs, budget; self.run = []
+        files = sorted(files, key=lambda f: -_cost(f)); first = {}
+        for f in files:
+            if (f.get('audio') or {}).get('kind') == 'mul': first.setdefault(f['size'], []).append(f)
+        late = []
+        for q in first.values():
+            if len(q) > 1:
+                for f in q: f['twin'] = True
+                late += [f['rel'] for f in q[1:]]
+        files.sort(key=lambda f: f['rel'] in late)
+        self.jobs, self.budget = jobs, budget; self.run = []
         self.big = [f for f in files if _ram_need(f) > self.BIG]; self.small = [f for f in files if _ram_need(f) <= self.BIG]
 
     def next(self):
@@ -733,7 +744,7 @@ def _process_file(f):
     arcs, kit, stage, check = _W['arcs'], _W['kit'], _W['stage'], _W['check']
     if 'lang' in f:                                   # a language file (#142)
         if 'lang_packs' not in _W: _W['lang_packs'] = lang_packages(_W['packs'])
-        rep = lang_tools().build_row(f['lang'], _W['lang_packs'], stage, _W['threads'])
+        rep = lang_tools().build_row(f['lang'], _W['lang_packs'], stage, _W['threads'], share=f.get('twin', False))
         if md5_file(os.path.join(stage, f['rel'])) != rep['md5']:
             return dict(rel=f['rel'], err='%s: written file differs from memory (disk problem?)' % f['rel'])
         return dict(rel=f['rel'], err=None, st='lang', h=rep['md5'], rep=rep)
@@ -954,7 +965,9 @@ def main():
         res[r['rel']] = r; prog.done(f)
     if jobs == 1:
         _init_worker(*initargs)
-        for f in order: prog.start(f); note(_process_safe(f), f)
+        queue = Queue(order, 1, None); f = queue.next()
+        while f is not None:
+            prog.start(f); note(_process_safe(f), f); queue.done(f); f = queue.next()
     else:
         from concurrent.futures import ProcessPoolExecutor, wait, FIRST_COMPLETED
         with ProcessPoolExecutor(max_workers=jobs, initializer=_init_worker, initargs=initargs) as ex:
@@ -982,7 +995,8 @@ def main():
         reps = {f['rel']: res[f['rel']]['rep'] for f in lang_files if not res[f['rel']]['err']}
         if not bad: bad += gate_languages([f['lang'] for f in lang_files], reps, stage)
         lang_written = {r: q['md5'] for r, q in reps.items()}; written.update(lang_written)
-    if cache and os.path.isdir(cache): shutil.rmtree(cache)
+    if cache and os.path.isdir(cache):
+        run_cache().open_dir(None); shutil.rmtree(cache)   # (--jobs 1: this process has its files open)
     exe_out = None
     x = man.get('exe')
     if x and not a.no_exe:

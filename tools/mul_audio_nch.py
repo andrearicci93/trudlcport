@@ -416,10 +416,10 @@ def pack_planes(pd, planes):
     return bytes(out), nsw
 
 
-def xbox_planes(xd, pd, encoder=None, threads=1):
+def xbox_planes(xd, pd, encoder=None, threads=1, share=False):
     """swap() up to the planes, one channel at a time: the Xbox streams of xd decoded, cut to the stub pd and encoded ->
-    (planes, SNR per channel, rate). A channel met before in this run (run_cache.py: the same effects track in several
-    languages) is not decoded and encoded again."""
+    (planes, SNR per channel, rate). share: channels are looked up in and added to the results of this run (run_cache.py:
+    two music streams with the same channels, the plain file and its English language file)."""
     rate, total, nch, chans = MA.xb_channels(xd)
     if len(chans) != nch_of(pd):
         raise ValueError('channels: Xbox streams %d, PC header %d' % (len(chans), nch_of(pd)))
@@ -428,7 +428,7 @@ def xbox_planes(xd, pd, encoder=None, threads=1):
 
     def decode(c):
         key = RC.key('mul-channel', c, rate, n, encoder or 'game')
-        return key, RC.get(key) or MA.decode_mono16(c, rate)
+        return key, (RC.get(key) if share else None) or MA.decode_mono16(c, rate)
 
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=1) as ex:                 # ffmpeg decodes the next channel meanwhile
@@ -441,7 +441,8 @@ def xbox_planes(xd, pd, encoder=None, threads=1):
                 pcm[:min(n, len(v)), 0] = v[:n]
                 plane = encode_planes(pcm, encoder, threads=threads)[0]
                 v = struct.pack('<d', snr_db(pcm[:, 0], decode_game(plane))) + plane.tobytes()
-                RC.put(key, v)
+                if share:
+                    RC.put(key, v)
             snr.append(struct.unpack_from('<d', v)[0])
             planes.append(np.frombuffer(v, dtype=np.uint8, offset=8).reshape(-1, 36))
     return planes, snr, rate

@@ -240,12 +240,12 @@ def finish(rep, pd, pcm, results, mods):
     return rep
 
 
-def build_row(row, pk, mods, threads=1, encoder=None):
+def build_row(row, pk, mods, threads=1, encoder=None, share=False):
     """one language file in this process (the installer runs these next to its other files)"""
     import mul_audio_nch as MN
     pack, xd = pk.read(row['path'], int(row['spec'], 16))
     pd = stub_of(row['path'], xd)
-    planes, snr, rate = MN.xbox_planes(xd, pd, encoder, threads)
+    planes, snr, rate = MN.xbox_planes(xd, pd, encoder, threads, share)
     o, nsw = MN.pack_planes(pd, planes)
     q = os.path.join(mods, *row['path'].split('/'))
     os.makedirs(os.path.dirname(q), exist_ok=True)

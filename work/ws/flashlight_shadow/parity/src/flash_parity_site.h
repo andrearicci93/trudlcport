@@ -39,4 +39,14 @@ const unsigned char kShadowTexture[kSize] = {
     0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90,
     0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90};
 
+// Two more sites, only for the test plugin (TruFlashParity 0.2).
+// The per-draw light list: call 0x505530(all lights, count, shadow lights, count, x). The selector 0x504cc0 walks "all
+// lights" in this order and keeps at most three that cast; the fourth is left out of the draw, light and all (0x504e56).
+const unsigned kLightsSite = 0x005076c2;
+const unsigned char kLights[5] = {0xe8, 0x69, 0xde, 0xff, 0xff};
+// The flashlight's mode picker, once per frame while it is on: cmp byte [0xed00aa], 0 (dark zone). Dark = the spot with
+// its shadow (mode 2), bright = a point light only, which never casts (mode 1); PC and Xbox do the same.
+const unsigned kZoneSite = 0x006b17ef;
+const unsigned char kZone[7] = {0x80, 0x3d, 0xaa, 0x00, 0xed, 0x00, 0x00};
+
 }  // namespace flash_parity

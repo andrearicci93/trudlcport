@@ -38,8 +38,47 @@ So the PC game switches the shadow off again in every frame. What follows from i
 - shadow only `0fb682f9010000508bcf8b07ff5058 8b078bcfff5060 8b108bc8ff521c 8b108bc86a00ff5220 6690`
 - shadow and beam texture (all the Xbox does) `0fb682f9010000508bcf8b07ff5058 eb17` + 23 x `90`
 
-`src/TruFlashParity.cpp` is a test plugin with this patch only (ini `Enabled=0` by default, `BeamTexture=0/1`).
+`src/TruFlashParity.cpp` is a test plugin with this patch (ini `Enabled=0` by default).
 Do not run it together with TruFlashShadow.
+
+## Where the game has a flashlight shadow
+
+The flashlight has two modes besides off: in a **dark zone** (byte `0xed00aa` set) the spot with its shadow, in a bright
+one a point light only, which never casts. The mode picker is `0x6b17c0`; TruFlashShadow found it first (`AllZones`). The
+byte starts from the unit's data, `[[unit + 0x70] + 0x2b4] + 0xa` (`0x5d3ff0`); scripts can change it (native `0x777cd0`).
+
+Start value of the DLC units, read from the converted files. It equals the Xbox one in all 18 units compared (**offline**):
+
+| | Units |
+|---|---|
+| dark: shadow | `dlc_level1_start`, `dlc_caverns_hall`, `dlc_dungeon`, `dlc_dungeonhalla`, `dlc_dungeonhallb`, `dlc_pillory`, `dlc_water_wheel`, `dlc_yggdrasil_hall01`, `dlc_yggdrasil_hall02`, `dlc_yggdrasil_end` |
+| bright: none | `dlc_caverns`, `dlc_watertunnel`, `dlc_treasureroom`, `dlc_level2_start`, all of DLC 2 (`dlc2_*`) |
+
+Which units change the byte by script is not looked up yet.
+
+## Three shadow lights per draw
+
+The selector `0x504cc0` walks the draw's light list and keeps three casting lights at most. The next one is left out of
+the draw completely, its light as well as its shadow (`0x504e56`). Stock, the flashlight does not cast and has the
+places for lights without shadow (three more), so it is rarely left out. With the shadow on it is the one left out when three casting
+lights come before it. The list that counts is the **all lights** list (scene `+0x123c`); the order of the shadow list
+(`+0x1248`) only feeds the caster registration `0x504ee0`, so putting the flashlight first there changes nothing.
+The harness shows both cases with the exe's own code (**offline**).
+
+TruFlashParity 0.2 puts the flashlight first in that list when it would be left out (`FlashFirst=1`). The price: another
+shadow light is left out of that draw while the flashlight is on. The Xbox takes seven.
+
+## Test plugin 0.2
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Enabled` | 0 | the 40-byte patch, and the two keys below |
+| `FlashFirst` | 1 | as above (call at `0x5076c2`) |
+| `AllZones` | 0 | 1 = the spot with its shadow in bright zones too (compare at `0x6b17ef`): an addition, the Xbox does not do it |
+| `BeamTexture` | 0 | 1 = keep the projected texture, as on the Xbox |
+
+The log names each unit with its zone, and every 5 s with the flashlight on: how often the spot was there, whether its
+shadow map was drawn, and in how many draws it met three or more other casting lights.
 
 ## Checks
 
@@ -48,13 +87,14 @@ Do not run it together with TruFlashShadow.
   objects. Stock: the shadow goes off, an object of group 1 does not cast. Patched: it stays on as the level byte says,
   group 1 casts, group 8 does not, level (1,0) has no shadow, other spot lights are untouched. A variant reading the
   wrong level byte must fail, and does. Passed on the Steamless output (`56d1ce2d`) and on the chain exe (stage 52).
-  The harness replaces the scene notification `0x572db0`; the draw itself is not covered.
+  With the built plugin (`PARITY_ASI`), also: four casting lights in one draw through `0x5076a0` and `0x504cc0`, and the
+  mode picker in a dark and a bright zone with `AllZones` 0 and 1. The harness replaces the scene notification `0x572db0`,
+  the shader lookup `0x504700` and the mode setter `0x6b1620`; the draw itself is not covered.
 
 ## To check in game
 
 1. A dark area: the shadow is there, and Lara and her gear cast none.
 2. After zone changes: the spot is the stock one, so it should come and go as on the Xbox.
-3. Where three or more other shadow lights overlap: the PC material shaders keep three shadowed lights per draw (Xbox
-   seven) and drop the rest (`0x504e56`), so `FlashFirst` of TruFlashShadow may still be useful.
+3. Where three or more other shadow lights overlap: does another light visibly go out with `FlashFirst=1`?
 4. `BeamTexture=1`: record 3407 has a projected texture (id 711). What it looks like on PC is a **hypothesis**: no one has
    seen it yet.

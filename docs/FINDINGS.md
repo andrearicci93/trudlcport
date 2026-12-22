@@ -199,6 +199,11 @@ group 8 = Lara and her gear (light table flag `0x40`, `0x5c384a`; tested in `0x5
 hooks, the harness and what is left to see in game: `work/ws/flashlight_shadow/parity/README.md`; check
 `tools/flashlight_parity_check.py`. Not played yet.
 
+Two limits decide where it can be seen (offline, same README). The game uses the shadow spot only in dark zones, on the
+Xbox too: the unit's start value is dark in 10 DLC 1 units and bright in `dlc_caverns`, `dlc_watertunnel`,
+`dlc_treasureroom`, `dlc_level2_start` and every `dlc2_*` unit (18 compared with the Xbox, all equal; scripts can change it).
+And a PC draw takes three casting lights (`0x504cc0`): behind three others the flashlight is left out, light and shadow.
+
 ## Exe patch catalogue (`tru.exe` chain, B274, K13)
 Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/exe_patches.py`.
 * Every byte that differs between the Steamless output (`56d1ce2d`) and B270 (`2b7ee74c`) - 1306 bytes in the old sections plus the four new sections - belongs to exactly one of 40 `up.*` entries (one per chain stage or part of one); `diff` Steamless -> B270: 106 ranges, all catalogued. Rebuilt in our fork from the Steamless output and the catalogue sites, `scripts/build_exe.sh` (`f47814ff`), B138 (`5560abac`), B270 (`2b7ee74c`) and the unpublished chain stage `tu616` = B274 (`eee91f78`) come out byte for byte (offline; the build mode is not part of this repository).

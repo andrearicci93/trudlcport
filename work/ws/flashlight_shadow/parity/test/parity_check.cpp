@@ -99,7 +99,7 @@ bool Casts(DWORD group) {
 }
 
 void Run(const char *name, const Byte *patch, bool fixed, bool texture) {
-    memcpy(reinterpret_cast<void *>(flash_parity::kSite), patch, flash_parity::kSize);
+    if (patch) memcpy(reinterpret_cast<void *>(flash_parity::kSite), patch, flash_parity::kSize);  // else: the plugin did it
     FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
 
     Setup(1, 1);
@@ -130,6 +130,82 @@ void Run(const char *name, const Byte *patch, bool fixed, bool texture) {
     Expect(g_light[0x150] && Field<DWORD>(g_resource, 0x418) == 0x1234, name, "any other spot light: untouched");
 }
 
+// ---- the per-draw light list: SetLights 0x5076a0, then the selector 0x504cc0 with four casting lights ----
+__declspec(align(16)) Byte g_device[0x11600], g_other[3][0x200], g_instance[4][0x100], g_config[0x200];
+const DWORD *g_lists[2][64];
+DWORD g_key[8];
+
+DWORD __fastcall Combination(void *, void *, const DWORD *key, DWORD) {  // stands for 0x504700 (the finished selection)
+    memcpy(g_key, key, sizeof(g_key));
+    return 1;
+}
+
+bool Lit(int casting, bool flashCasts) {  // is the flashlight, last of the list, among the lights the draw gets?
+    Setup(1, 1);
+    Update();
+    if (!flashCasts) g_render[0xc5] &= ~4;
+    Byte *scene = g_device + 0xfdfc;
+    memset(g_device, 0, sizeof(g_device));
+    Field<void *>(scene, 0x123c) = g_lists[0];
+    Field<void *>(scene, 0x1248) = g_lists[1];
+    Field<DWORD>(scene, 0x1238) = Field<DWORD>(scene, 0x1244) = 64;
+    *reinterpret_cast<void **>(0xad75e4) = g_config;
+    const void *all[4];
+    for (int i = 0; i <= casting; ++i) {
+        Byte *light = i < casting ? g_other[i] : g_render;
+        if (i < casting) {
+            memcpy(light, g_render, sizeof(g_render));
+            light[0xc5] |= 4;
+        }
+        memset(g_instance[i], 0, sizeof(g_instance[i]));
+        Field<void *>(light, 0x14) = g_device;
+        Field<void *>(light, 0x18) = g_instance[i];
+        light[0xc4] = 0;
+        all[i] = light;
+    }
+    memset(g_key, 0, sizeof(g_key));
+    reinterpret_cast<void(__thiscall *)(void *, DWORD, const void **, DWORD, const void **, DWORD, DWORD, DWORD)>(0x5076a0)(
+        g_device, 0, all, casting + 1, nullptr, 0, 0, 0);
+    reinterpret_cast<DWORD(__thiscall *)(void *)>(0x504cc0)(scene);
+    int found = 0, lights = g_key[0] >> 16 & 0xff;  // key: flags with the count in byte 2, then the light instances
+    for (int i = 1; i <= lights && i < 8; ++i) found += g_key[i] == reinterpret_cast<DWORD>(g_instance[casting]);
+    if (lights != (flashCasts ? 3 : 4)) ++g_fails, printf("FAIL  %d lights in the draw\n", lights);
+    return found == 1;
+}
+
+void Crowd(const char *name, bool fixed) {
+    if (!fixed) memcpy(reinterpret_cast<void *>(flash_parity::kSite), flash_parity::kShadow, flash_parity::kSize);
+    Expect(Lit(2, true), name, "two other shadow lights: the flashlight is in the draw");
+    Expect(Lit(3, true) == fixed, name, fixed ? "three other shadow lights: the flashlight is in the draw"
+                                              : "three other shadow lights: the flashlight is left out of the draw");
+    Expect(Lit(3, false), name, "three other shadow lights, flashlight without shadow: in the draw");
+}
+
+// ---- the mode picker 0x6b17c0 ----
+int g_mode;
+void __cdecl Mode(void *, int mode) { g_mode = mode; }  // stands for the setter 0x6b1620
+
+int Pick(int dark) {
+    static DWORD state[0x40];
+    static void *object[0x100], *a[0x100], **b = a;
+    object[0x2d0 / 4] = &b;
+    a[0x2ec / 4] = state;
+    state[0x54 / 4] = 0x4000;  // on
+    *reinterpret_cast<Byte *>(0xed00aa) = static_cast<Byte>(dark);
+    g_mode = -1;
+    reinterpret_cast<void(__cdecl *)(void *)>(0x6b17c0)(object);
+    return g_mode;
+}
+
+void Zones() {
+    char all[8] = "";
+    GetEnvironmentVariableA("PARITY_ALLZONES", all, sizeof(all));
+    Jump(0x6b1620, reinterpret_cast<void *>(&Mode));
+    Expect(Pick(1) == 2, "plugin", "dark zone: the spot");
+    Expect(Pick(0) == (all[0] == '1' ? 2 : 1), "plugin", all[0] == '1' ? "bright zone, AllZones=1: the spot"
+                                                                         : "bright zone: the point light");
+}
+
 int Child(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return 2;
@@ -153,6 +229,7 @@ int Child(const char *path) {
     }
     Jump(0x5c952c, reinterpret_cast<void *>(0x5c9814));  // stop after the site: straight to the function's own exit
     Jump(0x572db0, reinterpret_cast<void *>(&Changed));
+    Jump(0x504700, reinterpret_cast<void *>(&Combination));
     Byte shadow[flash_parity::kSize], both[flash_parity::kSize];
     memcpy(shadow, flash_parity::kShadow, sizeof(shadow));
     memcpy(both, flash_parity::kShadowTexture, sizeof(both));
@@ -162,12 +239,15 @@ int Child(const char *path) {
     Run("stock", flash_parity::kStock, false, false);
     Run("shadow", shadow, true, false);
     Run("shadow+texture", both, true, true);
+    Crowd("stock", false);
     char asi[MAX_PATH];
     if (GetEnvironmentVariableA("PARITY_ASI", asi, MAX_PATH)) {  // optional: the built plugin, its ini with Enabled=1
         memcpy(reinterpret_cast<void *>(flash_parity::kSite), flash_parity::kStock, flash_parity::kSize);
-        bool loaded = LoadLibraryA(asi) != nullptr;
-        Expect(loaded && !memcmp(reinterpret_cast<void *>(flash_parity::kSite), flash_parity::kShadow, flash_parity::kSize),
-               "plugin", "writes the shadow patch, byte for byte");
+        Expect(LoadLibraryA(asi) != nullptr && memcmp(reinterpret_cast<void *>(flash_parity::kSite), flash_parity::kStock,
+               flash_parity::kSize), "plugin", "loads and patches the site");
+        Run("plugin", nullptr, true, false);
+        Crowd("plugin", true);
+        Zones();
     }
     printf("%s\n", g_fails ? "FAIL" : "PASS");
     fflush(stdout);

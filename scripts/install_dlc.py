@@ -21,7 +21,8 @@ tools/lang_variants_build.py, docs/data/lang_variants_md5.tsv) are built the sam
 Every source, every intermediate and every written file is checked against the MD5 in manifest.json. Nothing is deleted:
 the old mods/ and tru.exe are kept, and --restore puts them back.
 
-Requirements: Python 3.9+,   python -m pip install bsdiff4 numpy,   and ffmpeg (https://ffmpeg.org) for the audio
+Requirements: Python 3.9+,   python -m pip install bsdiff4 numpy,   and ffmpeg (https://ffmpeg.org) for the audio;
+  tools/native/trufast.dll (.so, .dylib) is optional: the same files, many times faster
 Usage:
   python install_dlc.py --game "<game folder>" --dlc "<folder with the Xbox DLC files>" --kit kit --check   verify only
   python install_dlc.py --game ... --dlc ... --kit kit                       install (DLC1 + DLC2)
@@ -867,8 +868,8 @@ def main():
     ap.add_argument('--dlc1-only', action='store_true', help='UNTESTED: skip the Lara\'s Shadow files (pack11.000 not needed)')
     ap.add_argument('--credits', action='store_true', help='also build movies/credits_DLC1.bik and credits_DLC2.bik (Windows, ffmpeg + RAD Video Tools)')
     ap.add_argument('--redo-credits', action='store_true'); ap.add_argument('--rad'); ap.add_argument('--ffmpeg'); ap.add_argument('--ffprobe')
-    ap.add_argument('--jobs', '-j', type=int, default=0, help='parallel worker processes (default: CPU cores, max 8; 1 = sequential). Lower it if '
-                    'the PC runs out of RAM: the CPUs it leaves free encode the audio as threads (no extra RAM); the language files then use every CPU')
+    ap.add_argument('--jobs', '-j', type=int, default=0, help='parallel worker processes (default: CPU cores, max 8; 1 = sequential). The '
+                    'installer starts no more big files at a time than fit into the RAM that is free')
     ap.add_argument('--reference-zlib', action='store_true', help='compress the DRMs with zlib level 9 as the reference build (slower; '
                     'the same content either way)')
     ap.add_argument('--reinstall', action='store_true', help='install again even if the same build is installed and intact')
@@ -958,6 +959,9 @@ def main():
         '' if jobs == 1 else 'es', ', %d threads each' % threads if threads > 1 else '',
         '' if native() else ' (no native library, tools/native: many times slower)'), flush=True)
     cache = None if a.check else stage + '.cache'
+    if cache:
+        try: run_cache()
+        except RuntimeError as e: sys.exit(str(e))
     initargs = (packs, g, a.kit, stage, a.check, ffmpeg, threads, cache, a.reference_zlib)
     order = sorted(todo + lang_files, key=lambda f: -_cost(f))          # the long ones first
     prog = Progress(order, jobs)

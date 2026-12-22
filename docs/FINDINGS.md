@@ -527,5 +527,40 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   all 12 (`web_cutout.py`; the re-encode now lives in `tex_convert.py`). Texture 6549 of
   `streamgroups/dlc_watertunnel_watertunnel_main` is not in its Xbox DRM; it is the converted 6549 of 14 pack10 DRMs and
   one pack11 DRM, byte-equal. Both are install-time sources (`xtex`).
-* Texture 2226 of `doppelganger_casual` / `dlc_doppel_costume_a` (A8R8G8B8 256 x 256, 8 mips) is in no DLC pack; the
-  PC base 2226 is DXT5 and its decoded pixels differ by up to 127, so its origin is open and the kit still carries it.
+* Texture 2226 of `doppelganger_casual` / `dlc_doppel_costume_a` (A8R8G8B8 256 x 256, 8 mips) is no texture 2226 of
+  any pack: it is the Xbox texture **2079** of `doppelganger.drm` (pack10) and `lara_doppelganger.drm` (pack11) through
+  `tex_convert.convert`, byte-equal (all 349 548 bytes); the port renumbered it (the PC base 2226 is another texture,
+  DXT5). `xtex` takes an Xbox id (`xsid`) for such textures; the kit builder finds them by the md5 of every converted
+  Xbox texture of the packs.
+
+## More install-time sources: text tables, lists, PC donor shaders, mixed swap (#106, offline, Dec 2026)
+* **Text tables.** Every string of the port's `local/locals.bin_NNN` that is not the player's PC string of the same id is
+  a string of the pack11 table of that language (pack11 = the title update table, all six languages equal), as it is
+  or word-wrapped by `tools/locals_wrap_desc.py` (ids 456 / 457, width 50 - 52, with or without rewrap). One exception:
+  id 5211 ("The Eitr Stone that Father stored down here might be ahead.", six languages, 60 - 80 bytes each), which a
+  later `tools/locals.py rule_dir` step appended; that text is only in pack1 / pack2, which the installer does not
+  read, so the patch still carries it. The layout is `locals.py write_pc` (equal strings shared) plus the appended
+  strings, so `loc` rebuilds the tables from the player's files and an id / index list.
+* **Object and unit lists.** pack11's `tr8\xenon-w\objectlist.txt` / `unitlist.txt` have the size of the port's lists
+  and give every DLC line; `objlist.dat` comes from pack11's in 32-bit-swapped form plus small deltas (`xraw`).
+* **Rumble library.** The DLC entry of `padshocklib.tfb` (`dlc1_adren_bridge`, 124 bytes of floats) is only in the Xbox
+  title update `padshocklib.tfb`, not in pack10 / pack11: game data the kit still carries.
+* **Wave sections.** The 11 literal bytes per Wave were the sample name `silence.wav` in the FSB4 sample header. With
+  mute version 2 the FSB4 and sample header (bytes 16 - 144) is muted in the patch and written by the installer from
+  its own conversion, and `swapmix` gives the 16-byte pre-header (the Xbox one 32-bit swapped) followed by those
+  zeros; the header is checked by md5 (it must equal the kit's, as before). Muting the pre-header too was worse: on
+  `dlc2_treasure_room_cine` the delta bytes went 43 KB -> 450 KB and the patch 33 KB -> 409 KB (bsdiff lost its
+  anchors between the sections).
+* **Zero runs.** `bsdiff_refine.py` turned literal stretches into copies by a rolling hash; every all-zero window
+  hashes alike and was mapped to the first zero window of the source, often shorter than 64 bytes, so long zero runs
+  (the 50 KB of `.mul` tails) stayed literal. All-zero windows now map to the longest zero run of the source.
+* **Mixed 16 / 32-bit swap.** Sections that mix 16- and 32-bit fields are close to neither plain swap. A third copy of
+  the Xbox sections with every word 32-bit swapped when it reads as a float (exponent 101 - 159), an integer below
+  0x10000 or -1, else 16-bit swapped (`swapmix`, with the Xbox DRM header in PC byte order in front) took
+  `dlc2_machine_room` from 49.6 KB to 4.7 KB literal; over the kit general 59 KB -> 0.4 KB and headers 24 KB -> 0.1 KB.
+* **PC donor shaders.** The port's lit pixel shaders carry the light code transplanted from PC base shaders
+  (`work/ws/shader4/f9_transplant.py`, `f12_build_all.py`), register-renamed, so no 64-byte run equals PC content. The
+  3 PC pixel shaders (of 5 536 in `patch.000` / `bigfile.000`) that share the most 4-token windows with each port shader
+  are a good patch source (`pcshd`): `yeti_thrall_armored_dlc2_` shader literal 62 KB -> 33 KB. In other files the
+  donors mislead bsdiff (`dlc2_uo_natlapod` 15 KB -> 29 KB), so the kit builder makes both patches and keeps the one
+  with fewer literal bytes.

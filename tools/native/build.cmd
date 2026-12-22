@@ -1,10 +1,12 @@
 @echo off
-rem Build tools\native\trufast.dll (64-bit, Visual Studio Build Tools). The library is optional: without it the
-rem Python / numpy code gives the same bytes, slower.
+rem Build tools\native\trufast.dll (64-bit) with the newest Visual Studio, any edition or the Build Tools, that has the
+rem C++ tools. The library is optional: without it the Python / numpy code gives the same bytes, slower.
 setlocal
-set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsall.bat"
-if not exist "%VCVARS%" ( echo Visual Studio Build Tools not found: "%VCVARS%" & exit /b 2 )
-call "%VCVARS%" amd64 >nul 2>nul
+set "VS="
+set "PATH=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer;%PATH%"
+for /f "usebackq delims=" %%i in (`vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+if not defined VS ( echo No Visual Studio with the C++ tools found & exit /b 2 )
+call "%VS%\VC\Auxiliary\Build\vcvarsall.bat" amd64 >nul 2>nul
 cd /d "%~dp0"
 if not exist obj mkdir obj
 set "LD=libdeflate\lib"

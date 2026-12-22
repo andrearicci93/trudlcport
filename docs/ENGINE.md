@@ -927,6 +927,10 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 
 ### 19.1 Doppelganger costume `dlc_doppel_costume_a`
 
+The build no longer has this outfit since B321_nodoppel (`docs/COSTUMES.md`, "Not part of a port"): no Xbox package has
+its DRM, so the Xbox never offers it. The rows describe the clone in the builds before; the steps B283..B316 still
+write it, and step B321 takes it out.
+
 | Item | PC | Level |
 |---|---|---|
 | Source | no Xbox DRM exists (pack20 lists the object, merged id 1031); the B270 file is the converted `doppelganger_casual.drm` with one recipe change: the object section (type 11) gets id 1031 instead of 857, and so does the object's own id word at data `+0x14`; header, dependency names, section list, flags / version / spec / relocations unchanged | offline |

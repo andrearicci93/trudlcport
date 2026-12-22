@@ -39,9 +39,11 @@ Xbox base `lara_*` objects. Levels as in `docs/ENGINE.md`: offline = read from t
 | `dlc_costume_g.drm`, `dlc_costume_n.drm` | never install | not real costumes: both carry the name of slot o ("Grey Jungle Shorts", strings 67 / 74); g's preview is o's image byte for byte, n's a tinted placeholder. No file = no outfit entry, and the validator refuses the id |
 | unit `dlc\dlc_costume_containers\dlc_costumes4` (pack20) | never in `unitlist.txt` / `objlist.dat` | a list-only container (`lara`, `dlc_costume_l`, `dlc_costume_m` + gear) without a DRM in any pack; as unit-list entry 8 it would move the 112 entries after it |
 | object ids 26 (`dlc_costume_g`) and 33 (`dlc_costume_n`) | keep in `objectlist.txt` | ids are positions; the PC base list, the Xbox lists and the DRMs refer to objects by id |
+| `dlc_doppel_costume_a.drm` | never install (removed in B321_nodoppel) | no Xbox package has it: the port had cloned it from the DLC 2 player `doppelganger_casual`. Seen in game: an outfit without a preview (`image\dlc_outfit_doppel_costume_a.raw` is a 1 472-byte stub in pack10 too) that mixes Lara and the doppelganger and cannot be played properly |
 | `image\dlc_outfit_costume_{g,n}.raw` | keep | pack11 ships them; script 6 function 17 loads images only for the slots function 26 added |
 
-`dlc_doppel_costume_a` from the pack20 object list is already object 1031 in the merged list (offline).
+`dlc_doppel_costume_a` from the pack20 object list stays object 1031 in the merged list: ids are positions, and no unit
+list (`objlist.dat`) names it (offline).
 
 ## Converting them: what to expect
 * The pack DTPs (type 7) use base ids (k: 1 571 of 1 577 in the id map), but only 218 of about 1 511 (id, size) pairs

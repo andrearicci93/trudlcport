@@ -115,6 +115,7 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Topic | What it means | Level | Detail |
 |---|---|---|---|
 | Sonar maps | Each area has its own map file with a simplified 3D shape of the rooms; only the PDA sonar uses it | offline | ENGINE 14.1 |
+| Collision shapes | The invisible shape Lara walks on is stored the same way in the rooms as in the sonar maps; Xbox and PC differ only in the order of the bytes, the shape itself is the same | offline | ENGINE 14.1 |
 | Map byte order | In most DLC map files these shapes were converted the wrong way round: in some the search tree points outside itself (the sonar hung), in others the game does not find the shape at all. A fix tool rewrites them exactly as the base game stores its own maps | offline | ENGINE 14.1 |
 | In game | The sonar hang was seen in game; that the fixed maps show every room without a hang is not yet confirmed | hypothesis | ENGINE 14.1 |
 

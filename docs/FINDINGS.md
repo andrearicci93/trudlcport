@@ -571,6 +571,21 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   donors mislead bsdiff (`dlc2_uo_natlapod` 15 KB -> 29 KB), so the kit builder makes both patches and keeps the one
   with fewer literal bytes.
 
+## What the correction bytes of the kit's patches are (#106, offline, Dec 2026)
+* Every one of the 5 120 554 diff bytes that are not zero in the 494 patches traced to its section and field: 2.84 MB
+  collision meshes and 0.91 MB block heads of `.mul` streams, then ids, references and Symbols (0.41 MB), byte order of
+  DTP / script / material words (0.41 MB), sections the port resized (0.17 MB), DRM headers (0.17 MB), `.mus` / `.sam`
+  (0.09 MB). No rounding error and few port fixes: `swapmix` guesses the byte order of a word by its value.
+* `swaptyp` (`tools/typed_swap.py`) takes the place of `swapmix`: the same bytes, but collision meshes (section types 0 and
+  13, the rule of `tools/map_mesh_fix.py` / `generic_type0.py`), pointers, section ids and unit name streams in their
+  exact order. DRM corrections 4 120 376 -> 1 282 484. `dlc_dungeon_map`: 288 506 -> 2.
+* `mulconv` for every `.mul` with audio, not only for cutscenes: the installer makes the silent PC container from the
+  Xbox stream. 908 046 -> 14, literal bytes 380 -> 0.
+* Together: corrections 5 120 554 -> 1 374 630, patches 2.49 -> 1.77 MB. The manifest without indentation: 115 -> 21.6 MB.
+  Whole install with that kit: 574 / 574 files byte-equal to the install of the kit before.
+* Not used yet: the `.sam` of all 25 DLC music tracks is the file of a base game track (`l3_chapel_mus_01`); the `.mus`
+  differ from the Xbox ones only in byte order, 14 fixed words and the track records (`tools/music_convert.py`).
+
 ## The port's shader libraries rebuilt from recipes (#106, offline, Dec 2026)
 * What a port shader is made of (40 sampled, 18 117 instructions, registers normalised): 47 % instructions of the Xbox
   shader translated by `xenos2sm3`, 44 % PC light code (shadow-map filtering, light loops) transplanted from PC base
@@ -588,3 +603,20 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   `work/ws/shader4/f4_build.py make_hash` (blake2b, salt) over the bytecode before those fixes, which keep hashes and ids
   ("entry hashes and ids stay unchanged", `fix_ps.py`); 2 253 others are recomputed (the salt is stored). None of the
   stored hashes occurs in an Xbox or PC shader library.
+* Vertex shaders (played build of the fork, 33 DRMs): the port translated Xbox vertex shaders the PC game has no twin
+  of. The installer translates them itself now (`work/ws/shader4/xenos2sm3_vs.py`, the pixel-shader translator plus
+  vertex fetches, exports and named constants): 5 312 translations byte-equal to the port's builder on the same
+  translator, no stored vertex-shader instruction left (19 664 bytes before).
+* The constant registers of a translated vertex shader come from the player's PC game: over all 15 241 distinct PC
+  vertex shaders every constant name has exactly one register, and the game's common shader libraries
+  (`pc-w\shaderlib.drm` in `bigfile.000`) name all 11 the DLC shaders ask for.
+* No pixel-shader instruction is stored any more (13 696 bytes before: 462 `dp2add` of the transplanted light code, 149
+  `cmp`, 48 `mad`, 31 `rcp`, 9 `add`): each of them has a counterpart in the DRM's translated Xbox shaders or in a PC
+  pixel shader that differs only in register numbers, the register type (constant / temp / input) or the source modifier
+  (`abs`, sign). The matcher offers those now, but only for an instruction nothing closer is found for (`shader_recipe.py`
+  `WMASK` after `PMASK`): offered for every instruction, 34 000 more register changes and 0.7 MB more recipe; as a
+  fallback 2 500 and none. 77 files made again; the installer is unchanged and rebuilds all of them (494 files verified).
+  Left: the 512 bytes of the 64 entry hashes of the upstream knight libraries.
+* Cost of the recipes at install time (one process, all 93 files, 191 s): reading the PC shader rows 112 s (704 DRM reads
+  of only 34 different PC DRMs), translating the Xbox pixel shaders 66 s and the vertex shaders 9.5 s (half of a
+  translation is writing shader text and parsing it again), everything else 3 s.

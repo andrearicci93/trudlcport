@@ -1,7 +1,7 @@
 {
  "tool": "tools/path_audit.py",
  "roots": ["tools", "work/ws", "scripts"],
- "count": 1511,
+ "count": 1512,
  "note": "fixed paths in the sources today; check fails only on paths that are not listed here. id = fingerprint of file, kind and path text (the path itself is not stored).",
  "entries": [
   {"file": "tools/audio_parse.py", "line": 22, "kind": "absolute", "key": "?", "id": "7f6840637473"},
@@ -1501,19 +1501,20 @@
   {"file": "scripts/tru_extras.py", "line": 544, "kind": "relative", "key": "tree_dir", "id": "9e0902829882"},
   {"file": "scripts/tru_extras.py", "line": 544, "kind": "relative", "key": "tree_dir", "id": "500a19b269fc"},
   {"file": "scripts/tru_extras.py", "line": 554, "kind": "relative", "key": "tree_dir", "id": "84b3a1146b40"},
-  {"file": "scripts/tru_find.py", "line": 52, "kind": "absolute", "key": "?", "id": "3d2e83130600"},
-  {"file": "scripts/tru_find.py", "line": 82, "kind": "drive", "key": "?", "id": "3df92c5c6d32"},
-  {"file": "scripts/tru_find.py", "line": 258, "kind": "absolute", "key": "?", "id": "e66777fb7b57"},
-  {"file": "scripts/tru_find.py", "line": 478, "kind": "drive", "key": "?", "id": "219b3855fdf6"},
-  {"file": "scripts/tru_find.py", "line": 478, "kind": "drive", "key": "?", "id": "698b08eba8e2"},
-  {"file": "scripts/tru_find.py", "line": 511, "kind": "absolute", "key": "?", "id": "e07340f1d966"},
-  {"file": "scripts/tru_setup.py", "line": 95, "kind": "absolute", "key": "?", "id": "c69509819675"},
-  {"file": "scripts/tru_setup.py", "line": 1739, "kind": "relative", "key": "tree_dir", "id": "cb3284ce87fc"},
-  {"file": "scripts/tru_setup_selftest.py", "line": 447, "kind": "absolute", "key": "game_dir", "id": "ebc7084dc125"},
-  {"file": "scripts/tru_setup_selftest.py", "line": 448, "kind": "drive", "key": "?", "id": "3537cc10c345"},
-  {"file": "scripts/tru_setup_selftest.py", "line": 449, "kind": "absolute", "key": "?", "id": "4d476dce8970"},
-  {"file": "scripts/tru_setup_selftest.py", "line": 449, "kind": "drive", "key": "?", "id": "b95e7eee15f3"},
-  {"file": "scripts/tru_setup_selftest.py", "line": 580, "kind": "relative", "key": "tree_dir", "id": "f67446e1553a"},
-  {"file": "scripts/tru_setup_selftest.py", "line": 591, "kind": "relative", "key": "tree_dir", "id": "f67446e1553a"}
+  {"file": "scripts/tru_find.py", "line": 51, "kind": "absolute", "key": "?", "id": "3d2e83130600"},
+  {"file": "scripts/tru_find.py", "line": 81, "kind": "drive", "key": "?", "id": "3df92c5c6d32"},
+  {"file": "scripts/tru_find.py", "line": 257, "kind": "absolute", "key": "?", "id": "e66777fb7b57"},
+  {"file": "scripts/tru_find.py", "line": 407, "kind": "drive", "key": "?", "id": "219b3855fdf6"},
+  {"file": "scripts/tru_find.py", "line": 407, "kind": "drive", "key": "?", "id": "698b08eba8e2"},
+  {"file": "scripts/tru_find.py", "line": 425, "kind": "absolute", "key": "?", "id": "e07340f1d966"},
+  {"file": "scripts/tru_setup.py", "line": 93, "kind": "absolute", "key": "?", "id": "c69509819675"},
+  {"file": "scripts/tru_setup.py", "line": 847, "kind": "absolute", "key": "?", "id": "6c2c406f1a59"},
+  {"file": "scripts/tru_setup.py", "line": 1720, "kind": "relative", "key": "tree_dir", "id": "cb3284ce87fc"},
+  {"file": "scripts/tru_setup_selftest.py", "line": 445, "kind": "absolute", "key": "game_dir", "id": "ebc7084dc125"},
+  {"file": "scripts/tru_setup_selftest.py", "line": 446, "kind": "drive", "key": "?", "id": "3537cc10c345"},
+  {"file": "scripts/tru_setup_selftest.py", "line": 447, "kind": "absolute", "key": "?", "id": "4d476dce8970"},
+  {"file": "scripts/tru_setup_selftest.py", "line": 447, "kind": "drive", "key": "?", "id": "b95e7eee15f3"},
+  {"file": "scripts/tru_setup_selftest.py", "line": 578, "kind": "relative", "key": "tree_dir", "id": "f67446e1553a"},
+  {"file": "scripts/tru_setup_selftest.py", "line": 589, "kind": "relative", "key": "tree_dir", "id": "f67446e1553a"}
  ]
 }

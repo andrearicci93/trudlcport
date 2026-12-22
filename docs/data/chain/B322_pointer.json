@@ -1,0 +1,17 @@
+{
+  "parent": "B321_nodoppel",
+  "files": 1,
+  "what": "loading screen: the two mouse pointer calls of the PC script (show when the outfit menu opens, hide at the fade-out) put back into the title-update script 6 of generalbank, which has none",
+  "run": [
+    [
+      "tools/script_mark_call.py",
+      "fix",
+      "{o}",
+      "{cur}/generalbank.drm",
+      "6",
+      "0x76bc=93+0xcac",
+      "0x7ab4=93+0xc90"
+    ]
+  ],
+  "table": "`tools/script_mark_call.py fix`: generalbank script 6 shows the mouse pointer when the outfit menu opens and hides it at the fade-out again, as the PC script did before B320 (two calls in place of two pairs of line markers; D.pointer)"
+}

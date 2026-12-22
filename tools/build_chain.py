@@ -37,7 +37,8 @@ pack11 g_pda.drm converted fresh with work/ws/pack_priority/conv.py, its UI init
 tools/gpda_port.py build with its gates, all three with TRUDLC_SYM_BASE=docs/data/symbol_base_gpda.json and
 TRUDLC_SYM_TWINS=docs/data/symbol_twins.json, the Symbol map the knowledge of tools/gpda_port.py was learned with, pinned
 so that the local work/generic/idmap.json does not change the file; the locals map is dlc_generic.locmap_path() for
-both readers; g_pda.drm is new in the tree, "new_files").
+both readers; g_pda.drm is new in the tree, "new_files"), REMOVE <file> ... (these files leave the tree; each one must be
+there).
 Inputs the tools need (Xbox DLC packages, Xbox base layers, PC game files) are found the way each tool finds them.
 """
 import sys, os, re, json, glob, shutil, hashlib, argparse, subprocess
@@ -212,7 +213,14 @@ def cmd_selftest(a):
         ok = got == want[1:] if want.startswith('=') else (err is not None and want in err)
         bad += not ok
         print('%s  %-40s %s' % ('ok ' if ok else 'BAD', name, got or err.replace(d, '<dir>')))
-    print('selftest: %d cases, %d bad' % (len(cases), bad))
+    with tempfile.TemporaryDirectory() as d:               # the command REMOVE on a small made-up tree
+        for f in ('a.drm', 'b.drm'): open(os.path.join(d, f), 'w').close()
+        try: remove(d, ['a.drm', 'gone.drm']); err = None
+        except SystemExit as e: err = str(e)
+        kept = sorted(os.listdir(d)); remove(d, ['a.drm']); left = sorted(os.listdir(d))
+        ok = err is not None and 'gone.drm' in err and kept == ['a.drm', 'b.drm'] and left == ['b.drm']; bad += not ok
+        print('%s  %-40s %s' % ('ok ' if ok else 'BAD', 'REMOVE: all named files or none', '%s -> %s' % (kept, left)))
+    print('selftest: %d cases, %d bad' % (len(cases) + 1, bad))
     return 1 if bad else 0
 
 
@@ -255,6 +263,14 @@ def put(cur, o, new=frozenset()):
     return n
 
 
+def remove(cur, names):
+    """command REMOVE: the named files (relative paths) leave the tree; nothing is removed unless all of them are there"""
+    paths = [os.path.join(cur, n.replace('/', os.sep)) for n in names]
+    miss = [n for n, p in zip(names, paths) if not os.path.isfile(p)]
+    if miss or not names: sys.exit('REMOVE: not in the tree: %s' % (', '.join(miss) or '(no file named)'))
+    for p in paths: os.remove(p)
+
+
 def run_step(a, s, game, k):
     cur = os.path.join(game, 'mods'); tmp = os.path.join(a.work, s['build'], 'tmp'); os.makedirs(tmp, exist_ok=True)
     py = [sys.executable, '-I', '-B']
@@ -281,6 +297,8 @@ def run_step(a, s, game, k):
         elif c[0] == 'CASTMEMBER':
             drms = sorted(glob.glob(os.path.join(cur, '*.drm')))
             call(py + ['tools/script_cast_member_fix.py', 'fix', o] + drms, a.repo, log)
+        elif c[0] == 'REMOVE':
+            remove(cur, c[1:])
         elif c[0] == 'GPDA':
             gpda(py, a.repo, log, cur, tmp, sub['wf'], o)
         else:

@@ -1,0 +1,1846 @@
+#!/usr/bin/env python3
+"""Setup check of the DLC port: what is on this machine, before and after an install. Read only, standard library only.
+
+What it reports (text in English, German or Italian, or JSON with a stable schema):
+  game        Steam libraries (Windows registry + libraryfolders.vdf; Linux ~/.local/share/Steam, ~/.steam/steam,
+              Flatpak, SD card libraries under /run/media; appmanifest_8140.acf) and GOG (registry id 1900745791,
+              Heroic). On Linux the Proton prefix (steamapps/compatdata/8140/pfx). macOS has no game: it only builds,
+              with --game pointing at a copy of the game files. Discovery is tru_find.py's; this module adds SD cards.
+  stages      tru.exe and every tru.exe.* backup against docs/data/exe_hash_list.tsv (upstream chain) and
+              docs/data/exe_hash_list_known.tsv (further measured exes: Steamless without --realign, kit exes, fork
+              exes); the install record trudlcport_install.json (build, files ok / missing / changed); the kit (exe
+              stage of the kit against the exe in the folder: an exe NEWER than the kit is reported as newer).
+  running     tru.exe running from the game folder (Windows: process list + full image path; Linux / Proton:
+              /proc/*/cmdline). close_process() closes it only after a question (Windows WM_CLOSE to its windows,
+              Linux SIGTERM), waits up to 15 s and forces only after a second question. In test mode (selftest or
+              TRU_SETUP_TEST_MODE=1) it refuses every process this module did not start itself.
+  dlc         pack10.000 / pack11.000 (+ pack1 / pack2 / credits) in a plain folder or in the Xenia layout
+              (content/<profile>/534307EC/00000002/...), size and md5 against the known files; EmuDeck's Xenia
+              content folder (<romsPath>/xbox360/content, romsPath from ~/.config/EmuDeck/settings.sh) is offered.
+  environment Python, venv, tkinter, the installer modules (bsdiff4, numpy), ffmpeg with the XMA decoders, free space.
+  extras      installed (install record) and available (extras/*/extra.json) with category; cheats only with
+              --allow-cheats.
+
+  python -I scripts/tru_setup.py check [--game G] [--dlc D] [--kit K] [--json] [--lang de|en|it] [--quick] [--no-exe]
+         verdict: NOT READY (a problem the player must solve: game, DLC files, ffmpeg with XMA when the kit converts
+         audio, no way to the kit's tru.exe without --no-exe, ...), READY AFTER SETUP (only installer modules missing,
+         which the launcher install.bat / install.sh sets up itself) or READY (a build can run here now); exit 0 unless
+         NOT READY
+  python -I scripts/tru_setup.py games | processes [--game G] [--json]
+  python -I scripts/tru_setup.py build-copy --game G --dlc D --kit K --out O [--link-mode auto|hardlink|symlink|copy]
+         [--dry-run] [-- <more install_dlc.py options>]
+         build the port for another machine: the game folder is only read; O gets a copy of tru.exe (+ backups),
+         links to the archives and to the Steam original under another name (by md5, with its Steamless output),
+         install_dlc.py installs into O, and O/COPY_TO_GAME.txt lists what to copy into the game folder.
+  python -I scripts/tru_setup.py --selftest     synthetic Windows / Linux / Flatpak / SD card / GOG / Xenia trees,
+                                                hash lists, install record, extras, a dummy process (no game data)
+
+JSON (check --json), schema "tru_setup/1": {schema, time, platform{system, machine, steam_deck}, environment{python,
+executable, venv, tkinter, modules{name: [have, pinned]}, ffmpeg{path, version, xma}, platform_key: windows|steamos|linux|macos, rad{path, found, usable,
+reason}}, games[{path, store, library,
+appid, proton_prefix, sd_card}], game (chosen path or null), stages{exe{name, md5, kind, stage, stage_no, label,
+status}, backups[exe...], record{build, time, files, ok, missing, changed, hashed, extras[]} or null, kit{path, build,
+exe_md5, exe_stage, relation} or null, exe_way{kind: same|source|gog|migrate|null, tru_exe, source, steps[], problem,
+msg{code, args} or null} or null}, running[{pid, name, path, under_game}], dlc{folder, layout, required_ok,
+files{name: {path, size, md5, state}}} or null, extras{available[{id, title, category, default, installed}],
+cheats_hidden}, free_gb{game, out}, problems[{code, args, text, parts}], notes[{code, args, text, parts}], ready (no
+problem: nothing the player must solve blocks an install), launcher_sets_up[module names this Python lacks], build_ready
+(ready and no module missing: a build can run with this Python now), no_exe (checked for an install with --no-exe)}.
+parts is null or the arguments of the translated text (an argument may be a text {key, args, text}: finding_text()).
+New keys may be added; existing keys keep their meaning.
+"""
+from __future__ import annotations
+
+import argparse
+import functools
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Callable, Iterable
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import tru_find  # noqa: E402  (scripts/ of this checkout)
+
+SCHEMA = 'tru_setup/1'
+APP_ID = '8140'
+GOG_ID = '1900745791'
+XENIA_TITLE = '534307EC'
+XENIA_CONTENT_TYPE = '00000002'
+XENIA_TU_TYPE = '000B0000'                      # Xenia's content type of a title update (kInstaller)
+PACKAGE_MAGICS = (b'LIVE', b'PIRS', b'CON ')    # an Xbox content package that Xenia has not extracted
+PROTON_LAUNCH_OPTION = 'WINEDLLOVERRIDES="binkw32=n,b" %command%'
+FLATPAK_STEAM = 'com.valvesoftware.Steam'
+RECORD = 'trudlcport_install.json'
+HASH_LIST = REPO / 'docs' / 'data' / 'exe_hash_list.tsv'
+HASH_LIST_KNOWN = REPO / 'docs' / 'data' / 'exe_hash_list_known.tsv'
+LANG_DIR = HERE / 'lang'
+LANGUAGES = ('en', 'de', 'it')
+FREE_GB_NEEDED = 6.0
+CLOSE_WAIT_S = 15.0
+MEDIA_ROOTS = ('/run/media', '/media')
+GAME_ARCHIVES = re.compile(r'^(bigfile|patch)\.\d{3}$', re.IGNORECASE)
+EXE_COPY_NAMES = ('tru.exe', 'tru.exe.unpacked.exe', 'tru.exe.steam_original', 'tru.exe.steam_original.unpacked.exe',
+                  'tru.exe.steamless_original', 'ModLoader.asi', 'binkw32.dll')
+# size and md5 of the Xbox 360 files, measured on the project's own copies
+DLC_REFERENCE: dict[str, tuple[int | None, str | None]] = {
+    'pack10.000': (973111296, '5568bcf26ff41c37eb676805bb55da93'),
+    'pack11.000': (1189642240, '2af94eb5ab87be1b05c9c863dc2c088d'),
+    'credits_DLC1.wmv': (44101260, '386ee1c176ce7f296873733fd45b91b9'),
+    'credits_DLC2.wmv': (46498561, '7842a2bcbd015f0f47265a337461628d'),
+    'pack1.000': (None, None),
+    'pack2.000': (None, None),
+    'pack20.000': (64448512, '25a719f154cc74e478a58974e96999b8'),
+    'TitleUpdate.000': (1914880, '9da8461e4d3aaf92117f071ae2e71cd8'),
+}
+DLC_REQUIRED = ('pack10.000', 'pack11.000')
+TITLE_UPDATE = 'TitleUpdate.000'
+ORIGINAL_KINDS = ('steam_original', 'gog_original', 'steamless')
+
+
+# ------------------------------------------------------------------ texts
+class Texts:
+    """window and report texts of one language (scripts/lang/tru_setup.<code>.json); a missing key falls back to
+    English, then to the key itself"""
+
+    def __init__(self, code: str = 'en', folder: Path = LANG_DIR) -> None:
+        """load the language (English when there is no file for code)"""
+        self.folder = folder
+        self.code = code if code in self.available() else 'en'
+        self.english = self._load('en')
+        self.table = self.english if self.code == 'en' else self._load(self.code)
+        self.missing: set[str] = set()
+
+    def available(self) -> list[str]:
+        """language codes with a file, in the order en, de, it, then the others"""
+        found = sorted(p.name.split('.')[1] for p in self.folder.glob('tru_setup.*.json'))
+        return [c for c in LANGUAGES if c in found] + [c for c in found if c not in LANGUAGES]
+
+    def _load(self, code: str) -> dict:
+        """the JSON of one language file ({} when it is missing or broken)"""
+        path = self.folder / ('tru_setup.%s.json' % code)
+        try:
+            return json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+
+    def meta(self, name: str, default: str = '') -> str:
+        """a value of the language header (name, code, flag)"""
+        return str(self.table.get(name, default))
+
+    def has(self, key: str) -> bool:
+        """True when this language or English has the key"""
+        return key in self.table.get('texts', {}) or key in self.english.get('texts', {})
+
+    def get(self, key: str, *args: object) -> str:
+        """the text of key with {0}, {1} ... filled in"""
+        texts = self.table.get('texts', {})
+        text = texts.get(key)
+        if text is None:
+            self.missing.add(key)
+            text = self.english.get('texts', {}).get(key, key)
+        try:
+            return text.format(*args)
+        except (IndexError, KeyError, ValueError):
+            return text
+
+
+# ------------------------------------------------------------------ data classes
+@dataclass
+class Game:
+    """one game folder found on this machine"""
+    path: str
+    store: str
+    library: str | None = None
+    appid: str | None = None
+    proton_prefix: str | None = None
+    sd_card: bool = False
+    prefix_from: str | None = None              # 'library' (next to the game) or 'steam_root' (the fallback)
+    prefixes: list = field(default_factory=list)  # every prefix found, Steam's last used first (tru_find.proton_prefixes)
+
+
+@dataclass
+class ExeInfo:
+    """what one exe file is, by its md5"""
+    name: str
+    md5: str
+    kind: str = 'unknown'
+    stage: str = ''
+    stage_no: int | None = None
+    label: str = ''
+    status: str = ''
+
+
+@dataclass
+class Proc:
+    """a running process"""
+    pid: int
+    name: str
+    path: str
+    under_game: bool = False
+
+
+@dataclass
+class Finding:
+    """a problem or a note: a stable code, its arguments and the English text; parts (when set) = the arguments for a
+    translated text, where an argument may itself be a text {key, args, text} (see finding_text)"""
+    code: str
+    args: list = field(default_factory=list)
+    text: str = ''
+    parts: list | None = None
+
+
+# ------------------------------------------------------------------ helpers
+def md5_file(path: Path) -> str:
+    """md5 of a file in 1 MiB blocks"""
+    digest = hashlib.md5()
+    with Path(path).open('rb') as handle:
+        for block in iter(lambda: handle.read(1 << 20), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def read_text(path: Path) -> str:
+    """the text of a file, '' when it cannot be read"""
+    try:
+        return Path(path).read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return ''
+
+
+def is_under(path: str, folder: str) -> bool:
+    """True when path lies in folder (case-insensitive, either slash)"""
+    if not path or not folder:
+        return False
+    norm_path = path.replace('\\', '/').rstrip('/').casefold()
+    norm_folder = folder.replace('\\', '/').rstrip('/').casefold()
+    return norm_path == norm_folder or norm_path.startswith(norm_folder + '/')
+
+
+def free_gb(path: str | None) -> float | None:
+    """free space in GB on the drive of path (None when unknown)"""
+    if not path:
+        return None
+    try:
+        return round(shutil.disk_usage(path).free / 1e9, 1)
+    except OSError:
+        return None
+
+
+# ------------------------------------------------------------------ game discovery
+def sd_mounts(media_roots: Iterable[str] = MEDIA_ROOTS) -> list[Path]:
+    """mounted cards and drives that hold a Steam library or an EmuDeck folder: /run/media/<label> (SteamOS before
+    3.5, now a link), /run/media/<user>/<label or uuid> (SteamOS 3.5+ and desktop Linux), /media/<user>/<label>"""
+    found: list[Path] = []
+    for root in media_roots:
+        base = Path(root)
+        if not base.is_dir():
+            continue
+        for level1 in _subdirs(base):
+            candidates = [level1] if _holds_library(level1) else _subdirs(level1)
+            found += [m for m in candidates if _holds_library(m) and m not in found]
+    unique: dict[str, Path] = {}
+    for mount in found:                          # /run/media/mmcblk0p1 is a link to /run/media/deck/<label> on 3.5+
+        unique.setdefault(os.path.realpath(mount), mount)
+    return list(unique.values())
+
+
+def _subdirs(folder: Path) -> list[Path]:
+    """the folders in folder, sorted ([] when it cannot be read)"""
+    try:
+        return sorted(p for p in folder.iterdir() if p.is_dir())
+    except OSError:
+        return []
+
+
+def _holds_library(mount: Path) -> bool:
+    """True when a mount holds a Steam library or an EmuDeck folder"""
+    return any((mount / name).is_dir() for name in ('steamapps', 'SteamLibrary', 'Emulation'))
+
+
+def steam_roots(home: str | None = None, os_name: str = os.name, mounts: Iterable[Path] = ()) -> list[str]:
+    """Steam folders: tru_find's (registry / default folders / Flatpak / Snap) plus the SD card libraries"""
+    roots = list(tru_find.steam_roots(home, os_name))
+    for mount in mounts:
+        for lib in (mount, mount / 'SteamLibrary'):
+            if (lib / 'steamapps').is_dir() and str(lib) not in roots:
+                roots.append(str(lib))
+    return roots
+
+
+def gog_registry_path() -> str | None:
+    """install folder of the GOG game from the registry (id 1900745791), Windows only"""
+    if os.name != 'nt':
+        return None
+    import winreg
+    for sub in ('SOFTWARE\\WOW6432Node\\GOG.com\\Games\\' + GOG_ID, 'SOFTWARE\\GOG.com\\Games\\' + GOG_ID):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, sub) as key:
+                return str(winreg.QueryValueEx(key, 'path')[0])
+        except OSError:
+            continue
+    return None
+
+
+def find_games(home: str | None = None, os_name: str = os.name, mounts: Iterable[Path] | None = None,
+               extra_roots: Iterable[str] = ()) -> list[Game]:
+    """every game folder found (Steam libraries incl. SD cards, GOG); macOS finds none (it only builds)"""
+    if sys.platform == 'darwin' and os_name != 'nt' and home is None:
+        return []
+    mount_list = list(sd_mounts() if mounts is None and os_name != 'nt' else (mounts or []))
+    roots = steam_roots(home, os_name, mount_list) + [r for r in extra_roots]
+    raw = tru_find.steam_games(roots) + tru_find.gog_games(home, os_name)
+    gog = gog_registry_path() if os_name == 'nt' and home is None else None
+    if gog and tru_find.is_game(gog):
+        raw.append(dict(path=os.path.realpath(gog), store='gog', library=None, appid=None, proton_prefix=None))
+    out: list[Game] = []
+    seen: set[str] = set()
+    for item in raw:
+        key = os.path.normcase(item['path'])
+        if key in seen:
+            continue
+        seen.add(key)
+        on_card = any(is_under(item['path'], str(m)) for m in mount_list)
+        found = tru_find.proton_prefixes(item, roots)
+        prefix, prefix_from = proton_prefix(item, found)
+        out.append(Game(item['path'], item['store'], item.get('library'), item.get('appid'), prefix, on_card,
+                        prefix_from, found))
+    return out
+
+
+def proton_prefix(item: dict, found: list[dict]) -> tuple[str | None, str | None]:
+    """the Proton prefix of a Steam game: of steamapps/compatdata/<appid>/pfx next to the game ('library') and the
+    same folder under each Steam root ('steam_root'), the one Steam used (or made) last. Measured 21.12.2026 on a Steam
+    Machine: after moving the game from the internal drive to an SD card the old prefix moved with it, but Steam started
+    the game with a new prefix under the Steam root (made 3 min after the move)"""
+    if found:
+        return found[0]['path'], found[0]['origin']
+    if item.get('proton_prefix'):
+        return item['proton_prefix'], 'library'
+    return None, None
+
+
+def prefix_findings(game: Game | None) -> list[Finding]:
+    """two prefixes of one game (after a move to another library): which one Steam uses, what the player meets"""
+    if game is None or len(game.prefixes) < 2:
+        return []
+    used, other = game.prefixes[0], game.prefixes[1]
+    return [_finding('prefix_two', used['path'], other['path'], save_count(other['path']), save_count(used['path']))]
+
+
+SAVE_FOLDER = ('drive_c', 'users', 'steamuser', 'Documents', 'Eidos', 'Tomb Raider - Underworld')
+
+
+def save_count(pfx: str) -> int:
+    """TRU save files (*.TRUSave) in the prefix's save folder"""
+    folder = Path(pfx).joinpath(*SAVE_FOLDER)
+    try:
+        return sum(1 for p in folder.iterdir() if p.suffix.lower() == '.trusave')
+    except OSError:
+        return 0
+
+
+def flatpak_steam(home: str | None = None) -> bool:
+    """Steam installed as a Flatpak (its folder under ~/.var/app)"""
+    return (Path(home or Path.home()) / '.var' / 'app' / FLATPAK_STEAM / '.local' / 'share' / 'Steam').is_dir()
+
+
+# ------------------------------------------------------------------ exe stages
+class ExeHashes:
+    """the exe md5 lists: the upstream chain list and the list of further measured exes"""
+
+    BUILTIN = {
+        'b36da327a320eab8b5c8464b27685840': ('steam_original', 'input', 'Steam original v1.1 (SteamStub)'),
+        '76b4da2fd9178299065bb83412f324ef': ('gog_original', 'input', 'GOG original (used as it is)'),
+        '56d1ce2dffa62f16354063da2df44d5a': ('steamless', '0 vanilla', 'Steamless output of the Steam exe'),
+    }
+
+    def __init__(self, main: Path = HASH_LIST, known: Path = HASH_LIST_KNOWN) -> None:
+        """read both lists (a missing list counts as empty)"""
+        self.rows: dict[str, list[tuple[str, str, str, str]]] = {}
+        self._read_main(read_text(main))
+        self._read_known(read_text(known))
+
+    def _add(self, md5: str, kind: str, stage: str, label: str, status: str) -> None:
+        """one row (an md5 may have several: two branches can make the same bytes)"""
+        self.rows.setdefault(md5.lower(), []).append((kind, stage, label, status))
+
+    def _read_main(self, text: str) -> None:
+        """docs/data/exe_hash_list.tsv: stage rows and mask rows (the input rows are built in)"""
+        for line in text.splitlines()[1:]:
+            cols = line.split('\t')
+            if len(cols) < 2 or len(cols[0]) != 32:
+                continue
+            if cols[1] == 'mask':
+                note = cols[6] if len(cols) > 6 else ''
+                self._add(cols[0], 'mask', 'mask', 'mask variant of %s (%s)' % (cols[5][:8], note), 'list')
+            elif cols[1] != 'input':
+                self._add(cols[0], 'stage', cols[1], 'chain stage %s' % cols[1], 'list')
+
+    def _read_known(self, text: str) -> None:
+        """docs/data/exe_hash_list_known.tsv: md5, kind, stage, label, source, status"""
+        for line in text.splitlines()[1:]:
+            cols = line.split('\t')
+            if len(cols) >= 6 and len(cols[0]) == 32:
+                self._add(cols[0], cols[1], cols[2], cols[3], cols[5])
+
+    def classify(self, name: str, md5: str) -> ExeInfo:
+        """kind, stage and label of an exe by its md5"""
+        info = ExeInfo(name, md5)
+        if md5 in self.BUILTIN:
+            info.kind, info.stage, info.label = self.BUILTIN[md5]
+            info.status = 'builtin'
+            info.stage_no = 0 if info.kind == 'steamless' else None
+            return info
+        rows = self.rows.get(md5)
+        if not rows:
+            return info
+        stage_rows = [r for r in rows if r[0] == 'stage'] or rows
+        kind, stage, _label, status = stage_rows[0]
+        info.kind, info.stage, info.status = kind, stage, status
+        info.label = ' / '.join(dict.fromkeys(r[2] for r in rows))
+        numbers = [int(r[1].split()[0]) for r in rows if r[1].split() and r[1].split()[0].isdigit()]
+        info.stage_no = max(numbers) if numbers else None
+        return info
+
+
+def exe_files(game: Path) -> list[Path]:
+    """tru.exe, its backups (tru.exe.*) and every other .exe of the game folder: a backup is found by its md5, not by
+    its name (e.g. tru_steam_b36da327.exe = the Steam original); stages_report keeps another .exe only when an md5
+    list knows it"""
+    try:
+        names = sorted(p for p in game.iterdir() if p.is_file() and (p.name.lower().startswith('tru.exe')
+                                                                     or p.name.lower().endswith('.exe')))
+    except OSError:
+        return []
+    return sorted(names, key=lambda p: (p.name.lower() != 'tru.exe', p.name.lower()))
+
+
+def _exe_migrate():
+    """tools/exe_migrate.py of this checkout (None when it is not there)"""
+    tools = str(REPO / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    try:
+        import exe_migrate
+    except ImportError:
+        return None
+    return exe_migrate
+
+
+def newest_stage_md5(graph) -> str | None:
+    """md5 of the highest chain stage of the hash list (newest row when that stage has several md5)"""
+    numbered = [e for e in graph.edges if e.stage.split() and e.stage.split()[0].isdigit()]
+    if not numbered:
+        return None
+    return max(numbered, key=lambda e: (int(e.stage.split()[0]), e.date)).dst
+
+
+def migration_report(infos: list[ExeInfo], kit_md5: str | None) -> dict | None:
+    """migration steps (tools/exe_migrate.py) from a chain-stage exe of the folder (tru.exe first, then the backups) to
+    the kit exe, or to the newest chain stage without a kit: the first plan that can run here, else the plan of
+    tru.exe with its reason; None when no exe of the folder is a chain stage"""
+    module = _exe_migrate()
+    stages = [i for i in infos if i.kind == 'stage']
+    if module is None or not stages:
+        return None
+    graph = module.load_graph(str(HASH_LIST), str(REPO))
+    target = kit_md5 or newest_stage_md5(graph)
+    if not target:
+        return None
+    first = None
+    for info in stages:
+        plan = module.plan(graph, info.md5, target)
+        entry = dict(source=info.name, source_md5=info.md5, source_stage=info.stage, target=target,
+                     target_label=plan['target_label'], target_from='kit' if kit_md5 else 'newest chain stage',
+                     ready=plan['ready'], reason=plan['reason'], needs_clang=plan['needs_clang'],
+                     clang=plan['clang'], steps=[s['stage'] for s in plan['steps']],
+                     clang_stages=[s['stage'] for s in plan['steps'] if s.get('needs_clang')]
+                     if plan['needs_clang'] and not plan['clang'] else [])
+        if plan['ready']:
+            return entry
+        first = first or entry
+    return first
+
+
+def _installer():
+    """scripts/install_dlc.py of this checkout as a module (its exe way and manifest reader; importing it runs no
+    install)"""
+    import install_dlc
+    return install_dlc
+
+
+def raw_record(game: Path) -> dict | None:
+    """the install record as written (None when missing or unreadable)"""
+    try:
+        record = json.loads((game / RECORD).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) else None
+
+
+def read_manifest(kit: Path) -> dict:
+    """manifest.json of a kit, parsed once per state of the file (0.6 s for 22 MB, one check asks four times); callers
+    only read it"""
+    path = Path(kit) / 'manifest.json'
+    stat = path.stat()
+    return _parsed(str(path), stat.st_mtime_ns, stat.st_size)
+
+
+@functools.lru_cache(maxsize=1)
+def _parsed(path: str, _mtime: int, _size: int) -> dict:
+    """the JSON of a file; its time and size are part of the key: a changed file is read again"""
+    return json.loads(Path(path).read_text(encoding='utf-8'))
+
+
+def exe_way_report(game: Path, kit: Path | None, more: Iterable[str] = (), only: Iterable[str] | None = None) -> dict | None:
+    """the way install_dlc.py would get the kit's tru.exe here (install_dlc.exe_way: the same candidates and order,
+    the migration only planned, nothing run or written); more = install_dlc.py options (--exe-source, --no-exe-migrate,
+    --clang); None without a readable kit or without an exe in it. kind: same / source / gog / migrate / None (no way:
+    problem holds install_dlc.py's message)"""
+    if kit is None:
+        return None
+    try:
+        manifest = read_manifest(kit)
+    except (OSError, ValueError):
+        return None
+    exe = manifest.get('exe') if isinstance(manifest, dict) else None
+    if not exe or not (game / 'tru.exe').is_file():
+        return None
+    options = list(more)
+    way = _installer().exe_way(str(game), exe, raw_record(game), option_value(options, '--exe-source'),
+                               '--no-exe-migrate' in options, option_value(options, '--clang'), run=False,
+                               say=lambda line: None, only=set(only) if only is not None else None)
+    return dict(kind=way['kind'], tru_exe=way['cur'], source=(way['info'] or {}).get('source'),
+                steps=(way['info'] or {}).get('steps', []), problem=way['problem'], msg=way.get('msg'))
+
+
+def option_value(options: list[str], name: str) -> str | None:
+    """the value after an option (--name value or --name=value), None when it is not given"""
+    for index, item in enumerate(options):
+        if item.startswith(name + '='):
+            return item[len(name) + 1:]
+        if item == name and index + 1 < len(options):
+            return options[index + 1]
+    return None
+
+
+def kit_builds_audio(kit: Path | None) -> bool | None:
+    """True when the kit converts audio (an 'audio' part or language files: ffmpeg with XMA is needed), None without
+    a readable kit"""
+    if kit is None:
+        return None
+    try:
+        manifest = read_manifest(kit)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(manifest, dict):
+        return None
+    return bool(manifest.get('lang_variants')) or any('audio' in (f.get('aux') or []) for f in manifest.get('files') or [])
+
+
+def kit_relation(current: ExeInfo, kit_exe: ExeInfo | None) -> str:
+    """same / original / newer / older / branch / unknown: the exe in the folder against the exe the kit makes"""
+    if kit_exe is None:
+        return 'unknown'
+    if current.md5 == kit_exe.md5:
+        return 'same'
+    if current.kind in ORIGINAL_KINDS:
+        return 'original'
+    if current.stage_no is None or kit_exe.stage_no is None:
+        return 'unknown'
+    if current.stage_no > kit_exe.stage_no:
+        return 'newer'
+    if current.stage_no < kit_exe.stage_no:
+        return 'older'
+    return 'branch'
+
+
+def read_kit(kit: Path | None, hashes: ExeHashes) -> dict | None:
+    """build, exe md5 and exe stage of a kit (manifest.json)"""
+    if kit is None:
+        return None
+    try:
+        manifest = read_manifest(kit)
+    except (OSError, ValueError):
+        return None
+    exe_md5 = (manifest.get('exe') or {}).get('md5')
+    exe = hashes.classify('kit exe', exe_md5) if exe_md5 else None
+    return dict(path=str(kit), build=manifest.get('build'), format=manifest.get('format'), exe_md5=exe_md5,
+                exe_stage=exe.stage if exe else None, exe_stage_no=exe.stage_no if exe else None,
+                files=len(manifest.get('files', [])), exe_info=exe)
+
+
+def read_record(game: Path, hashed: bool = True) -> dict | None:
+    """the install record of install_dlc.py with every listed file checked (md5 unless hashed=False)"""
+    path = game / RECORD
+    if not path.is_file():
+        return None
+    try:
+        record = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        return dict(build=None, error='%s: %s' % (RECORD, exc))
+    listed = [(game / 'mods' / rel, md5) for rel, md5 in (record.get('files') or {}).items()]
+    listed += [(game / rel, md5) for rel, md5 in (record.get('extra') or {}).items()]
+    for extra in (record.get('extras') or {}).values():
+        listed += [(game / rel, md5) for rel, md5 in (extra.get('files') or {}).items()]
+    counts = {'ok': 0, 'missing': 0, 'changed': 0}
+    changed: list[str] = []
+    for file_path, md5 in listed:
+        if not file_path.is_file():
+            counts['missing'] += 1
+            changed.append('missing: %s' % file_path.relative_to(game).as_posix())
+        elif hashed and md5_file(file_path) != md5:
+            counts['changed'] += 1
+            changed.append('changed: %s' % file_path.relative_to(game).as_posix())
+        else:
+            counts['ok'] += 1
+    return dict(build=record.get('build'), time=record.get('time'), files=len(listed), hashed=hashed,
+                extras=sorted(record.get('extras') or {}), exe_md5=(record.get('extra') or {}).get('tru.exe'),
+                problems=changed[:50], **counts)
+
+
+def steam_restored(game: Path, record: dict | None, loader_code: str) -> list[str]:
+    """the files Steam put back over an install of the port: tru.exe other than the recorded one, binkw32.dll the RAD
+    original while ModLoader.asi is there (measured 21.12.2026 after "Move install folder" to another Steam library:
+    tru.exe -> Steam original, binkw32.dll -> RAD original, mods/ and the record untouched; "Verify integrity of game
+    files" very likely the same, not measured). [] without a record of the port or when nothing was put back"""
+    if not record or record.get('build') is None:
+        return []
+    found = ['tru.exe'] if 'changed: tru.exe' in (record.get('problems') or []) else []
+    if loader_code == 'rad_bink' and (game / 'ModLoader.asi').is_file():
+        found.append('binkw32.dll')
+    return found
+
+
+def stages_report(game: Path, kit: Path | None, hashes: ExeHashes, hashed: bool = True) -> dict:
+    """exe, backups (every exe of the folder an md5 list knows), migration steps, record and kit relation of one game
+    folder"""
+    infos = []
+    for path in exe_files(game):
+        info = hashes.classify(path.name, md5_file(path))
+        if info.kind == 'unknown' and not path.name.lower().startswith('tru.exe'):
+            continue                                   # a launcher or an uninstaller: not one of ours
+        infos.append(info)
+    current = next((i for i in infos if i.name.lower() == 'tru.exe'), None)
+    kit_info = read_kit(kit, hashes)
+    relation = kit_relation(current, kit_info['exe_info']) if current and kit_info else None
+    if kit_info:
+        kit_info.pop('exe_info')
+        kit_info['relation'] = relation
+    ordered = ([current] if current else []) + [i for i in infos if i is not current]
+    return dict(exe=asdict(current) if current else None,
+                backups=[asdict(i) for i in infos if i is not current],
+                migration=migration_report(ordered, kit_info.get('exe_md5') if kit_info else None),
+                record=read_record(game, hashed), kit=kit_info)
+
+
+# ------------------------------------------------------------------ running game
+class RefusedError(RuntimeError):
+    """a process the guard does not allow to be closed"""
+
+
+class ProcessGuard:
+    """who may be closed: in test mode only processes this module started itself (owned), otherwise only tru.exe
+    running from the chosen game folder"""
+
+    def __init__(self, test_mode: bool | None = None) -> None:
+        """test_mode None = from TRU_SETUP_TEST_MODE"""
+        env = os.environ.get('TRU_SETUP_TEST_MODE', '') == '1'
+        self.test_mode = env if test_mode is None else test_mode
+        self.owned: set[int] = set()
+
+    def check(self, proc: Proc) -> None:
+        """raise RefusedError unless proc may be closed"""
+        if self.test_mode and proc.pid not in self.owned:
+            raise RefusedError('test mode: PID %d was not started by this test' % proc.pid)
+        if not self.test_mode and not (proc.under_game and proc.name.lower() == 'tru.exe'):
+            raise RefusedError('PID %d is not tru.exe from the game folder' % proc.pid)
+
+
+def list_processes(names: Iterable[str] = ('tru.exe',), game: str | None = None,
+                   proc_root: str = '/proc') -> list[Proc]:
+    """running processes whose image (Windows) or command line (Linux / Proton, macOS) is one of names"""
+    wanted = {n.lower() for n in names}
+    if os.name == 'nt' and proc_root == '/proc':
+        found = _win_processes(wanted)
+    elif sys.platform == 'darwin' and proc_root == '/proc':
+        found = _ps_processes(wanted)
+    else:
+        found = _proc_processes(wanted, proc_root)
+    for proc in found:
+        proc.under_game = _runs_from(proc.path, game)
+    return found
+
+
+def _runs_from(path: str, game: str | None) -> bool:
+    """True when the image path (or its Wine form Z:\\...) lies in the game folder"""
+    if not game:
+        return False
+    return is_under(path, game) or is_under(_unix_path(path), game)
+
+
+def _unix_path(path: str) -> str:
+    """a Wine path Z:\\home\\... as /home/...; other paths unchanged"""
+    if re.match(r'^[zZ]:[\\/]', path):
+        return '/' + path[3:].replace('\\', '/')
+    return path
+
+
+def _proc_processes(wanted: set[str], proc_root: str) -> list[Proc]:
+    """Linux / Proton: an argument of /proc/<pid>/cmdline whose file name is wanted"""
+    out: list[Proc] = []
+    root = Path(proc_root)
+    if not root.is_dir():
+        return out
+    for entry in root.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            args = (entry / 'cmdline').read_bytes().split(b'\0')
+        except OSError:
+            continue
+        for arg in args:
+            text = arg.decode('utf-8', 'replace')
+            base = re.split(r'[\\/]', text)[-1].lower()
+            if base in wanted:
+                out.append(Proc(int(entry.name), base, text))
+                break
+    return out
+
+
+def _ps_processes(wanted: set[str]) -> list[Proc]:
+    """macOS: ps -axo pid=,command= (CrossOver / Wine paths included)"""
+    try:
+        lines = subprocess.run(['ps', '-axo', 'pid=,command='], capture_output=True, text=True, encoding='utf-8',
+                               errors='replace', timeout=20, check=False).stdout.splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return []
+    out: list[Proc] = []
+    for line in lines:
+        pid, _, command = line.strip().partition(' ')
+        for part in re.split(r'\s+(?=[A-Za-z]:\\|/)', command):
+            base = re.split(r'[\\/]', part.strip())[-1].lower()
+            if pid.isdigit() and base in wanted:
+                out.append(Proc(int(pid), base, part.strip()))
+                break
+    return out
+
+
+def _win_processes(wanted: set[str]) -> list[Proc]:
+    """Windows: the Toolhelp process list, the full image path through QueryFullProcessImageNameW"""
+    import ctypes
+    from ctypes import wintypes
+
+    class ProcessEntry(ctypes.Structure):
+        """PROCESSENTRY32W"""
+        _fields_ = [('dwSize', wintypes.DWORD), ('cntUsage', wintypes.DWORD), ('th32ProcessID', wintypes.DWORD),
+                    ('th32DefaultHeapID', ctypes.c_size_t), ('th32ModuleID', wintypes.DWORD),
+                    ('cntThreads', wintypes.DWORD), ('th32ParentProcessID', wintypes.DWORD),
+                    ('pcPriClassBase', ctypes.c_long), ('dwFlags', wintypes.DWORD),
+                    ('szExeFile', ctypes.c_wchar * 260)]
+
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    snapshot = kernel.CreateToolhelp32Snapshot(0x2, 0)
+    if not snapshot or snapshot == wintypes.HANDLE(-1).value:
+        return []
+    out: list[Proc] = []
+    entry = ProcessEntry()
+    entry.dwSize = ctypes.sizeof(ProcessEntry)
+    try:
+        more = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+        while more:
+            if entry.szExeFile.lower() in wanted:
+                pid = int(entry.th32ProcessID)
+                out.append(Proc(pid, entry.szExeFile.lower(), _win_image_path(pid) or entry.szExeFile))
+            more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
+    finally:
+        kernel.CloseHandle(snapshot)
+    return out
+
+
+def _win_image_path(pid: int) -> str | None:
+    """full image path of pid (None without the right to ask)"""
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    handle = kernel.OpenProcess(0x1000, False, pid)            # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    try:
+        size = wintypes.DWORD(32768)
+        buffer = ctypes.create_unicode_buffer(size.value)
+        if kernel.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+            return buffer.value
+        return None
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def _win_post_close(pid: int) -> int:
+    """WM_CLOSE to the visible top-level windows of pid (all of its windows when none is visible); returns the count"""
+    import ctypes
+    from ctypes import wintypes
+    user = ctypes.WinDLL('user32', use_last_error=True)
+    visible: list[int] = []
+    hidden: list[int] = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def collect(hwnd: int, _param: int) -> bool:
+        """EnumWindows callback: the windows of pid, visible ones apart"""
+        owner = wintypes.DWORD()
+        user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid:
+            (visible if user.IsWindowVisible(hwnd) else hidden).append(hwnd)
+        return True
+
+    user.EnumWindows(collect, 0)
+    targets = visible or hidden
+    for hwnd in targets:
+        user.PostMessageW(hwnd, 0x0010, 0, 0)                  # WM_CLOSE
+    return len(targets)
+
+
+def _win_wait(pid: int, seconds: float) -> bool:
+    """True when pid has ended within seconds"""
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    handle = kernel.OpenProcess(0x00100000, False, pid)        # SYNCHRONIZE
+    if not handle:
+        return True
+    try:
+        return kernel.WaitForSingleObject(handle, int(seconds * 1000)) == 0
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def _win_terminate(pid: int) -> None:
+    """TerminateProcess (only after the second question, see close_process)"""
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    handle = kernel.OpenProcess(0x0001, False, pid)            # PROCESS_TERMINATE
+    if handle:
+        kernel.TerminateProcess(handle, 1)
+        kernel.CloseHandle(handle)
+
+
+def _posix_ended(pid: int) -> bool:
+    """True when pid has ended but its parent has not collected it yet (state Z in /proc/<pid>/stat)"""
+    stat = read_text(Path('/proc/%d/stat' % pid))
+    return stat.rpartition(')')[2].split()[:1] == ['Z']
+
+
+def _posix_alive(pid: int) -> bool:
+    """True while pid runs (signal 0 sends nothing)"""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return not _posix_ended(pid)
+
+
+def _posix_wait(pid: int, seconds: float) -> bool:
+    """True when pid has ended within seconds"""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if not _posix_alive(pid):
+            return True
+        time.sleep(0.2)
+    return not _posix_alive(pid)
+
+
+def close_process(proc: Proc, guard: ProcessGuard, ask: Callable[[str], bool],
+                  wait_s: float = CLOSE_WAIT_S) -> str:
+    """close the game after a question; force only after a second one. Returns kept / closed / killed / running.
+    ask(question_key) gets 'Setup.CloseAsk' first and 'Setup.ForceAsk' second."""
+    guard.check(proc)
+    if not ask('Setup.CloseAsk'):
+        return 'kept'
+    if os.name == 'nt':
+        _win_post_close(proc.pid)
+        ended = _win_wait(proc.pid, wait_s)
+    else:
+        os.kill(proc.pid, signal.SIGTERM)
+        ended = _posix_wait(proc.pid, wait_s)
+    if ended:
+        return 'closed'
+    if not ask('Setup.ForceAsk'):
+        return 'running'
+    if os.name == 'nt':
+        _win_terminate(proc.pid)
+        ended = _win_wait(proc.pid, 5)
+    else:
+        os.kill(proc.pid, getattr(signal, 'SIGKILL', signal.SIGTERM))
+        ended = _posix_wait(proc.pid, 5)
+    return 'killed' if ended else 'running'
+
+
+# ------------------------------------------------------------------ Xbox DLC
+def emudeck_paths(home: str | None = None, mounts: Iterable[Path] = ()) -> list[Path]:
+    """Xenia content folders of EmuDeck: <romsPath>/xbox360/content (romsPath from ~/.config/EmuDeck/settings.sh,
+    default ~/Emulation/roms) and <card>/Emulation/roms/xbox360/content on every mounted card"""
+    home_path = Path(home or Path.home())
+    roms: list[Path] = []
+    settings = read_text(home_path / '.config' / 'EmuDeck' / 'settings.sh')
+    for name in ('romsPath', 'emulationPath'):
+        match = re.search(r'^\s*%s=["\']?([^"\'\n]+)' % name, settings, re.M)
+        if match:
+            value = match.group(1).strip().replace('$HOME', str(home_path))
+            value = str(home_path) + value[1:] if value.startswith('~') else value
+            roms.append(Path(value) if name == 'romsPath' else Path(value) / 'roms')
+    roms.append(home_path / 'Emulation' / 'roms')
+    roms += [Path(m) / 'Emulation' / 'roms' for m in mounts]
+    out: list[Path] = []
+    for folder in roms:
+        content = folder / 'xbox360' / 'content'
+        if content.is_dir() and content not in out:
+            out.append(content)
+    return out
+
+
+def find_names(folder: Path, names: Iterable[str]) -> dict[str, str]:
+    """{name: path} of the first file per name under folder (case-insensitive); folder may be the file itself"""
+    want = {n.casefold(): n for n in names}
+    if folder.is_file():
+        name = want.get(folder.name.casefold())
+        return {name: str(folder)} if name else {}
+    out: dict[str, str] = {}
+    for dirpath, _dirs, files in os.walk(folder, followlinks=True):
+        for file_name in files:
+            name = want.get(file_name.casefold())
+            if name and name not in out:
+                out[name] = os.path.join(dirpath, file_name)
+    return out
+
+
+def find_inputs(folder: Path, tu: Path | None = None, content_roots: Iterable[Path] = ()) -> dict[str, str]:
+    """{name: path} of every DLC_REFERENCE file: the packs install_dlc.py looks for, the further references
+    (pack20.000, TitleUpdate.000) under folder; tu (file or folder, like install_dlc.py --xbox-tu) wins for the TU.
+    Without --tu the TU is also looked for in Xenia's title update folders (<content>/*/534307EC/000B0000) of the
+    content root folder lies in and of content_roots (EmuDeck)."""
+    found = tru_find.dlc_files(str(folder)) if folder.is_dir() else {}
+    rest = [n for n in DLC_REFERENCE if n not in found]
+    found.update(find_names(folder, rest) if rest else {})
+    if tu is not None:
+        found.update(find_names(tu, [TITLE_UPDATE]))
+    if TITLE_UPDATE in found:
+        return found
+    for tu_dir in xenia_type_dirs(xenia_roots(folder, content_roots), XENIA_TU_TYPE):
+        found.update(find_names(tu_dir, [TITLE_UPDATE]))
+        if TITLE_UPDATE in found:
+            break
+    return found
+
+
+TU_NEAR_DEPTH = 2                                      # folders below a sibling of the DLC folder that are looked in
+
+
+def title_update_places(dlc: Path) -> list[Path]:
+    """every file named TitleUpdate.000 (case-insensitive) near the DLC folder, in this order: under the DLC folder
+    (all depths, like the check), then the files of its parent folder and of each sibling folder down to
+    TU_NEAR_DEPTH folders below it (sorted names)"""
+    want = TITLE_UPDATE.casefold()
+    out = [Path(p) for p in _walk_names(dlc, want, None)]
+    parent = dlc.parent
+    if parent == dlc or not parent.is_dir():
+        return out
+    out += [f for f in _files(parent) if f.name.casefold() == want]
+    for sibling in _subdirs(parent):
+        if os.path.normcase(str(sibling)) != os.path.normcase(str(dlc)):
+            out += [Path(p) for p in _walk_names(sibling, want, TU_NEAR_DEPTH)]
+    return out
+
+
+def _walk_names(folder: Path, want: str, depth: int | None) -> list[str]:
+    """paths of the files named want (casefolded) under folder, at most depth folders below it (None: all)"""
+    out: list[str] = []
+    top = len(Path(folder).parts)
+    for dirpath, dirs, files in os.walk(folder):
+        dirs.sort()
+        if depth is not None and len(Path(dirpath).parts) - top >= depth:
+            dirs[:] = []                                  # files here still count, folders below not
+        out += [os.path.join(dirpath, f) for f in sorted(files) if f.casefold() == want]
+    return out
+
+
+def find_title_update(dlc: Path, reference: tuple[int | None, str | None] | None = None) -> dict:
+    """the title update near the DLC folder (title_update_places): a find is taken only when it passes the check of
+    the DLC row (input_state: size and md5 of the reference). Returns path (the first valid find or None), valid
+    (all valid finds) and other ([path, state] of the finds that did not pass)"""
+    reference = reference or DLC_REFERENCE[TITLE_UPDATE]
+    valid: list[str] = []
+    other: list[list[str]] = []
+    for place in title_update_places(Path(dlc)):
+        try:
+            state = input_state(str(place), reference, True)['state']
+        except OSError as exc:
+            state = 'unreadable (%s)' % exc
+        if state == 'ok':
+            valid.append(str(place))
+        else:
+            other.append([str(place), state])
+    return dict(path=valid[0] if valid else None, valid=valid, other=other)
+
+
+def xenia_content_root(folder: Path) -> Path | None:
+    """<content> when folder lies inside Xenia's <content>/<XUID>/534307EC/... tree"""
+    parts = [p.casefold() for p in folder.parts]
+    if XENIA_TITLE.casefold() not in parts:
+        return None
+    index = parts.index(XENIA_TITLE.casefold())
+    return Path(*folder.parts[:index - 1]) if index >= 2 else None
+
+
+def xenia_roots(folder: Path, content_roots: Iterable[Path] = ()) -> list[Path]:
+    """content folders to look in: the one folder lies in (or folder itself), then content_roots"""
+    roots: list[Path] = []
+    for root in [xenia_content_root(folder) or folder] + list(content_roots):
+        if root.is_dir() and root not in roots:
+            roots.append(root)
+    return roots
+
+
+def xenia_type_dirs(roots: Iterable[Path], content_type: str) -> list[Path]:
+    """<root>/<XUID>/534307EC/<content_type> folders (DLC 00000002, title update 000B0000)"""
+    out: list[Path] = []
+    for root in roots:
+        for xuid in _subdirs(root):
+            for title in _subdirs(xuid):
+                if title.name.casefold() != XENIA_TITLE.casefold():
+                    continue
+                out += [d for d in _subdirs(title) if d.name.casefold() == content_type.casefold()]
+    return out
+
+
+def packed_files(roots: Iterable[Path]) -> list[str]:
+    """Xbox packages Xenia has not extracted: files lying directly in a DLC / TU content folder whose first bytes
+    are LIVE, PIRS or CON (an extracted package is a folder named like the package)"""
+    out: list[str] = []
+    for type_dir in xenia_type_dirs(roots, XENIA_CONTENT_TYPE) + xenia_type_dirs(roots, XENIA_TU_TYPE):
+        for item in _files(type_dir):
+            if _magic(item) in PACKAGE_MAGICS:
+                out.append(str(item))
+    return out
+
+
+def _files(folder: Path) -> list[Path]:
+    """the files in folder, sorted ([] when it cannot be read)"""
+    try:
+        return sorted(p for p in folder.iterdir() if p.is_file())
+    except OSError:
+        return []
+
+
+def _magic(path: Path) -> bytes:
+    """the first four bytes of a file (b'' when it cannot be read)"""
+    try:
+        with open(path, 'rb') as handle:
+            return handle.read(4)
+    except OSError:
+        return b''
+
+
+def input_state(path: str | None, reference: tuple[int | None, str | None], hashed: bool) -> dict:
+    """path, size, md5 and state (ok, found, size, md5, missing) of one input file"""
+    if path is None:
+        return dict(path=None, size=None, md5=None, state='missing')
+    size, md5 = reference
+    have_size = os.path.getsize(path)
+    have_md5 = md5_file(Path(path)) if hashed and md5 else None
+    if size is not None and have_size != size:
+        state = 'size'
+    elif have_md5 is not None and have_md5 != md5:
+        state = 'md5'
+    else:
+        state = 'ok' if have_md5 else 'found'              # 'found': not hashed, or no reference md5 known
+    return dict(path=path, size=have_size, md5=have_md5, state=state)
+
+
+def dlc_report(folder: Path | None, hashed: bool = True, tu: Path | None = None,
+               content_roots: Iterable[Path] = ()) -> dict | None:
+    """the Xbox files under folder with size / md5 state; required_ok when pack10 and pack11 are there and match;
+    packed = Xbox packages in Xenia's content folders that were not extracted"""
+    if folder is None:
+        return None
+    roots = list(content_roots)
+    found = find_inputs(folder, tu, roots)
+    marker = ('%s/%s' % (XENIA_TITLE, XENIA_CONTENT_TYPE)).casefold()
+    layout = 'xenia' if any(marker in p.replace('\\', '/').casefold() for p in found.values()) else 'folder'
+    files = {name: input_state(found.get(name), reference, hashed) for name, reference in DLC_REFERENCE.items()}
+    required_ok = all(files[n]['state'] in ('ok', 'found') for n in DLC_REQUIRED)
+    return dict(folder=str(folder), layout=layout, required_ok=required_ok, files=files,
+                packed=packed_files(xenia_roots(folder, roots)))
+
+
+def kit_inputs(kit: Path | None) -> dict:
+    """which Xbox files a kit needs: required (pack10 / pack11, the TU when a file is built from it: 'xdrm') and
+    optional (the fallback needs: without them the port's own version of those parts is used)"""
+    manifest: dict = {}
+    if kit is not None:
+        try:
+            manifest = read_manifest(kit)
+        except (OSError, ValueError):
+            manifest = {}
+    files = manifest.get('files') or []
+    required = list(DLC_REQUIRED)
+    if any('xdrm' in (f.get('aux') or []) for f in files):
+        required.append(TITLE_UPDATE)
+    needs = {n for f in files for n in ((f.get('fallback') or {}).get('needs') or [])}
+    return dict(required=required, optional=sorted(needs - set(required)))
+
+
+# ------------------------------------------------------------------ environment and extras
+def tk_state() -> str:
+    """'yes' with the Tk version, or why not"""
+    try:
+        import tkinter
+    except ImportError as exc:
+        return 'no (%s)' % exc
+    return 'yes (Tk %s)' % tkinter.TkVersion
+
+
+def environment(ffmpeg_path: str | None = None, rad_path: str | None = None) -> dict:
+    """Python, venv, tkinter, installer modules, ffmpeg, RAD Video
+    Tools for the end credits (tru_find.rad: found, usable on Windows only)"""
+    path, version, xma = tru_find.ffmpeg(ffmpeg_path)
+    modules = {name: list(pair) for name, pair in tru_find.python_state()['modules'].items()}
+    return dict(python=sys.version.split()[0], executable=sys.executable, venv=sys.prefix != sys.base_prefix,
+                tkinter=tk_state(), modules=modules, ffmpeg=dict(path=path, version=version, xma=xma),
+                platform_key=tru_find.platform_key(), rad=tru_find.rad(rad_path))
+
+
+def extras_report(record: dict | None, allow_cheats: bool = False, folder: Path = REPO / 'extras') -> dict:
+    """available extras (extras/*/extra.json) with category and default; installed ones from the record"""
+    installed = set((record or {}).get('extras') or [])
+    rows: list[dict] = []
+    for manifest in sorted(folder.glob('*/extra.json')):
+        try:
+            data = json.loads(manifest.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            rows.append(dict(id=manifest.parent.name, title=manifest.parent.name, category='?', default='?',
+                             installed=False, error='manifest unreadable'))
+            continue
+        default = str(data.get('default', 'off')).lower() in ('on', 'true', '1', 'yes')
+        rows.append(dict(id=data.get('id', manifest.parent.name), title=data.get('title', manifest.parent.name),
+                         category=data.get('category', '?'), default='on' if default else 'off',
+                         installed=data.get('id', manifest.parent.name) in installed))
+    hidden = [r for r in rows if r['category'] == 'cheat' and not allow_cheats]
+    shown = [r for r in rows if r not in hidden]
+    return dict(available=shown, cheats_hidden=len(hidden), installed=sorted(installed))
+
+
+# ------------------------------------------------------------------ the whole check
+_ENGLISH: list[Texts] = []
+
+
+def _finding(code: str, *args: object, parts: list | None = None) -> Finding:
+    """a Finding with its English text (the JSON carries it; the text output translates the code, with parts in place
+    of args when given)"""
+    if not _ENGLISH:
+        _ENGLISH.append(Texts('en'))
+    return Finding(code, list(args), _ENGLISH[0].get('Setup.Problem.' + code, *args), parts)
+
+
+def finding_text(finding: dict, tr: Texts) -> str:
+    """the text of a finding (report dict) in the language of tr: its parts translated when it has them, else args"""
+    parts = finding.get('parts')
+    args = [part_text(part, tr) for part in parts] if parts is not None else finding['args']
+    return tr.get('Setup.Problem.' + finding['code'], *args)
+
+
+def part_text(part: object, tr: Texts) -> str:
+    """one argument of a finding: a text {key, args, text} in the language of tr (its English text when no language
+    file has the key), anything else as it is"""
+    if not isinstance(part, dict) or 'key' not in part:
+        return str(part)
+    if not tr.has(part['key']):
+        return str(part.get('text', part['key']))
+    return tr.get(part['key'], *[part_text(arg, tr) for arg in part.get('args') or []])
+
+
+def exe_message_part(way: dict) -> object:
+    """install_dlc.py's message when there is no way to the kit exe, as a translatable text (Setup.ExeMsg.<code>,
+    md5 values and file names as they are); the English message itself when the way carries no code"""
+    msg = way.get('msg')
+    if not msg:
+        return way['problem']
+    return dict(key='Setup.ExeMsg.' + msg['code'], args=list(msg['args']), text=way['problem'])
+
+
+# the other reasons of tools/exe_migrate.py plan() (code, its English text as a pattern); the arguments stay as they
+# are (md5 values, stage labels, the step reasons of the hash list); a reason that matches none stays English
+MIG_REASONS = (
+    ('unknown', re.compile(r'^the input md5 (\S+) is not in the hash list$')),
+    ('blocked', re.compile(r'^a path exists, but (\d+) step\(s\) cannot run from this checkout: (.*)$', re.S)),
+    ('no_path', re.compile(r'^no path from (\S+) \((.*?)\) to (\S+) \((.*?)\): newer, on another branch, or not linked by '
+                           r'input_md5$', re.S)),
+)
+
+
+def migration_reason_part(mig: dict) -> object:
+    """why a migration cannot run here as a translatable text: clang missing (Setup.MigReason.clang), the input not in
+    the hash list, steps that cannot run from this checkout, no path (Setup.MigReason.<code>); else the English reason"""
+    if mig.get('clang_stages'):
+        return dict(key='Setup.MigReason.clang', args=[', '.join(mig['clang_stages'])], text=mig['reason'])
+    for code, pattern in MIG_REASONS:
+        found = pattern.match(mig['reason'] or '')
+        if found:
+            return dict(key='Setup.MigReason.' + code, args=list(found.groups()), text=mig['reason'])
+    return mig['reason']
+
+
+def modloader_part(code: str) -> dict:
+    """the ModLoader state of tru_find.modloader_state as a translatable text (Setup.ModLoader.<code>)"""
+    return dict(key='Setup.ModLoader.' + code, args=[], text=tru_find.MODLOADER_TEXTS[code])
+
+
+def yes_no_text(value: str, tr: Texts) -> str:
+    """'yes (...)' / 'no (...)' of tk_state() with yes / no in the language of tr (the rest as it is)"""
+    for word, key in (('yes', 'Setup.Yes'), ('no', 'Setup.No')):
+        if value == word or value.startswith(word + ' '):
+            return tr.get(key) + value[len(word):]
+    return value
+
+
+def check(game: str | None = None, dlc: str | None = None, kit: str | None = None, hashed: bool = True,
+          allow_cheats: bool = False, ffmpeg_path: str | None = None, discover: bool = True,
+          tu: str | None = None, no_exe: bool = False, rad: str | None = None) -> dict:
+    """the full report (see the module docstring for the JSON schema); no_exe = the install runs with --no-exe (no
+    exe way needed: only the DLC files); rad = the path of radvideo64.exe when it is not found by the search"""
+    mounts = sd_mounts() if os.name != 'nt' else []
+    games = find_games(mounts=mounts) if discover else []
+    chosen = game or (games[0].path if games else None)
+    problems: list[Finding] = []
+    notes: list[Finding] = []
+    if chosen and not tru_find.is_game(chosen):
+        problems.append(_finding('not_game', chosen))
+    if not chosen:
+        problems.append(_finding('no_game'))
+    kit_path = Path(kit) if kit else next((Path(k) for k in tru_find.kits()), None)
+    hashes = ExeHashes()
+    stages = stages_report(Path(chosen), kit_path, hashes, hashed) if chosen and tru_find.is_game(chosen) else None
+    if stages:
+        stages['exe_way'] = exe_way_report(Path(chosen), kit_path)
+        _stage_findings(stages, problems, notes)
+        _exe_way_findings(stages['exe_way'], no_exe, problems, notes)
+        have_loader, loader_code = tru_find.modloader_state(chosen)
+        restored = steam_restored(Path(chosen), stages.get('record'), loader_code)
+        if restored:                                   # first: the reason the window shows; installing again fixes it
+            problems.insert(0, _finding('steam_restored', ', '.join(restored)))
+        if not have_loader:                           # the install works, but the game does not load the DLC
+            notes.append(_finding('modloader', tru_find.MODLOADER_TEXTS[loader_code],
+                                  parts=[modloader_part(loader_code)]))
+    running = [asdict(p) for p in list_processes(game=chosen)]
+    for proc in running:
+        (problems if proc['under_game'] else notes).append(_finding('running', proc['pid'], proc['path']))
+    content_roots = emudeck_paths(mounts=mounts)
+    dlc_folder = Path(dlc) if dlc else next(iter(content_roots), None)
+    dlc_info = dlc_report(dlc_folder, hashed, Path(tu) if tu else None, content_roots)
+    needs = kit_inputs(kit_path)
+    if dlc_info is not None:
+        dlc_info['needs'] = needs
+    _dlc_findings(dlc_info, needs, problems, notes)
+    chosen_game = next((g for g in games if chosen and os.path.normcase(g.path) == os.path.normcase(chosen)), None)
+    notes += prefix_findings(chosen_game)
+    launch = proton_launch(chosen, games)
+    if launch:                                         # a fallback: Proton 11 loads the proxy without it (measured)
+        notes.append(_finding('proton_launch', launch))
+    if os.name != 'nt' and flatpak_steam():
+        notes += [_finding('flatpak_cards', str(m), FLATPAK_STEAM) for m in mounts]
+    env = environment(ffmpeg_path, rad)
+    _env_findings(env, problems, notes, audio=bool(kit_builds_audio(kit_path)))
+    space = dict(game=free_gb(chosen), out=free_gb(tempfile.gettempdir()))
+    if space['game'] is not None and space['game'] < FREE_GB_NEEDED:
+        problems.append(_finding('low_space', space['game'], FREE_GB_NEEDED))
+    record = (stages or {}).get('record')
+    setup = launcher_sets_up(env)
+    return dict(schema=SCHEMA, time=time.strftime('%Y-%m-%dT%H:%M:%S'),
+                platform=dict(system=platform.system(), machine=platform.machine(),
+                              steam_deck=tru_find.is_steam_deck()),
+                environment=env, games=[asdict(g) for g in games], game=chosen, stages=stages, running=running,
+                dlc=dlc_info, extras=extras_report(record, allow_cheats), free_gb=space, proton_launch=launch,
+                problems=[asdict(p) for p in problems], notes=[asdict(n) for n in notes], ready=not problems,
+                launcher_sets_up=setup, build_ready=not problems and not setup, no_exe=no_exe)
+
+
+def launcher_sets_up(env: dict) -> list[str]:
+    """the installer modules this Python lacks: the launcher (install.bat / install.sh) sets them up in its own venv
+    before it builds, so they do not make the check NOT READY, but a build with this Python cannot run yet"""
+    return [name for name, (have, _pin) in env['modules'].items() if not have]
+
+
+def verdict(report: dict) -> tuple[str, list[str]]:
+    """the text key and its arguments of the verdict line (text output, window): NOT READY (a problem the player must
+    solve), READY AFTER SETUP (only modules the launcher sets up are missing) or READY (a build can run here now)"""
+    if not report['ready']:
+        return 'Setup.Verdict.not_ready', []
+    setup = report.get('launcher_sets_up') or []
+    if setup:
+        return 'Setup.Verdict.after_setup', [', '.join(setup)]
+    return 'Setup.Verdict.ready', []
+
+
+def proton_launch(chosen: str | None, games: list[Game], system: str | None = None) -> str | None:
+    """the Steam launch option that makes Proton load ModLoader's binkw32.dll from the game folder: shown for a
+    Steam game on Linux (the player copies it; nothing writes into Steam)"""
+    if (system or platform.system()) != 'Linux' or not chosen:
+        return None
+    game = next((g for g in games if os.path.normcase(g.path) == os.path.normcase(chosen)), None)
+    if game is not None and game.store != 'steam':
+        return None
+    return PROTON_LAUNCH_OPTION
+
+
+def _stage_findings(stages: dict, problems: list[Finding], notes: list[Finding]) -> None:
+    """problems / notes of the exe, the kit relation and the record"""
+    exe = stages.get('exe')
+    if exe and exe['kind'] == 'steamless_norealign':
+        problems.append(_finding('norealign'))
+    if exe and exe['kind'] == 'unknown':
+        notes.append(_finding('exe_unknown', exe['md5']))
+    mig = stages.get('migration')
+    way = stages.get('exe_way')
+    if mig and mig['ready'] and mig['steps']:
+        notes.append(_finding('exe_migrate', mig['source'], mig['source_stage'], mig['target_label'] or mig['target'][:8],
+                              len(mig['steps']), ', '.join(mig['steps'])))
+    elif mig and not mig['ready'] and (way is None or way['kind'] in ('source', 'gog')):
+        # "the install starts from the original exe" only when that way is there (or not known: no kit); without a way
+        # the problem exe_no_way says it, with the migration's reason in its message
+        target = mig['target_label'] or mig['target'][:8]
+        notes.append(_finding('exe_migrate_no', mig['source'], mig['source_stage'], target, mig['reason'],
+                              parts=[mig['source'], mig['source_stage'], target, migration_reason_part(mig)]))
+    kit = stages.get('kit')
+    if kit and kit.get('relation') == 'newer':         # install_dlc.py refuses it (or would step the exe back)
+        problems.append(_finding('exe_newer', exe['stage'], kit['exe_stage']))
+    record = stages.get('record')
+    if record and (record.get('missing') or record.get('changed')):
+        problems.append(_finding('record_bad', record.get('missing', 0), record.get('changed', 0)))
+
+
+def _exe_way_findings(way: dict | None, no_exe: bool, problems: list[Finding], notes: list[Finding]) -> None:
+    """no way to the kit's tru.exe: a problem (install_dlc.py stops before the build with the same message), a note
+    with --no-exe (only the DLC files are installed, tru.exe stays as it is)"""
+    if not way or way['kind'] is not None:
+        return
+    parts = [exe_message_part(way)]                    # install_dlc.py's message, translated in the text output
+    if no_exe:
+        notes.append(_finding('exe_no_way_skipped', way['problem'], parts=parts))
+    else:
+        problems.append(_finding('exe_no_way', way['problem'], parts=parts))
+
+
+def _dlc_findings(dlc: dict | None, needs: dict, problems: list[Finding], notes: list[Finding]) -> None:
+    """problems of the files the kit needs (pack10, pack11, the TU when it builds from it); notes of the optional
+    ones (a missing TU the kit's fallbacks would use, a further file with another size / md5)"""
+    if dlc is None:
+        problems.append(_finding('no_dlc'))
+        return
+    packed = dlc.get('packed') or []
+    if packed:                                         # Xenia "Install content" copies the package unextracted
+        (notes if dlc['required_ok'] else problems).append(_finding('dlc_packed', len(packed), packed[0]))
+    for name, info in dlc['files'].items():
+        state = info['state']
+        if state in ('ok', 'found'):
+            continue
+        if name == TITLE_UPDATE and state == 'missing':
+            _tu_missing(needs, problems, notes)
+        elif name in needs['required']:
+            problems.append(_finding('dlc_' + state, name))
+        elif state != 'missing':
+            notes.append(_finding('dlc_' + state, name))
+
+
+def _tu_missing(needs: dict, problems: list[Finding], notes: list[Finding]) -> None:
+    """the title update is not there: a problem when the kit builds from it, a note when only its fallbacks use it"""
+    if TITLE_UPDATE in needs['required']:
+        problems.append(_finding('tu_missing'))
+    elif TITLE_UPDATE in needs['optional']:
+        notes.append(_finding('tu_optional'))
+
+
+def _env_findings(env: dict, problems: list[Finding], notes: list[Finding], audio: bool = False) -> None:
+    """modules, ffmpeg and tkinter. Missing modules stay notes (the check also runs with a system
+    Python without modules, the launcher sets them up in its venv, and install_dlc.py stops before the build with the
+    same advice: report['launcher_sets_up']). ffmpeg without XMA is a problem when the kit converts audio (audio=True:
+    the player has to get it, no launcher does), else a note."""""
+    missing = launcher_sets_up(env)
+    if missing:
+        notes.append(_finding('modules', ', '.join(missing)))
+    way = 'ffmpeg_way_' + env.get('platform_key', tru_find.platform_key())
+    target = problems if audio else notes
+    if not env['ffmpeg']['path']:
+        target.append(_finding('no_ffmpeg'))
+        notes.append(_finding(way))
+    elif not env['ffmpeg']['xma']:
+        target.append(_finding('no_xma'))
+        notes.append(_finding(way))
+    if not env['tkinter'].startswith('yes'):
+        notes.append(_finding('no_tk'))
+
+
+# ------------------------------------------------------------------ text output
+def render(report: dict, tr: Texts) -> list[str]:
+    """the report as text lines in the language of tr"""
+    env = report['environment']
+    out = [tr.get('Setup.Heading'), '']
+    out.append(tr.get('Setup.System', '%s %s%s' % (report['platform']['system'], report['platform']['machine'],
+                                                    ', Steam Deck' if report['platform']['steam_deck'] else '')))
+    out.append(tr.get('Setup.Python', env['python'], env['executable'], tr.get('Setup.Yes' if env['venv'] else
+                                                                                'Setup.No'), yes_no_text(env['tkinter'], tr)))
+    mods = ', '.join('%s %s' % (n, have or tr.get('State.missing')) for n, (have, _pin) in env['modules'].items())
+    out.append(tr.get('Setup.Modules', mods))
+    ff = env['ffmpeg']
+    out.append(tr.get('Setup.Ffmpeg', '%s (%s), XMA %s' % (ff['path'], ff['version'][:40], tr.get(
+        'Setup.Yes' if ff['xma'] else 'Setup.No')) if ff['path'] else tr.get('State.missing')))
+    out.append('')
+    out.append(tr.get('Setup.GamesFound', len(report['games'])))
+    for game in report['games']:
+        prefix_key = 'Setup.ProtonPrefixRoot' if game.get('prefix_from') == 'steam_root' else 'Setup.ProtonPrefix'
+        extra = (tr.get(prefix_key, game['proton_prefix']) if game['proton_prefix'] else '')
+        extra += tr.get('Setup.SdCard') if game['sd_card'] else ''
+        out.append('  [%s] %s%s' % (game['store'], game['path'], extra))
+    out.append(tr.get('Setup.GameChosen', report['game'] or '-'))
+    out += _render_stages(report.get('stages'), tr)
+    out += _render_running(report, tr)
+    out += _render_dlc(report.get('dlc'), tr)
+    ext = report['extras']
+    out.append(tr.get('Setup.Extras', len(ext['available']), len(ext['installed'])))
+    for row in ext['available']:
+        out.append('  [%s] %s (%s, %s %s)' % ('x' if row['installed'] else ' ', row['title'],
+                                            category_text(row['category'], tr), tr.get('Setup.Default'),
+                                            row['default']))
+    if ext['cheats_hidden']:
+        out.append('  ' + tr.get('Setup.CheatsHidden', ext['cheats_hidden']))
+    out.append(tr.get('Setup.FreeSpace', report['free_gb']['game'], report['free_gb']['out']))
+    if report.get('proton_launch'):                    # on a line of its own, to copy into Steam
+        out += [tr.get('Setup.ProtonLaunch'), '    ' + report['proton_launch']]
+    out.append('')
+    for kind in ('problems', 'notes'):
+        if report[kind]:
+            out.append(tr.get('Setup.' + kind.capitalize()))
+            out += ['  - ' + finding_text(f, tr) for f in report[kind]]
+    key, args = verdict(report)
+    out.append(tr.get(key, *args))
+    return out
+
+
+def category_text(category: str, tr: Texts) -> str:
+    """the translated extras category (parity, qol, enhancement, cheat); other values as they are"""
+    return tr.get('ExtraCategory.' + category) if category in ('parity', 'qol', 'enhancement', 'cheat') else category
+
+
+def _render_stages(stages: dict | None, tr: Texts) -> list[str]:
+    """text lines of exe, backups, kit and record"""
+    if not stages:
+        return []
+    out: list[str] = []
+    exe = stages.get('exe')
+    if exe:
+        out.append(tr.get('Setup.Exe', exe_text(exe, tr), exe['md5']))
+    for backup in stages.get('backups', []):
+        out.append('  ' + tr.get('Setup.Backup', backup['name'], exe_text(backup, tr)))
+    if stages.get('exe_way'):
+        out.append('  ' + exe_way_text(stages['exe_way'], tr))
+    kit = stages.get('kit')
+    if kit:
+        out.append(tr.get('Setup.Kit', kit['path'], kit['build'], kit['exe_stage'] or '?'))
+        out.append('  ' + tr.get('Setup.KitRel.' + (kit['relation'] or 'unknown'), exe['stage'] if exe else '?',
+                                 kit['exe_stage'] or '?'))
+    else:
+        out.append(tr.get('Setup.NoKit'))
+    record = stages.get('record')
+    if record is None:
+        out.append(tr.get('Setup.NoRecord'))
+    else:
+        out.append(tr.get('Setup.Record', record.get('build'), record.get('files', 0), record.get('ok', 0),
+                          record.get('missing', 0), record.get('changed', 0)))
+        if not record.get('hashed', True):
+            out.append('  ' + tr.get('Setup.RecordQuick'))
+    return out
+
+
+def exe_way_text(way: dict, tr: Texts) -> str:
+    """how the install gets the kit's tru.exe, in the language of tr"""
+    kind = way['kind'] or 'none'
+    return tr.get('Setup.ExeWay.' + kind, way.get('source') or '-', len(way.get('steps') or []))
+
+
+def exe_text(exe: dict, tr: Texts) -> str:
+    """what an exe is, in the language of tr (kind, stage or label, 'not sure' for unsure list rows)"""
+    kind = tr.get('Setup.ExeKind.' + exe['kind'])
+    details = {'stage': exe['stage'], 'mask': exe['stage'], 'kit': exe['stage'], 'fork': exe['label']}
+    detail = details.get(exe['kind'], '')
+    unsure = ' (%s)' % tr.get('Setup.Unsure') if exe.get('status') == 'unsure' else ''
+    return '%s%s%s' % (kind, ' ' + detail if detail else '', unsure)
+
+
+def _render_running(report: dict, tr: Texts) -> list[str]:
+    """text lines of the running game"""
+    if not report['running']:
+        return [tr.get('Setup.NotRunning')]
+    return [tr.get('Setup.Running', p['pid'], p['path']) for p in report['running']]
+
+
+def _render_dlc(dlc: dict | None, tr: Texts) -> list[str]:
+    """text lines of the DLC files"""
+    if dlc is None:
+        return [tr.get('Setup.NoDlc')]
+    out = [tr.get('Setup.Dlc', dlc['folder'], tr.get('Setup.DlcLayout.' + dlc['layout']))]
+    for name, info in dlc['files'].items():
+        out.append('  %-17s %s%s' % (name, tr.get('Setup.DlcState.' + info['state']),
+                                     ' - ' + info['path'] if info['path'] else ''))
+    out += ['  ' + tr.get('Setup.DlcPacked', path) for path in dlc.get('packed') or []]
+    return out
+
+
+# ------------------------------------------------------------------ build for another machine
+def stage_game(game: Path, out: Path, link_mode: str = 'auto') -> list[str]:
+    """out = a folder the installer may write: small files copied, the big archives linked (read only for the
+    installer), the Steam original under another name and its Steamless output hard-linked (copied with link_mode
+    copy or across drives: steam_original_names). The game folder is never written. Returns one line per file."""
+    # A folder an earlier build-copy left (its install record or mods/) is used again: its mods/ stays, so
+    # install_dlc.py takes over every file already there with the right md5 and builds only the rest; the exe files
+    # are copied again, archives of the same size stay.
+    again = out.exists() and ((out / RECORD).is_file() or (out / 'mods').is_dir())
+    if out.exists() and any(out.iterdir()) and not again:
+        raise RuntimeError('%s is not empty: choose a new folder' % out)
+    out.mkdir(parents=True, exist_ok=True)
+    lines: list[str] = ['again: %s holds an earlier build (mods/ kept, files with the right md5 are not built again)'
+                        % out] if again else []
+    steam = steam_original_names(game)
+    for item in sorted(game.iterdir()):
+        target = out / item.name
+        if item.name in EXE_COPY_NAMES and item.is_file():
+            shutil.copy2(item, target)
+            lines.append('copy %s' % item.name)
+        elif item.name in steam:                       # read only for the installer: linked like the archives
+            if again and target.exists() and target.stat().st_size == item.stat().st_size:
+                lines.append('kept %s' % item.name)
+                continue
+            lines.append('%s %s (%s)' % (_link_or_copy(item, target, link_mode), item.name, steam[item.name]))
+        elif GAME_ARCHIVES.match(item.name) and item.is_file():
+            if again and target.exists() and target.stat().st_size == item.stat().st_size:
+                lines.append('kept %s' % item.name)
+                continue
+            lines.append('%s %s' % (_link(item, target, link_mode), item.name))
+    return lines
+
+
+def steam_original_names(game: Path) -> dict[str, str]:
+    """the Steam original under another name than the EXE_COPY_NAMES (by md5, install_dlc.steam_originals: the
+    notebook keeps it as tru_steam_b36da327.exe next to a port exe) and the Steamless output written next to it
+    (<name>.unpacked.exe): name -> what it is. build-copy stages them too, so install_dlc.py finds the same way (and
+    gives the same message) in the staged folder as in the game folder"""
+    found: dict[str, str] = {}
+    for path in _installer().steam_originals(str(game)):
+        name = os.path.basename(path)
+        if name in EXE_COPY_NAMES:
+            continue
+        found[name] = 'Steam original by md5'
+        unpacked = os.path.splitext(name)[0] + '.unpacked.exe'
+        if (game / unpacked).is_file() and unpacked not in EXE_COPY_NAMES:
+            found[unpacked] = 'its Steamless output'
+    return found
+
+
+def staged_exe_names(game: Path) -> set[str]:
+    """the exe files stage_game puts into the out folder: the EXE_COPY_NAMES there and the Steam original under
+    another name with its Steamless output"""
+    copied = {item.name for item in game.iterdir() if item.name in EXE_COPY_NAMES and item.is_file()}
+    return copied | set(steam_original_names(game))
+
+
+def _link_or_copy(src: Path, dst: Path, mode: str) -> str:
+    """a hard link like the archives (a copy with --link-mode copy or when no hard link is possible, e.g. another
+    drive); returns how. An existing dst (an earlier build-copy folder) is replaced by a rename, never written
+    through: it may be a hard link to the game folder's file"""
+    new = dst.with_name(dst.name + '.trudlc_new')
+    if new.exists():                                   # left by a stopped run: only this name goes, not its target
+        new.unlink()
+    how = 'copy'
+    if mode != 'copy':
+        try:
+            os.link(src, new)
+            how = 'hardlink'
+        except OSError:
+            pass
+    if how == 'copy':
+        shutil.copy2(src, new)
+    os.replace(new, dst)
+    return how
+
+
+def _link(src: Path, dst: Path, mode: str) -> str:
+    """link (or copy) one archive; returns how"""
+    order = {'auto': ('hardlink', 'symlink'), 'hardlink': ('hardlink',), 'symlink': ('symlink',),
+             'copy': ('copy',)}[mode]
+    for how in order:
+        try:
+            if how == 'hardlink':
+                os.link(src, dst)
+            elif how == 'symlink':
+                os.symlink(src, dst)
+            else:
+                shutil.copy2(src, dst)
+            return how
+        except OSError:
+            continue
+    raise RuntimeError('%s: no link possible (other drive, no symlink right): use --link-mode copy' % src.name)
+
+
+def _snapshot(game: Path) -> dict[str, tuple[int, int]]:
+    """size and modification time of every file in the game folder (proof that the build left it alone)"""
+    out: dict[str, tuple[int, int]] = {}
+    for item in game.iterdir():
+        if item.is_file():
+            info = item.stat()
+            out[item.name] = (info.st_size, info.st_mtime_ns)
+    return out
+
+
+def run_child(command: list[str]) -> int:
+    """a child tool with its output (also its workers' and ffmpeg's) passed line by line through this process's
+    stdout, so it lands in this run's log too (run_log: the child writes no log of its own); its exit code. The child
+    should print UTF-8 (python -X utf8: -I ignores PYTHONIOENCODING)"""
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as child:
+        for raw in iter(child.stdout.readline, b''):
+            sys.stdout.write(raw.decode('utf-8', 'replace').replace('\r\n', '\n'))
+            sys.stdout.flush()
+        return child.wait()
+
+
+def build_copy_stop(game: Path, kit: Path, out: Path, more: list[str]) -> str | None:
+    """what stops the build for sure, found before anything is staged (seconds, not a whole build): a kit folder
+    without a readable manifest.json, and no way to the kit's tru.exe in the files stage_game copies (without
+    --no-exe). An out folder of an earlier build-copy may hold further exe files: there install_dlc.py decides (it
+    stops before its build as well)."""
+    try:
+        _installer().read_manifest(str(kit))
+    except SystemExit as exc:
+        return str(exc)
+    again = out.exists() and ((out / RECORD).is_file() or (out / 'mods').is_dir())
+    if '--no-exe' in more or again:
+        return None
+    way = exe_way_report(game, kit, more, only=staged_exe_names(game))
+    if way is None or way['kind'] is not None:
+        return None
+    return ('PROBLEMS before the build (nothing was staged or built, the game folder was not changed):\n  %s\n'
+            'With --no-exe after -- only the DLC files are built (tru.exe stays as it is).' % way['problem'])
+
+
+def build_copy(game: Path, dlc: Path, kit: Path, out: Path, link_mode: str = 'auto', dry_run: bool = False,
+               more: Iterable[str] = (), installer: Path = HERE / 'install_dlc.py',
+               target_state: Path | None = None) -> int:
+    """install the port into a staging copy of the game folder (out) and list what to copy into the real one (by the
+    measured state of the target game folder when target_state is given, see copy_list)"""
+    if not tru_find.is_game(str(game)):
+        print('Not a game folder (tru.exe, bigfile.000, patch.000): %s' % game)
+        return 2
+    try:
+        target = read_target_state(target_state)
+    except (OSError, ValueError) as exc:
+        print('--target-state: %s' % exc)
+        return 2
+    before = _snapshot(game)
+    command = [sys.executable, '-u', '-I', '-X', 'utf8', str(installer), '--game', str(out), '--dlc', str(dlc),
+               '--kit', str(kit)]
+    command += list(more)
+    if dry_run:
+        print('would stage %s -> %s and run: %s' % (game, out, ' '.join(command)))
+        return 0
+    stop = build_copy_stop(game, kit, out, list(more))
+    if stop:
+        print(stop)
+        return 1
+    for line in stage_game(game, out, link_mode):
+        print('  ' + line)
+    code = run_child(command)
+    if _snapshot(game) != before:
+        print('WARNING: the game folder changed during the build (size or time of a file)')
+        return 3
+    record = read_record(out, hashed=False)
+    if code or record is None:
+        print('install_dlc.py ended with exit %d: nothing to copy' % code)
+        return code or 1
+    lines = copy_list(out, game.name, target)
+    (out / 'COPY_TO_GAME.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    print('\n'.join(lines))
+    return 0
+
+
+# the files a Steam game folder holds in Steam's own version (Steam puts them back after a library move): a build
+# copied over needs its own ones whenever the target has another md5, whatever the source folder had
+TARGET_FILES = ('tru.exe', 'binkw32.dll', 'ModLoader.asi')
+TARGET_KNOWN = {'b36da327a320eab8b5c8464b27685840': 'the Steam original', '2f912c88c18c4aa65b2153339482f320':
+                'the RAD original, not the ModLoader proxy'}
+
+
+def read_target_state(path: Path | None) -> dict | None:
+    """{relative path: md5} of the target game folder as measured there (the key "files"); None = not measured"""
+    if path is None:
+        return None
+    data = json.loads(Path(path).read_text(encoding='utf-8'))
+    files = data.get('files') if isinstance(data, dict) else None
+    if not isinstance(files, dict):
+        raise ValueError('%s: no "files" {path: md5} in it' % path)
+    return {str(k): str(v).lower() for k, v in files.items()}
+
+
+def copy_list(out: Path, game_name: str, target: dict | None = None) -> list[str]:
+    """COPY_TO_GAME.txt: mods/, the install record, the extras' files, and each of TARGET_FILES (plus what the record
+    lists outside mods/) that the target game folder does not have with the same md5 - by the target's measured state,
+    not by what the source folder had (21.12.2026: the source exe was the kit exe already, so the list named only mods/
+    and the record, while the Steam Machine had the Steam tru.exe and the RAD binkw32.dll). Not measured: all listed."""
+    raw = json.loads((out / RECORD).read_text(encoding='utf-8'))
+    files = sorted(set(raw.get('extra') or {}) | {rel for extra in (raw.get('extras') or {}).values()
+                                                  for rel in (extra.get('files') or {})})
+    files += [name for name in TARGET_FILES if (out / name).is_file() and name not in files]
+    head = ('Copy these into the game folder (%s); the old mods/ and tru.exe of the game folder are not kept by a plain'
+            ' copy, so keep your own backup first:' % game_name)
+    lines, same = [head, '  mods/', '  ' + RECORD], []
+    for rel in files:
+        if not (out / rel).is_file():
+            continue
+        md5 = md5_file(out / rel)
+        there = None if target is None else target.get(rel)
+        if target is not None and there == md5:
+            same.append(rel)
+            continue
+        lines.append('  %s%s' % (rel, _target_reason(target, there)))
+    if target is None:
+        lines.append('(the target game folder was not measured: %s listed in case it holds the Steam / RAD versions)'
+                     % ', '.join(n for n in TARGET_FILES if (out / n).is_file()))
+    elif same:
+        lines.append('(the same md5 in the target already, not listed: %s)' % ', '.join(same))
+    return lines
+
+
+def _target_reason(target: dict | None, there: str | None) -> str:
+    """why a file is listed: missing in the target, or its md5 there (named when it is a known original)"""
+    if target is None:
+        return ''
+    if there is None:
+        return '  (missing in the target)'
+    return '  (target: %s%s)' % (there[:8], ', ' + TARGET_KNOWN[there] if there in TARGET_KNOWN else '')
+
+
+# ------------------------------------------------------------------ command line
+def parser() -> argparse.ArgumentParser:
+    """the command line"""
+    ap = argparse.ArgumentParser(prog='tru_setup.py', description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--selftest', action='store_true', help='synthetic trees, no game data')
+    sub = ap.add_subparsers(dest='command')
+    for name in ('check', 'games', 'processes'):
+        cmd = sub.add_parser(name)
+        cmd.add_argument('--game')
+        cmd.add_argument('--json', action='store_true')
+        cmd.add_argument('--lang', default=None, help='en, de or it (default: the system language)')
+        if name == 'check':
+            cmd.add_argument('--dlc')
+            cmd.add_argument('--tu', help='the Xbox title update TitleUpdate.000 (or its folder) if not under --dlc')
+            cmd.add_argument('--kit')
+            cmd.add_argument('--ffmpeg')
+            cmd.add_argument('--quick', action='store_true', help='no md5 of the installed files and DLC packs')
+            cmd.add_argument('--allow-cheats', action='store_true')
+            cmd.add_argument('--no-exe', action='store_true', help='the install will run with --no-exe: no way to '
+                             'the kit\'s tru.exe needed (only the DLC files)')
+            cmd.add_argument('--out', help='write the JSON report to this file as well')
+    build = sub.add_parser('build-copy')
+    build.add_argument('--game', required=True)
+    build.add_argument('--dlc', required=True)
+    build.add_argument('--kit', required=True)
+    build.add_argument('--out', required=True)
+    build.add_argument('--link-mode', choices=('auto', 'hardlink', 'symlink', 'copy'), default='auto')
+    build.add_argument('--dry-run', action='store_true')
+    build.add_argument('--target-state', help='JSON {"files": {path: md5}} of the target game folder: COPY_TO_GAME.txt '
+                       'lists tru.exe / binkw32.dll / ModLoader.asi by it')
+    build.add_argument('more', nargs='*', help='further install_dlc.py options after --')
+    return ap
+
+
+def system_language() -> str:
+    """en / de / it from the environment (LANG, LC_ALL) or Windows' UI language"""
+    for name in ('TRU_LANG', 'LC_ALL', 'LC_MESSAGES', 'LANG'):
+        value = os.environ.get(name, '')[:2].lower()
+        if value in LANGUAGES:
+            return value
+    if os.name == 'nt':
+        import ctypes
+        lang_id = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3ff
+        return {0x07: 'de', 0x10: 'it'}.get(lang_id, 'en')
+    return 'en'
+
+
+def clean_argv(argv: list[str]) -> list[str]:
+    """Windows: "<game folder>\\" (a backslash before the closing quote) reaches Python as <game folder>" or swallows
+    the options after it. A Windows path never holds a quote: a trailing one is dropped, any other one stops with a
+    message."""
+    if os.name != 'nt':
+        return argv
+    out: list[str] = []
+    for value in argv:
+        if value.endswith('"') and value.count('"') == 1:
+            value = value[:-1]
+        if '"' in value:
+            raise SystemExit('This value holds a quote: %r\nA folder written as "...\\" (a backslash before the '
+                             'closing quote) runs into the options after it. Write the folder without the last '
+                             'backslash.' % value)
+        out.append(value)
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    """command line entry"""
+    argv = clean_argv(sys.argv[1:] if argv is None else list(argv))
+    args = parser().parse_args(argv)
+    if args.selftest:
+        import tru_setup_selftest
+        return tru_setup_selftest.run()
+    command = args.command or 'check'
+    if command == 'build-copy':
+        return build_copy(Path(args.game), Path(args.dlc), Path(args.kit), Path(args.out), args.link_mode,
+                          args.dry_run, args.more,
+                          target_state=Path(args.target_state) if args.target_state else None)
+    tr = Texts(getattr(args, 'lang', None) or system_language())
+    if command == 'games':
+        games = [asdict(g) for g in find_games()]
+        print(json.dumps(games, indent=1) if args.json else '\n'.join('[%s] %s' % (g['store'], g['path'])
+                                                                       for g in games) or tr.get('GameNone'))
+        return 0
+    if command == 'processes':
+        procs = [asdict(p) for p in list_processes(game=args.game)]
+        print(json.dumps(procs, indent=1) if args.json else '\n'.join(_render_running(dict(running=procs), tr)))
+        return 0
+    report = check(args.game, args.dlc, args.kit, not args.quick, args.allow_cheats, args.ffmpeg, tu=args.tu,
+                   no_exe=args.no_exe)
+    text = json.dumps(report, indent=1, ensure_ascii=False)
+    if args.out:
+        Path(args.out).write_text(text + '\n', encoding='utf-8')
+    print(text if args.json else '\n'.join(render(report, tr)))
+    return 0 if report['ready'] else 1
+
+
+if __name__ == '__main__':
+    import run_log
+    sys.exit(run_log.logged_main('tru_setup', main))

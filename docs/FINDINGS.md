@@ -538,13 +538,19 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   a string of the pack11 table of that language (pack11 = the title update table, all six languages equal), as it is
   or word-wrapped by `tools/locals_wrap_desc.py` (ids 456 / 457, width 50 - 52, with or without rewrap). One exception:
   id 5211 ("The Eitr Stone that Father stored down here might be ahead.", six languages, 60 - 80 bytes each), which a
-  later `tools/locals.py rule_dir` step appended; that text is only in pack1 / pack2, which the installer does not
-  read, so the patch still carries it. The layout is `locals.py write_pc` (equal strings shared) plus the appended
+  later `tools/locals.py rule_dir` step appended; that text is only in pack1 / pack2 (Xbox 1326; pack11 has it empty,
+  German / Dutch "KEIN TEXT" / "NO TEXT"), and no converted DLC DRM uses id 5211 (`tools/text_catalog.py`: no proven
+  and no candidate use). The installer reads pack1 / pack2 when the player has them (optional); without them it keeps
+  the pack11 value (`install_dlc.fallback`, the same as the Xbox with the final DLC). The layout is `locals.py write_pc` (equal strings shared) plus the appended
   strings, so `loc` rebuilds the tables from the player's files and an id / index list.
 * **Object and unit lists.** pack11's `tr8\xenon-w\objectlist.txt` / `unitlist.txt` have the size of the port's lists
   and give every DLC line; `objlist.dat` comes from pack11's in 32-bit-swapped form plus small deltas (`xraw`).
-* **Rumble library.** The DLC entry of `padshocklib.tfb` (`dlc1_adren_bridge`, 124 bytes of floats) is only in the Xbox
-  title update `padshocklib.tfb`, not in pack10 / pack11: game data the kit still carries.
+* **Rumble library.** The DLC entry of `padshocklib.tfb` (`dlc1_adren_bridge`, used by `dlc_caverns` Script 20914, the
+  adrenaline bridge) is only in the Xbox title update `padshocklib.tfb`, not in pack10 / pack11. The installer reads the
+  title update when the player has it (optional, `--xbox-tu`); without it the port's own entry is used: a copy of the
+  player's PC entry `long_vol3_bridgecollapse` under the DLC name (5 s of pulses 0.05 - 0.25 from 0.9 s, where the
+  Xbox entry is 1.5 s of 0.08 - 0.23 from the start). The table stays sorted, so the game's binary search finds every
+  name (`padshock_convert.lookup`).
 * **Wave sections.** The 11 literal bytes per Wave were the sample name `silence.wav` in the FSB4 sample header. With
   mute version 2 the FSB4 and sample header (bytes 16 - 144) is muted in the patch and written by the installer from
   its own conversion, and `swapmix` gives the 16-byte pre-header (the Xbox one 32-bit swapped) followed by those

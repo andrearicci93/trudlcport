@@ -194,7 +194,8 @@ def install_test(a, B, kit, logs):
     for p in arcs: link_or_copy(p, os.path.join(G, os.path.basename(p)))
     shutil.copy2(a.steam_exe, os.path.join(G, 'tru.exe')); shutil.copy2(a.exe_source, os.path.join(G, 'tru.exe.unpacked.exe'))
     inst = os.path.join(T, 'scripts', 'install_dlc.py')
-    run('5_install', PY + [inst, '--game', G, '--dlc', a.dlc, '--kit', kit, '--jobs', '0' if a.jobs == 'auto' else str(a.jobs)], logs)
+    run('5_install', PY + [inst, '--game', G, '--dlc', a.dlc, '--kit', kit, '--jobs', '0' if a.jobs == 'auto' else str(a.jobs)]
+        + (['--xbox-tu', a.xbox_tu] if a.xbox_tu else []), logs)
     run('5_verify', PY + [inst, '--game', G, '--verify'], logs)
     import map_sources_kit as M
     man = {f['rel']: f for f in json.load(open(os.path.join(kit, 'manifest.json')))['files']}
@@ -251,6 +252,7 @@ def main():
     ap.add_argument('--baseline', required=True); ap.add_argument('--exe', required=True); ap.add_argument('--exe-md5', required=True)
     ap.add_argument('--exe-source', default=P.EXE_SRC); ap.add_argument('--steam-exe')
     ap.add_argument('--pc', default=os.path.join(T, 'pc')); ap.add_argument('--dlc', default=C.R)
+    ap.add_argument('--xbox-tu', help='optional: the Xbox TitleUpdate.000 (or its folder), for the kit builder and the install test')
     ap.add_argument('--out'); ap.add_argument('--jobs', default='auto', help='worker processes of every parallel step, or auto (default)')
     ap.add_argument('--keep-game', action='store_true'); ap.add_argument('--no-zip', action='store_true')
     ap.add_argument('--copy-manifest', action='store_true')
@@ -277,6 +279,7 @@ def main():
         sys.exit('STOP: files without a source in the player\'s files: %s (expected only %s)' % (authored, AUTHORED))
     pk = PY + [os.path.join(HERE, 'build_patches_kit.py'), '--baseline', B, '--sources', src, '--out', kit, '--exe', a.exe,
                '--exe-md5', a.exe_md5, '--exe-source', a.exe_source, '--pc', a.pc, '--dlc', a.dlc, '--jobs', str(a.jobs)]
+    if a.xbox_tu: pk += ['--xbox-tu', a.xbox_tu]
     run('3_patches', pk, logs)
     kit_gate(kit, logs)
     aj = os.path.join(a.out, 'audit_%s.json' % build)

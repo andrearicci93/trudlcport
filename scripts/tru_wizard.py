@@ -283,7 +283,7 @@ def selftest():
         for pack, (xs, pc, d) in src.items():
             X._bigfile(os.path.join(dlc, 'Content', '534307EC', '00000002', 'A', pack), {d + '.drm': (0xffffffff, xs)})
             open(os.path.join(kit, 'patches', d + '.bsdiff'), 'wb').write(bsdiff4.diff(xs, pc))
-            files.append({'rel': 'pc-w/%s.drm' % d, 'md5': md5(pc), 'mode': 'raw', 'aux': [], 'patch': 'patches/%s.bsdiff' % d, 'dlc': d,
+            files.append({'rel': 'pc-w/%s.drm' % d, 'md5': md5(pc), 'size': len(pc), 'mode': 'raw', 'aux': [], 'patch': 'patches/%s.bsdiff' % d, 'dlc': d,
                           'source': {'kind': 'xbox', 'archive': pack, 'name': d + '.drm', 'spec': 0xffffffff, 'md5': md5(xs)}})
         open(os.path.join(kit, 'patches', 'tru.exe.bsdiff'), 'wb').write(bsdiff4.diff(exe_a, exe_b))
         json.dump({'format': 3, 'build': 'SYNTH', 'files': files,

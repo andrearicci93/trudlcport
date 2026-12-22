@@ -1,0 +1,12 @@
+{
+  "parent": "B320_loadscreen",
+  "files": 1,
+  "what": "the outfit dlc_doppel_costume_a leaves the tree: no Xbox package has that DRM (it was a clone of the DLC 2 player made for the port), so the Xbox never offers it",
+  "run": [
+    [
+      "REMOVE",
+      "dlc_doppel_costume_a.drm"
+    ]
+  ],
+  "table": "`REMOVE dlc_doppel_costume_a.drm`: the clone of the DLC 2 player leaves the tree, so the loading screen no longer offers it as an outfit (no Xbox package has the DRM; D.doppelcostume)"
+}

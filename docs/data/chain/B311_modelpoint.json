@@ -1,0 +1,9 @@
+{
+  "parent": "B307_ring",
+  "files": 9,
+  "what": "model HInfo box and target point words (35 words; the 4 water wheel words of the same rule are written by B306_leftovers)",
+  "run": [
+    ["tools/model_point_words_fix.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/model_point_words_fix.py fix`: 35 HInfo box / target point words of model DTPs (after B306_leftovers, which writes the 4 water wheel words of the same rule)"
+}

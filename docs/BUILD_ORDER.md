@@ -1,7 +1,7 @@
-# Build order (B270 -> B311)
+# Build order (from B270)
 
-How the current builds are made, step by step. The chain is data in `tools/build_chain.py` (`STEPS`): parent, exact
-commands, number of files changed. This page explains it; `docs/LINEAGE.md` covers the history up to B90.
+How the current builds are made, step by step. The chain is data, one file per step in `docs/data/chain/<build>.json`
+(read by `tools/build_chain.py`): parent, exact commands, number of files changed. This page explains it; `docs/LINEAGE.md` covers the history up to B90.
 
 ## How a build is made
 
@@ -16,16 +16,47 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
   offline (gates green); B290 was played, the changed files of B292, B295, B300 and B306 were played on their own, and
   B306 with the stage 46 exe was started and played briefly as a whole (2026-12-12). The numbers in between (B293, B294,
   B297..B299, B301..B304) are exe chain stages, which change no `mods/` file.
+- **B307_ring** is the ring rule of #93 (`tools/rule_owned.py apply`, special command `RING`): the DLC 1 grapple ring
+  materials of `dlc1_ei_grapple_wall` / `dlc1_ei_grapple_ceiling` become the PC base ring material 16637 with its
+  ShaderLibs and textures. `rule_owned.py apply` writes only below `work/rebuild` (its output guard), so the step runs it
+  in `<--repo>/work/rebuild/build_chain_B307_ring` and moves the two files into the tree; the PC base ring is read from
+  the `pcbig` source of `tools/locals.py`. B308..B310 are exe chain stages (47 padshadow, 48 hit, 49 mission).
 - **B311_modelpoint** needs B306_leftovers (#75) before it: on B289 alone it would also write the 4 water wheel words
-  that B306 writes (the same file byte for byte). B307..B310 are taken by open pull requests (#93 ring rule, #104 exe
-  stage 47 and the exe stages 48 / 49), so the number is provisional. The words were read in game in the fork's build
-  (2026-12-12); the step's output was not played as a whole.
+  that B306 writes (the same file byte for byte). Its parent is B307_ring (the two steps change different files). The
+  words were read in game in the fork's build (2026-12-12); the step's output was not played as a whole.
+- **B312_gpda** follows B311_modelpoint (number provisional; it was first written on B306 and changes none of the files
+  of B307..B311, so a data step merged before it only becomes its `parent`). It is the first step
+  that **adds** a file: `g_pda.drm`, the PDA, ported from pack11 by `tools/gpda_port.py` (the trees up to B311 have none,
+  the game loads the PC `g_pda` of `patch.000`). `tools/uidebugtext_fix.py` never plans `g_pda.drm`.
+- **B316_look** follows B312_gpda here; B313..B315 are the exe stage 50, B314_fadeslots and B315_eitr (open), so the
+  number is provisional. Its 6 files are none of B312's or B315's. With
+  B314_fadeslots it shares the same 6 DRMs: it accepts the materials on 405 or on B314's copy 3606 and writes the same
+  libraries either way, so the two can be merged in any order (then only the parent changes). On these 6 files B295 ..
+  B311 change only the two doppelganger files (B300 jump flags); checked offline on the B289 kit and on those files at
+  B311 state (no B311 baseline here); not played.
+- **B315_eitr** follows B316_look (different files) and changes one file (`co_dlc2_goo.drm`) that no other step touches
+  except the fade-slot step (B314, provisional): it accepts the refraction materials on 163 or on that step's copy 3603
+  and writes the same libs after it (tested). B313 / B314 are the exe stage 50 and the fade slots, so the number is
+  provisional. Checked offline (VM, lint, D3DX9, slot and form gates); the step's output was not played.
+- **B319_camdtp** follows B315_eitr (different file; number provisional, B317 / B318 are the exe stages 51 / 52) appends the title
+  update's camera settings of the doppelganger (DTP 21237 / 21238) and their records (DTP 22194) to `generalbank.drm`
+  (`tools/generalbank_tu_data_fix.py fix --rules camera`; the rule is not in the default set, so the B284 step is
+  unchanged). Nothing in the exe reads them before chain stage 52 `veincam`. Not replayed here (no B311 baseline on this
+  PC): the rule ran on the B281 tree (3 sections appended, every other section byte-equal, re-scan 0) and its sections
+  are byte-equal to those of the fork's installed generalbank.
+- **B320_loadscreen** follows B319_camdtp (same file `generalbank.drm`, other sections; number provisional) ports the
+  title update's loading-screen script 6 into the tree's generalbank (8:6 replaced, 8:20082 added) and adds the two DLC
+  loading backgrounds (`image/loading_bg_dlc1.raw` / `_dlc2.raw` and their `_004` copies, new in the tree). Step 1 of
+  `tools/generalbank_s6_port.py` runs the converter on the TU generalbank (generic store, minutes, about 16 GB of
+  memory). Not replayed here (no B319 baseline on this PC): the step's commands ran on a B319-state generalbank, see the
+  pull request for the numbers.
 - The exe is built separately by its own chain (`work/ws/exe_chain`, `docs/EXE_PATCHES.md`); B271..B289 change only `mods/`.
   The B288 kit uses the B274 exe (stage 36 `tu616`, `eee91f78`), the B289 kit the B289 exe (stage 37 `tu77bd80`, `746e02d9`),
   the RC1 test build (B306) the B304 exe (stage 46 `climb`, `ff579bbe`).
 
 ## The chain
 
+<!-- chain table: generated by tools/build_chain.py list --write-doc from docs/data/chain/; do not edit by hand -->
 | # | Build | Parent | Files | Step |
 |---|---|---|---|---|
 | 1 | B271_cmp2c | B270_acqua | 55 | pixel shaders with 2 different constant registers in one instruction -> `mov` to a free temporary (`tools/win_diag/fix_ps.py`) |
@@ -54,9 +85,21 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 24 | B300_jumpflags | B296 | 2 | `tools/jump_flags_fix.py fix`: 34 jump record flag words `+0x2c` in `doppelganger_casual` and `dlc_doppel_costume_a` (D.jumpflags, #68) |
 | 25 | B305_symplace | B300 | 12 | `tools/symbol_placeholder_fix.py fix`: 24 Symbol words (placeholders 42047 / 42048 -> 2108 / 2109) in the DLC 1 copies of script 72 (D.symplace) |
 | 26 | B306_leftovers | B305 | 3 | `tools/model_reclist_stride_fix.py fix` (`dlc_fx_bloom` record list 0x24 -> 0x28), `tools/record_index_word_fix.py fix` (4 water wheel index words), `tools/soundplex_sequence_fix.py fix` (2 crushers Sequence words) |
-| 27 | B311_modelpoint | B306 | 9 | `tools/model_point_words_fix.py fix`: 35 HInfo box / target point words of model DTPs (after B306_leftovers, which writes the 4 water wheel words of the same rule) |
+| 27 | B307_ring | B306 | 2 | `RING` = `tools/rule_owned.py apply`: DLC 1 grapple ring materials 21164 / 21093 (`dlc1_ei_grapple_wall`) and 20345 / 20344 (`dlc1_ei_grapple_ceiling`) = the PC base ring material 16637 with its ShaderLibs 1704-1707 and textures (D.owned.ring, #93) |
+| 28 | B311_modelpoint | B307 | 9 | `tools/model_point_words_fix.py fix`: 35 HInfo box / target point words of model DTPs (after B306_leftovers, which writes the 4 water wheel words of the same rule) |
+| 29 | B312_gpda | B311 | 1 (new) | step `GPDA`: pack11 `g_pda.drm` converted (`work/ws/pack_priority/conv.py 11`), `tools/ui_init_fix.py fix`, `tools/gpda_port.py build` (30 gate lines, exit 1 = nothing written), all three with the pinned Symbol map (`docs/data/symbol_base_gpda.json` + `docs/data/symbol_twins.json`) (D.gpda) |
+| 30 | B316_look | B312 | 6 | `tools/look_material_fix.py fix`: the full-screen look materials 24958 / 24356 of the DLC 2 doppelganger and thralls translated from the Xbox (new PS libraries 3610 / 3611, VS 3612 = 406 + vertex colour, 7 Xbox params of 24958) instead of the stand-in 405 (D.look; the black DLC 2 end scene flashback) |
+| 31 | B315_eitr | B316 | 1 | `tools/eitr_shader_fix.py fix`: `co_dlc2_goo` Eitr surface 26298 and refraction 26639 / 26640 drawn with pixel shaders translated from the Xbox ones (2712 -> 3432, 2375 -> 3431) instead of the PC surrogates 1594 / 163 (D.eitr) |
+| 32 | B319_camdtp | B315 | 1 | `tools/generalbank_tu_data_fix.py fix --rules camera`: generalbank DTP 21237 / 21238 / 22194 (the TU camera settings of the doppelganger and their records) appended (D.gbtu.camera); read by exe chain stage 52 `veincam` |
+| 33 | B320_loadscreen | B319 | 5 (new) | `tools/generalbank_s6_port.py --rows 5` (pinned Symbol map `docs/data/symbol_base_gpda.json` + twins, and `docs/data/generalbank_s6_symbols.json`): TU generalbank script 6 converted and ported into the tree's generalbank (8:6 replaced, 8:20082 added; 5 checked words, start-list count 193), `tools/script_count_gate.py` against the TU, `tools/loadscreen_images.py`: `image/loading_bg_dlc1.raw` / `_dlc2.raw` from pack11 + `_004` copies (D.loadscreen) |
+| 34 | B321_nodoppel | B320 | 1 | `REMOVE dlc_doppel_costume_a.drm`: the clone of the DLC 2 player leaves the tree, so the loading screen no longer offers it as an outfit (no Xbox package has the DRM; D.doppelcostume) |
+| 35 | B322_pointer | B321 | 1 | `tools/script_mark_call.py fix`: generalbank script 6 shows the mouse pointer when the outfit menu opens and hides it at the fade-out again, as the PC script did before B320 (two calls in place of two pairs of line markers; D.pointer) |
+<!-- end of the generated chain table -->
 
-`python -I tools/build_chain.py list` prints the same with the exact commands.
+The table is generated from the step files: `python -I tools/build_chain.py list --write-doc` writes it, `list
+--check-doc` exits 1 if it differs, `list` prints the same with the exact commands. A new step adds its own
+`docs/data/chain/<build>.json` (keys in the docstring of `tools/build_chain.py`); its "parent" is the step it was built
+on, so two open steps on the same parent are resolved by changing one `parent` line when the second one is merged.
 
 ## Checking and replaying
 
@@ -79,6 +122,7 @@ Replay results (offline, Windows 11, 2026-12-08, tools of `main` at #43 with pat
 | B289_uidebug (from B288; tools of `main` at #49) | 488 files = B289 |
 | B290_texcount (from B289; tools of `main` at #54 + this step) | 488 files = B290 |
 | B291_uitextid (from B290; tools of #55 + this step, 2026-12-10) | 488 files = B291 |
+| B307_ring (stand-in parent: the B289 kit's 289 files; expected = the kit with the two files of a direct `rule_owned.py apply` of 2026-12-12; replay 2026-12-13 on Windows 10, tools of `main` at #109 + this step) | 289 files = expected; `rule_owned.py check` FAIL before, PASS after |
 | sanity: B275 with a step that does nothing | 1 file differs (`dlc2_machine_room.drm`), exit 1 |
 
 ## Hand-made files

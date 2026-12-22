@@ -1,0 +1,9 @@
+{
+  "parent": "B276_scriptclash",
+  "files": 22,
+  "what": "42 words from the community fork's rules",
+  "run": [
+    ["work/ws/b277_lukas/b277_fix.py", "--src", "{parent}", "--out", "{o}"]
+  ],
+  "table": "42 words from the community fork's rules (`work/ws/b277_lukas/b277_fix.py`)"
+}

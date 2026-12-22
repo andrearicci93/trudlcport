@@ -7,7 +7,7 @@ Project: PC port of the Xbox 360 DLC of *Tomb Raider: Underworld* (DLC1 "Beneath
 2. `docs/STATUS.md`: what works, what is open, where we stopped. Check it before starting: your topic may already be partly done or a known dead end.
 3. `docs/AGENT_GUIDE.md`: full agent brief (ground rules, tasks A–E, entry-point scripts).
 4. `docs/DEVELOPMENT.md`, `docs/PIPELINE.md`, `docs/FINDINGS.md`, `docs/INVESTIGATION.md`: repository map, build pipeline, verified engine/format knowledge, open questions.
-5. `CHANGELOG.md`: what each build changed. Add an entry for every change that ends up in a build.
+5. `CHANGELOG.md`: what each build changed. Add an entry for every change that ends up in a build, as a fragment in `changelog.d/` (see "Build chain and changelog").
 
 ## Hard rules
 - **Never commit game data**: no DRM/CDRM, bigfiles, `.exe`, `.mul`, Xbox files, converted `mods/` trees, decompiler output, dumps. `.gitignore` blocks the common extensions; do not work around it. Binary patch kits are published only as release assets by the owner.
@@ -37,6 +37,12 @@ Say exactly what was verified **in game**, what only **offline**, and what is a 
 4. Save findings next to the code: a short note in `docs/FINDINGS.md` (verified facts) or `docs/INVESTIGATION.md` (open questions), plus the script that reproduces them in `tools/` or `work/ws/`. Put raw outputs that are large or derived from game data outside the repo.
 5. Keep commits small and focused; do not reformat unrelated files.
 6. Before a PR that adds or changes Python tools, run `python -I tools/import_audit.py` on the checkout you push: every import, also inside functions, must resolve (exit 0). A test run that reuses cached inputs does not reach every import. A helper that comes with a later PR is loaded through `_require()` (clear message, listed as OPTIONAL).
+7. New tools read machine paths (game, Xbox files, kit, output) through `tools/settings.py`, never written into the source; `python -I tools/path_audit.py check` must stay at exit 0 (see `docs/DEVELOPMENT.md`, "Paths").
+
+### Build chain and changelog
+- Do not edit `CHANGELOG.md` or the table in `docs/BUILD_ORDER.md` directly; add `changelog.d/<build>.md` and `docs/data/chain/<build>.json` (the table is written by `tools/build_chain.py list --write-doc`, the fragments are folded by `tools/changelog_assemble.py`).
+- Name the parent step you built on; if it is not merged yet, write "after #n".
+- Exe stages: build on the newest stage, take the next free mask bit, write "after #n".
 
 ## Which project does a change belong to?
 

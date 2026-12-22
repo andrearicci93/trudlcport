@@ -1722,7 +1722,9 @@
    "status": "tested in game 2026-12-01 (A/B)",
    "stage_evidence": "-",
    "requires": [],
-   "conflicts": [],
+   "conflicts": [
+    "ours.veincam"
+   ],
    "sites": [
     {
      "va": "0x5e7e4a",
@@ -2306,6 +2308,411 @@
    ],
    "needed_for": "DLC 2",
    "needed_for_evidence": "the TU starts dlc_level2..6_start from the game without the outfit / weapon selection and with the new-game block (MainTracker_UILoadLevel(&name, sel, 0, 1) at 0x8247f510, sel from five byte compares against 0x820760f8); retail 0x824798a8 and PC 0x77e8c0 always call (&name, 1, 0, 0): the outfit screen appears and the chosen costume of the session (e.g. a DLC 1 outfit) is kept, so DLC 2 started from DLC 1 loads Lara instead of the doppelganger (fork log 2026-11-10 21:12); the TU also clears the render hold 0x829bffd8 after the case (stb at 0x8247f57c), retail / PC do not"
+  },
+  {
+   "id": "ours.continue",
+   "order": 68,
+   "title": "\"Continue\" after the DLC credits: the checkpoint of an end scene does not become the save snapshot, in the section .tucmb of ours.combat (code 0x1243c60, 137 B, behind the code of ours.mission; unit names 0x1243110 / 0x1243130; diagnostics cells 0x1243098 count / 0x124309c last id at run time; mask 0x1243000 default 0x1ffffc -> 0x7ffffc, bits 21 / 22 tested in byte 0x1243002): site 0x6a1e0b (call 0x698150 right before push 0; call SAVE_SaveGame 0x5570f0 in the checkpoint handler 0x6a1a70) -> the moved call, then the record the handler has just written (tracker [0xfadb58] +0x648 unit / +0x6c8 id): bit21 unit dlc2_treasure_room_cine (12163 / 12164), bit22 unit dlc_treasureroom with id 9459 -> the return slot becomes SAVE_SaveGame's argument and the cave jumps to 0x6a1e17 (no snapshot copy); the call 0x6a1e12 stays byte-equal; rewrites the section of ours.combat, ours.state1004, ours.combat2, ours.difmedium, ours.death, ours.melee, ours.hit, ours.mission (takes_over)",
+   "origin": "PC fix (no TU code at this site; same outcome as the TU's Continue filter for the end scenes)",
+   "stage": "continue (stage 50, B313, number provisional)",
+   "fixed_since": "-",
+   "aliases": "work/ws/stage_continue/patch_continue.py",
+   "known_since": "2026-12-02 (Continue after the DLC 2 credits restores the end-scene snapshot 12164; the TU skips saves with the DLC mark +0x1a4); 2026-12-03 the same for the DLC 1 end record 9459; exe bytes 2026-12-13",
+   "where": "upstream chain stage 50 continue (on stage 49 mission)",
+   "in_game": "not played. Seen in game without plugins on stage 49 (817b2ddc) 2026-12-13: after the DLC 2 end scene and the full credits, Continue loaded the scene set dlc2_treasure_room_cine (base game loading picture first). The same rule as a run-time plugin in the fork (skip SAVE_SaveGame(0) at 0x6a1e12 for these records) logged its skip live: 9459 on 2026-12-03 (the DLC 1 autosave stayed on dlc_dungeon 10659), 12164 on 2026-12-13 (no crash, credits and main menu reached). Offline on stage 50 (31e73fc7): check_continue.py 32 / 32 (capstone; every changed byte in a declared range, 160 bytes), emu_continue.py 1731 / 1731 (unicorn: 0x6a1e0b .. 0x6a1e1e on stage 49 and 50, 18 records, 16 masks; on stage 49 as NEW 65 FAIL = the gate bites), emu_mission.py 233 / 233 (IN = stage 48), check_k2fix.py 10 / 10, emu_fin1008.py 18 / 18; the script run twice gives the same md5 and refuses its own output",
+   "status": "offline / to test (exe)",
+   "stage_evidence": "VA named in CATENA.md / chain.py stage",
+   "requires": [
+    "ours.combat",
+    "ours.state1004",
+    "ours.combat2",
+    "ours.difmedium",
+    "ours.death",
+    "ours.melee",
+    "ours.hit",
+    "ours.mission"
+   ],
+   "conflicts": [],
+   "takes_over": [
+    "ours.combat",
+    "ours.state1004",
+    "ours.combat2",
+    "ours.difmedium",
+    "ours.death",
+    "ours.melee",
+    "ours.hit",
+    "ours.mission"
+   ],
+   "sites": [
+    {
+     "va": "0x6a1e0b",
+     "len": 5,
+     "file_off": "0x2a1e0b",
+     "orig": "e84063ffff",
+     "patched": "e8501eba00"
+    },
+    {
+     "va": "0x1243000",
+     "len": 4096,
+     "file_off": "0x62d000",
+     "kind": "section",
+     "patched_md5": "d63aef7755d24a096db0cc6a5721149e"
+    }
+   ],
+   "needed_for": "DLCs",
+   "needed_for_evidence": "the last scene of DLC 2 (dlc2_treasure_room_cine) and of DLC 1 (dlc_treasureroom, record 9459) sets a checkpoint on its own cinematic_object; SAVE_SaveGame(0) at 0x6a1e12 copies it into the snapshot, and the PC's Continue (0x78b217) restores the snapshot: Lara starts at the scene origin (DLC 2: the scene stage, no floor; DLC 1: in the air, black picture). Static: nothing the game needs reads the snapshot between that checkpoint and the main menu (SAVE_RestoreGame 0x557130: 7 callers, none in the credits / menu path). The TU's Continue 0x824916b8 skips every save with the DLC mark +0x1a4 (filter 0x82478ac0) and loads the base game; the PC has no mark"
+  },
+  {
+   "id": "ours.threadcap",
+   "order": 69,
+   "title": "Start-up on PCs with more than 31 logical CPUs: the CPU count 0x4a21d0 sees at most 8 CPUs there, in the section .tucmb of ours.combat (code 0x1243cf0, 148 B, behind the code of ours.continue; diagnostics cells 0x1243104 count / 0x1243108 process mask before / 0x124310c system mask before at run time; mask 0x1243000 default 0x7ffffc -> 0xfffffc, bit 23 tested in byte 0x1243002): site 0x4a2238 (call [0x83e0a8] GetProcessAffinityMask, 6 B) -> call 0x1243cf0; nop: the real call through the same import slot, then, when it succeeded and a mask has bit 31 set, each such mask keeps its lowest 8 set bits of bits 0..30; at most 31 CPUs, a failed call or bit 23 clear: unchanged; rewrites the section of ours.combat, ours.state1004, ours.combat2, ours.difmedium, ours.death, ours.melee, ours.hit, ours.mission, ours.continue (takes_over)",
+   "origin": "PC fix (the PC's own CPU count; the Xbox has no such code)",
+   "stage": "threadcap (stage 51, B317, number provisional)",
+   "fixed_since": "-",
+   "aliases": "work/ws/stage_threadcap/patch_threadcap.py",
+   "known_since": "2026-11-08 (start-up crash 0xc0000409 on a 36-thread PC, loop 0x4a2270 / step 0x4a2455 shl modulo 32, write 0x4a235d past a 256-byte stack array; run-time cap in the fork: 8 / 16 / 24 CPUs start and load, 25+ hang at the first load); exe bytes 2026-12-13",
+   "where": "upstream chain stage 51 threadcap (on stage 50 continue)",
+   "in_game": "not played. The fault seen again 2026-12-13 18:42 on stage 49 without plugins on a PC with 36 logical CPUs (crash dumps at tru+0xa235d). The same cap as a run-time plugin in the fork (masks & 0xff at the same call, only when the system mask has a bit at or above the cap) started and played on that PC since 2026-11-08. Offline on stage 51 (6751d4f8): check_threadcap.py 34 / 34 (capstone; every changed byte in a declared range, 138 bytes), emu_threadcap.py 1299 / 1299 (unicorn: the site and the whole CPU count 0x4a21d0 on stage 50 and 51, 17 mask cases, 8 .tucmb masks; stage 50 overruns with bit 31 set, stage 51 returns after 8 CPUs; on stage 50 as NEW 129 FAIL = the gate bites), emu_mission.py 233 / 233 (IN = stage 48), check_k2fix.py 10 / 10, emu_fin1008.py 18 / 18; the script run twice gives the same md5 and refuses its own output",
+   "status": "offline / to test (exe)",
+   "stage_evidence": "VA named in CATENA.md / chain.py stage",
+   "requires": [
+    "ours.combat",
+    "ours.state1004",
+    "ours.combat2",
+    "ours.difmedium",
+    "ours.death",
+    "ours.melee",
+    "ours.hit",
+    "ours.mission",
+    "ours.continue"
+   ],
+   "conflicts": [],
+   "takes_over": [
+    "ours.combat",
+    "ours.state1004",
+    "ours.combat2",
+    "ours.difmedium",
+    "ours.death",
+    "ours.melee",
+    "ours.hit",
+    "ours.mission",
+    "ours.continue"
+   ],
+   "sites": [
+    {
+     "va": "0x4a2238",
+     "len": 6,
+     "file_off": "0xa2238",
+     "orig": "ff15a8e08300",
+     "patched": "e8b31ada0090"
+    },
+    {
+     "va": "0x1243000",
+     "len": 4096,
+     "file_off": "0x62d000",
+     "kind": "section",
+     "patched_md5": "f35e317a13dd780e0e66bf7ff47f362a"
+    }
+   ],
+   "needed_for": "base game",
+   "needed_for_evidence": "WinMain 0x479c80 calls the CPU count 0x4a21d0 once (0x47a0bb -> 0x4a28e0 -> 0x4a2904) before anything else is loaded; with equal masks it walks mask = 1 << i while mask <= the system mask, the step 0x4a2455 shifts modulo 32, so with bit 31 set (a 32-bit process on a PC with 32 or more logical CPUs sees 0xffffffff) the loop does not end and 0x4a235d writes past a 256-byte stack array: the game does not start at all on such a PC without start /affinity"
+  },
+  {
+   "id": "ours.veincam",
+   "order": 70,
+   "title": "Camera of the title update on the DLC 2 rock veins, in the section .tucmb of ours.combat (code 0x1243d90, 228 B, behind the code of ours.threadcap; diagnostics cells 0x1243ff0 mode-61 count / 0x1243ff4 left at 1 without DTP 21237 / 0x1243ff8 fallbacks answered with 21237 / 0x1243ffc with 21238 at run time; mask 0x1243000 default 0xfffffc -> 0x3fffffc, bits 24 / 25 tested in byte 0x1243003): bit24 site 0x5e7e4a (cmp eax, 6; je 0x5e7e54 in the box class 0x5e7db0, 5 B) -> jmp 0x1243d90: markup type 22 -> camera mode 0x3d = 61 as the TU 0x822ac0c8 when DTP 21237 is loaded, else 1 as before; bit25 the 34 camera settings fallback blocks (call 0x5d4080; mov eax, [eax+0x144|0x148]; push eax; call 0x54df80; add esp, 4; 28 x +0x144 in 0x5f9a6c .. 0x6026b6, 6 x +0x148 in 0x602b5c .. 0x604d5d) -> call 0x1243dda | 0x1243e27; jmp short; 13 nop: while the doppelganger byte [[0xfadb58]+0x1244] is set and DTP 21237 / 21238 is loaded the lookup of that id, as the TU 0x822bc198 / 0x822c61d8, else the block's own two calls; without the three TU DTPs in generalbank.drm both parts leave the exe as stage 51; rewrites the section of ours.combat, ours.state1004, ours.combat2, ours.difmedium, ours.death, ours.melee, ours.hit, ours.mission, ours.continue, ours.threadcap (takes_over); the 5-byte site is the first instruction of the 16-byte in-place variant ours.tu5e7db0 (conflicts)",
+   "origin": "TU (translation of 0x822ac0c8 type 22 and of the doppelganger branch of 0x822bc198 / 0x822c61d8)",
+   "stage": "veincam (stage 52, B318, number provisional)",
+   "fixed_since": "-",
+   "aliases": "work/ws/stage_veincam/patch_veincam.py",
+   "known_since": "2026-11-11 (TU camera settings DTP 21237 / 21238 / 22194, per-mode table: 21237 lists modes 60..63, PC DTP 20 none); 2026-11-30 (type 22 -> 0x3d); exe bytes 2026-12-13",
+   "where": "upstream chain stage 52 veincam (on stage 51 threadcap)",
+   "in_game": "not played. The same two parts ran in the fork: the in-place variant ours.tu5e7db0 in game 2026-12-01 A/B (hanging on the vein: camera mode 61, without it 1), the fallback choice as a run-time plugin with the three DTPs loaded (2026-12-06, the TU records used). Offline on stage 52 (c2b13f5f): check_veincam.py 37 / 37 (capstone; every changed byte in a declared range, 856 bytes; no branch of 0x5e0000 .. 0x606000 into a replaced range), emu_veincam.py 4752 / 4752 (unicorn: the 34 blocks x 8 masks x 3 tracker states x 5 table states and the class tail x 42 classes x 8 masks x 2 table states on stage 51 and 52; on stage 51 as NEW 416 FAIL = the gate bites), emu_mission.py 233 / 233 (IN = stage 48), check_k2fix.py 10 / 10, emu_fin1008.py 18 / 18; the script run twice gives the same md5 and refuses its own output",
+   "status": "offline / to test (exe)",
+   "stage_evidence": "VA named in CATENA.md / chain.py stage",
+   "requires": [
+    "ours.combat",
+    "ours.state1004",
+    "ours.combat2",
+    "ours.difmedium",
+    "ours.death",
+    "ours.melee",
+    "ours.hit",
+    "ours.mission",
+    "ours.continue",
+    "ours.threadcap"
+   ],
+   "conflicts": [
+    "ours.tu5e7db0"
+   ],
+   "takes_over": [
+    "ours.combat",
+    "ours.state1004",
+    "ours.combat2",
+    "ours.difmedium",
+    "ours.death",
+    "ours.melee",
+    "ours.hit",
+    "ours.mission",
+    "ours.continue",
+    "ours.threadcap"
+   ],
+   "sites": [
+    {
+     "va": "0x5e7e4a",
+     "len": 5,
+     "file_off": "0x1e7e4a",
+     "orig": "83f8067405",
+     "patched": "e941bfc500"
+    },
+    {
+     "va": "0x5f9a6c",
+     "len": 20,
+     "file_off": "0x1f9a6c",
+     "orig": "e80fa6fdff8b804401000050e80345f5ff83c404",
+     "patched": "e869a3c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5f9b5c",
+     "len": 20,
+     "file_off": "0x1f9b5c",
+     "orig": "e81fa5fdff8b804401000050e81344f5ff83c404",
+     "patched": "e879a2c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5f9f56",
+     "len": 20,
+     "file_off": "0x1f9f56",
+     "orig": "e825a1fdff8b804401000050e81940f5ff83c404",
+     "patched": "e87f9ec400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5fa09c",
+     "len": 20,
+     "file_off": "0x1fa09c",
+     "orig": "e8df9ffdff8b804401000050e8d33ef5ff83c404",
+     "patched": "e8399dc400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5faaec",
+     "len": 20,
+     "file_off": "0x1faaec",
+     "orig": "e88f95fdff8b804401000050e88334f5ff83c404",
+     "patched": "e8e992c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5fac1d",
+     "len": 20,
+     "file_off": "0x1fac1d",
+     "orig": "e85e94fdff8b804401000050e85233f5ff83c404",
+     "patched": "e8b891c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5fc886",
+     "len": 20,
+     "file_off": "0x1fc886",
+     "orig": "e8f577fdff8b804401000050e8e916f5ff83c404",
+     "patched": "e84f75c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5fcaa1",
+     "len": 20,
+     "file_off": "0x1fcaa1",
+     "orig": "e8da75fdff8b804401000050e8ce14f5ff83c404",
+     "patched": "e83473c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5fcd9c",
+     "len": 20,
+     "file_off": "0x1fcd9c",
+     "orig": "e8df72fdff8b804401000050e8d311f5ff83c404",
+     "patched": "e83970c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5fd99d",
+     "len": 20,
+     "file_off": "0x1fd99d",
+     "orig": "e8de66fdff8b804401000050e8d205f5ff83c404",
+     "patched": "e83864c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5fdd6b",
+     "len": 20,
+     "file_off": "0x1fdd6b",
+     "orig": "e81063fdff8b804401000050e80402f5ff83c404",
+     "patched": "e86a60c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5fde0b",
+     "len": 20,
+     "file_off": "0x1fde0b",
+     "orig": "e87062fdff8b804401000050e86401f5ff83c404",
+     "patched": "e8ca5fc400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5fdef0",
+     "len": 20,
+     "file_off": "0x1fdef0",
+     "orig": "e88b61fdff8b804401000050e87f00f5ff83c404",
+     "patched": "e8e55ec400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5fe2f6",
+     "len": 20,
+     "file_off": "0x1fe2f6",
+     "orig": "e8855dfdff8b804401000050e879fcf4ff83c404",
+     "patched": "e8df5ac400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5fe94c",
+     "len": 20,
+     "file_off": "0x1fe94c",
+     "orig": "e82f57fdff8b804401000050e823f6f4ff83c404",
+     "patched": "e88954c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5fea3c",
+     "len": 20,
+     "file_off": "0x1fea3c",
+     "orig": "e83f56fdff8b804401000050e833f5f4ff83c404",
+     "patched": "e89953c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5fee36",
+     "len": 20,
+     "file_off": "0x1fee36",
+     "orig": "e84552fdff8b804401000050e839f1f4ff83c404",
+     "patched": "e89f4fc400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5fef7c",
+     "len": 20,
+     "file_off": "0x1fef7c",
+     "orig": "e8ff50fdff8b804401000050e8f3eff4ff83c404",
+     "patched": "e8594ec400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5ff81c",
+     "len": 20,
+     "file_off": "0x1ff81c",
+     "orig": "e85f48fdff8b804401000050e853e7f4ff83c404",
+     "patched": "e8b945c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x5ff94d",
+     "len": 20,
+     "file_off": "0x1ff94d",
+     "orig": "e82e47fdff8b804401000050e822e6f4ff83c404",
+     "patched": "e88844c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x600c36",
+     "len": 20,
+     "file_off": "0x200c36",
+     "orig": "e84534fdff8b804401000050e839d3f4ff83c404",
+     "patched": "e89f31c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x600e61",
+     "len": 20,
+     "file_off": "0x200e61",
+     "orig": "e81a32fdff8b804401000050e80ed1f4ff83c404",
+     "patched": "e8742fc400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x60115c",
+     "len": 20,
+     "file_off": "0x20115c",
+     "orig": "e81f2ffdff8b804401000050e813cef4ff83c404",
+     "patched": "e8792cc400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x601d5d",
+     "len": 20,
+     "file_off": "0x201d5d",
+     "orig": "e81e23fdff8b804401000050e812c2f4ff83c404",
+     "patched": "e87820c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x60212b",
+     "len": 20,
+     "file_off": "0x20212b",
+     "orig": "e8501ffdff8b804401000050e844bef4ff83c404",
+     "patched": "e8aa1cc400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x6021cb",
+     "len": 20,
+     "file_off": "0x2021cb",
+     "orig": "e8b01efdff8b804401000050e8a4bdf4ff83c404",
+     "patched": "e80a1cc400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x6022b0",
+     "len": 20,
+     "file_off": "0x2022b0",
+     "orig": "e8cb1dfdff8b804401000050e8bfbcf4ff83c404",
+     "patched": "e8251bc400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x6026b6",
+     "len": 20,
+     "file_off": "0x2026b6",
+     "orig": "e8c519fdff8b804401000050e8b9b8f4ff83c404",
+     "patched": "e81f17c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x602b5c",
+     "len": 20,
+     "file_off": "0x202b5c",
+     "orig": "e81f15fdff8b804801000050e813b4f4ff83c404",
+     "patched": "e8c612c400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x602f41",
+     "len": 20,
+     "file_off": "0x202f41",
+     "orig": "e83a11fdff8b804801000050e82eb0f4ff83c404",
+     "patched": "e8e10ec400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x6031ba",
+     "len": 20,
+     "file_off": "0x2031ba",
+     "orig": "e8c10efdff8b804801000050e8b5adf4ff83c404",
+     "patched": "e8680cc400eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x604496",
+     "len": 20,
+     "file_off": "0x204496",
+     "orig": "e8e5fbfcff8b804801000050e8d99af4ff83c404",
+     "patched": "e88cf9c300eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x604b46",
+     "len": 20,
+     "file_off": "0x204b46",
+     "orig": "e835f5fcff8b804801000050e82994f4ff83c404",
+     "patched": "e8dcf2c300eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x604d5d",
+     "len": 20,
+     "file_off": "0x204d5d",
+     "orig": "e81ef3fcff8b804801000050e81292f4ff83c404",
+     "patched": "e8c5f0c300eb0d90909090909090909090909090"
+    },
+    {
+     "va": "0x1243000",
+     "len": 4096,
+     "file_off": "0x62d000",
+     "kind": "section",
+     "patched_md5": "1f590bf3c6dc2a7f4e54d253d042ac5d"
+    }
+   ],
+   "needed_for": "DLC 2",
+   "needed_for_evidence": "markup type 22 = the DLC 2 rock veins (TU-new type, fork Knowledge 13). The TU gives it camera mode 61 (0x822ac0c8), and while the doppelganger plays it takes the camera settings DTP 21237 / 21238 (0x822bc198 / 0x822c61d8); only 21237 has per-mode values for 60..63 (sets 22194 [76] / [77], key 22 in its second table), PC DTP 20 and the retail Xbox DTP 21 have none, so on the PC the camera keeps the normal mode 1 on a vein"
   },
   {
    "id": "ours.combat2",
@@ -3467,6 +3874,192 @@
    ],
    "md5": "817b2ddc362bb9adc85177b892589704",
    "note": "upstream chain.py stage 49 mission on stage 48 hit on stage 47 padshadow (B308); B310_mission"
+  },
+  "b313": {
+   "ids": [
+    "up.laa",
+    "up.fmodinit",
+    "up.lighttex",
+    "up.soundplex",
+    "up.reticle",
+    "up.nullret",
+    "up.dlc2data",
+    "up.sections",
+    "up.tuload",
+    "up.s1.tables",
+    "up.s2.frame",
+    "up.s2.pred",
+    "up.s4.tm10",
+    "up.s4.slot7",
+    "up.k13a",
+    "up.k13b",
+    "up.s6.markup",
+    "up.s7.wallrun",
+    "up.s8.nullkey",
+    "up.fmodempty",
+    "up.cs",
+    "up.s8n",
+    "up.log",
+    "up.btnmap",
+    "up.logf",
+    "up.att608",
+    "up.g0",
+    "up.fx.cm",
+    "up.fx.null",
+    "up.fx2",
+    "up.keep",
+    "up.gp7",
+    "up.dmg",
+    "up.splash",
+    "up.fin",
+    "up.dtpg",
+    "up.chunk",
+    "up.hairdt",
+    "up.sap",
+    "up.cs2",
+    "B274",
+    "ours.tu77bd80",
+    "ours.combat",
+    "ours.fin1008",
+    "ours.state1004",
+    "ours.combat2",
+    "ours.difmedium",
+    "ours.k2fix",
+    "ours.death",
+    "ours.melee",
+    "ours.climb",
+    "ours.padshadow",
+    "ours.hit",
+    "ours.mission",
+    "ours.continue"
+   ],
+   "md5": "31e73fc7ce89edb1233c24658ef6aa69",
+   "note": "upstream chain.py stage 50 continue on stage 49 mission (B310); B313_continue (number provisional)"
+  },
+  "b317": {
+   "ids": [
+    "up.laa",
+    "up.fmodinit",
+    "up.lighttex",
+    "up.soundplex",
+    "up.reticle",
+    "up.nullret",
+    "up.dlc2data",
+    "up.sections",
+    "up.tuload",
+    "up.s1.tables",
+    "up.s2.frame",
+    "up.s2.pred",
+    "up.s4.tm10",
+    "up.s4.slot7",
+    "up.k13a",
+    "up.k13b",
+    "up.s6.markup",
+    "up.s7.wallrun",
+    "up.s8.nullkey",
+    "up.fmodempty",
+    "up.cs",
+    "up.s8n",
+    "up.log",
+    "up.btnmap",
+    "up.logf",
+    "up.att608",
+    "up.g0",
+    "up.fx.cm",
+    "up.fx.null",
+    "up.fx2",
+    "up.keep",
+    "up.gp7",
+    "up.dmg",
+    "up.splash",
+    "up.fin",
+    "up.dtpg",
+    "up.chunk",
+    "up.hairdt",
+    "up.sap",
+    "up.cs2",
+    "B274",
+    "ours.tu77bd80",
+    "ours.combat",
+    "ours.fin1008",
+    "ours.state1004",
+    "ours.combat2",
+    "ours.difmedium",
+    "ours.k2fix",
+    "ours.death",
+    "ours.melee",
+    "ours.climb",
+    "ours.padshadow",
+    "ours.hit",
+    "ours.mission",
+    "ours.continue",
+    "ours.threadcap"
+   ],
+   "md5": "6751d4f8532d387b5da06d10d5912eea",
+   "note": "upstream chain.py stage 51 threadcap on stage 50 continue (B313); B317_threadcap (number provisional)"
+  },
+  "b318": {
+   "ids": [
+    "up.laa",
+    "up.fmodinit",
+    "up.lighttex",
+    "up.soundplex",
+    "up.reticle",
+    "up.nullret",
+    "up.dlc2data",
+    "up.sections",
+    "up.tuload",
+    "up.s1.tables",
+    "up.s2.frame",
+    "up.s2.pred",
+    "up.s4.tm10",
+    "up.s4.slot7",
+    "up.k13a",
+    "up.k13b",
+    "up.s6.markup",
+    "up.s7.wallrun",
+    "up.s8.nullkey",
+    "up.fmodempty",
+    "up.cs",
+    "up.s8n",
+    "up.log",
+    "up.btnmap",
+    "up.logf",
+    "up.att608",
+    "up.g0",
+    "up.fx.cm",
+    "up.fx.null",
+    "up.fx2",
+    "up.keep",
+    "up.gp7",
+    "up.dmg",
+    "up.splash",
+    "up.fin",
+    "up.dtpg",
+    "up.chunk",
+    "up.hairdt",
+    "up.sap",
+    "up.cs2",
+    "B274",
+    "ours.tu77bd80",
+    "ours.combat",
+    "ours.fin1008",
+    "ours.state1004",
+    "ours.combat2",
+    "ours.difmedium",
+    "ours.k2fix",
+    "ours.death",
+    "ours.melee",
+    "ours.climb",
+    "ours.padshadow",
+    "ours.hit",
+    "ours.mission",
+    "ours.continue",
+    "ours.threadcap",
+    "ours.veincam"
+   ],
+   "md5": "c2b13f5faef10b10eae89ae202085c47",
+   "note": "upstream chain.py stage 52 veincam on stage 51 threadcap (B317); B318_veincam (number provisional)"
   }
  },
  "candidates": [

@@ -21,6 +21,13 @@ Detail: `docs/ENGINE.md` 20.1 and 21.1.
 * PC and Xbox MaterialParams layouts differ per shader family; the mapping is a per-lib-pair permutation/compaction, derived by role signatures (`param_rules`, `work/ws/visual2/rolefix*.py`, `work/ws/contratti`). Blindly scaling them (B41) produced neon-green planks and red tints.
 * Xbox DXN (2-channel normal) textures become PC DXT5 with `x` in R, `y` in A; the translator has an option `dxn` for materials whose normal sampler isn't named `*_Normal_`.
 * DLC 1 grapple rings (`dlc1_ei_grapple_wall` 21164 / 21093, `dlc1_ei_grapple_ceiling` 20345 / 20344): the PC base ring material 16637 of `ar_ei_grapple_wall` (ShaderLibs 1704-1707, its textures) is the donor; both LODs take it whole, because the base shaders read the texture slots in the base material's roles (tested in game 2026-10-30, our build; `docs/ENGINE.md` 17.4, `tools/rule_owned.py`). B270 / B281 still carry the converted materials (offline: `check` fails on both files).
+* DLC 2 end sequence Eitr (`co_dlc2_goo`, catalogue `docs/DATA_FIXES.md` D.eitr): material 26298 (Xbox PS 2712: the CTAB of slot 0
+  declares MaterialParams[20], the fade slot 1 MaterialParams[21], so the PC material takes the Xbox's 21 vec4) and the refraction 26639 / 26640
+  (Xbox PS 2375; the engine sampler `AttenuationSampler` s15 has the same name and register on the PC) translate directly with
+  `xenos2sm3`: every constant the two shaders read (CameraPosition, TimeVector, GlobalParams, MaterialOpacity, MaterialParams)
+  has a register in the surrogate's own CTAB, so no learned name table is needed. All 16 slots equal the Xbox-register
+  translation in the VM (offline, `tools/eitr_shader_fix.py`). Before: B289 slot check 2 slot gaps (163 has no odd slots),
+  3 surrogates; after: 0 / 0.
 
 ## Model HInfo boxes and target points (model DTPs, `tools/model_point_fix.py`)
 Catalogue `docs/DATA_FIXES.md` D.modelpoint.
@@ -63,6 +70,7 @@ Detail: `docs/ENGINE.md` 5.3, 5.4, 18.2; catalogue `docs/DATA_FIXES.md` D.reclis
 * PC stock lit lib 242 has 8 slots (which slot the engine selects for a given draw was not established); the final colour is `lerp(color, c0, fog)` with `fog = tex(s15, (v4.w, c54.z)).x` (the Xbox shaders do the same with their `AttenuationSampler`/s15 read); a harness must return 0 for that fog read.
 * Harness caveats: constants are random unless set; light attenuation sampler `s15` ('ATT' sentinel `c54.z = 0.987654`); Xbox `p_Lights` uses 13 registers per light; direct-light share is only 50 %/33 %, so results about direct lighting are weak.
 * Shader acceptance: a lib with a sampler `dcl` ≥ s16 made the video driver fail at start-up (B75); stay within s0–s15 and check with `vm_ps_validate.ps1` + `vm_ps_draw.ps1`.
+* Full-screen look materials of the DLC 2 doppelganger (model record list DTP 20134 of `doppelganger_casual`): records 10 / 11 -> material 24356, 12 / 13 -> 24958 (colour 0x80ffffff, held until removed), 14 -> 20744 (event 0x32, the shadow-power look). A record with a material word is drawn as a full-screen quad with that material (instance effect type 0x85, PC `tru+0x1469a0` -> `tru+0x146340` -> `tru+0x13ef30`). The converter gives 24356 / 24958 the stand-in 405 (rgb = textures x InstanceParams c132, alpha = MaterialOpacity c98): a screen quad gets no InstanceParams, so it is black and opaque. Xbox 2368 (24958) redraws the back buffer with 13 taps towards the centre and a grey / tint mix by MaterialParams and GlobalParams[7] (c147), alpha = MaterialOpacity; Xbox 2324 (24356) draws 2 x the vertex colour. Their Xbox VS (2325 / 2402) pass `Color0` in the colour and fog slots, PC VS 406 does not. Fixed by B316_look (D.look). The kit's own translation of 20744 (lib 3100: params as `def` c209..c214 / c223, PC VS 12 which passes the colour) is the same slot-0 shader as a direct translation with the params in c100..c106.
 
 ## Engine functions and crashes (PC `tru.exe` 1.1, unpacked)
 | Address | What | Crash / fix |
@@ -92,8 +100,10 @@ Detail: `docs/ENGINE.md` 7.6; catalogue `docs/DATA_FIXES.md` D.symplace.
 ## Cutscenes, audio, physics
 * Cutscene command lists are records `{u16 type, u16 frame}{u32 uid}{u16,u8,u8}{u16 msg, u16 par}[extra]`; `length = 12 + 4*(type>>12)` (format A) or `8 + ...` (B, with initial DTP id); terminator `ffff0000`. Converting them as plain u32 words swaps type/frame and the cinematic never gets `Cine_Start`.
 * Audio: all DLC audio was initially emitted as silence on purpose; real audio = Xbox XMA decoded and re-encoded as IMA ADPCM into the same-size Wave sections / `.mul` streams.
+* `.mul` streams are decoded by tru.exe's own MMX IMA decoder `0x5957a0`, not by FMOD: nibble 0 of a block is ignored (samples 1 .. 63 from nibbles 1 .. 63, "game order"; FMOD and the Wave sections use nibble 0 for sample 1) and the step is capped at 8191 (offline, code and base pairs). An encoder for `.mul` must target that decoder: `tools/mul_audio_nch.py` `encode_game` models it exactly; the FSB-order encode decodes far worse under it and a cap-blind encode leaves clicks (offline; clicks heard in game in the DLC 1 intro). Detail: `docs/ENGINE.md` 18.5.
+* Language tracks: the Xbox DLC packages keep 16 `.mul` streams (7 cinematics, 5 DLC 1 radio lines, 4 doppelganger lines) once per speech language (specs `ffffffe1` EN, `ffffe002` FR, `ffffe004` DE, `ffffe008` IT, `ffffe010` ES; no other language). The PC ModLoader loads `<path>_%03d` of the mask `1 << language` before the plain name, so these are 80 files `<name>.mul_001 / _002 / _004 / _008 / _016`; without them every DLC cutscene plays in English. Dutch asks for `_2048` and falls back to the English file (no Dutch speech exists); `_032` is the Japanese slot. Built on the player's PC by `tools/lang_variants_build.py` (offline; German DLC 1 intro heard in game). Detail: `docs/ENGINE.md` 18.6.
 * SoundPlex Wave leaves (node type 2) name their wave by id at data `+0`; there is no relocation on that word, so a wrong id is a silent sound, not a crash. PC `+0` = the PC wave id of the Xbox id (base wave map; DLC-new waves keep their id), `+4` = {u8 priority, u8, u16}. Base game: 750 DTP pairs, 4 718 leaves, 0 against (offline, `tools/soundplex_wave_id_fix.py proof`). B281: 215 wave ids wrong in 22 DLC 2 DRMs (156 converted as DTP ids, 59 not mapped) - `fix` then `scan` exit 0 (offline). Detail: `docs/ENGINE.md` 18.1.
-* `dlc_doppel_costume_a.drm` has no Xbox DRM: it is `doppelganger_casual.drm` with the object id 857 -> 1031 (section id and object `+0x14`). Built before `wave_swap.py`, it keeps the 630 silence stubs (B281). Rebuilt after the swap with `tools/doppel_costume_clone.py`, it carries the real audio; B281 then has 0 silent wave sections in the 5 affected DRMs instead of 1 784 (offline). Detail: `docs/ENGINE.md` 19.
+* `dlc_doppel_costume_a.drm` has no Xbox DRM: it is `doppelganger_casual.drm` with the object id 857 -> 1031 (section id and object `+0x14`). Built before `wave_swap.py`, it keeps the 630 silence stubs (B281). Rebuilt after the swap with `tools/doppel_costume_clone.py`, it carries the real audio; B281 then has 0 silent wave sections in the 5 affected DRMs instead of 1 784 (offline). Detail: `docs/ENGINE.md` 19. Since B321_nodoppel the build leaves it out: the loading screen offers a DLC outfit only when its DRM exists, and the Xbox has none for this one (`docs/COSTUMES.md`).
 * Physics records for custom-range grapple rings (tag `0x404`): the enable byte at `+4` must stay raw.
 * u16-swapped type words in PC SoundPlex nodes (e.g. `0xB0000`) fall to the walker's default case and return NULL harmlessly (costume DTPs, knight_thrall, adren_trap).
 
@@ -236,15 +246,20 @@ Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/ex
 * The 7 files only from the kit and their own way: `tru.exe` (the exe chain; the B138 exe = `scripts/build_exe.sh` plus the fourth guard `up.reticle` that
   `docs/data/exe_patches.json` already lists); `globalsoundinfo.drm` (`tools/globalsoundinfo_build.py`: the player's PC
   file plus the title update edit of sound DTP 792, three new sound groups for DLC 2, 88 bytes of recorded values; raw
-  DRM md5 = the kit file); `dlc_doppel_costume_a.drm` (`tools/doppel_costume_clone.py`); `MD5.txt` (not needed); and
+  DRM md5 = the kit file with `--kit-form`, see below); `dlc_doppel_costume_a.drm` (`tools/doppel_costume_clone.py`); `MD5.txt` (not needed); and
   three files that need no tool because the PC original from the bigfile covers them: `l3_main_bedroom.drm` (a
   converted Xbox unit, no DLC unit refers to it), `co_monitor_frame.drm` (object 111, requested only by two base game
   units) and `pr_handgunbullet.drm` (object 59; B270 set the three wrong words of B138 in DTP 2906 back to the PC
   values, so the PC original equals B270 apart from resident script copies and one normal byte; not checked in game).
+* Menu images (`image/*.raw`, 38 files in B306): `raw_image_convert.xbox_to_pc` of the player's Xbox image is
+  byte-equal to the baseline file for all 38 (offline, `build_patches_kit.py` `img`). 37 from the copy the kit maps;
+  `dlc_outfit_costume_n.raw` (format 13, linear) is in pack10 and pack11 with the same pixels but header flags word [4]
+  0x10 (pack10) / 0x70 (pack11): the baseline was converted from the pack10 copy, so that copy is the conversion source.
 * `globalsoundinfo.drm`, group entry `+0x7c` is a u16 DSP kind (`0x58de54` compares a word, `0x587620` reads it with
   `movzx`; base entries 58 / 59 carry it as u16 halves). The kit writes the two new values of groups 77 / 78 (4 / 1)
-  swapped as u32, so on PC their u16 reads 0 and the two groups get no DSP effect. `globalsoundinfo_build.py` keeps
-  the kit bytes by default (md5 gate) and writes the base-rule form with `--tu-form`. Offline; not heard in game.
+  swapped as u32, so on PC their u16 reads 0 and the two groups get no DSP effect. `globalsoundinfo_build.py` writes
+  the base-rule form by default (TU form, recorded md5); `--kit-form` gives the kit bytes (md5 = the kit file). Heard
+  in game on a build of our fork (DLC 2, Dec 2026): group 77 echo clearly, group 78 chorus faintly.
 
 
 ## Finisher Y (player states 1008 / 1015, Dec 2026)
@@ -337,7 +352,7 @@ Detail: `docs/ENGINE.md` 7.2 and 20.2, `docs/EXE_PATCHES.md` `ours.tu77bd80`.
 
 **Loading screen check list** (title-update version of generalbank script 6 only). PC 1.1 and B281 carry the PC
 script 6, which has no golden-shotgun entry, so nothing changes in B281. A port of the TU script 6 should end with
-these four words in section 8:6 (offsets of the fork's port, 75 348 bytes; "first port" = what the fork's first
+these five words in section 8:6 (offsets of the fork's port, 75 348 bytes; "first port" = what the fork's first
 conversion wrote):
 
 | Offset | Word | TU | first port | should be | Why |
@@ -346,6 +361,7 @@ conversion wrote):
 | `+0x10cfc` | label binding path | [16417, 361] | [16417, 363] | [16897, 363] | 16897 = the PC name of the label member (DLC Symbol shift), field 361 -> 363 |
 | `+0xeda4` | binding count | 1 | 0 | 1 | the first port took the count for a glyph-list count and zeroed it |
 | `+0xed20` | menu row word | 6 (TU `+0xed1c`) | 5 | 6 | the PC menu block has one word more in front; 5 came with the PC init block |
+| `+0x11b20` | start-list count (construction list) | 193 | 182 | 193 | the PC init block before it brings the PC count; with 182 eleven entries (six base-game backgrounds) get no parent and stay black (fork, in game) |
 
 The first three are in the fork's tree and were seen in game. `+0xed20` = 6 is the TU value and was **not tested in
 game** (the fork still has 5). The words matter only with the TU script 6; the fork's build steps for that port can
@@ -416,3 +432,159 @@ itself not played. The same translation runs in the fork as a run-time plugin.
 * After the case the TU clears the render hold byte (`0x8247f57c`, PC `0xdb94de`); retail and PC 1.1 do not.
 * The game tracker's doppelganger byte +0x1244 needs no fix: the PC tracker constructor `0x71c2d0` clears it with its
   memset (0x1310 bytes) as the TU's `0x82413878` (0x1320).
+
+## Continue after the DLC credits: end-scene checkpoints (stage 50 `continue`, Dec 2026)
+Detail: `docs/ENGINE.md` 6.2 "End-scene checkpoint", `docs/EXE_PATCHES.md` `ours.continue`,
+`work/ws/stage_continue/README_continue.md`. Offline (PC code reading, static and unicorn gates); the fault itself seen in
+game 2026-12-13 on stage 49 without plugins; the stage not played.
+* The last scene of DLC 2 (`dlc2_treasure_room_cine`) sets checkpoints 12163 / 12164 on its own `cinematic_object`; the
+  checkpoint handler copies them into the save snapshot (`SAVE_SaveGame(0)` at `0x6a1e12`). After the credits "Continue"
+  restores that snapshot (`0x78b217`) and Lara starts on the scene's stage; the countdown autosave, held during the scene,
+  fires a few frames into that level and writes the state into `Autosave.TRUSave`, so it stays broken after a restart. The
+  DLC 1 end does the same with record `dlc_treasureroom` 9459 (origin in the air).
+* Nothing else reads that snapshot before the main menu (`SAVE_RestoreGame` has 7 callers, none in the credits / menu path).
+* The TU never continues into a DLC from the main menu: its "Continue" skips saves with the DLC mark (game block `+0x1a4`).
+  The PC has no mark; stage 50 instead does not copy the end-scene checkpoints (bits 21 / 22), so "Continue" and the
+  autosave keep the checkpoint before the end scene. An autosave already written in the scene set is not repaired.
+
+## Start-up crash with more than 31 logical CPUs (stage 51 `threadcap`, Dec 2026)
+Detail: `docs/ENGINE.md` 3.1, `docs/EXE_PATCHES.md` `ours.threadcap`, `work/ws/stage_threadcap/README_threadcap.md`.
+Offline (PC code reading, static and unicorn gates); the crash seen in game on a PC with 36 logical CPUs; the stage not
+played.
+* WinMain calls the CPU count `0x4a21d0` once. With equal process / system masks it walks `1 << i` while that is not above
+  the system mask; the step `0x4a2455` shifts modulo 32, so with bit 31 set (a 32-bit process on a PC with 32 or more
+  logical CPUs sees `0xffffffff`) the loop does not end and `0x4a235d` writes past a 256-byte stack array. Unequal masks
+  return 8 at once (`0x4a2244`), which is why `start /affinity FFFF` works.
+* Stage 51 caps each mask with bit 31 to its lowest 8 set bits right after `GetProcessAffinityMask` (`0x4a2238`); 31 CPUs
+  or fewer stay unchanged. 8 is the value of the unequal-mask path; with 25 or more CPUs the first level load hung in the
+  fork's run-time test, 8 / 16 / 24 loaded equally fast.
+
+## Camera on the DLC 2 rock veins (stage 52 `veincam`, Dec 2026)
+Detail: `docs/ENGINE.md` 22.1, `docs/EXE_PATCHES.md` `ours.veincam`, `work/ws/stage_veincam/README_veincam.md`.
+Verified in game (Steam build, stage 52 exe + camera DTPs 21237/21238/22194 in `generalbank.drm`): camera on rock veins (mode 61), doppelganger camera settings (turns back behind her sooner), and combat camera all behave as on the Xbox TU.
+* The TU gives markup type 22 (rock vein) camera mode 61 (`0x822ac0c8`); the PC keeps 1. Mode 61 has per-mode values
+  only in the TU's doppelganger camera settings DTP 21237 (sets 22194 [76] / [77], second-table key 22); the PC settings
+  DTP 20 and the retail Xbox DTP 21 have no entry for modes 0 / 32..34 / 58..63, so on DTP 20 mode 61 is only the reset
+  `0x5fee10` (fewer values than mode 1).
+* The TU picks 21237 / 21238 while the doppelganger flag is set (`0x822bc198` / `0x822c61d8`); the PC inlines the same
+  fallback 28 + 6 times and always reads GlobalInfo +0x144 / +0x148. DTP 21237 / 21238 / 22194 are not in any PC, retail
+  Xbox or DLC file, only in the TU generalbank.
+* Stage 52 translates both parts, each only when the TU DTP is loaded; without the DTPs it is stage 51. The data step that
+  adds the three DTPs to `generalbank.drm` is separate (build step B319_camdtp).
+
+## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
+Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
+* `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and
+  `work/render/dec3n_lut.pkl` (Xbox DEC3N 10-bit value -> PC UBYTE4N byte). `mesh_tables_build.py build` writes both on
+  the player's PC from the PC game alone: 18 vertex formats from bigfile.000 (0 conflicting hashes; the base pairs give
+  the same 18), the DEC3N table from `docs/data/mesh_tables.json`; both gated by their recorded md5.
+* The DEC3N table is learned from the base pairs (`learn`, needs the Xbox layers): 1 054 pairs, 1 501 Mesh pairs,
+  11 650 581 components, 95.92 % on the majority byte, 0 ties; 127 of 1 024 values differ from `trunc(127.5 + s / 4)`.
+* DLC Mesh sections converted with these tables against the B289 kit: 330 of 331 byte-equal outside the id words,
+  relocations 331 / 331; the one left (`co_lights.drm` Mesh 22614, no batches) differs in 8 header words the kit keeps in
+  Xbox order, not in a table byte. Without the tables 307 of 331 differ.
+
+## XMA decoding is not bit-exact across PCs (ffmpeg, #106 step 2, offline, Dec 2026)
+* The IMA bytes of the DLC audio (`.mul` audio blocks, Wave sections) are a function of the PCM that ffmpeg's XMA1
+  decoder gives, and that PCM is not the same everywhere: on the same three DLC streams (two `zip` radio lines, the
+  DLC 1 intro) ffmpeg's SIMD path and `-cpuflags 0` differ in 11 - 23 samples per stream by 1 LSB (Windows, ffmpeg
+  9.0.2 gyan.dev); the same ffmpeg commit (BtbN n9.1-34-g0cad0744d7) gives the same PCM on Windows and Linux for the
+  two radio lines but other PCM for the intro, with and without `-cpuflags 0`. The baseline audio was encoded on macOS.
+* Consequence: no encoder run on the player's PC can promise the baseline md5. Re-running the B138 encoder
+  (`work/ws/audio_crackle/imamul.encode_mul`, which wrote the 91 baseline `.mul`) on the Windows PCM changes 1 - 3 of
+  2 032 blocks of the two radio lines; the sample in every block header differs where the PCM differs.
+* So the converter kit mutes the audio in its patches and the installer checks it like #142: exact bytes outside the
+  audio (muted md5) plus the SNR per channel / Wave against the Xbox stream (`tools/audio_fill.py`, DEVELOPMENT step 2).
+
+
+## The port's shader libraries cannot be rebuilt byte for byte at install time (#106 step 6, offline, Dec 2026)
+* In the B306 kit of #149 the literal shader bytes (10.5 MB) are 471 ShaderLib sections with 194 ids, all pixel-shader
+  libraries (kind 1) of the port (ids 27xx - 29xx, 3100 / 3101). 3 336 of their entries carry literal bytes; 3 317 of
+  them are SM3 bytecode equal to none of the 20 777 shader entries of `patch.000` / `bigfile.000` (the other 19 are PC
+  blobs, 296 literal bytes), and only one library has an Xbox library of the same id in its source DRM (the Xbox DRMs
+  number their libraries differently). There is no CTAB in them: the literal bytes are instructions (`mov` 86 %
+  literal, `mul` 53 %, `add` 46 %, `texld` 39 %, `mad` 27 %, `dcl` 0 %).
+* How they were made (`work/ws/b255_nativo/origine_lib.txt`, PIPELINE stage 3): research builders over about 15
+  baselines, B80 - B223 (`work/ws/shader4` f10 / f12 light transplant and f13 unlit translation, `build_B87.py`, giro5 /
+  giro6, the DLC 2 lit-C rebuild of B147 - B153, the RGB bridge of B158, the slot fill of B223), then the native D3D9
+  fixes (B133 `cmp -|c|` / `sincos`, B271 constsplit). The builders read intermediate baselines (B73, B83 ...),
+  `work/render` pickles and the draw results of a VM, choose free ids from the state of the tree and keep only what the
+  VM accepted. None of that exists on a player's PC, so no library can be replayed exactly.
+* What works instead (`scripts/install_dlc.py` `shd`): every Xbox pixel shader of the DRM translated by
+  `work/ws/shader4/xenos2sm3.py` with the constants and samplers on their Xbox registers and the boolean constants unset
+  / all 0 / all 1 (256 of them: with only 32, the shaders that branch on bool 142 were refused), as a patch source. The
+  instruction stream is then close enough for bsdiff to copy most of it; probe of 8 DRMs (5 with port libraries):
+  shader literal 698 KB -> 134 KB. Constant registers taken from the PC CTAB names of the same DRM gave less than the
+  Xbox registers.
+
+## Install-time sources for the other DRM sections and the port's textures (#106, offline, Dec 2026)
+* The general, collision mesh, DTP, script and material sections of the kit, with their relocation tables, are the Xbox
+  sections in PC byte order plus the port's word fixes. `convert_generic.convert` with the ids not remapped (32-bit
+  words, relocation tables converted exactly) plus the same data with 16-bit words swapped, as a patch source (`swap`),
+  turns them into copies and small deltas: probe of 5 DRMs, these types 2.0 MB -> 5.6 KB literal; the non-zero DIFF
+  bytes went down too.
+* Texture 6610 (DLC 1 cobwebs, 12 DRMs) = `tex_convert.luma_alpha_dxt5(tex_convert.convert(Xbox 6610))`, byte-equal in
+  all 12 (`web_cutout.py`; the re-encode now lives in `tex_convert.py`). Texture 6549 of
+  `streamgroups/dlc_watertunnel_watertunnel_main` is not in its Xbox DRM; it is the converted 6549 of 14 pack10 DRMs and
+  one pack11 DRM, byte-equal. Both are install-time sources (`xtex`).
+* Texture 2226 of `doppelganger_casual` / `dlc_doppel_costume_a` (A8R8G8B8 256 x 256, 8 mips) is no texture 2226 of
+  any pack: it is the Xbox texture **2079** of `doppelganger.drm` (pack10) and `lara_doppelganger.drm` (pack11) through
+  `tex_convert.convert`, byte-equal (all 349 548 bytes); the port renumbered it (the PC base 2226 is another texture,
+  DXT5). `xtex` takes an Xbox id (`xsid`) for such textures; the kit builder finds them by the md5 of every converted
+  Xbox texture of the packs.
+
+## More install-time sources: text tables, lists, PC donor shaders, mixed swap (#106, offline, Dec 2026)
+* **Text tables.** Every string of the port's `local/locals.bin_NNN` that is not the player's PC string of the same id is
+  a string of the pack11 table of that language (pack11 = the title update table, all six languages equal), as it is
+  or word-wrapped by `tools/locals_wrap_desc.py` (ids 456 / 457, width 50 - 52, with or without rewrap). One exception:
+  id 5211 ("The Eitr Stone that Father stored down here might be ahead.", six languages, 60 - 80 bytes each), which a
+  later `tools/locals.py rule_dir` step appended; that text is only in pack1 / pack2 (Xbox 1326; pack11 has it empty,
+  German / Dutch "KEIN TEXT" / "NO TEXT"), and no converted DLC DRM uses id 5211 (`tools/text_catalog.py`: no proven
+  and no candidate use). The installer reads pack1 / pack2 when the player has them (optional); without them it keeps
+  the pack11 value (`install_dlc.fallback`, the same as the Xbox with the final DLC). The layout is `locals.py write_pc` (equal strings shared) plus the appended
+  strings, so `loc` rebuilds the tables from the player's files and an id / index list.
+* **Object and unit lists.** pack11's `tr8\xenon-w\objectlist.txt` / `unitlist.txt` have the size of the port's lists
+  and give every DLC line; `objlist.dat` comes from pack11's in 32-bit-swapped form plus small deltas (`xraw`).
+* **Rumble library.** The DLC entry of `padshocklib.tfb` (`dlc1_adren_bridge`, used by `dlc_caverns` Script 20914, the
+  adrenaline bridge) is only in the Xbox title update `padshocklib.tfb`, not in pack10 / pack11. The installer reads the
+  title update when the player has it (optional, `--xbox-tu`); without it the port's own entry is used: a copy of the
+  player's PC entry `long_vol3_bridgecollapse` under the DLC name (5 s of pulses 0.05 - 0.25 from 0.9 s, where the
+  Xbox entry is 1.5 s of 0.08 - 0.23 from the start). The table stays sorted, so the game's binary search finds every
+  name (`padshock_convert.lookup`).
+* **Wave sections.** The 11 literal bytes per Wave were the sample name `silence.wav` in the FSB4 sample header. With
+  mute version 2 the FSB4 and sample header (bytes 16 - 144) is muted in the patch and written by the installer from
+  its own conversion, and `swapmix` gives the 16-byte pre-header (the Xbox one 32-bit swapped) followed by those
+  zeros; the header is checked by md5 (it must equal the kit's, as before). Muting the pre-header too was worse: on
+  `dlc2_treasure_room_cine` the delta bytes went 43 KB -> 450 KB and the patch 33 KB -> 409 KB (bsdiff lost its
+  anchors between the sections).
+* **Zero runs.** `bsdiff_refine.py` turned literal stretches into copies by a rolling hash; every all-zero window
+  hashes alike and was mapped to the first zero window of the source, often shorter than 64 bytes, so long zero runs
+  (the 50 KB of `.mul` tails) stayed literal. All-zero windows now map to the longest zero run of the source.
+* **Mixed 16 / 32-bit swap.** Sections that mix 16- and 32-bit fields are close to neither plain swap. A third copy of
+  the Xbox sections with every word 32-bit swapped when it reads as a float (exponent 101 - 159), an integer below
+  0x10000 or -1, else 16-bit swapped (`swapmix`, with the Xbox DRM header in PC byte order in front) took
+  `dlc2_machine_room` from 49.6 KB to 4.7 KB literal; over the kit general 59 KB -> 0.4 KB and headers 24 KB -> 0.1 KB.
+* **PC donor shaders.** The port's lit pixel shaders carry the light code transplanted from PC base shaders
+  (`work/ws/shader4/f9_transplant.py`, `f12_build_all.py`), register-renamed, so no 64-byte run equals PC content. The
+  3 PC pixel shaders (of 5 536 in `patch.000` / `bigfile.000`) that share the most 4-token windows with each port shader
+  are a good patch source (`pcshd`): `yeti_thrall_armored_dlc2_` shader literal 62 KB -> 33 KB. In other files the
+  donors mislead bsdiff (`dlc2_uo_natlapod` 15 KB -> 29 KB), so the kit builder makes both patches and keeps the one
+  with fewer literal bytes.
+
+## The port's shader libraries rebuilt from recipes (#106, offline, Dec 2026)
+* What a port shader is made of (40 sampled, 18 117 instructions, registers normalised): 47 % instructions of the Xbox
+  shader translated by `xenos2sm3`, 44 % PC light code (shadow-map filtering, light loops) transplanted from PC base
+  shaders, 9 % neither; with swizzles and write masks compared too, only 18 / 36 % match: most of the difference is
+  register binding and the B158 RGB permutation, not logic.
+* A recipe per shader (`tools/release/shader_recipe.py`, installer `shdr`) takes every instruction from a pool the
+  player's files give - the Xbox pixel shaders of the DRM translated as for `shd`, PC pixel shaders of the player's
+  archives (3 + 6 per shader by 4-token windows, plus those that hold an otherwise missing instruction, from an index of
+  all 5 536), the shaders rebuilt before it - as it is or with register numbers / swizzles / write masks changed (an xor
+  over those bits only); a `def` whose floats are words of the player's Xbox DRM (the material values the builders baked
+  in) is read from there. B306: 486 libraries, 3 475 shaders, every library byte-equal (installer code, fresh pools).
+* Left stored: 38 instructions (608 bytes) of the native D3D9 fixes (B133 `cmp -|c|` rewritten as a `def` + `cmp` with a
+  constant swizzle, `rcp ..._abs`; the rewrite of `tools/win_diag/fix_ps.py` / constsplit): in no translation (today's
+  `xenos2sm3` and the oldest in git, 8367da09) and in none of the PC shaders. And 1 222 entry hashes (728 distinct):
+  `work/ws/shader4/f4_build.py make_hash` (blake2b, salt) over the bytecode before those fixes, which keep hashes and ids
+  ("entry hashes and ids stay unchanged", `fix_ps.py`); 2 253 others are recomputed (the salt is stored). None of the
+  stored hashes occurs in an Xbox or PC shader library.

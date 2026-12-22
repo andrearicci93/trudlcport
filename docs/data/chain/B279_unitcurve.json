@@ -1,0 +1,9 @@
+{
+  "parent": "B278_relayout",
+  "files": 4,
+  "what": "283 words of the u16[64] unit curves",
+  "run": [
+    ["work/ws/b279_unitcurve/b279_fix.py", "--src", "{parent}", "--out", "{o}"]
+  ],
+  "table": "u16[64] unit curves (`work/ws/b279_unitcurve/b279_fix.py`)"
+}

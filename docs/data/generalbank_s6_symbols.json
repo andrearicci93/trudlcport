@@ -1,0 +1,7 @@
+{
+  "_comment": "Xbox -> PC function name Symbols of generalbank script 87 that neither the learned base map nor docs/data/symbol_twins.json knows, for the call-offset remap of tools/drm_put_sections.py (--symbols) in tools/generalbank_s6_port.py step 3. PC script 87 has five equal no-argument functions (PC 2397..2401) where the Xbox has three (2336..2338); by position the 8 calls of the TU script 6 into Xbox function 31 (2336) land on PC function 33 (2397). Call-site evidence from the base game (both sides call the same function at the same code word in equal-length functions of other scripts) gives PC function 35 (2399); 2337 -> 2398 from the same vote. The fork plays its loading screen with these names.",
+  "symbols": {
+    "2336": 2399,
+    "2337": 2398
+  }
+}

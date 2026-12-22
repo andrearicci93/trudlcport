@@ -483,3 +483,15 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * DLC Mesh sections converted with these tables against the B289 kit: 330 of 331 byte-equal outside the id words,
   relocations 331 / 331; the one left (`co_lights.drm` Mesh 22614, no batches) differs in 8 header words the kit keeps in
   Xbox order, not in a table byte. Without the tables 307 of 331 differ.
+
+## XMA decoding is not bit-exact across PCs (ffmpeg, #106 step 2, offline, Dec 2026)
+* The IMA bytes of the DLC audio (`.mul` audio blocks, Wave sections) are a function of the PCM that ffmpeg's XMA1
+  decoder gives, and that PCM is not the same everywhere: on the same three DLC streams (two `zip` radio lines, the
+  DLC 1 intro) ffmpeg's SIMD path and `-cpuflags 0` differ in 11 - 23 samples per stream by 1 LSB (Windows, ffmpeg
+  9.0.2 gyan.dev); the same ffmpeg commit (BtbN n9.1-34-g0cad0744d7) gives the same PCM on Windows and Linux for the
+  two radio lines but other PCM for the intro, with and without `-cpuflags 0`. The baseline audio was encoded on macOS.
+* Consequence: no encoder run on the player's PC can promise the baseline md5. Re-running the B138 encoder
+  (`work/ws/audio_crackle/imamul.encode_mul`, which wrote the 91 baseline `.mul`) on the Windows PCM changes 1 - 3 of
+  2 032 blocks of the two radio lines; the sample in every block header differs where the PCM differs.
+* So the converter kit mutes the audio in its patches and the installer checks it like #142: exact bytes outside the
+  audio (muted md5) plus the SNR per channel / Wave against the Xbox stream (`tools/audio_fill.py`, DEVELOPMENT step 2).

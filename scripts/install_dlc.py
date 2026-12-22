@@ -833,7 +833,7 @@ class Progress:
         if time.time() - self.last >= self.QUIET: self.line()
 
     def line(self):
-        now = time.time(); el = now - self.t0; rate = self.w / el / self.jobs   # work per second and process
+        now = time.time(); el = max(now - self.t0, 1e-3); rate = self.w / el / self.jobs   # work per second and process
         part = sum(c * min(0.9, (now - t) * rate / c) for t, c in self.running.values()) if self.w else 0.0
         frac = (self.w + part) / self.W                                       # running files count with their share
         msg = '  %d/%d files  %.0f%% of the work  %s' % (self.n, self.N, 100 * frac, _hms(el))

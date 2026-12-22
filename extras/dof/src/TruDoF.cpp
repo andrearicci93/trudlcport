@@ -1,23 +1,36 @@
-// TruDoF.asi 0.1 - depth of field with the Xbox 360 blur radius. Extra `dof` (qol, off by default), sites in
-// extras/dof/extra.json, gate tools/extras_check.py.
+// TruDoF.asi 0.2 - depth of field with the Xbox 360 blur width, and an optional focus in cutscenes. Extra `dof` (qol, off
+// by default), sites in extras/dof/extra.json, gate tools/extras_check.py.
 //
 // The PC runs the same depth-of-field effect as the Xbox (PCColorDOFEffect, vtable 0x849c2c): the scene and camera
 // settings (DTP records of 0x31c0 bytes, flag +0x130e) are blended into the effect, and the draw (0x5177e0) blurs a
-// half-resolution pyramid of up to 4 levels by a radius r = blended [+0x1300] * scale (0x517948), level ceil(r).
-// The Xbox draw uses scale = 2.0 (base default.xex, float at 0x82053830). The PC computes the scale once, in the
-// effect constructor at device creation (0x517510 .. 0x517565): 0.75 * min(1, sqrt(width / 1280)) - so at 1280 wide
-// and above the PC blur radius is 0.75 / 2.0 = 3/8 of the Xbox one, which reads as a flat picture.
+// half-resolution pyramid of up to 4 levels by a radius r = blended [+0x1300] * scale (0x517948), level ceil(r). The PC
+// computes the scale once, in the effect constructor at device creation (0x517510 .. 0x517565):
+// 0.75 * min(1, sqrt(width / 1280)). The Xbox multiplies by 2.0, but reads the result as the width of a Gaussian and not
+// as a pyramid level; the scale that gives the PC the Xbox width is about 1.15 (extras/dof/blur_width.py).
 //
-// The plugin changes one operand: `fmul qword [0x8430c0]` (0.75) at 0x51755f reads RadiusScale from the plugin
-// instead (default 2.0, the Xbox value). The resolution term min(1, sqrt(width / 1280)) stays as it is. The effect
-// only runs with the registry values the game reads under HKCU\Software\Crystal Dynamics\Tomb Raider: Underworld\
-// Graphics: EnableFullscreenEffects = 1, EnableDepthOfField = 1 and DisableNonPow2Textures = 0 (the installer sets
-// them); the plugin does not lift those gates.
+// Enabled=1 changes one operand: `fmul qword [0x8430c0]` (0.75) at 0x51755f reads RadiusScale from the plugin instead.
+// The resolution term min(1, sqrt(width / 1280)) stays as it is. The effect only runs with the registry values the game
+// reads under HKCU\Software\Crystal Dynamics\Tomb Raider: Underworld\Graphics: EnableFullscreenEffects = 1,
+// EnableDepthOfField = 1 and DisableNonPow2Textures = 0 (the installer sets them); the plugin does not lift those gates.
 //
-// Probe=1 (diagnostic, independent of Enabled): counts every link of the chain and logs it every 5 seconds -
+// Cinematic=1 (enhancement, independent of Enabled): in cutscenes the character the shot is about is kept sharp and the
+// rest is blurred, more so in close-ups (TruDoF_cine.h). The game's own cutscene focus runs from the call at 0x5da13c in
+// the frame draw, right after the scene's settings went to the effects; the plugin makes that call and then writes its
+// values into the same effect. No cutscene uses the game's own focus, on the Xbox either, so this is an addition.
+//
+// Probe=1 (diagnostic, independent of the rest): counts every link of the chain and logs it every 5 seconds -
 // manager apply record (0x517d60, manager on/off byte, record flag +0x130e), effect update (0x516e70, the three gates:
 // record flag, device manager +0x182 / +0x181), and the draw (0x5177e0, radius = [drawable+0x20] * [effect+0x1330]).
 // Each hook is a 5-byte jmp over a relocatable prologue; the trampoline replays it.
+//
+// The probe also logs the composite (read only, no new site). The draw blends the blurred pyramid over the
+// scene with the ps_3_0 at 0x10d9018 (ColorDOFDepthScaleOffset): t = saturate((W - focusNear) / (focusFar -
+// focusNear)), alpha = Palette[t] * amount, rgb = blurred * tint. focusNear / focusFar = drawable +0x14 / +0x18
+// (effect +0x1320 / +0x1324: record +0x1310 / +0x1314 when record +0x130f is set, else the camera near / far clip
+// planes), amount = drawable +0x1c (record +0x1304), Palette = drawable +0x122a (record +0x1200, 256 bytes, used
+// when drawable +0x29 is set). The Xbox (TU 0x821c3cc0 update, 0x821c4588 draw) builds the same constants. The log
+// line gives the view distance (game units) where the palette first leaves 0 and where it reaches 50 %: nearer
+// than that nothing is blurred, on the Xbox as on the PC.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -26,9 +39,11 @@
 #include <string.h>
 #include <stdarg.h>
 
+#include "TruDoF_cine.h"
+
 namespace {
 
-const char kVersion[] = "0.1.1";
+const char kVersion[] = "0.2";
 
 // effect constructor tail: fld [esp+8] (min(1, sqrt(width / 1280))); mov eax, esi; fmul qword [0x8430c0];
 // fstp [esi+0x1330]; pop esi; ret 8 - the operand of the fmul (4 bytes at +8) is the one written
@@ -51,7 +66,17 @@ const DWORD kDraw = 0x005177e0;    // push ebp; mov ebp, esp; and esp, -16
 const BYTE kDrawBytes[6] = {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf0};
 const DWORD kDeviceManager = 0x00ad75e4;
 
-double g_radiusScale = 2.0;
+// Cinematic=1: frame draw, the call of the game's own cutscene focus (ecx = cutscene object, never 0 here)
+const DWORD kCineCall = 0x005da13c;
+const BYTE kCineCallBytes[5] = {0xe8, 0x7f, 0xaa, 0xe7, 0xff};
+const DWORD kCineFocus = 0x00454bc0;
+const BYTE kCineFocusBytes[5] = {0xe9, 0x0b, 0xfc, 0xff, 0xff};  // jmp 0x4547d0
+const DWORD kAspect = 0x005bfdc0;        // float (), aspect ratio of the picture
+const BYTE kAspectBytes[6] = {0x51, 0xa1, 0xe4, 0x75, 0xad, 0x00};
+const DWORD kActiveCamera = 0x00e80534;
+const DWORD kRenderDevice = 0x00a1407c;  // +0xfdd4 = effect manager (0 = none)
+
+double g_radiusScale = 1.15;
 char g_logPath[MAX_PATH];
 
 void Log(const char *fmt, ...) {
@@ -94,6 +119,12 @@ struct Counters {
     unsigned updates, updatesPassed;
     unsigned draws;
     float maxValue, maxRadius, scale;
+    // composite of the last draw
+    bool have;
+    float amount, focusNear, focusFar, camNear, camFar;
+    unsigned char depthPath, colourPath;
+    int onsetIdx, halfIdx;
+    DWORD tint;
 };
 Counters g_n;
 DWORD g_lastTick;
@@ -109,6 +140,17 @@ void Tick() {
         "max value %.3f, max radius %.3f, scale %.3f",
         g_n.applies, g_n.managerOff, g_n.recordsFlagged, g_n.updates, g_n.updatesPassed, g_n.draws, g_n.maxValue,
         g_n.maxRadius, g_n.scale);
+    if (g_n.have) {
+        // palette index i is read at t = i / 255 (256-texel lookup, linear in t)
+        float range = g_n.focusFar - g_n.focusNear;
+        float onset = g_n.onsetIdx < 0 ? -1.0f : g_n.focusNear + range * (float)g_n.onsetIdx / 255.0f;
+        float half = g_n.halfIdx < 0 ? -1.0f : g_n.focusNear + range * (float)g_n.halfIdx / 255.0f;
+        Log("probe composite (last draw): amount %.3f (alpha %d/255), focus %.1f .. %.1f, camera near / far %.1f / "
+            "%.1f, depth palette %u, colour curves %u, palette > 0 from index %d = %.0f units, >= 50 %% from index %d = "
+            "%.0f units, tint 0x%06lx",
+            g_n.amount, (int)(g_n.amount * 255.0f), g_n.focusNear, g_n.focusFar, g_n.camNear, g_n.camFar,
+            g_n.depthPath, g_n.colourPath, g_n.onsetIdx, onset, g_n.halfIdx, half, g_n.tint & 0xffffff);
+    }
     memset(&g_n, 0, sizeof(g_n));
 }
 
@@ -136,9 +178,36 @@ void __cdecl OnUpdate(const BYTE *, const BYTE *record) {
     Tick();
 }
 
+void ReadComposite(const BYTE *drawable) {
+    if (!Readable(reinterpret_cast<DWORD>(drawable), 0x132a)) return;
+    g_n.have = true;
+    g_n.focusNear = *reinterpret_cast<const float *>(drawable + 0x14);
+    g_n.focusFar = *reinterpret_cast<const float *>(drawable + 0x18);
+    float amount = *reinterpret_cast<const float *>(drawable + 0x1c);
+    g_n.amount = amount < 0.0f ? 0.0f : (amount > 1.0f ? 1.0f : amount);
+    g_n.tint = *reinterpret_cast<const DWORD *>(drawable + 0x24);
+    g_n.colourPath = drawable[0x28];
+    g_n.depthPath = drawable[0x29];
+    g_n.onsetIdx = g_n.halfIdx = -1;
+    if (g_n.depthPath) {
+        const BYTE *palette = drawable + 0x122a;
+        for (int i = 0; i < 256; ++i) {
+            if (g_n.onsetIdx < 0 && palette[i] > 0) g_n.onsetIdx = i;
+            if (g_n.halfIdx < 0 && palette[i] >= 128) { g_n.halfIdx = i; break; }
+        }
+    }
+    g_n.camNear = g_n.camFar = -1.0f;
+    const BYTE *scene = *reinterpret_cast<const BYTE *const *>(drawable + 4);
+    if (scene && Readable(reinterpret_cast<DWORD>(scene) + 0x38, 8)) {
+        g_n.camNear = *reinterpret_cast<const float *>(scene + 0x38);
+        g_n.camFar = *reinterpret_cast<const float *>(scene + 0x3c);
+    }
+}
+
 void __cdecl OnDraw(const BYTE *drawable) {
     ++g_n.draws;
     if (drawable) {
+        ReadComposite(drawable);
         float value = *reinterpret_cast<const float *>(drawable + 0x20);
         const BYTE *effect = *reinterpret_cast<const BYTE *const *>(drawable + 0x10);
         float scale = effect ? *reinterpret_cast<const float *>(effect + 0x1330) : 0.0f;
@@ -223,6 +292,88 @@ void InstallProbe() {
         kDraw);
 }
 
+// ---------------------------------------------------------------- cutscene focus
+
+float g_strength = 1.0f;
+dofcine::State g_cine;
+LARGE_INTEGER g_cineLast, g_cineFreq;
+bool g_cineBroken;
+unsigned g_cineShots, g_cineFrames;
+
+BYTE *CineEffect(unsigned at) {
+    const BYTE *device = *reinterpret_cast<const BYTE *const *>(kRenderDevice);
+    const BYTE *dm = *reinterpret_cast<const BYTE *const *>(kDeviceManager);
+    if (!device || !dm || !dm[0x181] || !dm[0x182]) return nullptr;  // the game's own switches
+    BYTE *manager = *reinterpret_cast<BYTE *const *>(device + 0xfdd4);
+    if (!manager || !manager[0]) return nullptr;
+    BYTE *effect = *reinterpret_cast<BYTE **>(manager + at);
+    return effect && dofx::Field<void *>(effect, dofx::kLookup) ? effect : nullptr;
+}
+
+void CineStep(const BYTE *cine) {
+    const BYTE *camera = *reinterpret_cast<const BYTE *const *>(kActiveCamera);
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    float dt = static_cast<float>(now.QuadPart - g_cineLast.QuadPart) / static_cast<float>(g_cineFreq.QuadPart);
+    g_cineLast = now;
+    if (!camera || !dofcine::Playing(cine)) {
+        g_cine.on = false;
+        return;
+    }
+    if (dt > 0.5f) g_cine.on = false;  // another cutscene, or back from a pause: no focus pull from the old shot
+    dofcine::Shot shot;
+    bool cut = false, wasOn = g_cine.on;
+    unsigned before = g_cine.id;
+    float aspect = reinterpret_cast<float(__cdecl *)()>(kAspect)();
+    bool write = dofcine::Step(cine, camera, aspect, g_strength, dt, &g_cine, &shot, &cut);
+    BYTE *first = write ? CineEffect(0xc) : nullptr;
+    if (first) {
+        BYTE *second = CineEffect(0x10);
+        if (second) dofx::Off(second);
+        dofx::Focus(first, g_cine.focus, dofcine::kSharpRange, g_cine.blur);
+        ++g_cineFrames;
+    }
+    if (((cut && !wasOn) || shot.id != before) && g_cineShots < 400) {
+        ++g_cineShots;
+        if (shot.actor < 0) Log("cutscene frame %d: nobody in the shot, the scene's own depth of field",
+                                dofcine::At<int>(cine, dofcine::kFrame));
+        else Log("cutscene frame %d: focus on actor %d (id %d) at %.0f, half height of the frame there %.0f, blur %.2f%s",
+                 dofcine::At<int>(cine, dofcine::kFrame), shot.actor, static_cast<int>(shot.id), shot.depth, shot.framing,
+                 g_cine.blur, first ? "" : (write ? " (the effect is not available)" : " (too little: not drawn)"));
+    }
+}
+
+int CineFilter(unsigned code) {
+    Log("cutscene focus: exception 0x%08x - off for this session", code);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+void __fastcall CineDetour(BYTE *cine) {
+    reinterpret_cast<void(__fastcall *)(BYTE *)>(kCineFocus)(cine);
+    if (g_cineBroken) return;
+    __try {
+        CineStep(cine);
+    } __except (CineFilter(GetExceptionCode())) {
+        g_cineBroken = true;
+    }
+}
+
+void InstallCinematic() {
+    if (!Holds(kCineCall, kCineCallBytes, sizeof(kCineCallBytes)) ||
+        !Holds(kCineFocus, kCineFocusBytes, sizeof(kCineFocusBytes)) ||
+        !Holds(kAspect, kAspectBytes, sizeof(kAspectBytes))) {
+        Log("cutscene focus refused: bytes at 0x%08lx / 0x%08lx / 0x%08lx differ", kCineCall, kCineFocus, kAspect);
+        return;
+    }
+    QueryPerformanceFrequency(&g_cineFreq);
+    const DWORD to = reinterpret_cast<DWORD>(&CineDetour) - (kCineCall + 5);
+    if (!Write(kCineCall + 1, &to, sizeof(to))) {
+        Log("cutscene focus: VirtualProtect failed at 0x%08lx (%lu)", kCineCall, GetLastError());
+        return;
+    }
+    Log("cutscene focus on: strength %.2f", g_strength);
+}
+
 void Install(HMODULE self) {
     char ini[MAX_PATH];
     DWORD n = GetModuleFileNameA(self, ini, MAX_PATH);
@@ -236,10 +387,17 @@ void Install(HMODULE self) {
     int enabled = GetPrivateProfileIntA("DoF", "Enabled", 0, ini);
     int probe = GetPrivateProfileIntA("DoF", "Probe", 0, ini);
     char text[32];
-    GetPrivateProfileStringA("DoF", "RadiusScale", "2.0", text, sizeof(text), ini);
+    GetPrivateProfileStringA("DoF", "RadiusScale", "1.15", text, sizeof(text), ini);
     double scale = atof(text);
-    Log("TruDoF %s - Enabled %d RadiusScale %s Probe %d", kVersion, enabled, text, probe);
+    int cinematic = GetPrivateProfileIntA("DoF", "Cinematic", 0, ini);
+    char strength[32];
+    GetPrivateProfileStringA("DoF", "CinematicStrength", "1.0", strength, sizeof(strength), ini);
+    g_strength = static_cast<float>(atof(strength));
+    if (!(g_strength > 0.0f && g_strength <= 2.0f)) g_strength = 1.0f;
+    Log("TruDoF %s - Enabled %d RadiusScale %s Cinematic %d CinematicStrength %s Probe %d", kVersion, enabled, text,
+        cinematic, strength, probe);
     if (probe) InstallProbe();
+    if (cinematic) InstallCinematic();
     if (!enabled) { Log("disabled in the ini - radius not patched"); return; }
     if (!(scale > 0.0 && scale <= 4.0)) {
         Log("refused: RadiusScale %s is outside (0, 4] - nothing patched", text);

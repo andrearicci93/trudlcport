@@ -56,6 +56,15 @@ Start value of the DLC units, read from the converted files. It equals the Xbox 
 
 DLC 2 does not matter here: the doppelganger has no flashlight (owner, in game). Its units all start bright.
 
+**Base game** (PC archives against the Xbox disc and title update: the byte and the two level bytes are equal in all 81
+units compared, **offline**):
+
+| | Units |
+|---|---|
+| dark: shadow (35) | `l1_baldrs_*`, `l1_baldrsstairs_*`, `l1_kraken_*`, `l1_krakenstairs_*`, `l1_norse_hallway_a`, `l1_seafloor`; `l2_flushtunnel`, `l2_maproom`, `l2_norsehall`, `l2_norsehub`, `l2_towerconnector`; `l3_chamberrockhall`, `l3_chapel`, `l3_secretchamber`, `l3_stairhall`; `l4_pool`, `l4_ragnarok_room`, `l4_staircase_*`, `l4_trailstart`, `l4_traprooms`; `l7_helheim*`, `l7_yggdrasil_end`, `l7_yggdrasil_hall*` |
+| dark, but no shadow by the level bytes (3) | `l5_valaskjalf_entry`, `l5_valaskjalf_entryb` (1,0), `l5_valgrind` (0,0) |
+| bright: none | the other units: the ships, `l2_junglehub`, `l3_main_hall`, `l3_caverns_start`, `l4_temple`, `l5_startsnow`, `l7_thin_ice`, ... |
+
 Which units change the byte by script is not looked up yet.
 
 ## Three shadow lights per draw
@@ -94,6 +103,8 @@ shadow map was drawn, and in how many draws it met three or more other casting l
   the shader lookup `0x504700` and the mode setter `0x6b1620`; the draw itself is not covered.
 
 ## To check in game
+
+In the base game and in DLC 1.
 
 1. A dark area: the shadow is there, and Lara and her gear cast none.
 2. After zone changes: the spot is the stock one, so it should come and go as on the Xbox.

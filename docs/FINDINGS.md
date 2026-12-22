@@ -201,7 +201,8 @@ hooks, the harness and what is left to see in game: `work/ws/flashlight_shadow/p
 
 Two limits decide where it can be seen (offline, same README). The game uses the shadow spot only in dark zones, on the
 Xbox too: the unit's start value is dark in 10 DLC 1 units and bright in `dlc_caverns`, `dlc_watertunnel`
-and `dlc_treasureroom` (equal to the Xbox; scripts can change it). DLC 2 has no flashlight: the doppelganger carries none.
+and `dlc_treasureroom` (equal to the Xbox; scripts can change it). DLC 2 has no flashlight: the doppelganger carries none. Base game: 35 units start dark
+with the shadow on, equal to the Xbox in all 81 compared (table in the README).
 And a PC draw takes three casting lights (`0x504cc0`): behind three others the flashlight is left out, light and shadow.
 
 ## Exe patch catalogue (`tru.exe` chain, B274, K13)

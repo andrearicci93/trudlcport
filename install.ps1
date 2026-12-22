@@ -9,7 +9,7 @@ a private CPython 3.13. Either way the modules go into a private venv under %LOC
 $env:TRU_INSTALLER_HOME), installed from scripts\requirements-installer.txt with pip --require-hashes. Nothing is
 installed system-wide and no admin rights are needed. $env:TRU_PYTHON names a Python to use instead.
 The read-only setup check (.\install.ps1 check [--game G] [--dlc D] [--json] [--lang de]) sets up nothing: without a
-ready venv it runs scripts\tru_setup.py with any Python 3.8+ and names what is missing (modules, ffmpeg, encoders).
+ready venv it runs scripts\tru_setup.py with any Python 3.8+ and names what is missing (modules, ffmpeg).
 #>
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
@@ -130,7 +130,7 @@ if ($argsOut.Count -eq 0) { $argsOut = @('--wizard') }
 
 # the read-only setup check (check / games / processes) needs no modules: without a ready venv it runs with any
 # Python 3.8+ as it is, like install.sh check, and nothing is set up or downloaded (the check then names what is
-# missing: numpy, bsdiff4, ffmpeg, the encoders, with the vendor way)
+# missing: numpy, bsdiff4, ffmpeg, with the vendor way)
 if ($argsOut[0] -in @('check', 'games', 'processes') -and -not (Test-Venv)) {
     $py = Find-Python -MinMinor 8 -MaxMinor 99
     if (-not $py) {

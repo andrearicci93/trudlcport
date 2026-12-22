@@ -17,8 +17,7 @@ What it reports (text in English, German or Italian, or JSON with a stable schem
   dlc         pack10.000 / pack11.000 (+ pack1 / pack2 / credits) in a plain folder or in the Xenia layout
               (content/<profile>/534307EC/00000002/...), size and md5 against the known files; EmuDeck's Xenia
               content folder (<romsPath>/xbox360/content, romsPath from ~/.config/EmuDeck/settings.sh) is offered.
-  environment Python, venv, tkinter, the installer modules (bsdiff4, numpy), ffmpeg with the XMA decoders, free space,
-              the audio / texture encoder a build here runs (native C library, numpy = same bytes, slower, or none).
+  environment Python, venv, tkinter, the installer modules (bsdiff4, numpy), ffmpeg with the XMA decoders, free space.
   extras      installed (install record) and available (extras/*/extra.json) with category; cheats only with
               --allow-cheats.
 
@@ -37,8 +36,7 @@ What it reports (text in English, German or Italian, or JSON with a stable schem
                                                 hash lists, install record, extras, a dummy process (no game data)
 
 JSON (check --json), schema "tru_setup/1": {schema, time, platform{system, machine, steam_deck}, environment{python,
-executable, venv, tkinter, modules{name: [have, pinned]}, ffmpeg{path, version, xma}, encoders{audio|texture: {native,
-path, md5, reason, numpy, runs: native|numpy|none}}, platform_key: windows|steamos|linux|macos, rad{path, found, usable,
+executable, venv, tkinter, modules{name: [have, pinned]}, ffmpeg{path, version, xma}, platform_key: windows|steamos|linux|macos, rad{path, found, usable,
 reason}}, games[{path, store, library,
 appid, proton_prefix, sd_card}], game (chosen path or null), stages{exe{name, md5, kind, stage, stage_no, label,
 status}, backups[exe...], record{build, time, files, ok, missing, changed, hashed, extras[]} or null, kit{path, build,
@@ -1116,13 +1114,13 @@ def tk_state() -> str:
 
 
 def environment(ffmpeg_path: str | None = None, rad_path: str | None = None) -> dict:
-    """Python, venv, tkinter, installer modules, ffmpeg, the audio / texture encoder a build here runs, RAD Video
+    """Python, venv, tkinter, installer modules, ffmpeg, RAD Video
     Tools for the end credits (tru_find.rad: found, usable on Windows only)"""
     path, version, xma = tru_find.ffmpeg(ffmpeg_path)
     modules = {name: list(pair) for name, pair in tru_find.python_state()['modules'].items()}
     return dict(python=sys.version.split()[0], executable=sys.executable, venv=sys.prefix != sys.base_prefix,
                 tkinter=tk_state(), modules=modules, ffmpeg=dict(path=path, version=version, xma=xma),
-                encoders=tru_find.encoders(), platform_key=tru_find.platform_key(), rad=tru_find.rad(rad_path))
+                platform_key=tru_find.platform_key(), rad=tru_find.rad(rad_path))
 
 
 def extras_report(record: dict | None, allow_cheats: bool = False, folder: Path = REPO / 'extras') -> dict:
@@ -1375,12 +1373,10 @@ def _tu_missing(needs: dict, problems: list[Finding], notes: list[Finding]) -> N
 
 
 def _env_findings(env: dict, problems: list[Finding], notes: list[Finding], audio: bool = False) -> None:
-    """modules, ffmpeg, the encoders and tkinter. Missing modules stay notes (the check also runs with a system
+    """modules, ffmpeg and tkinter. Missing modules stay notes (the check also runs with a system
     Python without modules, the launcher sets them up in its venv, and install_dlc.py stops before the build with the
     same advice: report['launcher_sets_up']). ffmpeg without XMA is a problem when the kit converts audio (audio=True:
-    the player has to get it, no launcher does), else a note. Encoders without numpy: no note of their own while numpy
-    is among the missing modules (the 'modules' note says the launcher sets it up; the encoder line says what runs
-    then); encoder_none only when numpy is there but the encoders still cannot run."""
+    the player has to get it, no launcher does), else a note."""""
     missing = launcher_sets_up(env)
     if missing:
         notes.append(_finding('modules', ', '.join(missing)))
@@ -1392,12 +1388,6 @@ def _env_findings(env: dict, problems: list[Finding], notes: list[Finding], audi
     elif not env['ffmpeg']['xma']:
         target.append(_finding('no_xma'))
         notes.append(_finding(way))
-    encoders = env.get('encoders') or {}
-    if any(state['runs'] == 'none' for state in encoders.values()) and 'numpy' not in missing:
-        notes.append(_finding('encoder_none'))         # numpy missing is said by 'modules' (the launcher sets it up)
-    for kind, state in sorted(encoders.items()):
-        if state['runs'] == 'numpy':
-            notes.append(_finding('encoder_numpy_' + kind, state['reason']))
     if not env['tkinter'].startswith('yes'):
         notes.append(_finding('no_tk'))
 
@@ -1416,9 +1406,6 @@ def render(report: dict, tr: Texts) -> list[str]:
     ff = env['ffmpeg']
     out.append(tr.get('Setup.Ffmpeg', '%s (%s), XMA %s' % (ff['path'], ff['version'][:40], tr.get(
         'Setup.Yes' if ff['xma'] else 'Setup.No')) if ff['path'] else tr.get('State.missing')))
-    encoders = env.get('encoders')
-    if encoders:
-        out.append(tr.get('Setup.Encoders', *[encoder_text(encoders.get(kind), tr) for kind in ('audio', 'texture')]))
     out.append('')
     out.append(tr.get('Setup.GamesFound', len(report['games'])))
     for game in report['games']:
@@ -1449,18 +1436,6 @@ def render(report: dict, tr: Texts) -> list[str]:
     key, args = verdict(report)
     out.append(tr.get(key, *args))
     return out
-
-
-def encoder_text(state: dict | None, tr: Texts) -> str:
-    """'native (md5 ...)', 'numpy (slower, same result)' or, without numpy, 'needs numpy (the launcher sets it up)'
-    (with 'then native (md5 ...)' when the C library loads) in the language of tr"""
-    if not state:
-        return '-'
-    if state['runs'] == 'native':
-        return tr.get('Setup.Encoder.native', (state['md5'] or '')[:8])
-    if state['runs'] == 'none' and state.get('native'):
-        return tr.get('Setup.Encoder.none_native', (state['md5'] or '')[:8])
-    return tr.get('Setup.Encoder.' + state['runs'])
 
 
 def category_text(category: str, tr: Texts) -> str:

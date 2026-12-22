@@ -8,15 +8,13 @@ the Xenia layout and plain DLC folders (size / md5 / missing), EmuDeck's content
 kit relation (newer / older / same / original / branch), the install record (ok / changed / missing), extras with
 cheats hidden, a fake /proc with a Proton tru.exe, the process guard, a dummy process closed by its window message or
 signal and forced after the second question (the dummy is started by this test and ends itself after 40 s), the
-build-for-another-machine staging with a fake installer, the three language files, and the notes / encoder probe for
-a missing numpy, ffmpeg or native library (compared with the encoder modules when numpy is there); the exe way before
+build-for-another-machine staging with a fake installer, the three language files, and the notes for
+a missing numpy or ffmpeg; the exe way before
 the build (check problem / --no-exe note, build-copy stop before staging, install_dlc.py stop before its build, a way
 writes the kit exe), a kit folder without a readable manifest.json, and the verdict (READY / READY AFTER SETUP / NOT
 READY, ffmpeg a problem when the kit converts audio); the no-way messages translated in the check (code + args,
 English in the JSON), the migration note only where the install starts from the original exe, missing numpy only as
-the launcher's module; the one search rule of the native libraries (test_encoder_rule: library in scripts/, in
-tools/, missing, not a library, the other encoder's library, another ABI, switched off, path variable - check,
-hardware JSON and both tex_convert.py copies say the same; a child process --encoder-probe loads the libraries).
+the launcher's module.
 """
 from __future__ import annotations
 
@@ -788,22 +786,13 @@ def test_exe_messages(tmp: Path, c: Checks) -> None:
     c.ok(note is not None and 'clang wird gebraucht (Stufen 50 continue)' in S.finding_text(note, S.Texts('de'))
          and note['text'].endswith('CLANG_DIR); the install starts from the original exe'),
          'no kit (way unknown): note kept, reason translated, JSON text English: %s' % note)
-    env = _env(False, 'none', 'ff', 'steamos')
+    env = _env(False, 'ff', 'steamos')
     env['ffmpeg']['xma'] = True
-    env['encoders']['audio'] = dict(env['encoders']['audio'], native=True, md5='a5e8556d00')
     problems: list = []
     notes = []
     S._env_findings(env, problems, notes)
     c.ok([n.code for n in notes] == ['modules'] and not problems, 'numpy missing: only the modules note (the launcher sets it '
          'up), no "stops before the build": %s' % [n.code for n in notes])
-    texts = S.Texts('en')
-    shown = [S.encoder_text(env['encoders'][kind], texts) for kind in ('audio', 'texture')]
-    c.ok('launcher' in shown[0] and 'a5e8556d' in shown[0] and 'launcher' in shown[1] and 'cannot run' not in ''.join(shown),
-         'encoder line without numpy: after the launcher\'s setup, native when the library loads: %s' % shown)
-    broken = dict(_env(True, 'none', 'ff', 'steamos'))
-    problems, notes = [], []
-    S._env_findings(broken, problems, notes)
-    c.ok('encoder_none' in [n.code for n in notes], 'numpy there but encoders cannot run: encoder_none stays')
 
 
 def test_kit_manifest(tmp: Path, c: Checks, game: Path, dlc: Path) -> None:
@@ -826,7 +815,7 @@ def test_kit_manifest(tmp: Path, c: Checks, game: Path, dlc: Path) -> None:
 def test_verdict(tmp: Path, c: Checks) -> None:
     """READY only when a build can run here: modules missing = READY AFTER SETUP (the launcher sets them up), ffmpeg
     without XMA is a problem when the kit converts audio"""
-    env = _env(False, 'none', 'ff', 'windows')
+    env = _env(False, 'ff', 'windows')
     problems: list = []
     notes: list = []
     S._env_findings(env, problems, notes, audio=True)
@@ -864,12 +853,10 @@ def test_texts(tmp: Path, c: Checks) -> None:
         c.ok(len(lines) > 20 and not tr.missing, '%s render: missing keys %s' % (code, sorted(tr.missing)[:8]))
 
 
-def _env(numpy_ok: bool, runs: str, ffmpeg_path: str | None, platform_key: str) -> dict:
+def _env(numpy_ok: bool, ffmpeg_path: str | None, platform_key: str) -> dict:
     """an environment dict for _env_findings"""
-    state = dict(native=runs == 'native', path='p', md5=None, reason='no library at p', numpy=numpy_ok, runs=runs)
     return dict(modules={'bsdiff4': ['1', '1'], 'numpy': ['2' if numpy_ok else None, '2']}, tkinter='yes',
-                ffmpeg=dict(path=ffmpeg_path, version='', xma=False), encoders=dict(audio=state, texture=dict(state)),
-                platform_key=platform_key)
+                ffmpeg=dict(path=ffmpeg_path, version='', xma=False), platform_key=platform_key)
 
 
 def _codes(env: dict) -> list[str]:
@@ -880,165 +867,17 @@ def _codes(env: dict) -> list[str]:
     return ['PROBLEM'] * len(problems) + [n.code for n in notes]
 
 
-def _abi_in(path: Path) -> str | None:
-    """NATIVE_ABI = <n> of a source file"""
-    import re
-    found = re.search(r'^NATIVE_ABI = (\d+)', path.read_text(encoding='utf-8'), re.M)
-    return found.group(1) if found else None
-
-
-def test_encoders(tmp: Path, c: Checks) -> None:
-    """numpy / ffmpeg missing give notes with the vendor way; the encoder probe (standard library) finds the same
-    library, ABI and native / numpy answer as the encoder modules themselves"""
-    codes = _codes(_env(False, 'none', None, 'windows'))
+def test_notes(tmp: Path, c: Checks) -> None:
+    """numpy / ffmpeg missing give notes with the vendor way"""""
+    codes = _codes(_env(False, None, 'windows'))
     c.ok(codes == ['modules', 'no_ffmpeg', 'ffmpeg_way_windows'], 'no numpy, no ffmpeg (numpy only as a module the '
          'launcher sets up): %s' % codes)
-    codes = _codes(_env(True, 'numpy', 'ff', 'steamos'))
-    c.ok(codes == ['no_xma', 'ffmpeg_way_steamos', 'encoder_numpy_audio', 'encoder_numpy_texture'],
-         'ffmpeg without XMA, no library: %s' % codes)
-    codes = _codes(dict(_env(True, 'native', None, 'macos'), ffmpeg=dict(path='ff', version='', xma=True)))
+    codes = _codes(_env(True, 'ff', 'steamos'))
+    c.ok(codes == ['no_xma', 'ffmpeg_way_steamos'], 'ffmpeg without XMA: %s' % codes)
+    codes = _codes(dict(_env(True, None, 'macos'), ffmpeg=dict(path='ff', version='', xma=True)))
     c.ok(codes == [], 'all there: %s' % codes)
     text = S.Texts('en').get('Setup.Problem.ffmpeg_way_windows')
     c.ok('winget install Gyan.FFmpeg' in text and 'gyan.dev' in text, 'Windows way names winget and gyan.dev')
-    repo = HERE.parent
-    abis = {str(p.relative_to(repo)): _abi_in(p) for p in (repo / 'tools' / 'mul_audio_nch.py',
-                                                          repo / 'tools' / 'tex_convert.py', repo / 'scripts' / 'tex_convert.py')}
-    c.ok(set(abis.values()) == {str(S.tru_find.NATIVE_ABI)}, 'NATIVE_ABI the same everywhere: %s' % abis)
-    for kind, (base, fn, _var, _off) in S.tru_find.ENCODERS.items():
-        source = (repo / 'tools' / 'native' / (base + '.c')).read_text(encoding='utf-8')
-        c.ok(fn in source, '%s: %s in %s.c' % (kind, fn, base))
-    if not S.tru_find.numpy_present():
-        print('  (numpy missing: probe vs. encoder modules not compared)')
-        return
-    _compare_modules(c)
-
-
-def _compare_modules(c: Checks) -> None:
-    """the probe of tru_find against native_info() of the modules install_dlc.py imports (scripts/tex_convert.py,
-    tools/mul_audio_nch.py)"""
-    import tex_convert
-    sys.path.insert(0, str(HERE.parent / 'tools'))
-    try:
-        import mul_audio_nch
-    finally:
-        sys.path.pop(0)
-    for kind, module in (('audio', mul_audio_nch), ('texture', tex_convert)):
-        probe = S.tru_find.encoder_state(kind)
-        info = module.native_info()
-        c.ok(os.path.normcase(probe['path']) == os.path.normcase(info['path']) and probe['native'] == info['native']
-             and probe['md5'] == info['md5'], '%s: probe %s, module %s' % (kind, probe, info))
-
-
-# test_encoder_rule: case -> (library files of the tree, environment, simulated ABI of this port or None). A file is
-# 'audio' / 'texture' (a copy of that real library), 'junk' (not a library) or 'other' (the other encoder's library
-# under this name: it loads, but has no version function of this kind); 'elsewhere' is outside scripts/ and tools/.
-ENCODER_CASES = {
-    'tools': ({'tools': 'real'}, {}, None),
-    'scripts': ({'scripts': 'real'}, {}, None),
-    'both': ({'scripts': 'real', 'tools': 'real'}, {}, None),
-    'none': ({}, {}, None),
-    'junk': ({'tools': 'junk'}, {}, None),
-    'other': ({'tools': 'other'}, {}, None),
-    'abi': ({'tools': 'real'}, {}, 2),
-    'off': ({'tools': 'real'}, {'MUL_NATIVE': '0', 'TEX_NATIVE': '0'}, None),
-    'path_var': ({'elsewhere': 'real'}, {'MUL_NATIVE_LIB': 'elsewhere', 'TEX_NATIVE_LIB': 'elsewhere'}, None),
-    'path_var_missing': ({'tools': 'real'}, {'MUL_NATIVE_LIB': 'missing', 'TEX_NATIVE_LIB': 'missing'}, None),
-}
-ENCODER_MODULES = {'audio': ('tools/mul_audio_nch.py',), 'texture': ('scripts/tex_convert.py', 'tools/tex_convert.py')}
-ENCODER_SWITCHES = ('MUL_NATIVE', 'TEX_NATIVE', 'MUL_NATIVE_LIB', 'TEX_NATIVE_LIB')
-
-
-def _library_name(kind: str) -> str:
-    return S.tru_find.ENCODERS[kind][0] + S.tru_find.NATIVE_EXT
-
-
-def _case_environment(tree: Path, kind: str, env: dict) -> dict:
-    """the switches of a case with the path variables as file paths of this tree"""
-    out = {}
-    for key, value in env.items():
-        if key.endswith('_LIB'):
-            value = str(tree / value / _library_name(kind)) if (key.startswith('MUL') == (kind == 'audio')) else None
-        if value is not None:
-            out[key] = value
-    return out
-
-
-def build_encoder_trees(root: Path) -> None:
-    """one tree per case (scripts/, tools/, elsewhere/) with the encoder modules of this checkout and the libraries"""
-    repo = HERE.parent
-    for case, (files, _env, _abi) in ENCODER_CASES.items():
-        tree = root / case
-        for rel in {r for rels in ENCODER_MODULES.values() for r in rels}:
-            (tree / rel).parent.mkdir(parents=True, exist_ok=True)
-            (tree / rel).write_bytes((repo / rel).read_bytes())
-        (tree / 'elsewhere').mkdir(exist_ok=True)
-        for kind in ENCODER_MODULES:
-            other = 'texture' if kind == 'audio' else 'audio'
-            for folder, what in files.items():
-                source = {'real': repo / 'tools' / _library_name(kind), 'other': repo / 'tools' / _library_name(other)}
-                data = b'not a library' if what == 'junk' else source[what].read_bytes()
-                (tree / folder / _library_name(kind)).write_bytes(data)
-
-
-def encoder_probe(root: Path) -> int:
-    """child process of test_encoder_rule (the libraries stay loaded until it ends): per case and kind the check's
-    answer (tru_find.encoder_state) and native_info() of every encoder module copy of the tree, as JSON lines"""
-    import importlib.util
-    sys.path.insert(0, str(HERE.parent / 'tools'))          # what mul_audio_nch.py imports (mul_audio, ...)
-    for case, (_files, env, abi) in ENCODER_CASES.items():
-        tree = root / case
-        for kind, rels in ENCODER_MODULES.items():
-            for key in ENCODER_SWITCHES:
-                os.environ.pop(key, None)
-            os.environ.update(_case_environment(tree, kind, env))
-            S.tru_find.NATIVE_ABI = abi or 1
-            check = S.tru_find.encoder_state(kind, os.environ, True, str(tree / 'scripts'))
-            modules = {}
-            for rel in rels:
-                spec = importlib.util.spec_from_file_location('probe_%s_%s' % (case, rel.replace('/', '_')[:-3]), tree / rel)
-                module = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(module)
-                module.NATIVE_ABI = abi or module.NATIVE_ABI
-                modules[rel] = dict(module.native_info(), line=module.native_line())
-            print(json.dumps(dict(case=case, kind=kind, check=check, modules=modules)), flush=True)
-    return 0
-
-
-def test_encoder_rule(tmp: Path, c: Checks) -> None:
-    """one search rule for the native libraries: in every case the check (tru_find.encoder_state) and
-    native_info() of every encoder module copy a build may import give the same backend, the same library file and md5,
-    and for a missing library the same reason naming every place"""
-    repo = HERE.parent
-    if not S.tru_find.numpy_present() or not all((repo / 'tools' / _library_name(k)).is_file() for k in ENCODER_MODULES):
-        print('  (numpy or tools/%s missing: the encoder rule is not compared)' % ' / '.join(map(_library_name, ENCODER_MODULES)))
-        return
-    build_encoder_trees(tmp)
-    env = {k: v for k, v in os.environ.items() if k not in ENCODER_SWITCHES}
-    probe = subprocess.run([sys.executable, '-I', str(Path(__file__).resolve()), '--encoder-probe', str(tmp)],
-                           capture_output=True, text=True, timeout=300, env=env)
-    rows = [json.loads(line) for line in probe.stdout.splitlines() if line.startswith('{')]
-    c.ok(probe.returncode == 0 and len(rows) == len(ENCODER_CASES) * len(ENCODER_MODULES),
-         'encoder probe ran: exit %d, %d rows, %s' % (probe.returncode, len(rows), probe.stderr[-400:]))
-    want = dict(tools=True, scripts=None, both=True, none=False, junk=False, other=False, abi=False, off=False,
-                path_var=True, path_var_missing=False)
-    for row in rows:
-        _check_encoder_row(row, want[row['case']], c)
-
-
-def _check_encoder_row(row: dict, native: bool | None, c: Checks) -> None:
-    """one case of test_encoder_rule (native None: audio numpy, texture native - scripts/ is a place for textures only)"""
-    case, kind, check = row['case'], row['kind'], row['check']
-    if native is None:
-        native = kind == 'texture'
-    infos = list(row['modules'].values())
-    same = all(i['native'] == check['native'] and os.path.normcase(i['path']) == os.path.normcase(check['path']) and
-               i['md5'] == check['md5'] for i in infos)
-    c.ok(same and check['native'] == native, '%s / %s: check %s, modules %s' % (case, kind, check, row['modules']))
-    if check['reason'] and check['reason'].startswith('no library at'):
-        c.ok(all(i['reason'] == check['reason'] for i in infos) and
-             check['reason'].count(' or ') == (1 if kind == 'texture' and case == 'none' else 0),
-             '%s / %s: the same reason in check and build: %s / %s' % (case, kind, check['reason'],
-                                                                        [i['reason'] for i in infos]))
 
 
 def test_reason_texts(tmp: Path, c: Checks) -> None:
@@ -1104,7 +943,7 @@ def sample_report() -> dict:
                      'exe_no_way_skipped', 'record_bad', 'running',
                      'no_dlc', 'dlc_size', 'dlc_md5', 'dlc_missing', 'low_space', 'modules', 'no_ffmpeg', 'no_xma',
                      'no_tk', 'modloader', 'tu_missing', 'tu_optional', 'dlc_packed', 'proton_launch',
-                     'flatpak_cards', 'encoder_none', 'encoder_numpy_audio', 'encoder_numpy_texture',
+                     'flatpak_cards',
                      'ffmpeg_way_windows', 'ffmpeg_way_steamos', 'ffmpeg_way_linux', 'ffmpeg_way_macos')
     findings = [dict(code=code, args=['a', 'b'], text='') for code in finding_codes]
     import install_dlc
@@ -1116,9 +955,7 @@ def sample_report() -> dict:
         S.DLC_REFERENCE, ('ok', 'size', 'md5', 'found', 'missing', 'missing', 'ok', 'missing'))}
     return dict(platform=dict(system='Linux', machine='x86_64', steam_deck=True),
                 environment=dict(python='3.13', executable='py', venv=True, tkinter='yes', modules={
-                    'numpy': [None, '2']}, ffmpeg=dict(path='ff', version='v', xma=False), encoders=dict(
-                        audio=dict(native=True, path='a', md5='0123456789', reason=None, numpy=True, runs='native'),
-                        texture=dict(native=False, path='t', md5=None, reason='r', numpy=False, runs='none'))),
+                    'numpy': [None, '2']}, ffmpeg=dict(path='ff', version='v', xma=False)),
                 games=[dict(store='steam', path='g', proton_prefix='p', sd_card=True),
                        dict(store='steam', path='h', proton_prefix='q', sd_card=False, prefix_from='steam_root')],
                 game='g', proton_launch='option',
@@ -1169,7 +1006,7 @@ def run() -> int:
     tests: list[Callable[[Path, Checks], None]] = [test_discovery, test_dlc, test_tu_near, test_inputs, test_stages,
                                                    test_extras,
                                                    test_proc, test_dummy, test_build_copy, test_exe_way, test_verdict,
-                                                   test_texts, test_encoders, test_encoder_rule, test_exe_messages,
+                                                   test_texts, test_notes, test_exe_messages,
                                                    test_reason_texts, test_steam_restored]
     with tempfile.TemporaryDirectory() as tmp_name:
         for test in tests:
@@ -1183,6 +1020,4 @@ def run() -> int:
 
 
 if __name__ == '__main__':
-    if sys.argv[1:2] == ['--encoder-probe']:
-        sys.exit(encoder_probe(Path(sys.argv[2])))
     sys.exit(run())

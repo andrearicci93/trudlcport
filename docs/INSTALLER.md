@@ -35,8 +35,7 @@ older build), checks the install record file by file, looks for `tru.exe` runnin
 process list with the full image path; Linux / Proton: `/proc/*/cmdline`, Wine `Z:\` paths included), checks the
 Xbox files (plain folder or the Xenia layout `content/<profile>/534307EC/00000002/...`; EmuDeck keeps it in
 `<romsPath>/xbox360/content`, `romsPath` from `~/.config/EmuDeck/settings.sh`, default `~/Emulation/roms`), the
-environment (Python, venv, tkinter, the pinned modules, ffmpeg with XMA, free space, the audio and texture encoder)
-and lists the extras. `--json` gives schema `tru_setup/1` (described at the top of the script; new keys may be added,
+environment (Python, venv, tkinter, the pinned modules, ffmpeg with XMA, free space) and lists the extras. `--json` gives schema `tru_setup/1` (described at the top of the script; new keys may be added,
 existing keys keep their meaning) - the interface for other front ends. Exit 0 = nothing blocks an install.
 
 The last line is one of three verdicts:
@@ -66,13 +65,7 @@ launcher's venv, or `pip install --require-hashes -r scripts/requirements-instal
 (a problem when the kit converts audio) followed by `ffmpeg_way_<platform>` (the builds
 https://ffmpeg.org/download.html links: Windows `winget install Gyan.FFmpeg` or the gyan.dev zip; Linux the
 distribution package or the BtbN static build; SteamOS the BtbN `linux64-gpl` archive into the home folder; macOS the
-evermeet.cx build), `encoder_none` (numpy is there, yet the encoders cannot run; numpy missing is said only by
-`modules`, because the launcher sets it up) and `encoder_numpy_audio` /
-`encoder_numpy_texture` (the native library is not used, with the reason: same bytes, slower). The line "Encoders:"
-and `environment.encoders.<audio|texture>` (`native`, `path`, `md5`, `reason`, `numpy`, `runs` = native / numpy /
-none) come from `tru_find.encoders()`, which loads the library with ctypes and checks its ABI without importing numpy.
-Without numpy the line says "needs numpy (the launcher sets it up), then native (C library, md5 ...)" when the
-library loads, else "... then numpy".
+evermeet.cx build).
 `install_dlc.py` stops before the build with the same advice when numpy, bsdiff4 or ffmpeg with XMA is missing (the
 game folder is not changed).
 
@@ -159,43 +152,6 @@ them ("Converters left nothing out (0 textures, 0 sections skipped)" when there 
 
 Why 3.12+: numpy is pinned to the version the release kit is built with (2.5.5; its texture conversion must give the
 bytes the kit checks), and numpy 2.5 has wheels for CPython 3.12 - 3.14 only.
-
-## Native encoders (C libraries, numpy fallback with the same bytes)
-
-Two parts of the build run in C when their library is there, else in numpy; both give the **same bytes** (checked by
-their tests), the library only makes the build faster. They are built by the scripts below, git-ignored and shipped
-outside the repository; one log line per run names the backend and the library's md5.
-
-| Part | Library, searched in this order | Python side | Off | Other library | Log line |
-|---|---|---|---|---|---|
-| `.mul` audio beam search, plain IMA encoder, sound decoders | `tools/mul_beam.dll` / `.so` / `.dylib` (next to `tools/mul_audio_nch.py`) | `tools/mul_audio_nch.py` | `MUL_NATIVE=0` | `MUL_NATIVE_LIB` | `audio encoder: native beam search ...` |
-| textures DXN -> DXT5 (colour block re-encode) | `scripts/tex_dxn.dll` / `.so` / `.dylib`, then `tools/tex_dxn.*` | `tex_convert.py` (`scripts/` = `tools/`, byte-equal; both copies search the same two places) | `TEX_NATIVE=0` | `TEX_NATIVE_LIB` | `texture encoder: native <path> (md5 ...)` / `numpy (<why>)` |
-
-Missing, not loadable or another ABI version (`tex_dxn_version()` / `mul_beam_version()`) -> numpy, with the reason in
-the log line; a missing library names every place searched (`no library at <scripts>/tex_dxn.dll or
-<tools>/tex_dxn.dll`). The path variable alone replaces the places. C99, integer arithmetic only, no global state, C
-standard library only (the `.so` needs no versioned glibc symbol at all for `tex_dxn`, `GLIBC_2.2.5` for `mul_beam`).
-
-One search rule: the setup check ("Encoders:", `environment.encoders`) and the build say the same in every case,
-because the check uses `tru_find.native_places()` / `encoder_state()` (library loaded with ctypes, ABI checked) and the
-encoder modules keep a copy of it (they are repository tools that run on their own and import numpy, so they do not import
-the installer's `scripts/`). `tru_setup_selftest` (`test_encoder_rule`) checks every case against both copies of
-`tex_convert.py` and `mul_audio_nch.py`: library in `scripts/`, in `tools/`, none, not a library, the other encoder's
-library, another ABI, switched off, path variable. Measured on the PC with real data (the Steam original as `tru.exe`:
-`install_dlc.py` prints both encoder lines and stops at the exe in 2 s): 10 / 10 rows the same.
-
-    python tools/native/build_tex_dxn.py [--windows] [--linux] [--macos] [--test]
-    python tools/native/build_mul_beam.py [--windows] [--linux] [--docker]          (no --macos yet)
-    python -I tools/native/test_tex_dxn.py [--lib PATH]                             (native = numpy, exit code)
-
-| Platform | Build | Checked |
-|---|---|---|
-| Windows x64 | MSVC through vswhere, `/O2 /Brepro` (same compiler = same bytes) | `test_tex_dxn.py`, all real kit textures, full build md5 |
-| Linux / SteamOS x86_64 | gcc on Linux, or on Windows in a throw-away Docker `debian:12` container (`--rm`) | `--test` runs `test_tex_dxn.py` in the container (numpy 1.24) |
-| macOS (Intel + Apple silicon) | `clang -O2 -fPIC -dynamiclib -arch x86_64 -arch arm64` (`--macos` on a Mac; elsewhere it prints the line) | not built yet (no Mac): numpy fallback |
-
-A Steam device builds with the library when `tools/tex_dxn.so` is in its installer tree (copied like
-`tools/mul_beam.so`); SteamOS has no compiler, so the `.so` comes from the Docker build.
 
 ## Guided mode
 

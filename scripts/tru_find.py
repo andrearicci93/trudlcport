@@ -9,7 +9,6 @@
   dlc_files()      the Xbox 360 files under a folder (pack10.000, pack11.000, pack1.000, pack2.000, credits_DLC*.wmv)
   ffmpeg()         ffmpeg and whether it has the XMA decoders (Xbox audio); hint() says how to get it on this OS
   python_state()   Python and the pinned modules (scripts/requirements-installer.txt)
-  encoders()       audio / texture encoder a build here runs: native C library, numpy (same bytes, slower) or none
 Read only: nothing here writes.
 
   python -I scripts/tru_find.py                 print what it finds on this PC
@@ -344,80 +343,10 @@ def rad(explicit=None, os_name=os.name):
     return dict(path=path, found=bool(path), usable=bool(path), reason=None if path else 'radvideo64.exe not found')
 
 
-# ------------------------------------------------------------------ native encoders (standard library only)
-# The C encoders tools/native/mul_beam.c (audio) and tools/native/tex_dxn.c (textures) are not in the repository as
-# libraries; without one the build runs the numpy code with the same bytes, slower. Which one a build here would run
-# is told without numpy (ctypes only). The search rule of the installer is written down here once (native_places,
-# encoder_state). The encoder modules
-# (tools/mul_audio_nch.py, tools/tex_convert.py and its byte-equal copy scripts/tex_convert.py) keep their own copy of
-# the rule: they are repository tools that run on their own (python -I tools/...), go upstream as data-tool fixes
-# without the installer and import numpy at the top, so neither side can import the other. tru_setup_selftest
-# (test_encoder_rule) checks every case - library in scripts/, in tools/, missing, not loadable, another ABI, switch
-# off - against native_info() of both module copies.
-NATIVE_ABI = 1           # NATIVE_ABI of tools/mul_audio_nch.py and tools/tex_convert.py
-NATIVE_EXT = '.dll' if os.name == 'nt' else '.dylib' if sys.platform == 'darwin' else '.so'
-ENCODERS = {             # kind: (library base name, its version function, path variable, off switch)
-    'audio': ('mul_beam', 'mul_beam_version', 'MUL_NATIVE_LIB', 'MUL_NATIVE'),
-    'texture': ('tex_dxn', 'tex_dxn_version', 'TEX_NATIVE_LIB', 'TEX_NATIVE'),
-}
-
-
-def native_places(kind, env=os.environ, here=HERE, tools=None):
-    """the places a build looks for the library, in this order: the path variable alone when set; else audio: next to
-    the mul_audio_nch.py install_dlc.audio_tools() imports (scripts/ when audio_fill.py is there, else tools/); texture:
-    scripts/, then tools/ (tex_convert.py looks in both, whichever of its two copies is imported). here: scripts/,
-    tools: tools/ (default: next to here)"""
-    base, _fn, var, _off = ENCODERS[kind]
-    if env.get(var): return [env[var]]
-    name = base + NATIVE_EXT
-    tools = tools or os.path.join(os.path.dirname(here), 'tools')
-    if kind == 'audio':
-        return [os.path.join(here if os.path.isfile(os.path.join(here, 'audio_fill.py')) else tools, name)]
-    return [os.path.join(here, name), os.path.join(tools, name)]
-
-
-def native_lib_path(kind, env=os.environ, here=HERE, tools=None):
-    """the library a build would load: the first of native_places() that exists (the first place when none does)"""
-    places = native_places(kind, env, here, tools)
-    return next((p for p in places if os.path.isfile(p)), places[0])
-
-
 def numpy_present():
     """numpy importable (found, not imported: the check stays fast)"""
     import importlib.util
     return importlib.util.find_spec('numpy') is not None
-
-
-def encoder_state(kind, env=os.environ, have_numpy=None, here=HERE, tools=None):
-    """dict(native, path, md5, reason, numpy, runs): runs = 'native' (C library loads with the right ABI), 'numpy'
-    (same bytes, slower) or 'none' (numpy missing: the encoder modules need it either way, the build cannot run);
-    reason: why not native ('no library at' names every place searched, as native_info() of the encoder module does)"""
-    _base, fn_name, _var, off = ENCODERS[kind]
-    places = native_places(kind, env, here, tools)
-    path = next((p for p in places if os.path.isfile(p)), places[0])
-    out = dict(native=False, path=path, md5=None, reason=None, numpy=numpy_present() if have_numpy is None else have_numpy)
-    if env.get(off, '1') == '0': out['reason'] = '%s=0' % off
-    elif not os.path.isfile(path): out['reason'] = 'no library at %s' % ' or '.join(places)
-    else:
-        out['md5'] = md5_file(path)
-        try:
-            import ctypes
-            version_fn = getattr(ctypes.CDLL(path), fn_name)
-            version_fn.restype = ctypes.c_int
-            version = version_fn()
-        except (OSError, AttributeError) as err:
-            out['reason'] = 'library not loadable: %s' % str(err)[:200]
-        else:
-            if version == NATIVE_ABI: out['native'] = True
-            else: out['reason'] = 'library ABI %d, this port needs %d' % (version, NATIVE_ABI)
-    out['runs'] = ('native' if out['native'] else 'numpy') if out['numpy'] else 'none'
-    return out
-
-
-def encoders(env=os.environ, here=HERE, tools=None):
-    """{'audio': encoder_state, 'texture': encoder_state}"""
-    have_numpy = numpy_present()
-    return {kind: encoder_state(kind, env, have_numpy, here, tools) for kind in ENCODERS}
 
 
 def pins(path=os.path.join(HERE, 'requirements-installer.txt')):
@@ -486,21 +415,6 @@ def selftest():
         if ('winget install Gyan.FFmpeg' not in ways['windows'] or 'BtbN' not in ways['steamos'] or 'apt install ffmpeg' not in ways['linux']
                 or 'evermeet.cx' not in ways['macos'] or 'johnvansickle' in ''.join(ways.values())): fails.append('ffmpeg hints %s' % ways)
         if 'requirements-installer.txt' not in hint('numpy'): fails.append('numpy hint')
-        off = encoder_state('audio', {'MUL_NATIVE': '0'}, True)
-        if off['native'] or off['reason'] != 'MUL_NATIVE=0' or off['runs'] != 'numpy': fails.append('encoder switched off: %s' % off)
-        gone = encoder_state('texture', {'TEX_NATIVE_LIB': os.path.join(home, 'no_tex_dxn' + NATIVE_EXT)}, True)
-        if gone['native'] or not gone['reason'].startswith('no library at') or gone['runs'] != 'numpy': fails.append('encoder library missing: %s' % gone)
-        junk = os.path.join(home, 'junk' + NATIVE_EXT); open(junk, 'wb').write(b'not a library')
-        bad = encoder_state('audio', {'MUL_NATIVE_LIB': junk}, False)
-        if bad['native'] or not bad['reason'].startswith('library not loadable') or bad['runs'] != 'none' or not bad['md5']:
-            fails.append('encoder library not loadable / no numpy: %s' % bad)
-        if native_lib_path('audio', {}, os.path.join(home, 'scripts')) != os.path.join(home, 'tools', 'mul_beam' + NATIVE_EXT):
-            fails.append('audio library next to tools/mul_audio_nch.py')
-        scripts_dir, tools_dir = os.path.join(home, 'scripts'), os.path.join(home, 'tools')
-        tex_name = 'tex_dxn' + NATIVE_EXT
-        nowhere = encoder_state('texture', {}, True, scripts_dir)
-        if nowhere['reason'] != 'no library at %s or %s' % (os.path.join(scripts_dir, tex_name), os.path.join(tools_dir, tex_name)):
-            fails.append('texture library missing: the reason names scripts/ and tools/ (%s)' % nowhere['reason'])
         for name, decoders, want in (('both', ('xma1', 'xma2'), True), ('xma1', ('xma1',), True), ('xma2', ('xma2',), False)):
             fake = os.path.join(home, 'ffmpeg_%s%s' % (name, '.cmd' if os.name == 'nt' else ''))
             if os.name == 'nt':
@@ -536,10 +450,6 @@ def main():
     p, v, xma = ffmpeg()
     print('ffmpeg: %s' % ('%s, %s, XMA %s' % (p, v, 'yes' if xma else 'NO') if p else 'not found'))
     if not xma: print('  ' + hint('ffmpeg'))
-    for kind, st in encoders().items():
-        print('%s encoder: %s' % (kind, {'native': 'native %s (md5 %s)' % (st['path'], st['md5']), 'numpy': 'numpy, slower, same result (%s)'
-                                         % st['reason'], 'none': 'needs numpy: not with this Python, the launcher install.bat / '
-                                         'install.sh sets it up in its venv'}[st['runs']]))
     if not numpy_present(): print('  ' + hint('numpy'))
     for k in kits(): print('kit:', k, kit_aux(k))
     return 0

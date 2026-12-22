@@ -1643,7 +1643,7 @@ def main():
     if langs - {'EN', 'FR', 'DE', 'IT', 'ES'}: sys.exit('--languages: only EN, FR, DE, IT, ES have speech in the Xbox DLC')
     if (langs or any(k in f['aux'] for f in man['files'] for k in ('audio', 'tex', 'img'))) and not have_module('numpy'):
         # before audio_fill.py is imported (it needs numpy): one clear stop instead of "repository tools missing"
-        sys.exit('Missing module numpy: the audio and texture encoders need it (with or without their native libraries); the game '
+        sys.exit('Missing module numpy: the audio and texture encoders need it; the game '
                  'folder was not changed. ' + vendor_way('numpy'))
     if langs or any('audio' in f['aux'] for f in man['files']):   # the DLC audio is built on this PC (issue #106 step 2)
         try: AF = audio_tools()
@@ -1653,20 +1653,11 @@ def main():
         if not okf: sys.exit('The DLC audio is converted on your PC and needs ffmpeg with the XMA decoder (not shipped with the kit): '
                              '%s; the game folder was not changed. %s' % (why, vendor_way('ffmpeg')))
         ffmpeg = why; print('ffmpeg for the audio:', ffmpeg)
-        try:                                               # native or numpy beam search, with the library's md5
-            import mul_audio_nch
-            print(mul_audio_nch.native_line() + NUMPY_SAME[mul_audio_nch.native_info()['native']], flush=True)
-        except (ImportError, AttributeError) as e: print('audio encoder: unknown (%s)' % e)
     if any(k in f['aux'] for f in man['files'] for k in ('tex', 'img')):
         try:
             import numpy  # noqa: F401  (tex_convert.py, image_convert.py)
         except ImportError as e:
             sys.exit('Module numpy does not load (%s); the game folder was not changed. %s' % (e, vendor_way('numpy')))
-        try:                                               # native or numpy DXN encoder, with the library's md5
-            if HERE not in sys.path: sys.path.insert(0, HERE)
-            import tex_convert
-            print(tex_convert.native_line() + NUMPY_SAME[tex_convert.native_info()['native']], flush=True)
-        except (ImportError, AttributeError) as e: print('texture encoder: unknown (%s)' % e)
     print('Reference build:', man['build'])
     rec = load_record(g)
     if a.credits and rec and rec.get('build') == man['build'] and not a.check and not a.reinstall:
@@ -1913,9 +1904,6 @@ def vendor_way(tool):
                           'https://ffmpeg.org/download.html) or pass --ffmpeg "<path to ffmpeg>".',
                 'numpy': 'Start the launcher install.bat / ./install.sh (it sets up a venv with the pinned modules) or run   '
                          'python -m pip install --require-hashes -r scripts/requirements-installer.txt'}.get(tool, '')
-
-
-NUMPY_SAME = {True: '', False: ' - same bytes as the native library, slower'}   # appended to native_line()
 
 
 def have_module(name):

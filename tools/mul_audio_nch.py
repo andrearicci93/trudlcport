@@ -29,6 +29,11 @@ Speed: every block is searched on its own and the blind encoder looks only one b
 into ranges of JOB_BLOCKS blocks (each with one lead block in front) and encoded by --jobs processes (or --threads
 threads of one process: numpy releases the GIL in the array operations, and no samples are copied). The bytes do not
 depend on --jobs, --threads, the range size, the beam chunk or HALF (--selftest checks them).
+Native search: with the library built from tools/native/mul_beam.c (tools/native/build_mul_beam.py) the beam search of
+the default window runs in C through ctypes (~6x faster under full load, the GIL is released during the call) with the
+same bytes. Where it is looked for: MUL_NATIVE_LIB (a file path), else mul_beam.dll / mul_beam.so next to this file.
+Missing, not loadable, another ABI version or MUL_NATIVE=0: the numpy search runs, same bytes. native_info() says which
+one and the library's md5; --selftest checks the native search against numpy, tools/native/test_mul_beam.py in depth.
 
 Usage (from the repository root; ffmpeg with the XMA decoder as in tools/audio_parse.py):
   python -I tools/mul_audio_nch.py swap XBOX.mul PC_IN.mul PC_OUT.mul [--jobs N | --threads N] [--encoder game|blind|fsb]
@@ -38,7 +43,8 @@ Usage (from the repository root; ffmpeg with the XMA decoder as in tools/audio_p
   python -I tools/mul_audio_nch.py basepairs [--jobs N]
         base pairs work/music/*.mul.pc / *.mul.xb: re-encode, correlation with the real PC audio per channel
   python -I tools/mul_audio_nch.py --selftest
-        synthetic signals and a synthetic .mul, no game data, no ffmpeg; exit 1 on a failed check
+        synthetic signals and a synthetic .mul, no game data, no ffmpeg; exit 1 on a failed check (with the native
+        library also native = numpy; MUL_NATIVE=0 runs every check on numpy alone)
 --jobs N: processes (default 1; 0 = all logical CPUs). --threads N: threads of this process instead (0 = all CPUs).
 Library: swap(xd, pd, encoder=None, jobs=1, threads=1) -> (bytes, info); encode_planes(pcm, encoder, jobs, threads=)
 -> [blocks per channel]; decode_game(blocks) -> samples; plane_blocks(pd) -> [blocks per channel].
@@ -71,6 +77,131 @@ _BIG = np.int64(1) << 62
 _WINDOW = {}
 _STATS = dict(full=0)    # block steps the window search handed to the full search (selftest)
 
+# ---- native beam search (tools/native/mul_beam.c through ctypes; numpy below is the fallback with the same bytes) ------
+NATIVE_ABI = 1           # mul_beam_version() of a library this file can call (LOOPS are optional: an older library lacks them)
+NATIVE_NAME = 'mul_beam' + ('.dll' if os.name == 'nt' else '.dylib' if sys.platform == 'darwin' else '.so')
+_TABLES_C = tuple(np.ascontiguousarray(t, dtype=np.int64) for t in (DIFF, NEXT, ORDER))
+_DECODE_C = tuple(np.ascontiguousarray(t, dtype=np.int32) for t in (     # decode_game: diff and next index per step index and nibble
+    (MULT16[None, :] * (4 * STEP_GAME)[:, None]) >> 16, np.clip(np.arange(89)[:, None] + IDX16[None, :], 0, 88)))
+_IMA_C = tuple(np.ascontiguousarray(t, dtype=np.int32) for t in (IMA_STEP, IMA_IDX))
+LOOPS = ('ima_blocks', 'game_decode', 'fsb_decode')
+_NATIVE = {}             # 'fn': ctypes function or None, 'info': native_info(), LOOPS as 'fn' (all or none) - filled on first use
+
+
+def native_lib_path():
+    """the library this process would load: MUL_NATIVE_LIB, else mul_beam.dll / .so next to this file"""
+    return os.environ.get('MUL_NATIVE_LIB') or os.path.join(os.path.dirname(os.path.abspath(__file__)), NATIVE_NAME)
+
+
+def _load_native():
+    """(ctypes function or None, info dict); info: native (bool), path, md5, reason (why numpy)"""
+    path = native_lib_path()
+    info = dict(native=False, path=path, md5=None, reason=None)
+    if os.environ.get('MUL_NATIVE', '1') == '0':
+        info['reason'] = 'MUL_NATIVE=0'
+        return None, info
+    if not os.path.isfile(path):
+        info['reason'] = 'no library at %s' % path
+        return None, info
+    import ctypes
+    import hashlib
+    with open(path, 'rb') as fh:
+        info['md5'] = hashlib.md5(fh.read()).hexdigest()
+    try:
+        lib = ctypes.CDLL(path)
+        lib.mul_beam_version.restype = ctypes.c_int
+        version = lib.mul_beam_version()
+        fn = lib.mul_beam_blocks
+    except (OSError, AttributeError) as err:
+        info['reason'] = 'library not loadable: %s' % str(err)[:200]
+        return None, info
+    if version != NATIVE_ABI:
+        info['reason'] = 'library ABI %d, this file needs %d' % (version, NATIVE_ABI)
+        return None, info
+    fn.restype = ctypes.c_int
+    fn.argtypes = [ctypes.c_void_p, ctypes.c_int64, ctypes.c_int, ctypes.c_int, ctypes.c_int] + [ctypes.c_void_p] * 5
+    info['native'] = True
+    if all(hasattr(lib, name) for name in LOOPS):
+        lib.ima_blocks.argtypes = [ctypes.c_void_p, ctypes.c_int64, ctypes.c_void_p, ctypes.c_int] + [ctypes.c_void_p] * 3
+        lib.game_decode.argtypes = lib.fsb_decode.argtypes = [ctypes.c_void_p, ctypes.c_int64] + [ctypes.c_void_p] * 3
+        for name in LOOPS:
+            _NATIVE[name] = getattr(lib, name)
+            _NATIVE[name].restype = ctypes.c_int
+    return fn, info
+
+
+def native_beam():
+    """the ctypes function mul_beam_blocks, or None (no library, MUL_NATIVE=0, load error, other ABI)"""
+    if 'fn' not in _NATIVE:
+        _NATIVE['fn'], _NATIVE['info'] = _load_native()
+    return _NATIVE['fn']
+
+
+def native_info():
+    """dict(native, path, md5, reason) of this process's beam search"""
+    native_beam()
+    return dict(_NATIVE['info'])
+
+
+def native_line():
+    """one log line: which beam search this process runs"""
+    i = native_info()
+    if i['native']:
+        return 'audio encoder: native beam search %s (md5 %s)' % (i['path'], i['md5'])
+    return 'audio encoder: numpy beam search (%s)' % i['reason']
+
+
+def use_native(flag):
+    """switch the native search on (if the library loads) or off for this process; returns whether it is on"""
+    _NATIVE.clear()
+    if not flag:
+        _NATIVE['fn'] = None
+        _NATIVE['info'] = dict(native=False, path=native_lib_path(), md5=None, reason='switched off (use_native)')
+    return native_beam() is not None
+
+
+def _beam_blocks_native(X, K, K0, J0):
+    """(blocks, sse) from the library, or None when it is missing or refuses the parameters"""
+    fn = native_beam()
+    if fn is None or not len(X) or max(K, K0) > 256:
+        return None
+    xc = np.ascontiguousarray(X, dtype=np.int64)
+    out = np.zeros((len(xc), 36), dtype=np.uint8)
+    sse = np.zeros(len(xc), dtype=np.int64)
+    diff, nxt, order = _TABLES_C
+    rc = fn(xc.ctypes.data, len(xc), K, K0, J0, diff.ctypes.data, nxt.ctypes.data, order.ctypes.data,
+            out.ctypes.data, sse.ctypes.data)
+    return (out, sse) if rc == 0 else None
+
+
+def has_loops():
+    """True when the library in use also has the LOOPS"""
+    return native_beam() is not None and all(name in _NATIVE for name in LOOPS)
+
+
+def ima_blocks_native(x, first=None, fsb=False):
+    """[nblk, 36] uint8 of the plain IMA encoder for int32 samples [nblk, 64], or None (no library with ima_blocks). first:
+    uint8 per block, 1 = the start of a sound (index 0); fsb: nibble order of an FSB sound, else that of a .mul"""
+    if not len(x) or not has_loops():
+        return None
+    fn = _NATIVE['ima_blocks']
+    xc = np.ascontiguousarray(x, dtype=np.int32)
+    out = np.empty((len(xc), 36), dtype=np.uint8)
+    step, index = _IMA_C
+    rc = fn(xc.ctypes.data, len(xc), None if first is None else first.ctypes.data, int(fsb), step.ctypes.data, index.ctypes.data,
+            out.ctypes.data)
+    return out if rc == 0 else None
+
+
+def decode_native(b, fsb=False):
+    """int16 samples of [nblk, 36] uint8 blocks by the library, or None: decode_game, fsb: audio_parse.ima_decode_fsb"""
+    if not has_loops():
+        return None
+    fn, tables = (_NATIVE['fsb_decode'], _IMA_C) if fsb else (_NATIVE['game_decode'], _DECODE_C)
+    bc = np.ascontiguousarray(b, dtype=np.uint8)
+    out = np.empty(len(bc) * 64, dtype=np.int16)
+    return out if fn(bc.ctypes.data, len(bc), *(t.ctypes.data for t in tables), out.ctypes.data) == 0 else None
+
 
 def _sat(x):
     return np.clip(x, -32768, 32767)
@@ -85,6 +216,9 @@ def decode_game(blocks):
     nb = len(b)
     if nb == 0:
         return np.zeros(0, dtype=np.int16)
+    fast = decode_native(b)
+    if fast is not None:
+        return fast
     nib = np.empty((nb, 64), dtype=np.int64)
     nib[:, 0::2] = b[:, 4:] & 15
     nib[:, 1::2] = b[:, 4:] >> 4
@@ -220,7 +354,11 @@ def _beam_rows(xb, K, K0, J0, half=HALF):
     return _pack(xb[:, 0], b, nibs), cost[:, 0]                    # path j=1 came from start index b
 
 
-def _beam_blocks(X, K, K0, J0, chunk, half=HALF):
+def _beam_blocks(X, K, K0, J0, chunk, half=HALF, native=True):
+    if native and half == HALF:                       # the default search runs native when the library is there
+        res = _beam_blocks_native(X, K, K0, J0)
+        if res is not None:
+            return res
     out = np.zeros((len(X), 36), dtype=np.uint8)
     sse = np.zeros(len(X), dtype=np.int64)
     for c0 in range(0, len(X), chunk):
@@ -259,6 +397,9 @@ def ima_encode_blind(pcm):
     """standard IMA encoder (wave_convert._enc_step, steps up to 32767, start index from the previous block) in game
     order: the nibble of sample j (1..63) goes to position j, position 0 stays 0"""
     x = _pad_blocks(pcm).astype(np.int32)
+    fast = ima_blocks_native(x)
+    if fast is not None:
+        return fast
     start = _blind_start(x)
     pred, idx = x[:, 0].copy(), start.copy()
     nibs = np.zeros((len(x), 64), dtype=np.int64)
@@ -437,6 +578,16 @@ def planar_pcm(pd, order='game'):
     return np.stack([np.asarray(d, dtype=np.int32) for d in dec], 1)
 
 
+def snr_db(ref, dec):
+    """SNR (dB, 2 decimals, inf when equal) of dec against ref over the samples both have"""
+    n = min(len(ref), len(dec))
+    if n == 0:
+        return 0.0
+    r = np.asarray(ref[:n], dtype=np.float64)
+    noise = ((r - np.asarray(dec[:n], dtype=np.float64)) ** 2).sum()
+    return round(float('inf') if noise == 0 else float(10 * np.log10(max((r ** 2).sum(), 1e-9) / noise)), 2)
+
+
 def metrics(ref, dec):
     """SNR (dB), largest |difference| and its 99.9 % quantile of dec against ref"""
     n = min(len(ref), len(dec))
@@ -444,9 +595,7 @@ def metrics(ref, dec):
         return dict(snr_db=0.0, max_abs=0, p999_abs=0)
     r = np.asarray(ref[:n], dtype=np.float64)
     diff = np.abs(r - np.asarray(dec[:n], dtype=np.float64))
-    noise = (diff ** 2).sum()
-    snr = float('inf') if noise == 0 else float(10 * np.log10(max((r ** 2).sum(), 1e-9) / noise))
-    return dict(snr_db=round(snr, 2), max_abs=int(diff.max()), p999_abs=int(np.percentile(diff, 99.9)))
+    return dict(snr_db=snr_db(ref, dec), max_abs=int(diff.max()), p999_abs=int(np.percentile(diff, 99.9)))
 
 
 def check(pd, xd):
@@ -484,6 +633,30 @@ def _signals(n=64 * 40, seed=7):
         (20000 * np.sin(2 * np.pi * 7000 * t / 44100) + rng.normal(0, 3000, n)).clip(-32768, 32767).astype(np.int64),
         np.zeros(n, dtype=np.int64),
     ], 1)
+
+
+def _random_blocks(nblk, seed):
+    """[nblk, 64] blocks of six kinds: noise of every loudness, squares at the limits, steps, near-silence, tones, full
+    range noise (for the native search against numpy)"""
+    rng = np.random.default_rng(seed)
+    t = np.arange(64)
+    rows = []
+    for b in range(nblk):
+        kind = b % 6
+        if kind == 0:
+            x = rng.normal(0, 10 ** rng.uniform(0, 4.6), 64)
+        elif kind == 1:
+            x = np.where(rng.random(64) < 0.5, 32767, -32768)
+        elif kind == 2:
+            x = np.repeat(rng.integers(-32768, 32768, 4), 16)
+        elif kind == 3:
+            x = rng.integers(-3, 4, 64)
+        elif kind == 4:
+            x = rng.uniform(1000, 32767) * np.sin(2 * np.pi * rng.uniform(20, 20000) * t / 44100 + rng.uniform(0, 6.3))
+        else:
+            x = rng.integers(-32768, 32768, 64)
+        rows.append(np.clip(np.asarray(x), -32768, 32767).astype(np.int64))
+    return np.stack(rows)
 
 
 def _stub(nch, blocks_per_audio, n_audio, rate=44100):
@@ -580,9 +753,42 @@ def _selftest_container(c, sig, whole):
     c.ok(refused, 'swap refuses a stub whose channel count differs from the Xbox streams')
 
 
+def _selftest_native(c, sig):
+    """the native search (if the library loads) against numpy; the fallback rules always"""
+    saved = {k: os.environ.get(k) for k in ('MUL_NATIVE', 'MUL_NATIVE_LIB')}
+    try:
+        os.environ['MUL_NATIVE'] = '0'
+        fn, info = _load_native()
+        c.ok(fn is None and info['reason'] == 'MUL_NATIVE=0', 'native: MUL_NATIVE=0 -> numpy')
+        os.environ.pop('MUL_NATIVE')
+        os.environ['MUL_NATIVE_LIB'] = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'no_such_mul_beam.lib')
+        fn, info = _load_native()
+        c.ok(fn is None and info['reason'].startswith('no library'), 'native: missing library -> numpy')
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    print(native_line(), flush=True)
+    if native_beam() is None:
+        print('skip native = numpy checks (%s): the numpy search runs every check' % native_info()['reason'], flush=True)
+        return
+    for k in range(sig.shape[1]):
+        X = _pad_blocks(sig[:, k])
+        a, b = _beam_blocks(X, 16, 128, 8, CHUNK), _beam_blocks(X, 16, 128, 8, CHUNK, native=False)
+        c.ok(np.array_equal(a[0], b[0]) and np.array_equal(a[1], b[1]), 'native = numpy (blocks, cost), channel %d' % k)
+    X = _random_blocks(600, 11)
+    for K, K0, J0 in ((16, 128, 8), (8, 32, 4), (1, 1, 1), (4, 256, 63)):
+        a, b = _beam_blocks(X, K, K0, J0, CHUNK), _beam_blocks(X, K, K0, J0, CHUNK, half=None)
+        c.ok(np.array_equal(a[0], b[0]) and np.array_equal(a[1], b[1]),
+             'native = numpy full search, 600 random blocks, K %d K0 %d J0 %d' % (K, K0, J0))
+
+
 def selftest():
     c = _Checks()
     sig = _signals()
+    _selftest_native(c, sig)
     _selftest_decoder(c)
     _selftest_encoders(c, sig)
     whole = _selftest_ranges(c, sig)
@@ -623,6 +829,7 @@ def main(argv):
         xd = open(args[1], 'rb').read()
         pd = open(args[2], 'rb').read()
         t0 = time.perf_counter()
+        print(native_line(), flush=True)
         o, info = swap(xd, pd, encoder, jobs, threads=threads)
         open(args[3], 'wb').write(o)
         print(info, 'processes %d, threads %d, %.1f s' % (jobs, threads, time.perf_counter() - t0))

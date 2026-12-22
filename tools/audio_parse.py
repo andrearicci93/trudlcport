@@ -47,6 +47,9 @@ def ima_decode_fsb(data, nblk_samples=64):
     """Decode mono FMOD/XBOX-style IMA: 36B blocks, hdr s16 pred + u8 index + pad, 8 dwords of nibbles. 64 samples/block: [hdr, 63 nibbles]."""
     nb = len(data) // 36
     b = np.frombuffer(data[:nb*36], dtype=np.uint8).reshape(nb, 36)
+    from mul_audio_nch import decode_native      # here: that module imports wave_convert, which reads the tables of this one
+    fast = decode_native(b, fsb=True)            # tools/native/mul_beam.c, or None: then numpy, same samples
+    if fast is not None: return fast
     pred = (b[:, 0].astype(np.int32) | (b[:, 1].astype(np.int32) << 8)); pred = np.where(pred >= 32768, pred - 65536, pred)
     idx = np.clip(b[:, 2].astype(np.int32), 0, 88)
     nib = np.empty((nb, 64), dtype=np.int32)

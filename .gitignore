@@ -11,3 +11,20 @@ __pycache__/
 work/baseline/
 trudlc.settings.json
 out/
+# native beam search of tools/mul_audio_nch.py: built by tools/native/build_mul_beam.py, shipped outside the repository
+tools/mul_beam.dll
+tools/mul_beam.so
+tools/mul_beam.dylib
+# native DXN -> DXT5 encoder of tex_convert.py: built by tools/native/build_tex_dxn.py, shipped outside the repository
+tools/tex_dxn.dll
+tools/tex_dxn.so
+tools/tex_dxn.dylib
+scripts/tex_dxn.dll
+scripts/tex_dxn.so
+scripts/tex_dxn.dylib
+tools/native/*.dylib
+tools/native/*.dll
+tools/native/*.so
+tools/native/*.obj
+tools/native/*.exp
+tools/native/*.lib

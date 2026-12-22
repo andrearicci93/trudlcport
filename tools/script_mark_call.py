@@ -8,7 +8,7 @@ menu closes. At both places the TU script has two line markers where the PC scri
 at run time, and a call takes the same 8 bytes (op66 + a pointer with an external relocation). The size stays the same.
 
   python -I tools/script_mark_call.py fix OUT_DIR IN_DRM SCRIPT OFFSET=TARGET+FUNCTION [OFFSET=TARGET+FUNCTION ...]
-        e.g. fix out generalbank.drm 6 0x76bc=93+0xcac 0x7af8=93+0xc90
+        e.g. fix out generalbank.drm 6 0x76bc=93+0xcac 0x7ab4=93+0xc90
         OFFSET: the first of the two line markers in the script's section; TARGET: script id; FUNCTION: offset of the
         function record in the target's section. Writes OUT_DIR/<name of IN_DRM>; nothing is written on a failed check
   python -I tools/script_mark_call.py check IN_DRM SCRIPT OFFSET=TARGET+FUNCTION [...]
@@ -16,7 +16,8 @@ at run time, and a call takes the same 8 bytes (op66 + a pointer with an externa
   python -I tools/script_mark_call.py selftest
 
 Checks before writing: both words are line markers (high byte 0) that carry no relocation; the file has the target
-script; another op66 of the file already calls a function of the target (so the target index and the call form are known).
+script; another op66 of the file already calls a function of the target (so the target index and the call form are known); no jump
+of the script lands on the second marker (it would skip the op66 and run the pointer as an instruction).
 """
 import sys, os, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -45,6 +46,18 @@ def relocated(r):
     return {x[1] for x in r.external} | {x[0] for x in r.internal} | {x[1] for x in r.idref} | {x[1] for x in r.idref_a}
 
 
+def jumps_to(data, r, to):
+    """offsets of the jumps (op63 / op64: target = next word + 4 x s24) that land on `to`. Every word that no relocation
+    writes is read as a possible jump: a constant can look like one, so the answer can only be too careful"""
+    skip = relocated(r); out = []
+    for o in range(0, len(data) - 3, 4):
+        w = word(data, o)
+        if w >> 24 in (0x63, 0x64) and o not in skip:
+            n = w & 0xffffff; n -= (n & 0x800000) << 1
+            if o + 4 + 4 * n == to: out.append(o)
+    return out
+
+
 def is_call(data, r, at, target, fn):
     return word(data, at) == CALL and any(tuple(x[:3]) == (target, at + 4, fn) for x in r.external)
 
@@ -56,6 +69,8 @@ def place(data, r, at, target, fn):
     if a >> 24 or b >> 24 or not a or b != a + 1:
         raise ValueError('%#x: %08x %08x are not two consecutive line markers' % (at, a, b))
     if {at, at + 4} & relocated(r): raise ValueError('%#x: a relocation writes there' % at)
+    j = jumps_to(data, r, at + 4)
+    if j: raise ValueError('%#x: the jump at %#x lands on the second marker, it would skip the call and run its pointer' % (at, j[0]))
     if not any(x[0] == target and x[1] >= 4 and word(data, x[1] - 4) == CALL for x in r.external):
         raise ValueError('the script has no op66 call into the target yet: call form not proven')
     data = bytearray(data); struct.pack_into('<2I', data, at, CALL, POINTER)
@@ -100,8 +115,8 @@ class _Reloc:
 
 
 def selftest():
-    base = struct.pack('<8I', 5, CALL, POINTER, 6, 7, 0x7b000000, 9, 12)
-    def run(at, target=3, reloc=None):
+    def run(at, target=3, reloc=None, first=5, last=12):
+        base = struct.pack('<8I', first, CALL, POINTER, 6, 7, 0x7b000000, 9, last)
         try: d, r = place(base, _Reloc([(3, 8, 0x40)] + (reloc or [])), at, target, 0x5c)
         except ValueError as e: return str(e)
         return d[:at] + d[at + 8:] == base[:at] + base[at + 8:] and is_call(d, r, at, target, 0x5c) and not is_call(base, _Reloc([]), at, target, 0x5c)
@@ -109,6 +124,9 @@ def selftest():
              ('one marker is not enough', 'not two' in str(run(16))), ('markers must be consecutive', 'not two' in str(run(24))),
              ('a relocated word is refused', 'relocation' in str(run(12, reloc=[(3, 16, 1)]))),
              ('a target never called is refused', 'not proven' in str(run(12, target=4))),
+             ('a jump onto the first marker is fine', run(12, first=0x63000002) is True),
+             ('a jump onto the second marker is refused', 'lands on' in str(run(12, first=0x64000003))),
+             ('a jump back onto the second marker is refused', 'lands on' in str(run(12, last=0x63fffffc))),
              ('end of the section', 'not a word' in str(run(28)))]
     for name, ok in cases: print('%s  %s' % ('ok ' if ok else 'BAD', name))
     bad = sum(not ok for _, ok in cases); print('selftest: %d cases, %d bad' % (len(cases), bad))

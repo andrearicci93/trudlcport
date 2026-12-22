@@ -10,7 +10,7 @@
       "{cur}/generalbank.drm",
       "6",
       "0x76bc=93+0xcac",
-      "0x7af8=93+0xc90"
+      "0x7ab4=93+0xc90"
     ]
   ],
   "table": "`tools/script_mark_call.py fix`: generalbank script 6 shows the mouse pointer when the outfit menu opens and hides it at the fade-out again, as the PC script did before B320 (two calls in place of two pairs of line markers; D.pointer)"

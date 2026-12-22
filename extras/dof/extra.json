@@ -3,7 +3,7 @@
  "name": "TruDoF",
  "title": "Xbox 360 depth of field",
  "description": "Blurs distant areas about as much as the Xbox 360, a little more than the PC does. A separate option adds a focus on the character in cutscenes, which the original does not have. Both are off by default; it switches on the game's own full-screen effects and depth of field settings (Windows registry).",
- "version": "0.2.1",
+ "version": "0.2.2",
  "category": "qol",
  "default": "off",
  "authors": [
@@ -16,7 +16,7 @@
  "license": "MIT",
  "source": {
   "repo": "https://github.com/andrearicci93/trudlcport",
-  "commit": "0880355100438b4a83c380a1e44bf0e4789e85f6",
+  "commit": "919d9f854b3dbc7967f73624edc9f3613de54d5b",
   "path": "extras/dof/src",
   "asset": null,
   "note": "this repository; the installer builds the .asi from that commit (extras/build_plugin.cmd dof TruDoF)"
@@ -33,13 +33,13 @@
    "build": "steam",
    "core": "exe chain stage 52 plus the proposal of #163 (d5546057)",
    "level": "offline",
-   "note": "0.2.1, Cinematic=1: test/cine_check.cmd PASS (the built plugin over the exe's own code with made-up cutscenes), negative control fails as it must; not played yet"
+   "note": "0.2.2, Cinematic=1: test/cine_check.cmd PASS (the built plugin over the exe's own code with made-up cutscenes), negative control fails as it must; not played yet"
   },
   {
    "build": "steam",
    "core": "exe chain stage 52 plus the proposal of #163 (d5546057)",
    "level": "in game",
-   "note": "0.2, Cinematic=1: the focus works in the DLC1 opening, the blur was too strong (halved in 0.2.1)"
+   "note": "0.2, Cinematic=1: the focus works in the DLC1 opening, the blur was too strong; 0.2.1 (1.5 levels): better, still a little strong and abrupt from shot to shot (changed in 0.2.2)"
   }
  ],
  "files": [

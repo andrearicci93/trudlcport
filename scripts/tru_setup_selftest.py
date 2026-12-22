@@ -1002,11 +1002,11 @@ def test_kit_manifest(tmp: Path, c: Checks, game: Path, dlc: Path) -> None:
 def test_missing_packs(tmp: Path, c: Checks) -> None:
     """a package the kit's files are made from and that is not there is named before the build"""
     import install_dlc as I
-    files = [dict(rel='a.drm', source=dict(archive='pack10.000')), dict(rel='b.drm', source=dict(archive='pack2.000')),
+    files = [dict(rel='a.drm', source=dict(archive='pack10.000')), dict(rel='b.drm', source=dict(archive='pack11.000')), dict(rel='f.drm', source=dict(archive='pack2.000')),
              dict(rel='c.drm', source=dict(archive='pack99.000')), dict(rel='d.drm', source=dict(archive='patch.000')),
              dict(rel='e.txt', source=None)]
     lines = I.missing_packs(files, {'pack10.000': 'x'}, 'DLCDIR')
-    c.ok(len(lines) == 2 and lines[0].startswith('pack2.000: 1 file(s)') and 'b.drm' in lines[0] and 'DLCDIR' in lines[0]
+    c.ok(len(lines) == 2 and lines[0].startswith('pack11.000: 1 file(s)') and 'b.drm' in lines[0] and 'DLCDIR' in lines[0]
          and lines[1].startswith('pack99.000: 1 file(s)') and 'does not know' in lines[1], 'missing packages: %s' % lines)
     c.ok(I.missing_packs(files[:1] + files[3:], {'pack10.000': 'x'}, 'DLCDIR') == [], 'all packages there: nothing said')
     saved = I.avail_ram_mb, I.physical_cores

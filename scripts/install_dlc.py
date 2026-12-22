@@ -809,14 +809,15 @@ def pad_fallback(q, pc_bytes):
 
 
 def missing_packs(files, packs, dlc):
-    """one line per Xbox package that files of the kit are made from and that is not there (said before the build)"""
+    """one line per Xbox package that files of the kit are made from and that is not there (said before the build). The
+    optional ones (OPTIONAL_ARCHIVES) are no problem: their files are left out and listed"""
     need = {}
     for f in files:
         archive = (f.get('source') or {}).get('archive')
-        if archive and archive not in packs and archive not in ('patch.000', 'bigfile.000'): need.setdefault(archive, []).append(f['rel'])
+        if archive and archive not in packs and archive not in ('patch.000', 'bigfile.000') + OPTIONAL_ARCHIVES: need.setdefault(archive, []).append(f['rel'])
     return ['%s: %d file(s) of this kit are made from it (%s%s), but %s' % (
         n, len(rels), ', '.join(rels[:3]), ', ...' if len(rels) > 3 else '',
-        'it is not under %s' % dlc if n in ('pack10.000', 'pack11.000') + OPTIONAL_ARCHIVES else
+        'it is not under %s' % dlc if n in ('pack10.000', 'pack11.000') else
         'this installer does not know the package: use the install_dlc.py that came with the kit') for n, rels in sorted(need.items())]
 
 

@@ -30,8 +30,10 @@ PC (little-endian, PCD9), 24-byte header + linear D3D data
        max(1,w/4)*max(1,h/4) blocks; A8R8G8B8 is BGRA bytes.
 Xenos DXN (BC5) normal maps become DXT5 on PC with R = DXN ch0, G = 255, B = 0, A = DXN ch1
 (the DXN ch1 BC4 block is copied verbatim as the DXT5 alpha block; colour block re-encoded).
+The re-encode runs in C when tools/native/tex_dxn.c is built (tools/native/build_tex_dxn.py), else in numpy with the
+same bytes (native_line() says which; TEX_NATIVE=0 forces numpy, TEX_NATIVE_LIB names the library).
 """
-import struct, sys
+import os, struct, sys
 import numpy as np
 
 XHDR = struct.Struct('>4sIIIHHBBH')
@@ -235,8 +237,116 @@ def blocks_to_image(blk, kind, w, h):
     return img[:h, :w]
 
 
+# ---------------------------------------------------------------- native DXN -> DXT5 (tools/native/tex_dxn.c)
+# The C library gives the bytes of the numpy code below (tools/native/test_tex_dxn.py checks it), ~10x faster. Where it
+# is looked for: TEX_NATIVE_LIB (a file path) alone, else tex_dxn.dll / .so / .dylib in scripts/, then in tools/ of the
+# tree this file is in - the same two places for tools/tex_convert.py and its byte-equal copy scripts/tex_convert.py, so
+# it does not matter which copy a process imports. Missing, not loadable, another ABI version or TEX_NATIVE=0: numpy,
+# same bytes. native_info() / native_line() say which one and the library's md5 (a missing library names every place
+# searched).
+NATIVE_ABI = 1           # tex_dxn_version() of a library this file can call
+NATIVE_NAME = 'tex_dxn' + ('.dll' if os.name == 'nt' else '.dylib' if sys.platform == 'darwin' else '.so')
+_NATIVE = {}             # 'lib': (tex_red_blocks, tex_dxn_blocks) or None, 'info': native_info() - filled on first use
+
+
+def native_places():
+    """the places this process looks for the library, in order: TEX_NATIVE_LIB alone, else scripts/ and tools/ of the
+    tree this file is in"""
+    if os.environ.get('TEX_NATIVE_LIB'):
+        return [os.environ['TEX_NATIVE_LIB']]
+    tree = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return [os.path.join(tree, 'scripts', NATIVE_NAME), os.path.join(tree, 'tools', NATIVE_NAME)]
+
+
+def native_lib_path():
+    """the library this process would load: the first of native_places() that exists (the first place when none does)"""
+    places = native_places()
+    return next((p for p in places if os.path.isfile(p)), places[0])
+
+
+def _load_native():
+    """((tex_red_blocks, tex_dxn_blocks) or None, info dict); info: native (bool), path, md5, reason (why numpy)"""
+    path = native_lib_path()
+    info = dict(native=False, path=path, md5=None, reason=None)
+    if os.environ.get('TEX_NATIVE', '1') == '0':
+        info['reason'] = 'TEX_NATIVE=0'
+        return None, info
+    if not os.path.isfile(path):
+        info['reason'] = 'no library at %s' % ' or '.join(native_places())
+        return None, info
+    import ctypes
+    import hashlib
+    with open(path, 'rb') as fh:
+        info['md5'] = hashlib.md5(fh.read()).hexdigest()
+    try:
+        lib = ctypes.CDLL(path)
+        lib.tex_dxn_version.restype = ctypes.c_int
+        version = lib.tex_dxn_version()
+        fns = (lib.tex_red_blocks, lib.tex_dxn_blocks)
+    except (OSError, AttributeError) as err:
+        info['reason'] = 'library not loadable: %s' % str(err)[:200]
+        return None, info
+    if version != NATIVE_ABI:
+        info['reason'] = 'library ABI %d, this file needs %d' % (version, NATIVE_ABI)
+        return None, info
+    for fn in fns:
+        fn.restype = ctypes.c_int
+        fn.argtypes = [ctypes.c_void_p, ctypes.c_int64, ctypes.c_void_p]
+    info['native'] = True
+    return fns, info
+
+
+def native_lib():
+    """(tex_red_blocks, tex_dxn_blocks) ctypes functions, or None (no library, TEX_NATIVE=0, load error, other ABI)"""
+    if 'lib' not in _NATIVE:
+        _NATIVE['lib'], _NATIVE['info'] = _load_native()
+    return _NATIVE['lib']
+
+
+def native_info():
+    """dict(native, path, md5, reason) of this process's DXN encoder"""
+    native_lib()
+    return dict(_NATIVE['info'])
+
+
+def native_line():
+    """one log line: which DXN -> DXT5 encoder this process runs"""
+    i = native_info()
+    if i['native']:
+        return 'texture encoder: native %s (md5 %s)' % (i['path'], i['md5'])
+    return 'texture encoder: numpy (%s)' % i['reason']
+
+
+def use_native(flag):
+    """switch the native encoder on (if the library loads) or off for this process; returns whether it is on"""
+    _NATIVE.clear()
+    if not flag:
+        _NATIVE['lib'] = None
+        _NATIVE['info'] = dict(native=False, path=native_lib_path(), md5=None, reason='switched off (use_native)')
+    return native_lib() is not None
+
+
+def _native_call(which, blk, width_out):
+    """run tex_red_blocks (0) or tex_dxn_blocks (1) on (N,16) uint8 rows; None when the native path does not apply"""
+    lib = native_lib()
+    if lib is None or blk.dtype != np.uint8 or blk.ndim != 2 or blk.shape[1] != 16:
+        return None
+    src = np.ascontiguousarray(blk)
+    out = np.zeros((len(src), width_out), np.uint8)
+    if len(src) and lib[which](src.ctypes.data, len(src), out.ctypes.data) != 0:
+        return None
+    return out
+
+
 def encode_red_color_block(r):
-    """r (N,16) uint8 red values -> (N,8) DXT colour block with G=63, B=0, 4-colour mode, best R fit."""
+    """r (N,16) uint8 red values -> (N,8) DXT colour block with G=63, B=0, 4-colour mode, best R fit (native library
+    when loaded, else numpy; the same bytes)."""
+    out = _native_call(0, r, 8)
+    return _encode_red_numpy(r) if out is None else out
+
+
+def _encode_red_numpy(r):
+    """encode_red_color_block in numpy (the reference of tools/native/tex_dxn.c)"""
     n = len(r)
     rf = r.astype(np.float32)
     lo5 = np.floor(rf.min(1) * 31 / 255).astype(np.int32); hi5 = np.ceil(rf.max(1) * 31 / 255).astype(np.int32)
@@ -269,10 +379,17 @@ def encode_red_color_block(r):
 
 
 def dxn_to_dxt5(blk):
-    """(N,16) DXN blocks (after 8in16 swap) -> (N,16) DXT5 blocks: A = ch1 (verbatim), R = ch0."""
+    """(N,16) DXN blocks (after 8in16 swap) -> (N,16) DXT5 blocks: A = ch1 (verbatim), R = ch0 (native library when
+    loaded, else numpy; the same bytes)."""
+    out = _native_call(1, blk, 16)
+    return _dxn_to_dxt5_numpy(blk) if out is None else out
+
+
+def _dxn_to_dxt5_numpy(blk):
+    """dxn_to_dxt5 in numpy (the reference of tools/native/tex_dxn.c)"""
     out = np.empty_like(blk)
     out[:, :8] = blk[:, 8:]
-    out[:, 8:] = encode_red_color_block(decode_bc4(blk[:, :8]))
+    out[:, 8:] = _encode_red_numpy(decode_bc4(blk[:, :8]))
     return out
 
 

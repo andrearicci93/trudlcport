@@ -22,7 +22,7 @@ TRU_FFMPEG or PATH).
 usage: python -I tools/audio_fill.py --selftest       (synthetic data, no game data, no ffmpeg)
 Library: mul_spans / mute_mul / fill_mul, wave_plan / mute_waves / fill_waves, xbox_mul_record, ffmpeg_ok.
 """
-import sys, os, struct, hashlib
+import sys, os, struct, hashlib, time
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mul_convert as M
@@ -102,16 +102,28 @@ def xbox_mul_record(arcs, rel):
 def mul_snr(pd, pcm):
     """SNR per channel of the audio of pd (decoded as the game does) against pcm [n, nch]"""
     pcm = MN.fit_pcm(pcm, pd)
-    return [round_db(MN.metrics(pcm[:, k], MN.decode_game(b))['snr_db']) for k, b in enumerate(MN.plane_blocks(pd))]
+    return [round_db(MN.snr_db(pcm[:, k], MN.decode_game(b))) for k, b in enumerate(MN.plane_blocks(pd))]
 
 
-def fill_mul(muted, xd, encoder=ENCODER, jobs=1, threads=1):
+def _book(times, key, t0):
+    """add the seconds since t0 to times[key] (times None: nothing); returns now"""
+    now = time.perf_counter()
+    if times is not None: times[key] = times.get(key, 0.0) + now - t0
+    return now
+
+
+def fill_mul(muted, xd, encoder=ENCODER, jobs=1, threads=1, pool=None, times=None):
     """muted .mul + Xbox .mul -> (bytes, SNR per channel of the new audio against the decoded Xbox streams);
-    threads: encode threads of this process (mul_audio_nch.encode_planes, same bytes)"""
+    threads: encode threads of this process; jobs > 1 or a ProcessPoolExecutor spreads the encode ranges over processes
+    (mul_audio_nch.encode_planes: same bytes for every jobs / threads / pool). times: dict that gets the seconds of
+    mul_ffmpeg (XMA decode), mul_encode, mul_pack, mul_snr"""
+    t = time.perf_counter()
     rate, total, pcm = MA.xb_pcm(xd)
-    pcm = MN.fit_pcm(pcm, muted)
-    out, nsw = MN.pack_planes(muted, MN.encode_planes(pcm, encoder, jobs, threads=threads))
-    return out, mul_snr(out, pcm)
+    pcm = MN.fit_pcm(pcm, muted); t = _book(times, 'mul_ffmpeg', t)
+    planes = MN.encode_planes(pcm, encoder, jobs, pool=pool, threads=threads); t = _book(times, 'mul_encode', t)
+    out, nsw = MN.pack_planes(muted, planes); t = _book(times, 'mul_pack', t)
+    snr = mul_snr(out, pcm); _book(times, 'mul_snr', t)
+    return out, snr
 
 
 # ---- Wave sections ---------------------------------------------------------------------------------------------------
@@ -129,7 +141,7 @@ def _wave_pcm_snr(pc_data, xpcm):
     """SNR of a PC Wave (FSB order) against the decoded Xbox samples"""
     y = AP.ima_decode_fsb(pc_data[WAVE_HDR:])
     n = min(len(xpcm), struct.unpack_from('<I', pc_data, 16 + 0x30 + 0x20)[0])
-    return round_db(MN.metrics(xpcm[:n], y[:n])['snr_db'])
+    return round_db(MN.snr_db(xpcm[:n], y[:n]))
 
 
 def _xbox_wave(xdata):
@@ -209,18 +221,22 @@ def xma_decode_many(riffs, batch=FFMPEG_BATCH):
     return out
 
 
-def _xbox_waves(xdatas):
-    """_xbox_wave of many Xbox Wave payloads (ffmpeg and the IMA encoder in batches, same bytes)"""
+def _xbox_waves(xdatas, times=None):
+    """_xbox_wave of many Xbox Wave payloads (ffmpeg and the IMA encoder in batches, same bytes); times: wave_ffmpeg,
+    wave_encode seconds"""
+    t = time.perf_counter()
     dec = xma_decode_many([x[16:] for x in xdatas])
     pcms = []
     for a, sr, ch, err in dec:
         if a is None: raise ValueError('xma decode failed: ' + err[:200])
         pcms.append(a[:, 0])
+    t = _book(times, 'wave_ffmpeg', t)
     datas = WC.ima_encode_fsb_many(pcms)
     out = []
     for x, (a, sr, ch, err), pcm, data in zip(xdatas, dec, pcms, datas):
         rate, z, pre2, pre3 = struct.unpack('>IIII', x[:16])
         out.append((WC.build_pc_wave(pcm, sr, WAVE_NAME, pre2, pre3, data=data), np.asarray(pcm, dtype=np.int32)))
+    _book(times, 'wave_encode', t)
     return out
 
 
@@ -231,29 +247,34 @@ def _wave_snrs(news, xpcms):
     snr, a = [], 0
     for d, nb, xpcm in zip(news, nbs, xpcms):
         n = min(len(xpcm), struct.unpack_from('<I', d, 16 + 0x30 + 0x20)[0])
-        snr.append(round_db(MN.metrics(xpcm[:n], y[a:a + n])['snr_db'])); a += nb * 64
+        snr.append(round_db(MN.snr_db(xpcm[:n], y[a:a + n]))); a += nb * 64
     return snr
 
 
-def fill_waves(muted, raw_xb, pairs):
-    """muted DRM (little endian, decompressed) + Xbox DRM (big endian, decompressed) -> (bytes, SNR per pair)"""
+def fill_waves(muted, raw_xb, pairs, times=None):
+    """muted DRM (little endian, decompressed) + Xbox DRM (big endian, decompressed) -> (bytes, SNR per pair);
+    times: dict that gets the seconds of wave_sections, wave_ffmpeg, wave_encode, wave_snr"""
+    t = time.perf_counter()
     pw, xw = waves(muted, 'le'), waves(raw_xb, 'be')
     out = bytearray(muted); snr = []
+    t = _book(times, 'wave_sections', t)
     for b0 in range(0, len(pairs), FFMPEG_BATCH):                  # a batch at a time: the samples of all Waves are big
         part = pairs[b0:b0 + FFMPEG_BATCH]
-        conv = _xbox_waves([xw[xk]['data'] for k, xk, ref in part])
+        conv = _xbox_waves([xw[xk]['data'] for k, xk, ref in part], times)
+        t = time.perf_counter()
         for (k, xk, ref), (new, xpcm) in zip(part, conv):
             s = pw[k]; d = s['data']
             if len(new) != len(d) or _mute_wave_bytes(new) != d:
                 raise ValueError('Wave %d: the converted header or length differs from the kit (%d / %d bytes)' % (k, len(new), len(d)))
             out[s['data_off']:s['data_off'] + s['size']] = new
         snr += _wave_snrs([n for n, x in conv], [x for n, x in conv])
+        _book(times, 'wave_snr', t)
     return bytes(out), snr
 
 
 def _snr_vs(ref, got):
     """SNR of got against ref (inf when equal)"""
-    x = MN.metrics(ref, got)['snr_db']
+    x = MN.snr_db(ref, got)
     return x if x == float('inf') else round(float(x), 2)
 
 

@@ -29,6 +29,11 @@ def _enc_step(s, pred, idx):
     idx = np.clip(idx + _IX[nib & 7], 0, 88)
     return pred, idx, nib | (sign * 8)
 
+def _native_blocks(x, first):
+    """the blocks of ima_encode_fsb_many from tools/native/mul_beam.c, or None: then numpy, same bytes"""
+    from mul_audio_nch import ima_blocks_native      # here: that module imports this one
+    return ima_blocks_native(x, first, fsb=True)
+
 def ima_encode_fsb(pcm):
     """pcm: int16 1-D. Returns (data bytes, nblocks). Pads to a multiple of 64 repeating the last sample."""
     pcm = np.asarray(pcm, dtype=np.int32)
@@ -64,6 +69,9 @@ def ima_encode_fsb_many(pcms):
         first.append(sum(len(v) for v in xs)); xs.append(x.reshape(nb, 64))
     if not xs: return []
     x = np.concatenate(xs)
+    start = np.zeros(len(x), dtype=np.uint8); start[first] = 1
+    fast = _native_blocks(x, start)
+    if fast is not None: return [fast[a:a + len(v)].tobytes() for a, v in zip(first, xs)]
     idx = np.zeros(len(x), dtype=np.int32)
     if len(x) > 1:
         pred = x[:-1, 0].copy(); i2 = np.zeros(len(x) - 1, dtype=np.int32)

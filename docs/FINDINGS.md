@@ -527,5 +527,64 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   all 12 (`web_cutout.py`; the re-encode now lives in `tex_convert.py`). Texture 6549 of
   `streamgroups/dlc_watertunnel_watertunnel_main` is not in its Xbox DRM; it is the converted 6549 of 14 pack10 DRMs and
   one pack11 DRM, byte-equal. Both are install-time sources (`xtex`).
-* Texture 2226 of `doppelganger_casual` / `dlc_doppel_costume_a` (A8R8G8B8 256 x 256, 8 mips) is in no DLC pack; the
-  PC base 2226 is DXT5 and its decoded pixels differ by up to 127, so its origin is open and the kit still carries it.
+* Texture 2226 of `doppelganger_casual` / `dlc_doppel_costume_a` (A8R8G8B8 256 x 256, 8 mips) is no texture 2226 of
+  any pack: it is the Xbox texture **2079** of `doppelganger.drm` (pack10) and `lara_doppelganger.drm` (pack11) through
+  `tex_convert.convert`, byte-equal (all 349 548 bytes); the port renumbered it (the PC base 2226 is another texture,
+  DXT5). `xtex` takes an Xbox id (`xsid`) for such textures; the kit builder finds them by the md5 of every converted
+  Xbox texture of the packs.
+
+## More install-time sources: text tables, lists, PC donor shaders, mixed swap (#106, offline, Dec 2026)
+* **Text tables.** Every string of the port's `local/locals.bin_NNN` that is not the player's PC string of the same id is
+  a string of the pack11 table of that language (pack11 = the title update table, all six languages equal), as it is
+  or word-wrapped by `tools/locals_wrap_desc.py` (ids 456 / 457, width 50 - 52, with or without rewrap). One exception:
+  id 5211 ("The Eitr Stone that Father stored down here might be ahead.", six languages, 60 - 80 bytes each), which a
+  later `tools/locals.py rule_dir` step appended; that text is only in pack1 / pack2 (Xbox 1326; pack11 has it empty,
+  German / Dutch "KEIN TEXT" / "NO TEXT"), and no converted DLC DRM uses id 5211 (`tools/text_catalog.py`: no proven
+  and no candidate use). The installer reads pack1 / pack2 when the player has them (optional); without them it keeps
+  the pack11 value (`install_dlc.fallback`, the same as the Xbox with the final DLC). The layout is `locals.py write_pc` (equal strings shared) plus the appended
+  strings, so `loc` rebuilds the tables from the player's files and an id / index list.
+* **Object and unit lists.** pack11's `tr8\xenon-w\objectlist.txt` / `unitlist.txt` have the size of the port's lists
+  and give every DLC line; `objlist.dat` comes from pack11's in 32-bit-swapped form plus small deltas (`xraw`).
+* **Rumble library.** The DLC entry of `padshocklib.tfb` (`dlc1_adren_bridge`, used by `dlc_caverns` Script 20914, the
+  adrenaline bridge) is only in the Xbox title update `padshocklib.tfb`, not in pack10 / pack11. The installer reads the
+  title update when the player has it (optional, `--xbox-tu`); without it the port's own entry is used: a copy of the
+  player's PC entry `long_vol3_bridgecollapse` under the DLC name (5 s of pulses 0.05 - 0.25 from 0.9 s, where the
+  Xbox entry is 1.5 s of 0.08 - 0.23 from the start). The table stays sorted, so the game's binary search finds every
+  name (`padshock_convert.lookup`).
+* **Wave sections.** The 11 literal bytes per Wave were the sample name `silence.wav` in the FSB4 sample header. With
+  mute version 2 the FSB4 and sample header (bytes 16 - 144) is muted in the patch and written by the installer from
+  its own conversion, and `swapmix` gives the 16-byte pre-header (the Xbox one 32-bit swapped) followed by those
+  zeros; the header is checked by md5 (it must equal the kit's, as before). Muting the pre-header too was worse: on
+  `dlc2_treasure_room_cine` the delta bytes went 43 KB -> 450 KB and the patch 33 KB -> 409 KB (bsdiff lost its
+  anchors between the sections).
+* **Zero runs.** `bsdiff_refine.py` turned literal stretches into copies by a rolling hash; every all-zero window
+  hashes alike and was mapped to the first zero window of the source, often shorter than 64 bytes, so long zero runs
+  (the 50 KB of `.mul` tails) stayed literal. All-zero windows now map to the longest zero run of the source.
+* **Mixed 16 / 32-bit swap.** Sections that mix 16- and 32-bit fields are close to neither plain swap. A third copy of
+  the Xbox sections with every word 32-bit swapped when it reads as a float (exponent 101 - 159), an integer below
+  0x10000 or -1, else 16-bit swapped (`swapmix`, with the Xbox DRM header in PC byte order in front) took
+  `dlc2_machine_room` from 49.6 KB to 4.7 KB literal; over the kit general 59 KB -> 0.4 KB and headers 24 KB -> 0.1 KB.
+* **PC donor shaders.** The port's lit pixel shaders carry the light code transplanted from PC base shaders
+  (`work/ws/shader4/f9_transplant.py`, `f12_build_all.py`), register-renamed, so no 64-byte run equals PC content. The
+  3 PC pixel shaders (of 5 536 in `patch.000` / `bigfile.000`) that share the most 4-token windows with each port shader
+  are a good patch source (`pcshd`): `yeti_thrall_armored_dlc2_` shader literal 62 KB -> 33 KB. In other files the
+  donors mislead bsdiff (`dlc2_uo_natlapod` 15 KB -> 29 KB), so the kit builder makes both patches and keeps the one
+  with fewer literal bytes.
+
+## The port's shader libraries rebuilt from recipes (#106, offline, Dec 2026)
+* What a port shader is made of (40 sampled, 18 117 instructions, registers normalised): 47 % instructions of the Xbox
+  shader translated by `xenos2sm3`, 44 % PC light code (shadow-map filtering, light loops) transplanted from PC base
+  shaders, 9 % neither; with swizzles and write masks compared too, only 18 / 36 % match: most of the difference is
+  register binding and the B158 RGB permutation, not logic.
+* A recipe per shader (`tools/release/shader_recipe.py`, installer `shdr`) takes every instruction from a pool the
+  player's files give - the Xbox pixel shaders of the DRM translated as for `shd`, PC pixel shaders of the player's
+  archives (3 + 6 per shader by 4-token windows, plus those that hold an otherwise missing instruction, from an index of
+  all 5 536), the shaders rebuilt before it - as it is or with register numbers / swizzles / write masks changed (an xor
+  over those bits only); a `def` whose floats are words of the player's Xbox DRM (the material values the builders baked
+  in) is read from there. B306: 486 libraries, 3 475 shaders, every library byte-equal (installer code, fresh pools).
+* Left stored: 38 instructions (608 bytes) of the native D3D9 fixes (B133 `cmp -|c|` rewritten as a `def` + `cmp` with a
+  constant swizzle, `rcp ..._abs`; the rewrite of `tools/win_diag/fix_ps.py` / constsplit): in no translation (today's
+  `xenos2sm3` and the oldest in git, 8367da09) and in none of the PC shaders. And 1 222 entry hashes (728 distinct):
+  `work/ws/shader4/f4_build.py make_hash` (blake2b, salt) over the bytecode before those fixes, which keep hashes and ids
+  ("entry hashes and ids stay unchanged", `fix_ps.py`); 2 253 others are recomputed (the salt is stored). None of the
+  stored hashes occurs in an Xbox or PC shader library.

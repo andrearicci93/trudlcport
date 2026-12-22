@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Install the Tomb Raider: Underworld Xbox 360 DLC port (Beneath the Ashes + Lara's Shadow) on the PC game (Steam or GOG).
 
-Kit format 3 (format 2 kits are still read). Every output file is rebuilt on YOUR machine from YOUR OWN files:
-  * the PC game (Steam, v1.1): bigfile.000-003, patch.000 and tru.exe unpacked with Steamless (see README);
-    GOG: its tru.exe is used as it is (no Steamless): see gog_to_steamless() below,
+Kit formats 3 and 4 (format 2 kits are still read). Every output file is rebuilt on YOUR machine from YOUR OWN files:
+  * the PC game (Steam, v1.1): bigfile.000-003, patch.000 and tru.exe unpacked with Steamless (default options are fine,
+    see README); GOG: its tru.exe is used as it is (no Steamless). The port's tru.exe is made from that exe with the exe
+    catalogue and recipe of this repository (docs/data/exe_patches.json, exe_range_recipe.json, tools/exe_from_catalogue.py)
+    and a few values of your pack11.000; a kit's own exe patch is only used when its exe is not in the catalogue,
   * the Xbox 360 DLC packages: pack10.000 (Beneath the Ashes) and pack11.000 (Lara's Shadow),
   * optionally credits_DLC1.wmv / credits_DLC2.wmv (end credits; converted locally with RAD Video Tools, --credits).
 How: each DRM is decompressed, its Xbox textures are converted on your PC (tex_convert.py), then a binary patch (bsdiff4)
@@ -33,7 +35,8 @@ Usage:
   python install_dlc.py --game ... --verify                                  re-check the installed files against the record
   python install_dlc.py --game ... --restore                                 undo the last install (mods/, tru.exe, credits, extras)
   python install_dlc.py --wizard                                             guided mode: finds the game, asks, checks, installs
-Options: --no-exe (keep tru.exe), --dlc1-only (UNTESTED: skip DLC2 files, pack11.000 not needed),
+Options: --no-exe (keep tru.exe), --dlc1-only (UNTESTED: skip DLC2 files; without pack11.000 only with --no-exe or a kit with
+         an exe patch: the port's tru.exe takes a few values from it),
          --languages EN,FR,DE,IT,ES (the speech languages to build; default all five), --no-languages.
 Extras (tru_extras.py, extras/README.md): --list-extras [--game ...] shows them with their state; an install also installs
 the extras marked default "on" (the 60 fps limiter) and every --extra <id>, minus --no-extra <id>; --extras-only adds or
@@ -52,7 +55,9 @@ STEAM_EXE_MD5 = 'b36da327a320eab8b5c8464b27685840'        # Steam tru.exe v1.1 (
 GOG_EXE_MD5 = '76b4da2fd9178299065bb83412f324ef'          # GOG tru.exe (no DRM)
 RAD_BINK_MD5 = '2f912c88c18c4aa65b2153339482f320'         # the game's own binkw32.dll (RAD Bink, no ASI loader)
 FORMAT = 3
-FORMATS_READ = (2, 3)                                     # format 2 = format 3 without 'pcsec'
+FORMAT_NO_EXE_PATCH = 4                                   # format 3 whose tru.exe entry names only md5, size and profile (an
+                                                          # older installer then says "use the install_dlc.py of the kit")
+FORMATS_READ = (2, 3, 4)                                  # format 2 = format 3 without 'pcsec'
 KNOWN_AUX = {'tex', 'pc', 'pcsec', 'img', 'conv', 'audio', 'mulconv', 'swap', 'swapmix', 'shd', 'xtex', 'loc', 'xraw', 'pcshd', 'shdr'}   # patch source parts this installer can build
 AUDIO_ZEROS = 1 << 20                                     # 'audio': zeros appended to the patch source (the muted audio is copied from them)
 
@@ -61,7 +66,8 @@ def gog_to_steamless(b):
     """The GOG tru.exe is the Steamless output of the Steam exe with two differences, both outside executed code:
     0x40..0xFF (DOS stub area) holds the SteamStub 'VLV' block that Steamless zeroes, and the last 16 bytes of .text
     (file 0x43DFF0, VA 0x83DFF0) are 0x10 padding instead of zeros. Zeroing both gives the Steamless output byte for
-    byte (whole-file MD5), so the exe patch of the kit applies unchanged. Returns None for any other exe."""
+    byte (whole-file MD5). Returns None for any other exe. Used by the converter's GOG step; the install itself takes
+    tools/exe_from_catalogue.py normalise(), which also aligns the Steamless output of the default options."""
     if md5(b) != GOG_EXE_MD5: return None
     d = bytearray(b); d[0x40:0x100] = bytes(0xc0); d[0x43dff0:0x43e000] = bytes(16)
     return bytes(d)
@@ -795,22 +801,77 @@ def migrate_exe(g, target, clang=None, rec=None, run=True, only=None, blocked=No
     return None, None, why or 'no exe of the game folder is a chain stage of docs/data/exe_hash_list.tsv'
 
 
-def exe_way(g, x, rec=None, exe_source=None, no_migrate=False, clang=None, run=True, say=print, only=None):
+_BOOK = {}
+PACK11_LATER = object()  # exe_way(pack11=...): the caller has not looked for pack11.000 yet (its own check reports it)
+
+
+def exe_book():
+    """(tools/exe_from_catalogue.py as a module, its ExeBook) - the exe patch catalogue and the recipe of this checkout
+    (docs/data/exe_patches.json, exe_range_recipe.json): tru.exe of the port from the player's own exe, no exe patch in
+    the kit; (None, None) with the reason in _BOOK['why'] when those files are not here"""
+    if 'book' not in _BOOK:
+        _BOOK.update(book=(None, None), why='tools/exe_from_catalogue.py not found')
+        d = next((q for q in (HERE, os.path.join(HERE, '..', 'tools')) if os.path.isfile(os.path.join(q, 'exe_from_catalogue.py'))), None)
+        if d is not None:
+            if os.path.abspath(d) not in sys.path: sys.path.insert(0, os.path.abspath(d))
+            try:
+                import exe_from_catalogue as XFC
+                _BOOK.update(book=(XFC, XFC.ExeBook()), why='')
+            except Exception as e: _BOOK['why'] = 'the exe catalogue cannot be read (%s: %s)' % (type(e).__name__, e)
+    return _BOOK['book']
+
+
+def exe_plan(x, pack11=PACK11_LATER):
+    """what makes the kit exe x from the player's exe: dict(how, profile, src_md5, inputs, why, code). how 'catalogue':
+    its md5 is a profile of the catalogue and the recipe (the normal way, no patch in the kit); 'patch': the kit's own
+    exe patch, only when the md5 is no profile, or when the profile needs pack11.000 and the player has none; None:
+    neither (code = the message of EXE_MESSAGES). inputs: md5 of the player's exes that way takes, best first"""
+    XFC, book = exe_book()
+    src = (x.get('source') or {}).get('md5')
+    p = dict(how=None, profile=book.profile(x['md5']) if book else None, src_md5=src, inputs=[], why='', code=None)
+    if p['profile'] and (pack11 or not book.needs_pack11(p['profile'])):
+        p.update(how='catalogue', inputs=list(XFC.INPUTS))
+    elif x.get('patch') and src:
+        p.update(how='patch', inputs=[src] + ([m for m in XFC.INPUTS if m != src] if XFC and src == XFC.STEAMLESS_MD5 else []),
+                 why='pack11.000 is not there' if p['profile'] else _BOOK['why'] or 'its md5 is no profile of the exe catalogue')
+    else: p['code'] = 'no_pack11' if p['profile'] else 'kit_unknown'
+    return p
+
+
+def make_kit_exe(way, x, kit, pack11=None):
+    """(the bytes of the kit exe, None) for a way 'source' / 'gog', or (None, why): in memory only, and only with the
+    md5 the manifest names"""
+    if way['how'] == 'catalogue':
+        XFC, book = exe_book()
+        try: tb = book.build(way['src'], way['profile'], pack11)
+        except XFC.BuildError as e: return None, EXE_MESSAGES['build_failed'].format(e)
+    else:
+        import bsdiff4
+        try:
+            with open(os.path.join(kit, x['patch']), 'rb') as fh: tb = bsdiff4.patch(way['src'], fh.read())
+        except (OSError, ValueError) as e: return None, EXE_MESSAGES['build_failed'].format('%s: %s' % (x['patch'], e))
+    if md5(tb) != x['md5']: return None, EXE_MESSAGES['build_failed'].format('result MD5 mismatch: %s, expected %s' % (md5(tb), x['md5']))
+    return tb, None
+
+
+def exe_way(g, x, rec=None, exe_source=None, no_migrate=False, clang=None, run=True, say=print, only=None, pack11=PACK11_LATER):
     """how this install gets the kit exe x (manifest 'exe'), decided BEFORE the build so that a missing way stops in
     seconds and not after the whole build (Steam Deck 12 min, notebook 19.5 min measured). The order is the one the
     install always used: tru.exe is the kit exe already, the Steamless output by md5 (candidates below), the GOG exe,
-    then the migration steps of a chain-stage exe. Returns a dict: kind 'same' / 'source' / 'gog' / 'migrate' / None,
-    cur (md5 of tru.exe), src (the bytes the kit patch applies to: 'source' / 'gog'), mig + info ('migrate'; mig is
-    None when run=False: only planned), problem (the message when there is no way; kind None), msg (the same message
-    as dict(code, args) of EXE_MESSAGES, for a translation).
+    the Steamless output made with its default options (aligned in memory), then the migration steps of a chain-stage
+    exe. Returns a dict: kind 'same' / 'source' / 'gog' / 'migrate' / None, cur (md5 of tru.exe), src (the Steamless
+    output make_kit_exe starts from: 'source' / 'gog'), file (its name), how + profile (exe_plan: 'catalogue' = built from
+    the catalogue and the recipe, 'patch' = the kit's exe patch), mig + info ('migrate'; mig is None when run=False: only
+    planned), problem (the message when there is no way; kind None), msg (the same message as dict(code, args) of
+    EXE_MESSAGES, for a translation).
     run=False / say: tru_setup.py's check (nothing runs, nothing printed); only: tru_setup.py build-copy (the files it
-    stages)."""
+    stages); pack11: the player's pack11.000, None = not there (--dlc1-only), PACK11_LATER = not looked for yet."""
     def here(p):                                       # a file the install would see (only: the staged files)
         if not p or not os.path.isfile(p): return False
         inside = os.path.normcase(os.path.dirname(os.path.abspath(p))) == os.path.normcase(os.path.abspath(g))
         return only is None or not inside or os.path.basename(p) in only
     cur = md5_file(os.path.join(g, 'tru.exe'))
-    way = dict(kind=None, cur=cur, src=None, mig=None, info=None, problem=None, msg=None)
+    way = dict(kind=None, cur=cur, src=None, file=None, how=None, profile=None, mig=None, info=None, problem=None, msg=None)
     if cur == x['md5']:
         say('tru.exe is already the patched one'); way['kind'] = 'same'; return way
     cands = [exe_source] if exe_source else [os.path.join(g, n) for n in (
@@ -819,16 +880,21 @@ def exe_way(g, x, rec=None, exe_source=None, no_migrate=False, clang=None, run=T
         cands.append(os.path.join(g, rec['exe_backup']))
     steam_named = [] if exe_source else steam_originals(g, only)   # the Steam original under another name (notebook)
     cands += [os.path.splitext(p)[0] + '.unpacked.exe' for p in steam_named]   # what Steamless writes next to it
-    sp = next((c for c in cands if here(c) and md5_file(c) == x['source']['md5']), None)
+    if not exe_source:                                 # last: any other kept copy (tru.exe.before_trudlcport_* without its record)
+        cands += [p for p in (os.path.join(g, n) for n in sorted(os.listdir(g)) if n.lower().startswith('tru.exe.')) if p not in cands]
+    plan = exe_plan(x, pack11)
+    have = [(c, md5_file(c)) for c in cands if here(c)]
+    sp, h = next(((c, h) for want in plan['inputs'] for c, h in have if h == want), (None, None))
     if sp:
-        with open(sp, 'rb') as fh: way.update(kind='source', src=fh.read())
+        with open(sp, 'rb') as fh: src = fh.read()
+        XFC = exe_book()[0]
+        gog = h == GOG_EXE_MD5
+        if XFC and h in XFC.INPUTS: src = XFC.normalise(src)[0]    # GOG / default options: the Steamless output, in memory
+        if gog: say('tru.exe: GOG exe found (%s), used without Steamless' % sp)
+        say('tru.exe: made from %s, %s' % (os.path.basename(sp), 'with the exe catalogue and recipe (profile %s), no exe patch of the '
+            'kit' % plan['profile'] if plan['how'] == 'catalogue' else 'with the exe patch of the kit (%s)' % plan['why']))
+        way.update(kind='gog' if gog else 'source', src=src, file=os.path.basename(sp), how=plan['how'], profile=plan['profile'])
         return way
-    for c in cands:                                    # GOG: the exe itself, normalised to the Steamless output
-        if here(c) and md5_file(c) == GOG_EXE_MD5:
-            with open(c, 'rb') as fh: nb = gog_to_steamless(fh.read())
-            if nb is not None and md5(nb) == x['source']['md5']:
-                say('tru.exe: GOG exe found (%s), used without Steamless' % c)
-                way.update(kind='gog', src=nb); return way
     mig_bytes = mig_info = mig_why = None
     blocked = []
     if not exe_source and not no_migrate:              # a chain-stage exe: migration steps
@@ -838,7 +904,10 @@ def exe_way(g, x, rec=None, exe_source=None, no_migrate=False, clang=None, run=T
             mig_info['source'], len(mig_info['steps']), ', '.join(mig_info['steps'])))
         way.update(kind='migrate', mig=mig_bytes, info=mig_info); return way
     if mig_why: say('tru.exe: no migration steps (%s)' % mig_why)
-    code, args = no_way_message(g, x, cur, here, steam_named, blocked[0] if blocked else None)
+    if plan['code']:                                       # no input exe would help
+        code, args = plan['code'], [x['md5'], _BOOK['why'] or 'no profile of docs/data/exe_patches.json']
+    elif exe_source: code, args = 'exe_source', [exe_source]
+    else: code, args = no_way_message(g, x, cur, here, steam_named, blocked[0] if blocked else None)
     way.update(problem=EXE_MESSAGES[code].format(*args), msg=dict(code=code, args=args))
     return way
 
@@ -847,32 +916,54 @@ def exe_way(g, x, rec=None, exe_source=None, no_migrate=False, clang=None, run=T
 # 'msg' (code + args: md5 values and file names) with the texts Setup.ExeMsg.<code> of scripts/lang
 EXE_MESSAGES = {
     'older_build': 'tru.exe: your tru.exe was patched by an older build of this port (MD5 {0}). Run Steamless (default options) on '
-                   'tru.exe.steam_original: it writes tru.exe.steam_original.unpacked.exe (MD5 {1}), then start again.',
-    'steam_named': 'tru.exe: need the Steamless-unpacked v1.1 exe (MD5 {0}). Your tru.exe is {1}; the Steam original is in the '
+                   'tru.exe.steam_original: it writes tru.exe.steam_original.unpacked.exe next to it, then start again.',
+    'steam_named': 'tru.exe: need the Steamless-unpacked v1.1 exe. Your tru.exe is {1}; the Steam original is in the '
                    'game folder as {2} (found by MD5). Run Steamless on {2} with default options (it writes {3} next to it) '
                    'and start again, or use --no-exe.',
-    'steam_named_clang': 'tru.exe: need the Steamless-unpacked v1.1 exe (MD5 {0}). Your tru.exe is {1}; the Steam original is in '
+    'steam_named_clang': 'tru.exe: need the Steamless-unpacked v1.1 exe. Your tru.exe is {1}; the Steam original is in '
                          'the game folder as {2} (found by MD5). Run Steamless on {2} with default options (it writes {3} next '
                          'to it) and start again; with clang (--clang or CLANG_DIR) the exe is migrated without Steamless, or '
                          'use --no-exe.',
-    'steam': 'tru.exe: need the Steamless-unpacked v1.1 exe (MD5 {0}) or the GOG exe (MD5 {1}). Your tru.exe is {2} (the Steam '
-             'original, as expected). Steam: run Steamless on tru.exe with default options (it writes tru.exe.unpacked.exe next '
+    'steam': 'tru.exe: need the Steamless-unpacked v1.1 exe. Your tru.exe is {2} (the Steam '
+             'original, as expected). Run Steamless on tru.exe with default options (it writes tru.exe.unpacked.exe next '
              'to it) and start again, or use --no-exe.',
-    'other': 'tru.exe: need the Steamless-unpacked v1.1 exe (MD5 {0}) or the GOG exe (MD5 {1}). Your tru.exe is {2}. Steam: run '
-             'Steamless on tru.exe with default options (it writes tru.exe.unpacked.exe next to it) and start again, or use '
-             '--no-exe.',
-    'chain_clang': 'tru.exe: need the Steamless-unpacked v1.1 exe (MD5 {0}) or the GOG exe (MD5 {1}). Your tru.exe is {2}; {3} '
+    'unpacked_bad': 'tru.exe: {0} is there, but it is not what Steamless makes from the Steam exe v1.1 (its MD5 is {1}: damaged, '
+                    'changed or made from another exe). Delete {0}, run Steamless on {2} again with default options and start '
+                    'again, or use --no-exe.',
+    'other': 'tru.exe: need the Steamless-unpacked v1.1 exe or the GOG exe (MD5 {1}). Your tru.exe is {2}: not a version this '
+             'installer knows (changed, or another game version). Let Steam ("Verify integrity of game files") or GOG Galaxy '
+             '("Verify / Repair") put the original back. Steam: then run Steamless on tru.exe with default options (it writes '
+             'tru.exe.unpacked.exe next to it) and start again, or use --no-exe.',
+    'other_gog': 'tru.exe: your tru.exe is {0}, not the GOG original (MD5 {1}): changed, or another game version. Let GOG Galaxy put '
+                 'the original back ("Verify / Repair") and start again, or use --no-exe.',
+    'chain_clang': 'tru.exe: need the Steamless-unpacked v1.1 exe or the GOG exe (MD5 {1}). Your tru.exe is {2}; {3} '
                    '(chain stage {4}) becomes the kit exe only with clang (stages {5}), which was not found: --clang DIR or '
                    'CLANG_DIR. Without clang: put the Steam original (MD5 {6}) into the game folder, run Steamless on it with '
                    'default options and start again, or use --no-exe.',
+    'exe_source': 'tru.exe: the file given with --exe-source ({0}) is neither the Steamless output of the Steam exe v1.1 nor the '
+                  'GOG exe, or it is not there. Leave --exe-source out (the game folder is searched) or give the right file.',
+    'no_pack11': 'tru.exe: pack11.000 (Lara\'s Shadow) not found; the port\'s tru.exe takes a few values from it, also for DLC 1 alone, '
+                 'and this kit has no exe patch to use instead. Put pack11.000 into the DLC folder, or use --no-exe (only the DLC '
+                 'files, tru.exe stays as it is).',
+    'kit_unknown': 'tru.exe: this installer does not know the exe of this kit (MD5 {0}: {1}) and the kit has no exe patch. '
+                   'The kit is newer than this installer: use the installer that came with the kit, or --no-exe.',
+    'build_failed': 'tru.exe: the port\'s tru.exe could not be made ({0}). Nothing was written.',
 }
 
 
+# the names Steamless gives its output, with the file it was run on
+UNPACKED_OF = (('tru.exe.unpacked.exe', 'tru.exe'), ('tru.exe.steam_original.unpacked.exe', 'tru.exe.steam_original'))
+
+
 def no_way_message(g, x, cur, here, steam_named, blocked):
-    """(code, args) of the message when exe_way finds no way: an exe of an older build of this port with its Steam
-    original kept, the Steam original under another name, a chain-stage exe whose migration only lacks clang, else the
-    general one (the Steam original or another exe)"""
-    src = x['source']['md5']
+    """(code, args) of the message when exe_way finds no way: a file with the name of a Steamless output that is none, an
+    exe of an older build of this port with its Steam original kept, the Steam original under another name, a chain-stage
+    exe whose migration only lacks clang, else the general one (the Steam original or another exe)"""
+    src = (x.get('source') or {}).get('md5') or 'any known'
+    bad = next((n for n, of in UNPACKED_OF if here(os.path.join(g, n)) and here(os.path.join(g, of))
+                and (md5_file(os.path.join(g, of)) == STEAM_EXE_MD5)), None)
+    if bad:                                            # Steamless ran (or not), yet the file next to the original is no output
+        return 'unpacked_bad', [bad, md5_file(os.path.join(g, bad)), dict(UNPACKED_OF)[bad]]
     if here(os.path.join(g, 'tru.exe.steam_original')) and cur != STEAM_EXE_MD5:
         return 'older_build', [cur, src]
     clang_only = bool(blocked and blocked['clang_stages'])
@@ -884,7 +975,13 @@ def no_way_message(g, x, cur, here, steam_named, blocked):
     if clang_only:
         return 'chain_clang', [src, GOG_EXE_MD5, cur, blocked['source'], blocked['label'], ', '.join(blocked['clang_stages']),
                                STEAM_EXE_MD5]
+    if gog_folder(g): return 'other_gog', [cur, GOG_EXE_MD5]
     return 'other', [src, GOG_EXE_MD5, cur]
+
+
+def gog_folder(g):
+    """the game folder is a GOG install (GOG writes goggame-<id>.info / .hashdb next to the game)"""
+    return os.path.isdir(g) and any(n.lower().startswith('goggame-') for n in os.listdir(g))
 
 
 def read_manifest(kit):
@@ -1580,7 +1677,8 @@ def main():
     ap.add_argument('--check', action='store_true', help='verify all inputs, write nothing')
     ap.add_argument('--no-exe', action='store_true', help='do not patch tru.exe')
     ap.add_argument('--exe-source', help='Steamless output of your tru.exe (default: <game>/tru.exe.unpacked.exe or an already unpacked tru.exe)')
-    ap.add_argument('--dlc1-only', action='store_true', help='UNTESTED: skip the Lara\'s Shadow files (pack11.000 not needed)')
+    ap.add_argument('--dlc1-only', action='store_true', help='UNTESTED: skip the Lara\'s Shadow files; without pack11.000 '
+                    'only with --no-exe or a kit with an exe patch (the port\'s tru.exe takes a few values from it)')
     ap.add_argument('--credits', action='store_true', help='also build movies/credits_DLC1.bik and credits_DLC2.bik (Windows, ffmpeg + RAD Video Tools)')
     ap.add_argument('--redo-credits', action='store_true'); ap.add_argument('--rad'); ap.add_argument('--ffmpeg'); ap.add_argument('--ffprobe')
     ap.add_argument('--jobs', '-j', type=int, default=0, help='parallel worker processes (default: one per physical core, as many as the free '
@@ -1702,20 +1800,25 @@ def main():
                 f['rel'], f['name'], f['archive'], 'missing' if b is None else 'different (MD5 %s)' % md5(b)))
     if man.get('pc_original'): print('%d file(s) come from your PC game unchanged: %s' % (
         len(man['pc_original']), ', '.join(f['rel'] for f in man['pc_original'])))
-    exe_out = exe_new = exe_migration = None              # the exe way before the build: no way = stop in seconds
+    exe_out = exe_new = exe_migration = exe_made = None   # the exe way before the build: no way = stop in seconds
     x = man.get('exe')
     if x and not a.no_exe:
-        way = exe_way(g, x, rec, a.exe_source, a.no_exe_migrate, a.clang)
+        pack11 = packs.get('pack11.000')
+        way = exe_way(g, x, rec, a.exe_source, a.no_exe_migrate, a.clang, pack11=pack11)
         if way['problem']: bad.append(way['problem'])
         elif way['kind'] == 'migrate':
             exe_migration = way['info']
             if a.check: exe_new = way['mig']; ok += 1
             else: exe_out = way['mig']
         elif way['kind'] in ('source', 'gog'):             # also in --check: the extras gate needs the exe this install leaves
-            tb = bsdiff4.patch(way['src'], open(os.path.join(a.kit, x['patch']), 'rb').read())
-            if md5(tb) != x['md5']: bad.append('tru.exe: result MD5 mismatch')
+            t0 = time.time()
+            tb, why = make_kit_exe(way, x, a.kit, pack11)
+            exe_made = dict(file=way['file'], how=way['how'], profile=way['profile'])
+            if why: bad.append(why)
             elif a.check: exe_new = tb; ok += 1
             else: exe_out = tb
+            if not why: print('tru.exe: ready in %.2f s, MD5 %s as the kit names it%s' % (
+                time.time() - t0, x['md5'], '' if a.check else ' (goes into the game folder at the end of the install)'))
     if bad:                                                # known before the build: nothing is built
         print('\nPROBLEMS before the build (nothing was built, nothing has been changed in the game folder):')
         for b in bad: print('  ' + b)
@@ -1807,6 +1910,7 @@ def main():
                equivalent=equiv, audio_reencoded=reenc, fallback=fell, dlc1_only=a.dlc1_only, languages=sorted(langs) if lang_written else [])
     if present: rec['present'] = sorted(present)            # taken over from the old mods/ (md5 checked), not built again
     if exe_migration and exe_out: rec['exe_migration'] = exe_migration
+    if exe_made and exe_out: rec['exe_made'] = exe_made     # from which file, with the catalogue (profile) or the kit's patch
     # over an earlier install of the port its backups stay the way back, so one --restore returns to the state before the
     # FIRST install; the replaced build is kept beside them (mods_replaced_*, tru.exe.replaced_*), never deleted
     old_bk = old.get('exe_backup') if old and old.get('exe_backup') and os.path.isfile(os.path.join(g, old['exe_backup'])) else None

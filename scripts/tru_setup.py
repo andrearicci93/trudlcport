@@ -40,9 +40,9 @@ executable, venv, tkinter, modules{name: [have, pinned]}, ffmpeg{path, version, 
 reason}}, games[{path, store, library,
 appid, proton_prefix, sd_card}], game (chosen path or null), stages{exe{name, md5, kind, stage, stage_no, label,
 status}, backups[exe...], record{build, time, files, ok, missing, changed, hashed, extras[]} or null, kit{path, build,
-exe_md5, exe_stage, relation} or null, exe_way{kind: same|source|gog|migrate|null, tru_exe, source, steps[], problem,
-msg{code, args} or null} or null}, running[{pid, name, path, under_game}], dlc{folder, layout, required_ok,
-files{name: {path, size, md5, state}}} or null, extras{available[{id, title, category, default, installed}],
+exe_md5, exe_stage, relation} or null, exe_way{kind: same|source|gog|migrate|null, tru_exe, source, steps[], how:
+catalogue|patch|null, profile, problem, msg{code, args} or null} or null}, running[{pid, name, path, under_game}],
+dlc{folder, layout, required_ok, files{name: {path, size, md5, state}}} or null, extras{available[{id, title, category, default, installed}],
 cheats_hidden}, free_gb{game, out}, problems[{code, args, text, parts}], notes[{code, args, text, parts}], ready (no
 problem: nothing the player must solve blocks an install), launcher_sets_up[module names this Python lacks], build_ready
 (ready and no module missing: a build can run with this Python now), no_exe (checked for an install with --no-exe)}.
@@ -107,7 +107,7 @@ DLC_REFERENCE: dict[str, tuple[int | None, str | None]] = {
 }
 DLC_REQUIRED = ('pack10.000', 'pack11.000')
 TITLE_UPDATE = 'TitleUpdate.000'
-ORIGINAL_KINDS = ('steam_original', 'gog_original', 'steamless')
+ORIGINAL_KINDS = ('steam_original', 'gog_original', 'steamless', 'steamless_norealign')
 
 
 # ------------------------------------------------------------------ texts
@@ -505,11 +505,14 @@ def _parsed(path: str, _mtime: int, _size: int) -> dict:
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
 
-def exe_way_report(game: Path, kit: Path | None, more: Iterable[str] = (), only: Iterable[str] | None = None) -> dict | None:
+def exe_way_report(game: Path, kit: Path | None, more: Iterable[str] = (), only: Iterable[str] | None = None,
+                   dlc: Path | None = None) -> dict | None:
     """the way install_dlc.py would get the kit's tru.exe here (install_dlc.exe_way: the same candidates and order,
     the migration only planned, nothing run or written); more = install_dlc.py options (--exe-source, --no-exe-migrate,
-    --clang); None without a readable kit or without an exe in it. kind: same / source / gog / migrate / None (no way:
-    problem holds install_dlc.py's message)"""
+    --clang, --dlc1-only: then pack11.000 may be missing in the folder dlc, and the way says what that means); None
+    without a readable kit or without an exe in it. kind: same / source / gog / migrate / None (no way: problem holds
+    install_dlc.py's message); source = the file it starts from; how = catalogue (made with the exe catalogue and recipe,
+    profile) or patch (the kit's own exe patch)"""
     if kit is None:
         return None
     try:
@@ -520,11 +523,16 @@ def exe_way_report(game: Path, kit: Path | None, more: Iterable[str] = (), only:
     if not exe or not (game / 'tru.exe').is_file():
         return None
     options = list(more)
-    way = _installer().exe_way(str(game), exe, raw_record(game), option_value(options, '--exe-source'),
-                               '--no-exe-migrate' in options, option_value(options, '--clang'), run=False,
-                               say=lambda line: None, only=set(only) if only is not None else None)
-    return dict(kind=way['kind'], tru_exe=way['cur'], source=(way['info'] or {}).get('source'),
-                steps=(way['info'] or {}).get('steps', []), problem=way['problem'], msg=way.get('msg'))
+    installer = _installer()
+    pack11 = installer.PACK11_LATER                    # missing for a normal install: a finding of its own
+    if '--dlc1-only' in options and dlc is not None:
+        pack11 = tru_find.dlc_files(str(dlc)).get('pack11.000')
+    way = installer.exe_way(str(game), exe, raw_record(game), option_value(options, '--exe-source'),
+                            '--no-exe-migrate' in options, option_value(options, '--clang'), run=False,
+                            say=lambda line: None, only=set(only) if only is not None else None, pack11=pack11)
+    return dict(kind=way['kind'], tru_exe=way['cur'], source=(way['info'] or {}).get('source') or way['file'],
+                steps=(way['info'] or {}).get('steps', []), how=way['how'], profile=way['profile'], problem=way['problem'],
+                msg=way.get('msg'))
 
 
 def option_value(options: list[str], name: str) -> str | None:
@@ -1224,9 +1232,11 @@ def yes_no_text(value: str, tr: Texts) -> str:
 
 def check(game: str | None = None, dlc: str | None = None, kit: str | None = None, hashed: bool = True,
           allow_cheats: bool = False, ffmpeg_path: str | None = None, discover: bool = True,
-          tu: str | None = None, no_exe: bool = False, rad: str | None = None) -> dict:
+          tu: str | None = None, no_exe: bool = False, rad: str | None = None, more: Iterable[str] = ()) -> dict:
     """the full report (see the module docstring for the JSON schema); no_exe = the install runs with --no-exe (no
-    exe way needed: only the DLC files); rad = the path of radvideo64.exe when it is not found by the search"""
+    exe way needed: only the DLC files); rad = the path of radvideo64.exe when it is not found by the search; more =
+    the install_dlc.py options the install will get, as far as they decide the exe way (exe_way_report)"""
+    more = list(more)
     mounts = sd_mounts() if os.name != 'nt' else []
     games = find_games(mounts=mounts) if discover else []
     chosen = game or (games[0].path if games else None)
@@ -1239,8 +1249,10 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
     kit_path = Path(kit) if kit else next((Path(k) for k in tru_find.kits()), None)
     hashes = ExeHashes()
     stages = stages_report(Path(chosen), kit_path, hashes, hashed) if chosen and tru_find.is_game(chosen) else None
+    content_roots = emudeck_paths(mounts=mounts)
+    dlc_folder = Path(dlc) if dlc else next(iter(content_roots), None)
     if stages:
-        stages['exe_way'] = exe_way_report(Path(chosen), kit_path)
+        stages['exe_way'] = exe_way_report(Path(chosen), kit_path, more, dlc=dlc_folder)
         _stage_findings(stages, problems, notes)
         _exe_way_findings(stages['exe_way'], no_exe, problems, notes)
         have_loader, loader_code = tru_find.modloader_state(chosen)
@@ -1253,10 +1265,10 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
     running = [asdict(p) for p in list_processes(game=chosen)]
     for proc in running:
         (problems if proc['under_game'] else notes).append(_finding('running', proc['pid'], proc['path']))
-    content_roots = emudeck_paths(mounts=mounts)
-    dlc_folder = Path(dlc) if dlc else next(iter(content_roots), None)
     dlc_info = dlc_report(dlc_folder, hashed, Path(tu) if tu else None, content_roots)
     needs = kit_inputs(kit_path)
+    if '--dlc1-only' in more:                          # not needed for the DLC files; for tru.exe the exe way says it
+        needs['required'].remove('pack11.000')
     if dlc_info is not None:
         dlc_info['needs'] = needs
     _dlc_findings(dlc_info, needs, problems, notes)
@@ -1314,8 +1326,8 @@ def proton_launch(chosen: str | None, games: list[Game], system: str | None = No
 def _stage_findings(stages: dict, problems: list[Finding], notes: list[Finding]) -> None:
     """problems / notes of the exe, the kit relation and the record"""
     exe = stages.get('exe')
-    if exe and exe['kind'] == 'steamless_norealign':
-        problems.append(_finding('norealign'))
+    if exe and exe['kind'] == 'steamless_norealign':   # aligned in memory by the install (exe_from_catalogue.normalise)
+        notes.append(_finding('norealign'))
     if exe and exe['kind'] == 'unknown':
         notes.append(_finding('exe_unknown', exe['md5']))
     mig = stages.get('migration')
@@ -1629,7 +1641,7 @@ def run_child(command: list[str]) -> int:
         return child.wait()
 
 
-def build_copy_stop(game: Path, kit: Path, out: Path, more: list[str]) -> str | None:
+def build_copy_stop(game: Path, kit: Path, out: Path, more: list[str], dlc: Path | None = None) -> str | None:
     """what stops the build for sure, found before anything is staged (seconds, not a whole build): a kit folder
     without a readable manifest.json, and no way to the kit's tru.exe in the files stage_game copies (without
     --no-exe). An out folder of an earlier build-copy may hold further exe files: there install_dlc.py decides (it
@@ -1641,7 +1653,7 @@ def build_copy_stop(game: Path, kit: Path, out: Path, more: list[str]) -> str | 
     again = out.exists() and ((out / RECORD).is_file() or (out / 'mods').is_dir())
     if '--no-exe' in more or again:
         return None
-    way = exe_way_report(game, kit, more, only=staged_exe_names(game))
+    way = exe_way_report(game, kit, more, only=staged_exe_names(game), dlc=dlc)
     if way is None or way['kind'] is not None:
         return None
     return ('PROBLEMS before the build (nothing was staged or built, the game folder was not changed):\n  %s\n'
@@ -1668,7 +1680,7 @@ def build_copy(game: Path, dlc: Path, kit: Path, out: Path, link_mode: str = 'au
     if dry_run:
         print('would stage %s -> %s and run: %s' % (game, out, ' '.join(command)))
         return 0
-    stop = build_copy_stop(game, kit, out, list(more))
+    stop = build_copy_stop(game, kit, out, list(more), dlc)
     if stop:
         print(stop)
         return 1

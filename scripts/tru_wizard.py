@@ -181,14 +181,15 @@ def kit_manifest(kit):
         raise Stop(str(e))
 
 
-def exe_way_ok(a, ui, g, man, rec):
+def exe_way_ok(a, ui, g, man, rec, pack11=None):
     """the way to the kit's tru.exe, decided before the build like install_dlc.py does it (only planned here);
-    False when there is none and --no-exe is not set (the install would stop before its build anyway)"""
+    False when there is none and --no-exe is not set (the install would stop before its build anyway); pack11 = the
+    player's pack11.000 (None with --dlc1-only without it: the port's tru.exe takes a few values from it)"""
     x = man.get('exe')
     if not x: return True
     sys.path.insert(0, HERE)
     import install_dlc
-    way = install_dlc.exe_way(g, x, rec, run=False, say=lambda s: None)
+    way = install_dlc.exe_way(g, x, rec, run=False, say=lambda s: None, pack11=pack11)
     if way['kind']:
         ui.say('Way to the kit exe: %s' % way_text(way)); return True
     if a.no_exe:
@@ -202,7 +203,8 @@ def exe_way_ok(a, ui, g, man, rec):
 def way_text(way):
     """one line for a found exe way (install_dlc.exe_way)"""
     info = way['info'] or {}
-    return dict(same='tru.exe is it already', source='the Steamless output (found by md5)', gog='the GOG exe',
+    return dict(same='tru.exe is it already', source='made from the Steamless output %s' % way.get('file'),
+                gog='made from the GOG exe %s (no Steamless needed)' % way.get('file'),
                 migrate='migration of %s in %d step(s)' % (info.get('source'), len(info.get('steps', []))))[way['kind']]
 
 
@@ -303,7 +305,7 @@ def wizard(a, ui):
     ui.say('kit: %s (build %s, %d files)' % (kit, man.get('build'), len(man.get('files', []))))
     ui.step('Checks')
     if not checks(a, ui, g, kit, writes=act != 'check'): raise Stop('Fix the problems above, then start again')
-    if not exe_way_ok(a, ui, g, man, rec): raise Stop('No way to the kit\'s tru.exe (above); nothing was built or changed')
+    if not exe_way_ok(a, ui, g, man, rec, found.get('pack11.000')): raise Stop('No way to the kit\'s tru.exe (above); nothing was built or changed')
     ui.step('Extras')
     rows, on = choose_extras(a, ui)
     xo = []
@@ -450,7 +452,8 @@ def _selftest_no_exe_way(wiz, lines, g, dlc, kit):
     """without the Steamless output there is no way to the kit exe: the wizard stops before any install_dlc.py run,
     nothing is written"""
     unpacked = os.path.join(g, 'tru.exe.unpacked.exe')
-    os.rename(unpacked, unpacked + '.off')
+    away = os.path.join(g, 'away.bin')                 # not tru.exe.*: every such file is found by its md5
+    os.rename(unpacked, away)
     try:
         lines.clear()
         rc = wiz('--game', g, '--dlc', dlc, '--kit', kit, '--jobs', '1')
@@ -458,7 +461,7 @@ def _selftest_no_exe_way(wiz, lines, g, dlc, kit):
                 or any('install_dlc.py' in ln and '--check' in ln for ln in lines):
             return ['no exe way: the wizard must stop before install_dlc.py runs (rc %s): %s' % (rc, lines[-4:])]
     finally:
-        os.rename(unpacked + '.off', unpacked)
+        os.rename(away, unpacked)
     return []
 
 

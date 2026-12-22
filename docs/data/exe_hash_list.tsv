@@ -60,6 +60,7 @@ dbea1eb7016484c6507cd391919dd7e1	48 hit	origin:stage-continue-50 origin:stage-hi
 31e73fc7ce89edb1233c24658ef6aa69	50 continue	origin:stage-continue-50	31225a19	2026-12-13	817b2ddc362bb9adc85177b892589704	work/ws/stage_continue/patch_continue.py	expected md5; 3 commits
 6751d4f8532d387b5da06d10d5912eea	51 threadcap	main (#126, a82389da)	b770b6bb	2026-12-13	31e73fc7ce89edb1233c24658ef6aa69	work/ws/stage_threadcap/patch_threadcap.py	expected md5; 1 commit
 c2b13f5faef10b10eae89ae202085c47	52 veincam	origin:stage-veincam-52 (#128)	8dc29eb3	2026-12-14	6751d4f8532d387b5da06d10d5912eea	work/ws/stage_veincam/patch_veincam.py	expected md5; 1 commit (proposed)
+7f81a6290b3a95c52a8390261ccac922	53 heap512	origin:lukas/stage-heap-53	264e11cd	2026-12-22	c2b13f5faef10b10eae89ae202085c47	work/ws/stage_heap512/patch_heap512.py	expected md5; 1 commit (proposed)
 fdf6d126f6e1d337d95c1e58ecb3e2c0	mask	-	-	-	1148411a7f5e0c3210b1e01b08bce30b	mask word 0x62d000 = 0x0 (default 0x7c)	not a chain output: the run-time mask word changed in the file
 86aae2462b7f3fb7bf9a3f81ae15bd11	mask	-	-	-	1148411a7f5e0c3210b1e01b08bce30b	mask word 0x62d000 = 0x3c (default 0x7c)	not a chain output: the run-time mask word changed in the file
 a7207c440f4f194428d961526bfc1779	mask	-	-	-	1148411a7f5e0c3210b1e01b08bce30b	mask word 0x62d000 = 0x5c (default 0x7c)	not a chain output: the run-time mask word changed in the file

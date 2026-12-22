@@ -837,7 +837,7 @@ def test_missing_packs(tmp: Path, c: Checks) -> None:
             jobs[ram] = I.auto_jobs(494)[0]
     finally:
         I.avail_ram_mb, I.physical_cores = saved
-    c.ok(jobs == {900: 1, 2450: 3, 4500: 6, 16000: 6}, 'worker processes on 6 cores by free RAM: %s' % jobs)
+    c.ok(jobs == {900: 1, 2450: 2, 4500: 4, 16000: 6}, 'worker processes on 6 cores by free RAM: %s' % jobs)
 
 
 def test_verdict(tmp: Path, c: Checks) -> None:

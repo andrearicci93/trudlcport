@@ -1230,8 +1230,8 @@ def _process_safe(f):
 
 
 # ------------------------------------------------------------------ workers, order, a stopped install
-WORKER_MB = 640          # RAM one worker process may need (whole install, 6 workers: the largest 624 MB, all processes
-                         # together with ffmpeg 3.9 GB = 592 MB per worker and 354 MB for the main process)
+WORKER_MB = 800          # RAM one worker process may need (whole installs: the largest 702 MB; all processes together
+                         # with ffmpeg 2.8 GB with 3 workers, 3.9 GB with 6)
 RESERVE_MB = 512         # left free for the main process and the system
 MAX_AUTO_JOBS = 64       # default ceiling without --jobs; the real limit is the physical cores and the free RAM (on an
                          # i9-9980XE 18 cores / 36 threads: 18 processes 10.1x, 32 processes 9.6x - hyperthreads add nothing)

@@ -192,3 +192,11 @@ switches cannot be targeted. Both are already merged in `main` (B306 with #75, #
 (another word of the switch file, not the bloom list). This test applied three files only (the bloom DRM and the two
 switches); afterwards the remaining 8 DRMs of #109 and the other 2 of B306 were applied on the same install and every
 one reproduced its step's md5 byte for byte, so B306 and #109 now match the repository on a real install.
+
+## 21. Per-object motion blur (extra `motionblur`, parity)
+**Fact (offline):** who gets blur, the pass, its render state and both shaders are known (`docs/ENGINE.md` 17.5); the shaders of the extra are proven equal to the Xbox ones (`tools/motion_blur_shaders.py proof --xbox IMAGE`).
+**Fact (in game, 0.1 probe, Steam, core stage 52 + B320, 2026-12-18):** the script switch is set (byte `0x8aa838` = 1, set to 0 and back by scripts during play); about 2.7 flagged objects per frame; flagged skinned batches use up to 42 bones, 4000 of 9600 above 40; the depth-stencil at list 0x400 is an INTZ texture. The probe's `DepthBuffer` / `BackBuffer` counters read scene `+0x494` / `+0x490`, which no code reads: they prove nothing (retracted).
+**Fact (in game, 0.2, Steam, stage 52 + B320, 2026-12-21):** no error, but 0 batches drawn: every flagged batch is skinned (3.3 million skipped as such). The game ran at about 160 fps, where one frame of motion is a fifth of the Xbox's.
+**State:** 0.3 draws skinned and rigid flagged objects, previous palette from a vertex texture, trail of 1/30 s at every frame rate (offline: sites, guards, shaders, and capture / history / replay on fake engine objects with the engine's own code, `mb_offline_test engine`; not run in game yet).
+**Open:** (1) which script calls `NtGlobalEffect` method #16 and when (switch `G1`). (2) the skinned Xbox VS (`0x82742bb0`) is read from the code, not run against an oracle (needs vertex-fetch emulation). (3) z equality with the engine's own draw: shown for the one engine skinning VS read so far (same operations, same order), not for every shader library. (4) batches in the alpha pass 0x80 (about 2400 of 9000: hair and similar) are not blurred; the Xbox list 0x10 has not been checked for them. (5) 0.3 under dgVoodoo.
+**Next:** in-game test of 0.3 (`Show=1` first).

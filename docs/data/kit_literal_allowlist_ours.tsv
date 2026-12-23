@@ -1,0 +1,22 @@
+# Literal allowlist for a kit of the fork's played build (same format and rules as kit_literal_allowlist.tsv; tools/release/patch_audit.py --allowlist).
+# Ceilings: the kit of the fork's played build (stage 52 exe c2b13f5f, kit sources incl. 'dtpmask' and 'xdrm', with the
+# title update), offline, Dec 2026. Only PORT rows: numbers and code the port wrote. The shader-library glue row keeps the upstream ceiling:
+# with the vertex-shader pools (the Xbox ones translated by the installer, 'xvs') and hash rules of 'shdr' the played build stores 512 bytes
+# (vertex shaders 0; pixel shaders 0: register types and modifiers may change too, 13 696 before; 512: the upstream knight libraries' hashes),
+# so a kit of the played build passes with these rows.
+rel	part	type	sid	max_bytes	reason
+tru.exe	f	.exe	*	17734	PORT: exe code written for the port; the fork's stage 52 exe (c2b13f5f) has the upstream chain plus its own stages 38-52 (combat, title-update camera / HUD / weapon kind 5, ...), so its patch from the Steamless exe is 1 172 bytes longer than the upstream exe's (ff579bbe)
+generalbank.drm	r	reloc:script	7	2463	PORT: relocation table of the ring main-menu script 7 the port wrote (quit on position 14, the DLC entry on slot 7); not in the PC or title-update generalbank
+generalbank.drm	r	reloc:script	37	1660	PORT: relocation table of the HUD script 37 (title-update script 38 moved to PC id 37, its relocation targets renumbered to the PC section ids and offsets), left after the title update's generalbank ('xdrm')
+generalbank.drm	r	reloc:*	*	328	PORT: relocation entries of the title-update input bindings (script 104), the loading screen (script 6) and DTP 36 in the PC layout, left after 'xdrm'
+*	d	dtp	*	16244	PORT: words the port's data fixes changed in data tables (DTP; remapped ids, the DLC 2 table rules, the costume packs' renumbered ids), left after the 'swap' / 'swapmix' / 'dtpmask' sources
+*	d	script	*	9554	PORT: words the port's data fixes changed in scripts (text / symbol ids, counts; generalbank: ring menu, golden shotgun entry of script 6, HUD), left after the 'swap' / 'swapmix' / 'xdrm' sources
+*	d	material	*	914	PORT: words the port changed in material sections, left after the 'swap' / 'swapmix' sources
+*	h	header	*	948	PORT: section tables of DRM headers the port changed (sections added, removed, renumbered), left after the Xbox header in PC order ('swapmix') and the PC headers ('pcsec')
+*	d	general	*	440	PORT: words the port's data fixes changed in general sections, left after the 'swap' / 'swapmix' sources
+*	d	wave	*	438	PORT: bytes of the 16-byte pre-header of Wave sections (sample rate, flags; also in the costume packs' DRMs) that bsdiff keeps literal although 'swapmix' gives them; the FSB4 / sample header is muted and the audio built at install time (Wave mute 2)
+tr8/pc-w/objlist.dat	f	.dat	*	443	PORT: unit ids of the port's binary object list (the DLC objects renumbered for the PC list), left after the Xbox lists ('xraw')
+*.mul	f	.mul	*	380	PORT: 2-byte block-size words of .mul headers the port's converter wrote, not covered by the muted audio or the Xbox record
+*	r	reloc:*	*	580	PORT: relocation table entries the port changed (objects, data tables, scripts, meshes; g_pda script 3360 of the fork's PDA port)
+*	d	rendermesh	*	114	PORT: render mesh bytes the install-time mesh conversion ('conv') does not give
+*	g	shaderglue	*	10384	PORT: what the 'shdr' recipes of the port's shader libraries store as it is (upstream ceiling, see kit_literal_allowlist.tsv; the played build needs 512, hashes only: header)

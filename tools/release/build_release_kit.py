@@ -155,11 +155,14 @@ def kit_gate(kit, logs):
     msg += '; %d DRMs with sections in PC byte order (swap), %d with translated pixel shaders (shd), %d textures from Xbox DRMs (xtex)' % (
         sum('swap' in f['aux'] for f in man['files']), sum('shd' in f['aux'] for f in man['files']),
         sum(len(f.get('xtex') or []) for f in man['files']))
-    msg += ', %d DRMs with the mixed 16/32-bit swap (swapmix)' % sum('swapmix' in f['aux'] for f in man['files'])
+    msg += ', %d DRMs with the mixed 16/32-bit swap, fields by type (swaptyp), %d by a guess only (swapmix)' % tuple(
+        sum(k in f['aux'] for f in man['files']) for k in ('swaptyp', 'swapmix'))
     sh = [f.get('shdr_stats') or {} for f in man['files'] if 'shdr' in f['aux']]
     msg += ', %d DRMs with shader-library recipes (shdr: %d libraries, %d shaders, %d not rebuilt, %d glue bytes)' % (
         len(sh), sum(s.get('libs', 0) for s in sh), sum(s.get('shaders', 0) for s in sh), sum(s.get('libs_failed', 0) for s in sh),
         sum(s.get('glue', 0) for s in sh))
+    msg += ', %d of them with Xbox vertex shaders translated at install time (xvs: %d shaders)' % (
+        sum('xvs' in f['aux'] for f in man['files']), sum(s.get('xvs', 0) for s in sh))
     msg += ', %d DRMs with PC pixel shaders (pcshd, %d shaders)' % (sum('pcshd' in f['aux'] for f in man['files']),
                                                                    sum(len(f.get('pcshd') or []) for f in man['files']))
     msg += ', %d text tables from the PC and Xbox tables (loc, %d byte-equal), %d files with Xbox lists (xraw)' % (

@@ -35,8 +35,7 @@ def _f32(x): return struct.unpack('<f', struct.pack('<f', x))[0]
 
 class Tr:
     def __init__(self, blob, consts, bools=None, samp=None, opts=None):
-        self.sh = XL.parse(blob)
-        if not self.sh.is_ps: raise Reject('non e un pixel shader')
+        self.sh = self.parse(blob)
         self.consts_fn, self.bools, self.samp_fn = consts, dict(bools or {}), samp
         self.opts = opts or {}
         self.out = []                 # righe del corpo
@@ -66,6 +65,12 @@ class Tr:
         self.exp_written = {}
         self.maxtemp = self.nscr
         self.resolved_pc = None
+
+    def parse(self, blob):
+        """the parsed shader (xenos2sm3_vs.py overrides this for vertex shaders)"""
+        sh = XL.parse(blob)
+        if not sh.is_ps: raise Reject('non e un pixel shader')
+        return sh
 
     # ------------------------------------------------------------------ analisi preliminare
     def _scan_regs(self):

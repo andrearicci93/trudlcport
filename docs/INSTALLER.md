@@ -189,6 +189,23 @@ them ("Converters left nothing out (0 textures, 0 sections skipped)" when there 
 Why 3.12+: numpy is pinned to the version the release kit is built with (2.5.5; its texture conversion must give the
 bytes the kit checks), and numpy 2.5 has wheels for CPython 3.12 - 3.14 only.
 
+## Shaders translated on the player's PC
+
+The kit has no translated shader in it. `install_dlc.py` translates the Xbox shaders of the player's own DLC files and
+rebuilds the port's shader libraries from the result (`shdr` in the manifest, `shdr_aux`):
+
+| Step | Code | From |
+|---|---|---|
+| Xbox pixel shaders -> D3D9 `ps_3_0` | `work/ws/shader4/xenos2sm3.py` | the Xbox DRM of the file |
+| Xbox vertex shaders -> D3D9 `vs_3_0` | `work/ws/shader4/xenos2sm3_vs.py` (same translator, plus vertex fetches, exports, named constants) | the Xbox DRM; the kit gives only the numbers of the shaders used (`shdr.xvs`) |
+| constant registers of the vertex shaders | `vs_registers()` | the constant tables in the player's `pc-w\shaderlib.drm` (`bigfile.000`), read as far as names are asked for, once per process |
+| PC light code, hashes of unchanged entries | `pc_shader_list()` | the player's PC archives |
+| the library | `shdr_lib()`, checked by md5 | the instructions of the steps above, by position |
+
+A file with translated vertex shaders has `xvs` in its patch sources. An `install_dlc.py` from before that stops before it
+writes anything: "This kit needs a newer install_dlc.py (unknown patch sources: xvs)". Older kits (without `xvs`) install
+as before. Self-test without game data: `python -I tools/release/test_shdr_pools.py`.
+
 ## Guided mode
 
 `install.bat` / `./install.sh` without arguments (or `python -I scripts/install_dlc.py --wizard`):

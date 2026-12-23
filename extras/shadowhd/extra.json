@@ -15,7 +15,7 @@
  "license": "MIT",
  "source": {
   "repo": "https://github.com/Sevastopol2269/trudlcport",
-  "commit": "4ddf819778fcbf3fdd38ed5bd92240e9b44f34b8",
+  "commit": "f5d462631e342b59a8be16ea4fe0ea43f79ba814",
   "sites_path": "plugins/TruShadowHD/sites.json",
   "path": "plugins/TruShadowHD",
   "asset": null,
@@ -59,5 +59,5 @@
    "when": "Scale>1"
   }
  ],
- "coexistence": "Offline on stage 52 core exe (c2b13f5f): all four sites match, no overlap with core patches, no clash with the other eight extras. Not run in game. Scale 3 uses about 430 MB of extra memory; Scale 2 about 190 MB."
+ "coexistence": "Offline on stage 52 core exe (c2b13f5f): all four sites match, no overlap with core patches, no clash with the other eight extras. Not run in game. Default Scale 2 (INI). Scale 3 and 4 are optional, with more atlas memory (about 216 MB and 384 MB atlas-only, measured live on the author's GTX 1650)."
 }

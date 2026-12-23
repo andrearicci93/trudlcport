@@ -429,6 +429,47 @@ section count no entry writes still reads as `unknown`. The same holds for a sec
 one is, the later one as original while the section is the earlier entry's patched one; a section no entry writes stays
 `unknown`.
 
+### Building an exe from the catalogue
+
+```
+python -I tools/exe_from_catalogue.py cover [--profile P]                  # per entry: hex bytes, md5-only bytes
+python -I tools/exe_from_catalogue.py harvest REF.exe STORE.json [--profile P]   # long ranges of an exe of P
+python -I tools/exe_from_catalogue.py build IN.exe OUT_DIR [--profile P] [--partial]
+                                      [--recipe RECIPE.json [--pack11 PACK11.000] | --store STORE.json]
+python -I tools/exe_from_catalogue.py --selftest                           # synthetic PE, 19 checks
+python -I tools/exe_range_recipe.py make IN.exe RECIPE.json STORE.json [STORE.json ...] [--pack11 PACK11.000]
+python -I tools/exe_range_recipe.py stats RECIPE.json [--exe IN.exe] [--pack11 PACK11.000] [--json OUT]
+python -I tools/exe_range_recipe.py --selftest                             # synthetic data, 19 checks
+```
+
+`build` writes every site of a profile in chain order onto the Steamless exe (the GOG exe and the Steamless output made
+without `--realign` are recognised by md5 and turned into it in memory) and compares the result with the profile md5.
+The hex sites come from the catalogue; the long ranges (the six new sections and the `dlc2data` cave, 8 ranges, 62 341
+bytes for profile `b318`) come from a store that `harvest` reads from an exe of the profile (e.g. the output of
+`rebuild.py catena`), each range checked against its catalogue md5. The store is game-derived (it also holds tables the
+stages copy from the exe itself) and is never committed; `harvest` and `build` refuse paths inside the repository.
+Without a store, `--partial` shows what the catalogue alone gives: on every profile from `build_exe_sh` to `b318` the
+catalogue-only exe differs from the stage exe inside the long ranges only.
+
+**Recipe instead of a store.** `docs/data/exe_range_recipe.json` describes every version of every long range of the 20
+chain profiles as pieces: `hex` (bytes the port wrote), `zero`, `copy` (offset, length and md5 of a stretch of the
+input exe, the Steamless output `56d1ce2d`: code and tables the stages moved or extended), `ref` (a stretch of an
+earlier range of the recipe: later versions of a section and the `fin1008` code that overlaps `.tufin`) and `dlc` (the
+96 bytes stage `fin` takes from DTP 22497 of `player_tru_dlc2_extension.drm` in the player's `pack11.000`: fields read
+big-endian at fixed offsets, written little-endian). Every copy and dlc piece carries its md5 and every range is keyed by
+the md5 of its bytes, so a build either gives exactly the stage bytes or stops. With it, `build --recipe ... --pack11 ...`
+makes every profile from the player's exe alone (Steamless output with or without `--realign`, or the GOG exe): no
+stage exe, no store, no kit patch. `exe_range_recipe.py make` writes the recipe from stores (one per profile) and the
+input exe; a copy needs 16+ equal bytes, and `make` refuses a recipe whose hex still holds a run of 16+ bytes of the
+input exe. Without `--pack11` the fin values stay in the recipe as hex (variant for a build without the DLC files).
+
+**In the installer.** `scripts/install_dlc.py` makes the port's `tru.exe` this way (`ExeBook` of
+`tools/exe_from_catalogue.py`): the md5 of the kit's exe entry names the profile, the player's Steamless output (with or
+without `--realign`) or GOG exe is the input, the values of stage `fin` come from the player's `pack11.000`. The result is
+written only with the md5 the kit names. The kit then carries no exe bytes (kit format 4: `{rel, md5, size, profile}`). A new
+chain stage therefore needs its profile in the catalogue **and** the recipe before a kit names it; the kit builder writes
+an exe patch only for an exe that is no profile yet. See [INSTALLER.md](INSTALLER.md) "Where tru.exe comes from".
+
 ## Run-time patches in the fork
 
 The fork applies much of the same TU logic at run time (memory patches, not part of this repository). Those patches

@@ -47,9 +47,10 @@ The last line is one of three verdicts:
 | `READY` | a build can run here now | `ready: true`, `build_ready: true` |
 
 Way to the kit's `tru.exe` (`stages.exe_way`, the line "way to the kit exe"): the check asks `install_dlc.exe_way()`
-the same question the install asks, in the same order (the exe is the kit exe already, the Steamless output by md5,
-the GOG exe, migration steps of a port exe; the migration is only planned). Without a way it is the problem
-`exe_no_way` with the install's own message (Steam: run Steamless; a port exe: clang for the migration). `--no-exe`
+the same question the install asks, in the same order ("Where tru.exe comes from" below; the migration is only
+planned). Without a way it is the problem `exe_no_way` with the install's own message (Steam: run Steamless; a port exe:
+clang for the migration; `--dlc1-only` without `pack11.000`; a damaged Steamless output; a kit newer than the installer).
+The Steamless output of the default options is as good as the one of `--realign`: only a note. `--no-exe`
 (the install then keeps `tru.exe` and installs only the DLC files) turns it into the note `exe_no_way_skipped`.
 The message is English in `install_dlc.py`'s output and in the JSON (`args`, `text`); the check shows it in its
 language (`--lang de|it`) from `stages.exe_way.msg` (code + arguments: md5 values and file names stay as they are,
@@ -58,6 +59,41 @@ migration only lacks clang, with no Steam original in the folder, gets its own m
 stages need clang, `--clang DIR` / `CLANG_DIR`, or the Steam original with Steamless, or `--no-exe`) instead of the
 general one. The note `exe_migrate_no` ("the install starts from the original exe") only appears when that way is
 there (Steamless output or GOG exe) or not known (no kit); without a way the problem `exe_no_way` says it all.
+
+### Where tru.exe comes from
+
+The installer makes the port's `tru.exe` on the player's PC, from the player's own files. The kit names only its md5,
+size and profile (a stage of the exe chain, e.g. `b318`).
+
+| Part | from |
+|---|---|
+| the game's exe | the player: the Steamless output of the Steam `tru.exe` (default options, md5 `2d3d469f...`, or `--realign`, `56d1ce2d...`) or the GOG `tru.exe` (`76b4da2f...`) as it is |
+| 96 bytes of the final fight | the player: `pack11.000` |
+| the port's changes | this repository: `docs/data/exe_patches.json` (every patch site) and `docs/data/exe_range_recipe.json` (the added sections; code and tables moved inside the exe are references with md5, not bytes) |
+
+`install_dlc.py` `exe_way()` decides before the build, the first that fits:
+
+1. `tru.exe` is the kit's exe already: nothing to do.
+2. An original of the player, found by md5: `tru.exe.unpacked.exe`, `tru.exe` itself, the copies earlier installs kept,
+   `<name>.unpacked.exe` next to a Steam original with another name, then every other `tru.exe.*` in the folder. An
+   original comes before any port exe, so an update over an older build starts from it.
+3. An exe of an older build, no original left: the migration steps (`tools/exe_migrate.py`; some need clang).
+4. None of these: the message what is missing, exit 1, the game folder unchanged.
+
+From an original, `tools/exe_from_catalogue.py` (`ExeBook`) builds the exe in memory (0.04 s) and gives it back only when
+its md5 is the one the kit names; it replaces `tru.exe` at the end of the install, the old one is kept. The log says
+"made from tru.exe.unpacked.exe, with the exe catalogue and recipe (profile b318), no exe patch of the kit", the install
+record has it as `exe_made`.
+
+A kit of format 2 / 3 with an exe patch still installs. Its patch is only the fallback: for an exe the catalogue does not
+know, and for `--dlc1-only` without `pack11.000`. A format 4 kit has no such patch: without `pack11.000` the install stops
+before the build (`--no-exe` installs the DLC files alone). A newer kit can name a profile this installer does not have:
+use the installer of that kit.
+
+Measured 2026-12-22 on a PC, new player's folder (Steam original, default Steamless output, RAD `binkw32.dll`), kit
+without an exe patch: check READY, install exit 0 in 4 min 10 s (494 files, 80 language files), `tru.exe` md5
+`c2b13f5f...`, `--verify` 575 files OK, `--restore` gives the Steam original back. The exe alone, also from the GOG exe and
+from `--realign`: under 1 s, same md5. The build was not started as a game in this measurement.
 
 Missing modules are notes, not problems (the check also runs with a system Python without modules), and ffmpeg is a
 note when the kit converts no audio; each with the vendor way and nothing downloaded: `modules` (numpy / bsdiff4: the

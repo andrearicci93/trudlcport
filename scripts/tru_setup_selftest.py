@@ -683,6 +683,186 @@ def test_exe_way(tmp: Path, c: Checks) -> None:
     test_steam_original_staged(tmp, c, kit, exe_a)
 
 
+class FakeBook:
+    """an exe catalogue for the tests: one profile, made from the Steamless stand-in by a prefix and a byte of pack11"""
+
+    def __init__(self, unpacked: bytes, target: bytes) -> None:
+        """unpacked = the only input, target = what build() returns"""
+        self.unpacked, self.target, self.built = unpacked, target, 0
+
+    def profile(self, target_md5: str) -> str | None:
+        """'t1' for the md5 of the target"""
+        return 't1' if target_md5 == hashlib.md5(self.target).hexdigest() else None
+
+    def needs_pack11(self, _profile: str) -> bool:
+        """as the real recipe: a few values come from pack11.000"""
+        return True
+
+    def build(self, data: bytes, _profile: str, pack11: str | None) -> bytes:
+        """the target from the stand-in; a damaged pack11.000 (stand-in: empty file) is a BuildError"""
+        self.built += 1
+        if data != self.unpacked or not pack11 or not os.path.getsize(pack11):
+            raise ValueError('pack11.000 cannot be read')
+        return self.target
+
+
+def test_exe_catalogue(tmp: Path, c: Checks) -> None:
+    """a kit without an exe patch: tru.exe from the player's exe with the exe catalogue and recipe (stand-ins), the
+    kit's own patch only when the catalogue does not know the exe or pack11.000 is not there; every no-way message; the
+    real catalogue knows its own exes"""
+    import types
+    import install_dlc as I
+    real = I.exe_book()[1]
+    c.ok(real is not None and real.profile('c2b13f5faef10b10eae89ae202085c47') == 'b318' and real.needs_pack11('b318')
+         and real.profile('0' * 32) is None, 'the catalogue of this checkout: c2b13f5f = profile b318, takes values from pack11.000')
+    steam, gog, unpacked, plain, port = (word.encode() * 30 for word in ('steam', 'gog', 'unpacked', 'plain', 'port'))
+    md5 = {name: hashlib.md5(data).hexdigest() for name, data in dict(
+        steam=steam, gog=gog, unpacked=unpacked, plain=plain, port=port).items()}
+    book = FakeBook(unpacked, port)
+    tool = types.SimpleNamespace(INPUTS=(md5['unpacked'], md5['gog'], md5['plain']), STEAMLESS_MD5=md5['unpacked'], BuildError=ValueError,
+                                 normalise=lambda data: (unpacked, 'x') if data in (unpacked, gog, plain) else (data, '?'))
+    saved = dict(I._BOOK), I.STEAM_EXE_MD5, I.GOG_EXE_MD5
+    pack11 = tmp / 'pack11.000'
+    pack11.write_bytes(b'x')
+    x = dict(rel='tru.exe', md5=md5['port'], size=len(port), profile='t1')
+    try:
+        I._BOOK.update(book=(tool, book), why='')
+        I.STEAM_EXE_MD5, I.GOG_EXE_MD5 = md5['steam'], md5['gog']
+        _catalogue_ways(tmp, c, I, x, dict(steam=steam, gog=gog, unpacked=unpacked, plain=plain, port=port), str(pack11))
+        _catalogue_no_ways(tmp, c, I, x, dict(steam=steam, gog=gog, port=port), str(pack11))
+        _catalogue_patch(tmp, c, I, x, unpacked, port)
+        _catalogue_check(tmp, c, x, steam, unpacked)
+    finally:
+        I._BOOK.clear()
+        I._BOOK.update(saved[0])
+        I.STEAM_EXE_MD5, I.GOG_EXE_MD5 = saved[1:]
+
+
+def _exe_folder(tmp: Path, name: str, files: dict[str, bytes]) -> str:
+    """a game folder stand-in with these files"""
+    folder = make_game(tmp / name, files['tru.exe'])
+    for rel, data in files.items():
+        (folder / rel).write_bytes(data)
+    return str(folder)
+
+
+def _catalogue_ways(tmp: Path, c: Checks, I: object, x: dict, exe: dict[str, bytes], pack11: str) -> None:
+    """every usable exe gives the port exe; the file names in the way; the original wins over a migration"""
+    cases = {
+        'unpacked': ({'tru.exe': exe['steam'], 'tru.exe.unpacked.exe': exe['unpacked']}, 'source', 'tru.exe.unpacked.exe'),
+        'default': ({'tru.exe': exe['steam'], 'tru.exe.unpacked.exe': exe['plain']}, 'source', 'tru.exe.unpacked.exe'),
+        'in_place': ({'tru.exe': exe['plain']}, 'source', 'tru.exe'),
+        'gog': ({'tru.exe': exe['gog']}, 'gog', 'tru.exe'),
+        'gog_backup': ({'tru.exe': b'older port', 'tru.exe.before_trudlcport_1': exe['gog']}, 'gog', 'tru.exe.before_trudlcport_1'),
+        'best_first': ({'tru.exe': exe['plain'], 'tru.exe.unpacked.exe': exe['unpacked']}, 'source', 'tru.exe.unpacked.exe')}
+    for name, (files, kind, used) in cases.items():
+        lines: list[str] = []
+        way = I.exe_way(_exe_folder(tmp, 'w_' + name, files), x, run=False, say=lines.append, pack11=pack11)
+        made, why = I.make_kit_exe(way, x, 'no kit', pack11) if way['kind'] else (None, way['problem'])
+        c.ok((way['kind'], way['file'], way['how'], way['profile']) == (kind, used, 'catalogue', 't1') and made == exe['port']
+             and any('exe catalogue and recipe (profile t1)' in line for line in lines),
+             'kit without an exe patch, %s: the port exe from %s (%s, %s, %s)' % (name, used, way['kind'], way['file'], why))
+    same = I.exe_way(_exe_folder(tmp, 'w_same', {'tru.exe': exe['port']}), x, run=False, say=lambda line: None, pack11=pack11)
+    c.ok(same['kind'] == 'same', 'tru.exe is the port exe already: way "same"')
+    saved = I.migrate_exe
+    asked: list[int] = []
+    I.migrate_exe = lambda *_a, **_k: (asked.append(1), (None, None, 'none'))[1]
+    try:
+        way = I.exe_way(_exe_folder(tmp, 'w_order', {'tru.exe': b'older port', 'tru.exe.steamless_original': exe['unpacked']}), x,
+                        say=lambda line: None, pack11=pack11)
+    finally:
+        I.migrate_exe = saved
+    c.ok(way['kind'] == 'source' and not asked, 'an original next to an older port exe: built from it, no migration asked')
+
+
+def _catalogue_no_ways(tmp: Path, c: Checks, I: object, x: dict, exe: dict[str, bytes], pack11: str) -> None:
+    """no way: the code of the message for each case, and a build that fails is a message, no traceback"""
+    changed = b'!' + exe['steam'][1:]
+    cases = {
+        'steam': ({'tru.exe': exe['steam']}, x, pack11, None),
+        'other': ({'tru.exe': changed}, x, pack11, None),
+        'other_gog': ({'tru.exe': b'!' + exe['gog'][1:], 'goggame-1.info': b'{}'}, x, pack11, None),
+        'unpacked_bad': ({'tru.exe': exe['steam'], 'tru.exe.unpacked.exe': b'cut off'}, x, pack11, None),
+        'exe_source': ({'tru.exe': exe['steam']}, x, pack11, 'nothing_here.exe'),
+        'no_pack11': ({'tru.exe': exe['gog']}, x, None, None),
+        'kit_unknown': ({'tru.exe': exe['gog']}, dict(x, md5='0' * 32), pack11, None)}
+    for name, (files, entry, pack, source) in cases.items():
+        way = I.exe_way(_exe_folder(tmp, 'n_' + name, files), entry, exe_source=source, run=False, say=lambda line: None,
+                        pack11=pack)
+        c.ok(way['kind'] is None and way['msg']['code'] == name and way['problem'].startswith('tru.exe: ')
+             and '{' not in way['problem'], 'no way, %s: %s' % (name, way['msg']))
+    game = _exe_folder(tmp, 'n_later', {'tru.exe': exe['gog']})
+    c.ok(I.exe_way(game, x, run=False, say=lambda line: None)['kind'] == 'gog',
+         'pack11.000 not looked for yet (check): the exe way itself is fine')
+    empty = tmp / 'empty11'
+    empty.write_bytes(b'')
+    way = I.exe_way(game, x, run=False, say=lambda line: None, pack11=str(empty))
+    made, why = I.make_kit_exe(way, x, 'no kit', str(empty))
+    c.ok(made is None and 'could not be made' in why and 'pack11.000 cannot be read' in why, 'a damaged pack11.000: %s' % why)
+
+
+def _catalogue_patch(tmp: Path, c: Checks, I: object, x: dict, unpacked: bytes, port: bytes) -> None:
+    """a kit with its own exe patch: the catalogue first, the patch without pack11.000 and for an unknown exe"""
+    try:
+        import bsdiff4
+    except ImportError:
+        print('  (bsdiff4 missing: kit patch tests skipped)')
+        return
+    kit = tmp / 'pkit'
+    (kit / 'patches').mkdir(parents=True)
+    other = b'an exe the catalogue does not know ' * 9
+    (kit / 'patches' / 'tru.exe.bsdiff').write_bytes(bsdiff4.diff(unpacked, port))
+    (kit / 'patches' / 'other.bsdiff').write_bytes(bsdiff4.diff(unpacked, other))
+    source = dict(md5=hashlib.md5(unpacked).hexdigest())
+    known = dict(x, patch='patches/tru.exe.bsdiff', source=source)
+    unknown = dict(rel='tru.exe', md5=hashlib.md5(other).hexdigest(), patch='patches/other.bsdiff', source=source)
+    game = _exe_folder(tmp, 'p_game', {'tru.exe': unpacked})
+    for label, entry, pack, how, want in (('known exe', known, str(tmp / 'pack11.000'), 'catalogue', port),
+                                          ('known exe, no pack11.000', known, None, 'patch', port),
+                                          ('unknown exe', unknown, str(tmp / 'pack11.000'), 'patch', other)):
+        lines: list[str] = []
+        way = I.exe_way(game, entry, run=False, say=lines.append, pack11=pack)
+        made, why = I.make_kit_exe(way, entry, str(kit), pack)
+        c.ok(way['how'] == how and made == want and any(('exe patch of the kit (' in line) == (how == 'patch') and 'made from' in line
+                                                       for line in lines), 'kit with a patch, %s: %s (%s, %s)' % (label, how, lines, why))
+    made, why = I.make_kit_exe(way, dict(unknown, patch='patches/gone.bsdiff'), str(kit), None)
+    c.ok(made is None and 'gone.bsdiff' in why, 'a missing patch file is a message: %s' % why)
+
+
+def _catalogue_check(tmp: Path, c: Checks, x: dict, steam: bytes, unpacked: bytes) -> None:
+    """the check with a kit without an exe patch: way and source file in the report, --dlc1-only without pack11.000"""
+    kit = tmp / 'ckit'
+    kit.mkdir()
+    (kit / 'manifest.json').write_text(json.dumps({'build': 'C1', 'format': 4, 'files': [], 'exe': x}), encoding='utf-8')
+    game = _exe_folder(tmp, 'c_game', {'tru.exe': steam})
+    source = tmp / 'elsewhere.exe'
+    source.write_bytes(unpacked)
+    nothing = tmp / 'no_dlc'
+    nothing.mkdir()
+
+    def codes(**options: object) -> tuple[dict, list[str]]:
+        """the exe way and the problem codes of a check"""
+        report = S.check(game, str(nothing), str(kit), discover=False, **options)
+        return report['stages']['exe_way'], [p['code'] for p in report['problems']]
+    way, found = codes()
+    c.ok(way['msg']['code'] == 'steam' and 'exe_no_way' in found, 'check: the Steam original alone is NOT READY (%s)' % found)
+    way, found = codes(more=['--exe-source', str(source)])
+    c.ok((way['kind'], way['source'], way['how']) == ('source', 'elsewhere.exe', 'catalogue') and 'exe_no_way' not in found
+         and 'dlc_missing' in found, 'check with the exe source of the settings: a way (%s, %s)' % (way, found))
+    way, found = codes(more=['--dlc1-only', '--exe-source', str(source)])
+    c.ok(way['msg']['code'] == 'no_pack11' and found.count('dlc_missing') == 1,
+         'check --dlc1-only without pack11.000: said by the exe way, only pack10.000 reported missing (%s)' % found)
+    stop = S.build_copy_stop(Path(game), kit, tmp / 'c_out', ['--dlc1-only', '--exe-source', str(source)], nothing)
+    c.ok(stop is not None and 'pack11.000' in stop, 'build-copy --dlc1-only without pack11.000 stops before staging')
+    info = S.ExeInfo('tru.exe', 'm')
+    info.kind = 'steamless_norealign'
+    problems: list = []
+    notes: list = []
+    S._stage_findings(dict(exe=S.asdict(info)), problems, notes)
+    c.ok(not problems and [n.code for n in notes] == ['norealign'] and S.kit_relation(info, S.ExeInfo('k', 'k')) == 'original',
+         'the Steamless output of the default options: a note, an original for the kit relation')
+
+
 def test_steam_original_staged(tmp: Path, c: Checks, kit: Path, exe_a: bytes) -> None:
     """build-copy stages the Steam original under another name (by md5) and its Steamless output, hard-linked (a copy
     with --link-mode copy), so the staged folder gives the same exe way and message as the game folder (V4)"""
@@ -771,7 +951,8 @@ def test_exe_messages(tmp: Path, c: Checks) -> None:
     for name, (cur, named, block) in cases.items():
         code, args = I.no_way_message(folder, x, cur, nowhere, named, block)
         c.ok(code == name.replace('_blocked', ''), 'no-way message %s: code %s' % (name, code))
-    code, args = I.no_way_message(folder, x, 'o' * 32, lambda path: True, [], blocked)
+    kept = lambda path: path.endswith('tru.exe.steam_original')      # noqa: E731
+    code, args = I.no_way_message(folder, x, 'o' * 32, kept, [], blocked)
     c.ok(code == 'older_build' and args == ['o' * 32, 's' * 32], 'tru.exe.steam_original kept: older build')
     code, args = I.no_way_message(folder, x, 'o' * 32, nowhere, [], blocked)
     text = I.EXE_MESSAGES[code].format(*args)
@@ -1034,8 +1215,7 @@ def run() -> int:
     tests: list[Callable[[Path, Checks], None]] = [test_discovery, test_dlc, test_tu_near, test_inputs, test_stages,
                                                    test_extras,
                                                    test_proc, test_dummy, test_build_copy, test_exe_way,
-                                                   test_missing_packs, test_verdict,
-                                                   test_texts, test_notes, test_exe_messages,
+                                                   test_exe_catalogue, test_missing_packs, test_verdict, test_texts, test_notes, test_exe_messages,
                                                    test_reason_texts, test_steam_restored]
     with tempfile.TemporaryDirectory() as tmp_name:
         for test in tests:

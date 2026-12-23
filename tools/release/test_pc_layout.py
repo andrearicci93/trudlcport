@@ -174,8 +174,14 @@ def installer():
     check('layout' in I.KNOWN_AUX, "this installer knows 'layout' (an older one stops at the unknown patch source)")
 
 
+def order():
+    check(L.same_places([7, 5, 8], [7, 5, 8, 9]) == [0, 1, 2], 'sections in the order of the Xbox DRM, a shader library behind them')
+    check(L.same_places([7, 5, 8, 7], [7, 5, 5, 8, 5, 7]) == [0, 1, 3, 5], 'textures the port put in between are stepped over')
+    check(L.same_places([7, 8], [8, 7]) is None and L.same_places([7, 8], [7]) is None, 'another order is told')
+
+
 def main():
-    lengths(); layouts(); numbers_in_data(); record_lists(); pointers_of_copies(); title_update(); installer()
+    order(); lengths(); layouts(); numbers_in_data(); record_lists(); pointers_of_copies(); title_update(); installer()
     print('%d checks failed' % len(FAILS) if FAILS else 'all checks passed')
     return 1 if FAILS else 0
 

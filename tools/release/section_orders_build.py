@@ -103,7 +103,9 @@ def one(job):
     old = I.drm_parts(I.cdrm_decode(K.entry_bytes(row['source'], dirs), 'be'), 'be')[1]
     ruled = TS.convert(old, I.SWAP_SKIP, I.swap_guess, F.classes); idx = K.pc_index(index)
     out = {}; count = collections.Counter(); keep = [i for i, p in enumerate(old) if p[0] != L.SHADERS]
-    for i, (typ, sid, _, data) in zip(keep, I.drm_parts(I.cdrm_decode(new, 'le'), 'le')[1]):      # the k-th is made from the k-th
+    made = I.drm_parts(I.cdrm_decode(new, 'le'), 'le')[1]; places = L.same_places([old[i][0] for i in keep], [p[0] for p in made])
+    if places is None: raise RuntimeError('%s: not in the order of the Xbox DRM' % row['rel'])
+    for i, (typ, sid, _, data) in zip(keep, [made[k] for k in places]):
         x = old[i][3]
         if typ not in TYPES or min(len(data), len(x)) < 4: continue
         if idx.exact(hashlib.md5(data).digest()): count['copy of the PC game'] += 1; continue

@@ -188,7 +188,7 @@ Stock zone switching, including the Jan Mayen bright-zone detach, matches Xbox b
 also observed on Xbox and is not classified as a PC-only defect. Lara and her gear may still cast; their exclusion
 remains an ongoing bugfix, not part of this update. Steam was not tested.
 
-## Flashlight shadow: one PC call (offline, Dec 2026)
+## Flashlight shadow: one PC call (Dec 2026)
 
 `tru.exe` itself switches the flashlight's shadow off in every frame: the light update `0x5c94a0` calls
 `SetCastShadow(0)` (`push 0` at `0x5c9509`) for the spot of the personal light, where the Xbox passes the level's own byte
@@ -197,7 +197,7 @@ Xbox keeps. Gates 1, 2 and 4 of the section above follow from this call; gate 3 
 data and equals the Xbox (81 of 81 levels matched by name). With the shadow on, the game's own shadow mask leaves out
 group 8 = Lara and her gear (light table flag `0x40`, `0x5c384a`; tested in `0x55e7a0`). Bytes, a 40-byte patch without
 hooks, the harness and what is left to see in game: `work/ws/flashlight_shadow/parity/README.md`; check
-`tools/flashlight_parity_check.py`. Not played yet.
+`tools/flashlight_parity_check.py`. The analysis is offline; the shadow itself is confirmed in game (Steam, DLC 1 dungeon, 2026-12-23).
 
 Two limits decide where it can be seen (offline, same README). The game uses the shadow spot only in dark zones, on the
 Xbox too: the unit's start value is dark in 10 DLC 1 units and bright in `dlc_caverns`, `dlc_watertunnel`

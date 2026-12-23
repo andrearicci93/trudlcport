@@ -49,4 +49,8 @@ const unsigned char kLights[5] = {0xe8, 0x69, 0xde, 0xff, 0xff};
 const unsigned kZoneSite = 0x006b17ef;
 const unsigned char kZone[7] = {0x80, 0x3d, 0xaa, 0x00, 0xed, 0x00, 0x00};
 
+// Only for the test pictures (Pairs): the one call of 0x512f30, scene list 0x400, after the opaque scene is drawn.
+const unsigned kListSite = 0x0051538e;
+const unsigned char kList[5] = {0xe8, 0x9d, 0xdb, 0xff, 0xff};
+
 }  // namespace flash_parity

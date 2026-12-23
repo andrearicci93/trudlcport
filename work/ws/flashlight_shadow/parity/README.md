@@ -1,6 +1,7 @@
 # Flashlight shadow: the one PC call behind gates 1, 2 and 4
 
-Category `parity`. **Offline** result (code, data and the exe's own code run in process); **not seen in game yet**.
+Category `parity`. The shadow is **confirmed in game** on Steam (2026-12-23, DLC 1 `dlc_dungeon`, see below); the analysis is
+**offline** (code, data and the exe's own code run in process). Not seen yet: the base game and the GOG build.
 It builds on the four gates found and played with TruFlashShadow (`../REPORT.md`) and is meant as input for that plugin.
 
 ## Finding
@@ -79,7 +80,16 @@ The harness shows both cases with the exe's own code (**offline**).
 TruFlashParity 0.2 puts the flashlight first in that list when it would be left out (`FlashFirst=1`). The price: another
 shadow light is left out of that draw while the flashlight is on. The Xbox takes seven.
 
-## Test plugin 0.2
+## Seen in game (2026-12-23, Steam, `dlc_dungeon`, 0.2.1)
+
+- The owner sees the shadows. While the game ran, the level byte `+0x1f9` was switched between 0 and 1 six times with nothing
+  else changed: only the shadows change. The bars of a gate cast a fan of shadows on the wall behind it.
+- The effect is subtle: 3.1 to 3.6 % of the screen changes there (0.9 to 1.8 % without a switch, from Lara's idle motion).
+- Whole session: the shadow map was drawn in 24,045 of the 24,152 frames with the spot. The flashlight met three or more
+  other casting lights in 1,248 of 286,258 draws (0.4 %), and `FlashFirst` moved it to the front in all of them. Raising the
+  PC's limit of three casting lights is therefore not needed for the flashlight in this level.
+
+## Test plugin 0.2.1
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -87,6 +97,7 @@ shadow light is left out of that draw while the flashlight is on. The Xbox takes
 | `FlashFirst` | 1 | as above (call at `0x5076c2`) |
 | `AllZones` | 0 | 1 = the spot with its shadow in bright zones too (compare at `0x6b17ef`): an addition, the Xbox does not do it |
 | `BeamTexture` | 0 | 1 = keep the projected texture, as on the Xbox |
+| `Pairs` | 0 | test: save this many picture pairs, with and three frames later without the shadow (call at `0x51538e`). The camera must stand still |
 
 The log names each unit with its zone, and every 5 s with the flashlight on: how often the spot was there, whether its
 shadow map was drawn, and in how many draws it met three or more other casting lights.
@@ -104,9 +115,7 @@ shadow map was drawn, and in how many draws it met three or more other casting l
 
 ## To check in game
 
-In the base game and in DLC 1.
-
-1. A dark area: the shadow is there, and Lara and her gear cast none.
+1. A dark area of the base game: the shadow is there. Everywhere: Lara and her gear cast none.
 2. After zone changes: the spot is the stock one, so it should come and go as on the Xbox.
 3. Where three or more other shadow lights overlap: does another light visibly go out with `FlashFirst=1`?
 4. `BeamTexture=1`: record 3407 has a projected texture (id 711). What it looks like on PC is a **hypothesis**: no one has

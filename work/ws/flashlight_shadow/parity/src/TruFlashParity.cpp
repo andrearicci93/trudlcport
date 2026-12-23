@@ -11,12 +11,14 @@
 #include <stdio.h>
 #include <string.h>
 #include "flash_parity_site.h"
+#include "SaveTarget.h"
 
 namespace {
 
 typedef unsigned char Byte;
 char g_log[MAX_PATH];
-int g_flashFirst = 1, g_allZones = 0, g_texture = 0;
+char g_dir[MAX_PATH];
+int g_flashFirst = 1, g_allZones = 0, g_texture = 0, g_pairs = 0;
 
 const DWORD kZoneFlag = 0x00ed00aa, kMode = 0x00ecfc78, kArea = 0x00e7f0c0, kPlayer = 0x00e7f094;
 const int kReattach = 15;  // frames after a zone or unit change before the spot is made again (AllZones)
@@ -43,6 +45,12 @@ int g_levelShadow = 0;
 struct Counts { long frames, spot, mapped, draws, crowded, moved; } g_n;
 bool g_mapped = false;  // the spot's shadow map was asked for since the last frame
 
+// Pairs: a picture of the scene with the shadow, then the shadow off for a few frames, and a second picture
+const int kPairGap = 10000, kOffFrames = 3;     // ms between two pairs; the pictures may lag behind the update by a frame
+int g_pairDone = 0, g_off = 0, g_litDraws = 0;  // g_off: 0 = normal, else frames with the shadow off so far
+DWORD g_pairTick = 0;
+char g_pairName[16];
+
 void ReadArea(char (&out)[40]) {
     const char *src = reinterpret_cast<const char *>(kArea);
     int i = 0;
@@ -56,6 +64,10 @@ void __fastcall OnUpdate(DWORD iface) {
     g_lightTick = GetTickCount();
     g_levelShadow = At<Byte>(g_light + 0xc5) & 4 ? 1 : 0;
     ++g_n.spot;
+    if (g_off) {
+        reinterpret_cast<void(__thiscall *)(DWORD, DWORD)>(At<DWORD>(At<DWORD>(iface) + 0x58))(iface, 0);
+        ++g_off;
+    }
     if (g_texture) return;
     // render light -> resource -> SetTexture(0), as the game does on PC
     DWORD res = reinterpret_cast<DWORD(__thiscall *)(DWORD)>(At<DWORD>(At<DWORD>(g_light) + 0x1c))(g_light);
@@ -74,7 +86,7 @@ void __fastcall OnSetLights(DWORD scene, DWORD, const DWORD *all, DWORD n, const
         DWORD at = 0;
         while (at < n && all[at] != g_light) ++at;
         if (at < n) {
-            ++g_n.draws;
+            ++g_n.draws; ++g_litDraws;
             DWORD inst = At<DWORD>(g_light + 0x18);
             if (inst && At<Byte>(inst + 0x65)) g_mapped = true;
             int before = 0;
@@ -91,6 +103,37 @@ void __fastcall OnSetLights(DWORD scene, DWORD, const DWORD *all, DWORD n, const
         }
     }
     reinterpret_cast<SetLightsFn>(0x00505530)(scene, all, n, casting, nc, x);
+}
+
+// right before scene list 0x400 (transparent things): the opaque scene is complete in render target 0
+void SavePicture(const char *what) {
+    IDirect3DDevice9 *dev = At<IDirect3DDevice9 *>(At<DWORD>(At<DWORD>(0x00ad75e4) + 0x284) + 0xc);
+    IDirect3DSurface9 *rt = nullptr;
+    if (!dev || FAILED(dev->GetRenderTarget(0, &rt)) || !rt) return;
+    char path[MAX_PATH + 40];
+    CreateDirectoryA(g_dir, nullptr);
+    sprintf_s(path, "%s\\%s_%s.bmp", g_dir, g_pairName, what);
+    Log("pair %d of %d: %s %s, draws lit by the flashlight %d", g_pairDone + 1, g_pairs, path, SaveTarget(dev, rt, path) ? "saved" : "FAILED",
+        g_litDraws);
+    rt->Release();
+}
+
+void __fastcall OnList400(DWORD scene) {
+    if (g_pairDone < g_pairs && g_litDraws && !At<DWORD>(scene + 0x1c0)) {
+        DWORD now = GetTickCount();
+        if (!g_off && g_mapped && now - g_pairTick > kPairGap) {
+            SYSTEMTIME t;
+            GetLocalTime(&t);
+            sprintf_s(g_pairName, "%02d%02d%02d", t.wHour, t.wMinute, t.wSecond);
+            SavePicture("1_shadow");
+            g_off = 1;
+        } else if (g_off > kOffFrames) {
+            SavePicture("2_no_shadow");
+            g_off = 0; ++g_pairDone; g_pairTick = now;
+        }
+        g_litDraws = 0;
+    }
+    reinterpret_cast<void(__fastcall *)(DWORD)>(0x00512f30)(scene);
 }
 
 Byte g_dark = 0;  // what the mode picker reads instead of the game's flag
@@ -182,6 +225,10 @@ void Install(HMODULE self) {
     g_texture = GetPrivateProfileIntA("FlashParity", "BeamTexture", 0, ini) != 0;
     g_flashFirst = GetPrivateProfileIntA("FlashParity", "FlashFirst", 1, ini) != 0;
     g_allZones = GetPrivateProfileIntA("FlashParity", "AllZones", 0, ini) != 0;
+    g_pairs = GetPrivateProfileIntA("FlashParity", "Pairs", 0, ini);
+    strcpy_s(g_dir, ini);
+    g_dir[strlen(g_dir) - 4] = 0;
+    if (g_pairs && !Holds(kListSite, kList, sizeof(kList))) { Log("Pairs off: 0x%08x does not hold the expected bytes", kListSite); g_pairs = 0; }
     if (!Holds(kSite, kStock, kSize) || !Holds(kLightsSite, kLights, sizeof(kLights)) || !Holds(kZoneSite, kZone, sizeof(kZone)))
         return Log("TruFlashParity 0.2: a site does not hold the expected bytes: nothing patched");
     // SetCastShadow(level byte) as in kShadow, then mov ecx, edi / call OnUpdate / jmp to the end of the site
@@ -194,9 +241,12 @@ void Install(HMODULE self) {
     Byte lights[5], zone[7] = {0, 0, 0, 0, 0, 0x90, 0x90};
     PutCall(lights, kLightsSite, reinterpret_cast<const void *>(&OnSetLights));
     PutCall(zone, kZoneSite, reinterpret_cast<const void *>(&PickStub));
+    Byte list[5];
+    PutCall(list, kListSite, reinterpret_cast<const void *>(&OnList400));
+    if (g_pairs) Write(kListSite, list, sizeof(list));
     bool ok = Write(kSite, site, kSize) && Write(kLightsSite, lights, sizeof(lights)) && Write(kZoneSite, zone, sizeof(zone));
-    Log("TruFlashParity 0.2: %s - FlashFirst %d, AllZones %d, BeamTexture %d", ok ? "active" : "VirtualProtect failed", g_flashFirst,
-        g_allZones, g_texture);
+    Log("TruFlashParity 0.2.1: %s - FlashFirst %d, AllZones %d, BeamTexture %d, Pairs %d", ok ? "active" : "VirtualProtect failed",
+        g_flashFirst, g_allZones, g_texture, g_pairs);
 }
 
 }  // namespace

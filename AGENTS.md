@@ -55,8 +55,8 @@ Ask in this order; the first "yes" decides:
 | 2 | Does the Xbox do it this way (retail or title update) and the PC does not? Xbox evidence required (capture, data or code comparison) | `parity` | this repository, optional; the maintainer decides |
 | 3 | Only for development or testing (debug menu, live link, tracing, data checks)? | `tools` | the tools fork |
 | 4 | Only changes how the PC game is operated, not content or picture? | `qol` | the tools fork (player-facing helpers may be offered here) |
-| 5 | Does it skip or change the game's progression or rules (unlocks, invulnerability, weapons)? | `cheat` | a separate branch or fork, opt-in, never on by default, shown apart in the installer |
-| 6 | Anything else (the Xbox does not do it) | `enhancement` | a separate branch or fork, opt-in, off by default |
+| 5 | Does it skip or change the game's progression or rules (unlocks, invulnerability, weapons)? | `cheat` | an optional extra (`extras/README.md`), opt-in, never on by default, shown apart in the installer |
+| 6 | Anything else (the Xbox does not do it) | `enhancement` | an optional extra (`extras/README.md`), opt-in, off by default |
 
 - Data fixes go here first ("upstream first"), even when they were found in a fork - and they apply to both DLCs
   (see Hard rules).

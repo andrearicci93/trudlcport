@@ -17,6 +17,9 @@ get a Python with the pinned modules and start it.
 | `scripts/tru_setup.py` | setup check, read only: game (incl. SD cards), exe stage, install record, running game, DLC, extras; text or JSON |
 | `scripts/lang/tru_setup.<code>.json` | its texts, one file per language (English is the reference) |
 | `scripts/tru_extras.py` | extras backend (`extras/README.md`, section Installer) |
+| `scripts/tru_modloader.py` | `--modloader`: ModLoader v1.2 into a game folder that has none (given file, cache or download, SHA-256 checked; the game's own `binkw32.dll` is renamed, not lost) |
+| `scripts/tru_tools.py` | `--fetch-tools`: a missing ffmpeg / Steamless as a fixed release, SHA-256 checked, into `build/tools`; unlocks a copy of the Steam `tru.exe` (section "Missing tools") |
+| `scripts/tru_update.py` | is there a newer installer or extra? Reads the feed named in `docs/data/installer_version.json` (empty = sample data) and compares it with `docs/data/extras_manifest.json` (written by `tools/extras_manifest.py`); installs nothing |
 | `scripts/requirements-installer.txt` | the modules, pinned by version and SHA-256 (`tools/installer_pins.py` writes it) |
 | `docs/data/exe_hash_list_known.tsv` | exes the chain list does not have (Steamless without `--realign`, kit exes, test exes), with source |
 
@@ -239,6 +242,46 @@ A file with translated vertex shaders has `xvs` in its patch sources. An `instal
 writes anything: "This kit needs a newer install_dlc.py (unknown patch sources: xvs)". Older kits (without `xvs`) install
 as before. Self-test without game data: `python -I tools/release/test_shdr_pools.py`.
 
+## Missing tools (`scripts/tru_tools.py`)
+
+A tool that is there is used (PATH, the winget packages of the user, `--ffmpeg`). A missing one is downloaded only when the
+player allows it: `--fetch-tools` (`install_dlc.py`, the wizard, `build-copy ... -- --fetch-tools`) or the question of the wizard.
+`--offline` wins over it.
+
+| Tool | Release (fixed in the code: address, size, SHA-256) | Where from | Where |
+|---|---|---|---|
+| ffmpeg | 9.0.2 essentials, 114.8 MB | github.com/GyanD/codexffmpeg (gyan.dev) | Windows x86_64 |
+| ffmpeg | n9.1-7 linux64-gpl, 64.5 MB, tag `autobuild-2026-11-30-12-45` | github.com/BtbN/FFmpeg-Builds | Linux / SteamOS x86_64 |
+| Steamless | 3.1.0.5, 0.6 MB | github.com/atom0s/Steamless | Windows |
+| ModLoader | v1.2, 1.3 MB (`scripts/tru_modloader.py`, `--modloader`) | github.com/TombRaiderModding/ModLoader | everywhere |
+| RAD Video Tools | never downloaded (their licence) | radgametools.com | Windows |
+
+The SHA-256 values are the ones GitHub shows for the files; for Steamless and ModLoader, where it shows none, the ones of
+the tested files. BtbN deletes its daily builds after 14 days and keeps the last one of a month for two years: this is one
+of those (until the end of November 2028), so a newer release has to replace it before. The decoder check below decides on
+the player's device. macOS: only explained.
+
+What happens: download into `build/tools`, SHA-256, unpack only what is needed (`ffmpeg`, `ffprobe`; Steamless whole), try
+it (ffmpeg must have the decoder `xma1`), then the folder gets its name (`ffmpeg-9.0.2`). A wrong checksum, a broken
+download or a program that does not work leaves nothing behind. An archive the player puts into `build/tools` himself is
+taken without a download, also with `--offline`. With `--check` the tools are downloaded too (the inputs are checked with
+them); the game folder is not touched.
+
+`python -I scripts/tru_tools.py` shows what is there and what would be downloaded, with `--fetch` it does that now.
+
+**Steam's `tru.exe`** (Windows): when only it is there, the installer runs Steamless itself (`--quiet --realign`) on a copy
+in `build/tools/unlocked`. Only a result with the md5 `56d1ce2d...` is used and kept there for the next time; the game
+folder is only read. The Steamless of the PC is tried first, the fixed release when that one does not give this md5. On
+Linux it stays by hand: Steamless is a .NET Framework program and has not been tested under Wine.
+
+The question before a download is one for everything that is missing: name, version, size, source. The wizard asks once;
+`--yes` alone downloads nothing, `--yes --fetch-tools` does. The setup check gets `--fetch-tools` too: a tool the install
+downloads is a note (`fetch_tool`) and stands in `fetch[]`, not a problem.
+
+Tests never reach the network: `tru_find.test_lock()` (the self-tests of the installer scripts that download or install run
+inside it) sets `TRU_TEST_LOCK`, with which each download function refuses, and `TRU_TOOLS_DIR`, an empty folder in place of
+`build/tools`; child processes inherit both.
+
 ## Guided mode
 
 `install.bat` / `./install.sh` without arguments (or `python -I scripts/install_dlc.py --wizard`):
@@ -253,8 +296,8 @@ as before. Self-test without game data: `python -I tools/release/test_shdr_pools
 5. Checks: ModLoader, the `tru.exe` (Steam original / GOG / Steamless output / port build), free space, ffmpeg with the
    XMA decoders (required when the kit converts audio), RAD Video Tools for `--credits`, the way to the kit's
    `tru.exe` (`install_dlc.exe_way()`, only planned: no way stops here before any `install_dlc.py` run, unless the
-   wizard was started with `--no-exe`). Each problem comes with how to fix it on this OS (`tru_find.hint()`); nothing
-   is downloaded or installed for the player.
+   wizard was started with `--no-exe`). Missing tools a download can bring stand in one table with one question before
+   them (section "Missing tools"); every other problem comes with how to fix it on this OS (`tru_find.hint()`).
 6. Extras: title, description, category, authors, release state; the default ones ticked (60 fps limiter), cheats
    hidden unless `--allow-cheats`.
 7. `install_dlc.py --check`, a last question, the install, `install_dlc.py --verify`; how to undo. When the kit's
@@ -310,7 +353,7 @@ Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `-
   (`flatpak override --user --filesystem=<card> com.valvesoftware.Steam`, note `flatpak_cards`) and runs nothing.
 - Steamless (Steam exe) and RAD Video Tools (end credits) are Windows programs: run them under Wine / Mono or on a
   Windows PC once; the GOG exe needs no Steamless.
-- ffmpeg: the distribution's package, or on SteamOS (read-only system) the static build ffmpeg.org links
+- ffmpeg: `--fetch-tools` (section "Missing tools"), the distribution's package, or on SteamOS (read-only system) the static build ffmpeg.org links
   (https://github.com/BtbN/FFmpeg-Builds/releases, `ffmpeg-master-latest-linux64-gpl.tar.xz`) unpacked in the home
   folder; pass `--ffmpeg <path>/bin/ffmpeg`.
 - Extras that set registry values (TruDoF) are refused on Linux for now (the Proton prefix registry is not written).
@@ -325,6 +368,10 @@ Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `-
 
 ## Tests
 
+    python -I scripts/tru_modloader.py --selftest  ModLoader step: made-up release file, no network
+    python -I scripts/tru_tools.py --selftest      the download lock, ffmpeg / Steamless from made-up archives, unlocking on a
+                                                   copy, the exe way and the check with them; no network, no real program
+    python -I scripts/tru_update.py --selftest     made-up feeds, no network
     python -I scripts/tru_extras.py --selftest     extras backend: choose / fetch / SHA-256 / gate / install / verify / remove, data kit
     python -I scripts/tru_find.py --selftest       Steam (two libraries, Proton prefix), Heroic GOG, DLC search, Deck, ffmpeg XMA,
                                                    RAD Video Tools (Windows only)

@@ -59,7 +59,7 @@ def md5_file(p):
 
 def load(folder=EXTRAS, cache=CACHE, fetch=False, fetcher=None):
     """every manifest, validated by extras_check (sites_path lists from the cache, downloaded first with fetch=True)"""
-    return _ec().load_extras(folder, cache, fetch, fetcher)
+    return _ec().load_extras(folder, cache, fetch, fetcher or _download)
 
 
 def default_on(e): return str(e.get('default', 'off')).lower() in ('on', 'true', '1', 'yes')
@@ -75,7 +75,15 @@ def asset_url(e):
     return '%s/releases/download/%s/%s' % (s['repo'], s['tag'], a['name'])
 
 
+def _find():
+    """scripts/tru_find.py (the lock of the self-tests)"""
+    if HERE not in sys.path: sys.path.insert(0, HERE)
+    import tru_find
+    return tru_find
+
+
 def _download(url):
+    _find().guard_download(url)
     with urllib.request.urlopen(url, timeout=60) as r: return r.read()
 
 
@@ -558,5 +566,5 @@ def _selftest_data(tmp):
 
 
 if __name__ == '__main__':
-    if '--selftest' in sys.argv: sys.exit(selftest())
+    if '--selftest' in sys.argv: sys.exit(_find().locked_test(selftest)())
     print(__doc__)

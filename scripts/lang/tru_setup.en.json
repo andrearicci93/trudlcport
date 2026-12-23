@@ -52,6 +52,8 @@
   "Setup.ExeWay.none": "way to the kit exe: none here (see below)",
   "Setup.ExeWay.same": "way to the kit exe: tru.exe is it already",
   "Setup.ExeWay.source": "way to the kit exe: made from the Steamless output {0}",
+  "Setup.ExeWay.steamless": "way to the port's exe: Steamless unlocks a copy of {0}",
+  "Setup.Problem.fetch_tool": "{0} {1} is missing: the install downloads it ({2} MB, {3}, checked by SHA-256)",
   "Setup.Extras": "Extras: {0} available, {1} installed",
   "Setup.Ffmpeg": "ffmpeg: {0}",
   "Setup.ForceAsk": "The game did not close within 15 s. End it by force (unsaved progress is lost)?",

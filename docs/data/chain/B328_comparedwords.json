@@ -1,5 +1,5 @@
 {
-  "parent": "B325_recordwords",
+  "parent": "B326_matlanes",
   "files": 19,
   "what": "single words found by comparing two conversions of the same Xbox files, each read from the user's own base game: 19 words of data tables, 14 path words of the \"skip the cutscene?\" question, 26 type names in the objective / hint screens",
   "run": [

@@ -27,7 +27,19 @@
    "build": "steam",
    "core": "base game (56d1ce2d) and exe chain stage 53 (c8d0f99f), base-game archives",
    "level": "offline",
-   "note": "bench/offline_host.cpp: the exe's own file system, CDRM layer, worker threads and loading loop 0x5d2870, with a made-up 60 Hz display and without the engine's work on the loaded data; 3 sets of about 100 files, 284 to 371 MB: 14.3 / 11.1 / 15.3 s -> 1.2 / 0.9 / 0.8 s; 309 of 309 files identical to an independent unpacker. Not yet played, no loading time of the real game measured"
+   "note": "bench/offline_host.cpp: the exe's own file system, CDRM layer, worker threads and loading loop 0x5d2870, with a made-up 60 Hz display and without the engine's work on the loaded data; 3 sets of about 100 files, 284 to 371 MB: 14.3 / 11.1 / 15.3 s -> 1.2 / 0.9 / 0.8 s; 309 of 309 files identical to an independent unpacker"
+  },
+  {
+   "build": "steam",
+   "core": "base game (56d1ce2d)",
+   "level": "in game",
+   "note": "bench/run_bench.py, isolated copy without input, Ryzen 5 4500U / Vega driver 31.0.21924, 3 runs, SkipMinimumWait=1, level seen before: l1_seatop 49.7 -> 4.3 s, l2_junglehub 35.6 -> 3.3 s, l1_ship_exterior 54.9 -> 4.5 s; first visit 10.7 / 6.8 / 3.1 s. Not played through by a person"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 53 (c8d0f99f) with both DLCs",
+   "level": "in game",
+   "note": "bench/run_bench.py, isolated copy without input, Ryzen 5 4500U / Vega driver 31.0.21924, 3 runs, SkipMinimumWait=1, level seen before: dlc_dungeon 16.8 -> 1.2 s, dlc_water_wheel 15.9 -> 1.1 s, dlc2_goo_room 15.7 -> 1.1 s, dlc2_machine_room 17.4 -> 1.2 s. Not played through by a person"
   }
  ],
  "files": [

@@ -21,9 +21,10 @@
 // needed. The driver does compile each combination on its own (about 18 ms on the test PC, one thread), and of 3157
 // combinations of two levels only 163 were ever drawn with. The plugin notes which combinations the draw calls really
 // use (TruFastLoad.shaders, by the shader id in the game's data) and warms only those. A shader it meets for the first
-// time gets the combinations that nearly all shaders use (kCommon); from the second load on only what was drawn. A combination left out is compiled when it is first
-// drawn, as the game already does with shaders outside its list, and is known from then on. During a loading screen
-// up to 8 shaders are done per frame instead of one. The picture does not depend on any of this.
+// time gets the combinations that most shaders use (kCommon); from the second load on only what was drawn.
+// A combination left out is compiled when it is first drawn, as the game already does with shaders outside its list,
+// and is known from then on: a level seen for the first time can stutter a little more at its start. During a loading
+// screen up to 8 shaders are done per frame instead of one. The picture does not depend on any of this.
 //
 // SkipMinimumWait=1: the first level load after the game starts lasts at least 15 s and a reload after death at least
 // 3 s, whatever the loading itself takes (0x5de211, 0x5de6e2). This removes both minimums.
@@ -147,6 +148,8 @@ const int kSlots = 16384;
 Used g_used[kSlots];
 int g_usedCount;
 bool g_usedChanged;
+const DWORD kWriteMs = 2000;  // in play the list is written this often while it changes: the game may crash or be ended
+DWORD g_written;
 const DWORD *g_lastShader;
 DWORD g_lastBools;
 
@@ -175,6 +178,7 @@ void ReadUsed() {
 void WriteUsed() {  // to a new file first: a crash in between cannot damage the list
     if (!g_usedChanged) return;
     g_usedChanged = false;
+    g_written = GetTickCount();
     char temp[MAX_PATH + 4];
     sprintf_s(temp, "%s.new", g_listPath);
     FILE *f = fopen(temp, "w");
@@ -198,6 +202,7 @@ void __cdecl NoteDraw() {
     if ((shader == g_lastShader && bools == g_lastBools) || !shader || bools > 127) return;
     g_lastShader = shader;
     g_lastBools = bools;
+    if (g_usedChanged && GetTickCount() - g_written > kWriteMs) WriteUsed();
     const DWORD *description = reinterpret_cast<const DWORD *>(shader[0x10 / 4]);
     Used *u = description ? Find(description[0], true) : nullptr;
     if (!u || u->bits[bools >> 5] & 1u << (bools & 31)) return;
@@ -242,33 +247,10 @@ bool Step() {  // one Update; true while there is work
     return vtable[kStatus](fs, nullptr) == kBusy;
 }
 
-// Hands the work collected so far to the GPU (an event query that is not waited for). The loop below creates in one frame
-// what the game spreads over many. Without this, about one start in four hung on the test PC (AMD driver 31.0.21924): the
-// next Present waited for a GPU signal that never came.
-const double kFlushMs = 5.0;
-void Flush() {
-    DWORD *manager = *reinterpret_cast<DWORD **>(kDeviceManager);
-    void **device = manager && manager[0x10 / 4] == 0 ? reinterpret_cast<void **>(manager[0x20 / 4]) : nullptr;
-    if (!device) return;
-    typedef HRESULT(__stdcall * CreateQueryFn)(void *, DWORD type, void ***query);
-    void **query = nullptr;
-    if (FAILED(reinterpret_cast<CreateQueryFn>((*reinterpret_cast<void ***>(device))[118])(device, 8, &query)) || !query) return;  // D3DQUERYTYPE_EVENT
-    void **table = *reinterpret_cast<void ***>(query);
-    reinterpret_cast<HRESULT(__stdcall *)(void *, DWORD)>(table[6])(query, 1);  // Issue, D3DISSUE_END
-    BOOL done;
-    reinterpret_cast<HRESULT(__stdcall *)(void *, void *, DWORD, DWORD)>(table[7])(query, &done, sizeof(done), 1);  // GetData, D3DGETDATA_FLUSH
-    reinterpret_cast<ULONG(__stdcall *)(void *)>(table[2])(query);
-}
-
 void __cdecl LoadingFrame() {
     LONGLONG end = g_lastFrame + static_cast<LONGLONG>(g_frameMs * g_ticksPerMs), now = Ticks();
     if (now >= end) end = now + static_cast<LONGLONG>(g_frameMs * g_ticksPerMs);  // first frame of a loop
-    LONGLONG flush = now + static_cast<LONGLONG>(kFlushMs * g_ticksPerMs);
-    while (Step() && Ticks() < end) {
-        SwitchToThread();
-        if (Ticks() > flush) { Flush(); flush = Ticks() + static_cast<LONGLONG>(kFlushMs * g_ticksPerMs); }
-    }
-    Flush();
+    while (Step() && Ticks() < end) SwitchToThread();
     g_loading = true;
     g_lastShader = nullptr;  // shaders come and go during a load: an address may be used again
     reinterpret_cast<void(__cdecl *)()>(kFrame)();

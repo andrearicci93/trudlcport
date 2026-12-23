@@ -176,6 +176,7 @@ int Phase(LONG id, const char *name, DWORD fn, void *a, void *b, const char *uni
 }
 // SettleMs: loading-screen frames before the first load. The bench skips the logos and the menu, so the first load would
 // start within a second of the change to full screen, where the game now and then hangs in Present, with or without the plugin.
+// Settling did not make these hangs go away; it only keeps the start of the first timed load clear of the mode change.
 int g_settleMs;
 int __cdecl LoadHook(void *a, void *b) {
     for (double end = NowMs() + g_settleMs; NowMs() < end; Sleep(5)) reinterpret_cast<void(__cdecl *)()>(g_frameTramp)();

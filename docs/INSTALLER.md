@@ -38,12 +38,8 @@ repository yet.
 | `sounds.json.xz` | which Xbox sound belongs to which finished one, md5 of the sound heads, quality to reach |
 | `shaders.json.xz` | the port's shader libraries as a selection of translated Xbox and PC shaders with other registers; no instruction |
 
-How a maintainer makes it from a finished build (details: [DEVELOPMENT.md](DEVELOPMENT.md)):
-
-1. `tools/release/build_patches_kit.py`: a kit. Then `section_orders_build.py`, `section_numbers_build.py`, `section_fixes_build.py`:
-   three tables with what the rules do not know. They need the finished build, the Xbox files and the kit.
-2. The kit again (it uses the tables now), then `install_plan_build.py --kit KIT ...`. It makes every file once from the plan and
-   checks the md5, and it names own words that look like a text or a decimal number: look at them before a commit.
+When a new plan is needed, how a maintainer makes it with one command (`tools/release/make_build_plan.py`) and what to look at before the
+commit: [BUILD_PLAN.md](BUILD_PLAN.md). What the single steps do: [DEVELOPMENT.md](DEVELOPMENT.md).
 
 `tools/install_plan.py` reads the plan (`python -I tools/install_plan.py <file>` shows the corrections of one file). Self-test:
 `tools/release/test_install_plan.py`.

@@ -95,6 +95,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 34 | B321_nodoppel | B320 | 1 | `REMOVE dlc_doppel_costume_a.drm`: the clone of the DLC 2 player leaves the tree, so the loading screen no longer offers it as an outfit (no Xbox package has the DRM; D.doppelcostume) |
 | 35 | B322_pointer | B321 | 1 | `tools/script_mark_call.py fix`: generalbank script 6 shows the mouse pointer when the outfit menu opens and hides it at the fade-out again, as the PC script did before B320 (two calls in place of two pairs of line markers; D.pointer) |
 | 36 | B325_recordwords | B322 | 24 | `tools/record_words_fix.py fix`: 432 words of known record kinds the other tools do not reach (54 sound numbers in DLC 2 rooms and treadmill blocks, unit lists, camera shake curves, intros, thrall records; table 25114 in 5 character files) (D.recwords) |
+| 37 | B328_comparedwords | B325 | 19 | `tools/compared_words_fix.py fix`: 59 single words in 19 DRMs, found by comparing two conversions, each decided by the base game: 15 of the DLC 2 player's tables, 4 of a water wheel, its effect, a goo column and the runes, 14 UI path words of script 3581, 26 names of the type `stdscreenmgr` (D.comparedwords) |
 <!-- end of the generated chain table -->
 
 The table is generated from the step files: `python -I tools/build_chain.py list --write-doc` writes it, `list

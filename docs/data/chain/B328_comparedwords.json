@@ -1,10 +1,10 @@
 {
   "parent": "B326_matlanes",
   "files": 19,
-  "what": "single words found by comparing two conversions of the same Xbox files, each read from the user's own base game: 19 words of data tables, 14 path words of the \"skip the cutscene?\" question, 26 type names in the objective / hint screens",
+  "what": "single words found by comparing two conversions of the same Xbox files, each read from the user's own base game: 19 words of data tables, 14 path words of the \"skip the cutscene?\" question, 26 type names in the objective / hint screens, 5 object numbers in script 24967",
   "run": [
     ["tools/compared_words_fix.py", "fix", "{cur}", "{o}"]
   ],
-  "table": "`tools/compared_words_fix.py fix`: 59 single words in 19 DRMs, found by comparing two conversions, each decided by the base game: 15 of the DLC 2 player's tables, 4 of a water wheel, its effect, a goo column and the runes, 14 UI path words of script 3581, 26 names of the type `stdscreenmgr` (D.comparedwords)",
-  "comment": "counted on the B289 release files + the steps B290 - B321 that need no generalbank + B325; if the maintainer's tree gives another number of files, that is the number to write here"
+  "table": "`tools/compared_words_fix.py fix`: 64 single words in 19 DRMs, found by comparing two conversions, each decided by the base game: 15 of the DLC 2 player's tables, 4 of a water wheel, its effect, a goo column and the runes, 14 UI path words of script 3581, 26 names of the type `stdscreenmgr`, 5 object numbers in script 24967 (D.comparedwords)",
+  "comment": "counted on the B289 release files + every step up to B326; if the maintainer's tree gives another number of files, that is the number to write here"
 }

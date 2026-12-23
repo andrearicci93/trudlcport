@@ -192,6 +192,12 @@ data steps, without the ones of 5.2.1:
 | `dlc2_uo_runes_ceremony` 26600 `+0x134` | 1 | {7, 0} instead of {0, 7} | this place in the other models, all u16 pairs | offline |
 | Script 3581 ("skip the cutscene?") `+0xc88`, `+0xc98` in seven DLC 2 rooms: one-element UI paths {u16 Symbol, 0} | 14 | Symbol 0, and the Xbox number 303 | the PC game's own copy of the script has 305 there | offline |
 | Type name of `stdscreenmgr` (native script 95) in the objective / hint screens 24482, 24902, 25727, 26078, 26430, 26449, 26535, 26556, 26879 | 26 | Symbol 787, another name | the PC game writes 460 at all its places; none of its 136 native types has two names | offline; whether the game reads the name is not known |
+| Script 24967 `+0x1b4` in five DLC 2 rooms: the object of the start value of a member of the native type `animation` | 5 | 936 (`dlc2_uo_falling_rune_block`) instead of 931 (`yeti_thrall_dlc2_`) | 174 of 174 such start values name the same object on both sides, by the names in the two `objectlist.txt`; 149 of them have another number on the PC | offline; what the script does with it was not played |
+
+The start value of a member of the native type `animation` (script Xbox 54 / PC 53) begins with {u16 object, u16 number of the
+animation in that object}. It looks like {Symbol, u16} and is none: 936 is the PC Symbol for Xbox Symbol 931. Objects only the DLC
+has (822 and up) keep the number of the DLC's list. The rule reads every script: 285 such values in the 288 DLC DRMs with an Xbox
+file, 280 were right.
 
 ### 5.3 Record lists `+0x34` / `+0x38` (record length 0x24 -> 0x28)
 

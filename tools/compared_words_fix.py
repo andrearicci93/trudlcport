@@ -12,6 +12,9 @@ Rules:
              Xbox value there
   paths      script 3581 ("skip the cutscene?", Xbox 1015): two UI paths of one u16 each, as in the PC game's own copy of this script
   types      the name of a native type in a script {0x2a, u16 Symbol, u16 0, script number}: the PC game writes one Symbol for each type
+  objects    the start value of a member of the native type `animation` begins with {u16 object, u16 number of the animation in that object}. The
+             PC number of the object is the one with the same name in the PC game's object list; an object only the DLC has keeps the number of
+             the DLC's list. Every script is read, there is no list of places
 
   python -I tools/compared_words_fix.py proof [--xbox-base DIR] [--pc DIR]
         every rule on the base game itself, a table is never its own evidence; exit 1 when one judged word is not the PC word
@@ -33,10 +36,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R
 import drm_write as DW
+import objlists as OL
 import record_words_fix as W
-from xbox_pc_pairs import Files, paired
+from names import crc
+from xbox_pc_pairs import PACKS, Files, paired
 
-RULES = ('like', 'place', 'player', 'paths', 'types')
+RULES = ('like', 'place', 'player', 'paths', 'types', 'objects')
 AROUND = [d for d in range(-6, 7) if d]
 NEAREST = ((12, 4), (11, 4), (10, 4), (9, 4), (8, 4), (7, 100), (6, 100))      # rule like: (equal neighbours, base words needed); fewer equal: many words
 # rule like: Xbox number of the table -> groups of places
@@ -50,6 +55,9 @@ HEAD = 0xc8                                         # root pointer to the data o
 PATHS = {3581: ('l1_baldrs_sideroom.drm', (0xc88, 0xc98))}
 NEAR = [d for d in range(-4, 13) if d]              # rule paths: the words around, at least MIN_NEAR of these 16 must be equal
 MIN_NEAR, TYPE_MARK = 9, 0x2a
+ANIMATION = 54                                      # rule objects: Xbox number of the native type `animation`
+OBJECT_LISTS = {'DLC': ('xbox_dlc_dir', PACKS, 'xenon-w', 'be'), 'Xbox game': ('xbox_game_dir', ('layer2', 'layer1'), 'xenon-w', 'be'),
+                'PC game': ('game_dir', ('patch', 'bigfile'), 'pc-w', 'le')}
 
 
 # ---------------------------------------------------------------- rule like
@@ -208,6 +216,42 @@ class Types:
         return next(iter(v)) if v and len(v) == 1 and sum(v.values()) >= W.MIN_WORDS else None
 
 
+# ---------------------------------------------------------------- rule objects
+def object_list(files, which):
+    """{number: name} of the user's own objectlist.txt"""
+    key, archives, platform, endian = OBJECT_LISTS[which]
+    for n in archives:
+        a = files.arc(key, n, endian)
+        hit = a.find(crc('\\tr8\\%s\\objectlist.txt' % platform)) if a else []
+        if hit: return OL.read_objectlist(a.read(hit[0]))
+    raise SystemExit('objectlist.txt: not in the files of the %s given' % which)
+
+
+def object_numbers(files, which):
+    """{Xbox number of an object: PC number}, by the names in the lists of the PC game and of `which`"""
+    return OL.build_remap(object_list(files, 'PC game'), object_list(files, which))
+
+
+def animation_values(s):
+    """offsets of {u16 object, u16 animation}: the start values of the members with the native type `animation` of an Xbox script"""
+    rel = R.parse(s.reloc, 'be'); ptr = dict(rel.internal)
+    starts = [ptr[o + 8] for o, t in sorted(rel.id_offsets().items()) if t == 8 and o + 8 in ptr and struct.unpack_from('>I', s.data, o)[0] == ANIMATION]
+    return [a + 4 for a in starts if ptr.get(a) == a + 4 and a + 8 <= len(s.data)]
+
+
+def same_places(x, p):
+    return len(x.data) == len(p.data) and dict(R.parse(x.reloc, 'be').internal) == dict(R.parse(p.reloc, 'le').internal)
+
+
+def object_wants(x, p, numbers):
+    """[(offset, PC word or None)] of the start values of an Xbox script; None: an object without a name, or a PC script with other places"""
+    out = []
+    for o in animation_values(x):
+        thing, animation = struct.unpack_from('>2H', x.data, o)
+        out.append((o, struct.pack('<2H', numbers[thing], animation) if thing in numbers and same_places(x, p) else None))
+    return out
+
+
 # ---------------------------------------------------------------- one file
 def groups(t):
     """[(rule like: offsets, [(value, neighbours)])] of a table"""
@@ -227,6 +271,7 @@ class Base:
             for n in W.base_names() + ['generalbank']:
                 D = files.base_pc(n + '.drm')
                 if D is not None: self.types.add(D)
+        self.objects = object_numbers(files, 'DLC') if 'objects' in rules else {}
 
     def walked(self, t):
         h = hashlib.md5(t.data).digest()
@@ -254,6 +299,8 @@ def plan(XD, PD, base, rules, name=''):
         judged[rule] += 1
         if s.data[o:o + 4] != want: todo[k, o] = s.data[o:o + 4], want, s.id, rule
     for k, x, p in paired(XD, PD, name):
+        if x.type == 8 and 'objects' in rules:
+            for o, want in object_wants(x, p, base.objects): put(k, o, p, want, 'objects')
         if x.type != 7 or len(x.data) != len(p.data): continue
         t = W.Table(x.id, x.data, x.reloc)
         for o, want, rule in wants(t, base, rules):
@@ -335,6 +382,21 @@ def proof_like(tables, values, most=150):
     return judged, bad
 
 
+def proof_objects(files):
+    """(start values judged, wrong ones, how many have another number on the PC) of the base scripts, each pair once"""
+    numbers, seen, judged, bad, moved = object_numbers(files, 'Xbox game'), set(), 0, 0, 0
+    for n in W.base_names():
+        try: rows = paired(files.base_xbox(n + '.drm'), files.base_pc(n + '.drm'), n)
+        except ValueError: continue
+        for k, x, p in rows:
+            if x.type != 8 or (x.id, p.id) in seen: continue
+            seen.add((x.id, p.id))
+            for o, want in object_wants(x, p, numbers):
+                if want is None: continue
+                judged += 1; bad += p.data[o:o + 4] != want; moved += want != W.order(x.data[o:o + 4], 'u16')
+    return judged, bad, moved
+
+
 def proof(files):
     tables = list(W.base_tables(files, W.base_names()))
     bad, judged, values = collections.Counter(), collections.Counter(), set()
@@ -366,8 +428,10 @@ def proof(files):
         D = files.base_pc(name + '.drm')
         if D is not None: types.add(D)
     judged['types'], bad['types'] = len(types.names), sum(len(v) > 1 for v in types.names.values())
+    judged['objects'], bad['objects'], moved = proof_objects(files)
     for rule in RULES:
         if rule != 'paths': print('%-9s %8d judged, %d against' % (rule, judged[rule], bad[rule]))
+    print('objects: %d of them have another number on the PC than on the Xbox' % moved)
     print('proof: %s' % ('FAILED' if any(bad.values()) else 'nothing in the base game speaks against the rules'))
     return 1 if any(bad.values()) else 0
 
@@ -448,10 +512,30 @@ def test_scripts(check):
     check('types: two names in the PC game decide nothing', types.want(95) is None)
 
 
+def test_objects(check):
+    def script(endian, thing, size=0x30):
+        """a member at +0 with its type number at +8, its start value at +0x20: {pointer to the next word, {object, animation}}"""
+        e = '>' if endian == 'be' else '<'
+        d = bytearray(size); struct.pack_into(e + 'I', d, 8, ANIMATION); struct.pack_into(e + '2H', d, 0x24, thing, 6)
+        return Section(8, 7, bytes(d), R.write(R.Reloc(internal=[(0x10, 0x20), (0x20, 0x24)], idref=[(8, 8)]), endian))
+    pc, dlc = {1: 'crate', 2: 'yeti'}, {1: 'yeti', 2: 'crate', 3: 'thrall'}
+    base = Base(None, (), ()); base.objects = OL.build_remap(pc, dlc)
+    for thing, want, what in ((1, 2, 'an object of the PC game: the number with its name'), (3, 3, 'an object only the DLC has keeps its number')):
+        XD, PD = Drm(script('be', thing)), Drm(script('le', 8))
+        ch = plan(XD, PD, base, ('objects',))[0]
+        check('objects: ' + what, [(c[1], c[3]) for c in ch] == [(0x24, struct.pack('<2H', want, 6))])
+        W.apply(PD, ch)
+        check('objects: after the fix nothing is left', not plan(XD, PD, base, ('objects',))[0])
+    changes, judged, left = plan(Drm(script('be', 9)), Drm(script('le', 8)), base, ('objects',))
+    check('objects: a number that is in no list is left', not changes and left['objects'] == 1)
+    changes, judged, left = plan(Drm(script('be', 1)), Drm(script('le', 8, 0x34)), base, ('objects',))
+    check('objects: a PC script of another length is left', not changes and left['objects'] == 1)
+
+
 def selftest():
     ok = []
     def check(what, cond): ok.append(bool(cond)); print('%-4s %s' % ('ok' if cond else 'FAIL', what))
-    for test in (test_like, test_place, test_player, test_scripts): test(check)
+    for test in (test_like, test_place, test_player, test_scripts, test_objects): test(check)
     print('selftest: %d of %d ok' % (sum(ok), len(ok)))
     return 0 if all(ok) else 1
 

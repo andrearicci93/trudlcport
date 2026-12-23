@@ -155,8 +155,10 @@ def kit_gate(kit, logs):
     msg += '; %d DRMs with sections in PC byte order (swap), %d with translated pixel shaders (shd), %d textures from Xbox DRMs (xtex)' % (
         sum('swap' in f['aux'] for f in man['files']), sum('shd' in f['aux'] for f in man['files']),
         sum(len(f.get('xtex') or []) for f in man['files']))
-    msg += ', %d DRMs with the mixed 16/32-bit swap, fields by type (swaptyp), %d by a guess only (swapmix)' % tuple(
-        sum(k in f['aux'] for f in man['files']) for k in ('swaptyp', 'swapmix'))
+    msg += ', %d DRMs with the mixed 16/32-bit swap, fields by type (fieldtyp), %d only meshes and pointers (swaptyp), %d by a guess (swapmix)' % tuple(
+        sum(k in f['aux'] for f in man['files']) for k in ('fieldtyp', 'swaptyp', 'swapmix'))
+    msg += ', %d DRMs laid out whole (layout), %d .mus made by their layout (musconv)' % tuple(
+        sum(k in f['aux'] for f in man['files']) for k in ('layout', 'musconv'))
     sh = [f.get('shdr_stats') or {} for f in man['files'] if 'shdr' in f['aux']]
     msg += ', %d DRMs with shader-library recipes (shdr: %d libraries, %d shaders, %d not rebuilt, %d glue bytes)' % (
         len(sh), sum(s.get('libs', 0) for s in sh), sum(s.get('shaders', 0) for s in sh), sum(s.get('libs_failed', 0) for s in sh),

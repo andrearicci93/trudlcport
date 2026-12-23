@@ -13,7 +13,9 @@ turns that into the PC file, which is recompressed. DRM sections the port takes 
 shader libraries, ...) are read from YOUR patch.000 / bigfile.000 (format 3, 'pcsec': only their location is in the kit).
 The menu images are converted from YOUR Xbox files on this PC (image_convert.py, 'img'), so are the meshes and animations
 of the Xbox DRMs ('conv': the repository's mesh_convert.py / terrain_convert.py / convert_generic.py), their other sections
-in PC byte order ('swap', 'swaptyp', older kits 'swapmix'; the costume packs' data tables word by word, 'dtpmask'), their pixel shaders translated to D3D9 ('shd': work/ws/shader4/xenos2sm3.py) with
+in PC byte order ('swap', 'fieldtyp', older kits 'swaptyp', 'swapmix' and, for the costume packs, 'dtpmask'), the
+control files of the music ('musconv'); from all these pieces the whole DRM is laid out ('layout', tools/pc_layout.py), so the
+patch only corrects single values; the DRMs' pixel shaders translated to D3D9 ('shd': work/ws/shader4/xenos2sm3.py) with
 the PC pixel shaders of YOUR archives the port's shaders resemble ('pcshd'), the port's shader libraries rebuilt from the
 translated Xbox pixel and vertex shaders and PC shaders ('shdr', 'xvs'), the textures the port took from other Xbox
 DRMs, renumbered or re-encoded ('xtex'), the six text tables from YOUR PC and Xbox tables ('loc') and the object / unit
@@ -61,7 +63,7 @@ FORMAT_NO_EXE_PATCH = 4                                   # format 3 whose tru.e
                                                           # older installer then says "use the install_dlc.py of the kit")
 FORMATS_READ = (2, 3, 4)                                  # format 2 = format 3 without 'pcsec'
 KNOWN_AUX = {'tex', 'pc', 'pcsec', 'img', 'conv', 'audio', 'mulconv', 'swap', 'swapmix', 'shd', 'xtex', 'loc', 'xraw', 'pcshd', 'shdr',
-             'dtpmask', 'xdrm', 'xvs', 'swaptyp'}         # patch source parts this installer can build ('xvs': see shdr_aux)
+             'dtpmask', 'xdrm', 'xvs', 'swaptyp', 'fieldtyp', 'musconv', 'layout'}  # patch source parts this installer can build ('xvs': see shdr_aux)
 AUDIO_ZEROS = 1 << 20                                     # 'audio': zeros appended to the patch source (the muted audio is copied from them)
 
 
@@ -265,20 +267,35 @@ def note_skip(kind, sid, exc):
     SKIPS.append((kind, sid, '%s: %s' % (type(exc).__name__, str(exc)[:160])))
 
 
-def tex_aux(raw_be):
+class Pieces:
+    """the converted sections of one DRM one by one ('layout'), kept by the functions that make them: tex, conv, typed = {section
+    index of the Xbox DRM: bytes, conv (data, relocation table)}, found = {'relocs', 'symbols'} of typed_swap.convert, other = {id:
+    texture of 'xtex'}, libs = {id: shader library of 'shdr'}, copies: pc_layout.Copies, the PC sections at hand: all of the PC file
+    of the same name (pc_bytes, 'pc'), then those of 'pcsec'"""
+    def __init__(self, pc_bytes=None):
+        self.tex, self.conv, self.typed, self.found, self.other, self.libs = {}, {}, {}, {}, {}, {}
+        self.copies = pc_layout().Copies()
+        if not pc_bytes or pc_bytes[:4] != b'CDRM': return
+        raw = cdrm_decode(pc_bytes, 'le'); rows = pc_layout().table(raw, 'le')
+        for k, (typ, sid, rel, data) in enumerate(drm_parts(raw, 'le')[1]): self.copies.add(k, rel, data, rows)
+
+
+def tex_aux(raw_be, pieces=None):
     """Xbox texture sections of the user's DRM converted to PC layout on this machine (no game data in the kit). A
     texture the converter refuses is left out (the same on every PC) and noted (note_skip)."""
     sys.path.insert(0, HERE)
     import tex_convert as TC
     out = bytearray()
-    for typ, sid, data in drm_sections(raw_be, 'be'):
-        if typ == 5:
-            try: out += TC.convert(data)
-            except Exception as e: note_skip('texture', sid, e)
+    for k, (typ, sid, data) in enumerate(drm_sections(raw_be, 'be')):
+        if typ != 5: continue
+        try: b = TC.convert(data)
+        except Exception as e: note_skip('texture', sid, e); continue
+        out += b
+        if pieces: pieces.tex[k] = bytes(b)
     return bytes(out)
 
 
-def pc_sections(entry, arcs):
+def pc_sections(entry, arcs, pieces=None):
     """Format 3: the DRM parts listed in entry['pcsec'], read from the player's own PC archives (patch.000, bigfile.000).
     entry['pcsec'] = [{archive, hash, spec, parts: [[part, section index, size, md5], ...]}, ...] with part 'h' (the DRM
     header: section table and names), 'r' (relocation table of a section), 'd' (data of a section) or 's' (size bytes at
@@ -290,12 +307,28 @@ def pc_sections(entry, arcs):
         a = arcs.get(g['archive'])
         d = a.read_hash(g['hash'], g['spec'], lazy=True) if a else None
         if d is None: return None, 'PC archive entry %08x missing in %s' % (g['hash'], g['archive'])
-        got, bad = _pc_parts(LazyCdrm(d), g['parts'])         # only the blocks the parts need
-        if got is None: got, bad = _pc_parts(cdrm_decode(d[:], 'le'), g['parts'])   # the whole entry, as before
+        raw = LazyCdrm(d); got, bad = _pc_parts(raw, g['parts'])                 # only the blocks the parts need
+        if got is None: raw = cdrm_decode(d[:], 'le'); got, bad = _pc_parts(raw, g['parts'])   # the whole entry, as before
         if got is None:
             return None, 'part %s of PC archive entry %08x in %s differs (different game version?)' % (bad, g['hash'], g['archive'])
         out += got
+        if pieces and d[:4] == b'CDRM': _keep_copies(pieces.copies, raw, g['parts'])
     return bytes(out), None
+
+
+def _keep_copies(copies, raw, parts):
+    """the PC DRM raw and the section data the kit names from it into a pc_layout.Copies (md5 checked by _pc_parts)"""
+    rows = pc_layout().table(raw, 'le'); copies.see(rows); spans = None
+    for part, i, size, h in parts:
+        if part != 'd': continue
+        if spans is None: spans = drm_part_spans(raw)[1]
+        copies.add(i, raw[slice(*spans[i][0])], raw[slice(*spans[i][1])], rows)
+
+
+def pc_copies(entry, arcs):
+    """(pc_layout.Copies of the PC sections at hand for this file, None) or (None, error)"""
+    q = entry.get('pc_also'); pieces = Pieces(arcs[q['archive']].read(q['name'], q['spec']) if q else None); b, why = pc_sections(entry, arcs, pieces)
+    return (None, why) if b is None else (pieces.copies, None)
 
 
 def _pc_parts(raw, parts):
@@ -388,13 +421,33 @@ def converters():
 _CONV = {}
 
 
-def section_aux(raw_be):
+def vertex_formats(entry, arcs):
+    """({elements: hash} of the PC game's vertex formats, None) for a 'conv' file made with them, entry['conv'] = {formats: md5 of
+    docs/data/vertex_formats.json}; ({}, None) for one made without; (None, error)"""
+    want = (entry.get('conv') or {}).get('formats')
+    if not want: return {}, None
+    if 'formats' not in _CONV:
+        V = repo_tool('vertex_formats'); a = arcs.get(V.ARCHIVE)
+
+        def drm(name, spec):
+            d = a.read_hash(name, spec, lazy=True) if a else None
+            return None if d is None else LazyCdrm(d)
+        try: table = V.load(V.PATH)
+        except (OSError, ValueError) as e: return None, 'docs/data/vertex_formats.json cannot be read: %s' % e
+        got, why = V.read(table, drm)
+        if why: return None, why
+        _CONV['formats'] = table['md5'], got
+    if _CONV['formats'][0] == want: return _CONV['formats'][1], None
+    return None, 'the kit was made with another docs/data/vertex_formats.json (md5 %s, here %s): use the installer of the kit' % (want, _CONV['formats'][0])
+
+
+def section_aux(raw_be, pieces=None, formats=None):
     """'conv': the animation and render mesh sections of the player's Xbox DRM converted to the PC layout (data, then
     relocation table, section by section); a section its converter refuses is left out (the same on every PC) and
-    noted (note_skip)"""
-    MC, TC, CG = converters()
+    noted (note_skip). formats: vertex_formats(), without them a made-up hash stands in the meshes"""
+    MC, TC, CG = converters(); MC._DECL = formats or {}
     out = bytearray()
-    for typ, sid, rel, data in drm_parts(raw_be, 'be')[1]:
+    for k, (typ, sid, rel, data) in enumerate(drm_parts(raw_be, 'be')[1]):
         if typ not in CONV_TYPES or not data: continue
         try:
             if typ == 2: d, r = CG.convert(data, 2, rel, CG.same_ids, sid)
@@ -404,6 +457,7 @@ def section_aux(raw_be):
             note_skip('animation section' if typ == 2 else 'mesh section', sid, e)
             continue
         out += d; out += r
+        if pieces: pieces.conv[k] = bytes(d), bytes(r)
     return bytes(out)
 
 
@@ -447,29 +501,115 @@ def swap_guess(data):
     return m.tobytes() + data[n:]
 
 
-def typed_swap():
-    """tools/typed_swap.py of the repository (next to this file or in ../tools)"""
-    if 'typed' not in _CONV:
-        d = next((q for q in (HERE, os.path.join(HERE, '..', 'tools')) if os.path.isfile(os.path.join(q, 'typed_swap.py'))), None)
-        if d is None: raise RuntimeError('typed_swap.py (with drm_reloc.py) is needed next to install_dlc.py or in the repository')
+def repo_tool(name, more=''):
+    """the module tools/<name>.py of the repository (next to this file or in ../tools); more: the files it needs"""
+    if name not in _CONV:
+        d = next((q for q in (HERE, os.path.join(HERE, '..', 'tools')) if os.path.isfile(os.path.join(q, name + '.py'))), None)
+        if d is None: raise RuntimeError('%s.py%s is needed next to install_dlc.py or in the repository' % (name, more))
         if os.path.abspath(d) not in sys.path: sys.path.insert(0, os.path.abspath(d))
-        import typed_swap as TS
-        _CONV['typed'] = TS
-    return _CONV['typed']
+        import importlib
+        _CONV[name] = importlib.import_module(name)
+    return _CONV[name]
 
 
-def swapmix_aux(raw_be, typed=False):
+def typed_swap():
+    """tools/typed_swap.py: DRM sections in PC byte order by their field types"""
+    return repo_tool('typed_swap', ' (with drm_reloc.py)')
+
+
+def mus_aux(entry, arcs, src_bytes):
+    """'musconv': the Xbox .mus (src_bytes) as a PC file by its layout (tools/mus_convert.py). entry['musconv'] = {mul: the
+    Xbox stream of the track (its length), pc: the .mus of a base game track in the player's archive}, each {archive,
+    name, spec, md5}. Returns (bytes, None) or (None, error)."""
+    got = {}
+    for k in ('mul', 'pc'):
+        q = entry['musconv'][k]; a = arcs.get(q['archive']); got[k] = a.read(q['name'], q['spec']) if a else None
+        if got[k] is None or md5(got[k]) != q['md5']:
+            return None, 'music file %s in %s %s' % (q['name'], q['archive'], 'missing' if got[k] is None else 'has a different MD5')
+    try: return repo_tool('mus_convert').convert(src_bytes, got['mul'], got['pc']), None
+    except (ValueError, struct.error, RuntimeError) as e: return None, 'music file not converted: %s' % e
+
+
+def section_orders(entry):
+    """(the table docs/data/section_orders.json, None) for a 'fieldtyp' file made with it, entry['fieldtyp'] = {orders: md5};
+    (None, None) for one made with the rules alone; (None, error) when the repository's table is another one"""
+    want = (entry.get('fieldtyp') or {}).get('orders')
+    if not want: return None, None
+    try:
+        SO = repo_tool('section_orders')
+        if 'orders' not in _CONV: _CONV['orders'] = SO.Orders(SO.PATH)
+    except (OSError, ValueError, KeyError) as e: return None, 'docs/data/section_orders.json cannot be read: %s' % e
+    if _CONV['orders'].md5 == want: return _CONV['orders'], None
+    return None, 'the kit was made with another docs/data/section_orders.json (md5 %s, here %s): use the installer of the kit' % (want, _CONV['orders'].md5)
+
+
+def pc_layout():
+    """tools/pc_layout.py: the finished DRM laid out from the converted sections"""
+    return repo_tool('pc_layout', ' (with drm_reloc.py and xma_length.py)')
+
+
+def section_numbers(entry):
+    """(the numbers for a 'layout' file, None): entry['layout'] = {numbers: md5 of the table docs/data/section_numbers.json; without
+    it the rules alone}; (None, error) when the repository's table is another one"""
+    want = entry['layout'].get('numbers'); SN = repo_tool('section_numbers')
+    if not want: return SN.Rules(), None
+    try:
+        if 'numbers' not in _CONV: _CONV['numbers'] = SN.Numbers(SN.PATH)
+    except (OSError, ValueError, KeyError) as e: return None, 'docs/data/section_numbers.json cannot be read: %s' % e
+    if _CONV['numbers'].md5 == want: return _CONV['numbers'], None
+    return None, 'the kit was made with another docs/data/section_numbers.json (md5 %s, here %s): use the installer of the kit' % (want, _CONV['numbers'].md5)
+
+
+def section_fixes(entry):
+    """(the table docs/data/section_fixes.json, None) for a 'layout' file made with it, entry['layout'] = {fixes: md5}; (None, None) for
+    one made without; (None, error) when the repository's table is another one"""
+    want = entry['layout'].get('fixes')
+    if not want: return None, None
+    try:
+        if 'fixes' not in _CONV: SF = repo_tool('section_fixes'); _CONV['fixes'] = SF.Fixes(SF.PATH)
+    except (OSError, ValueError, KeyError) as e: return None, 'docs/data/section_fixes.json cannot be read: %s' % e
+    if _CONV['fixes'].md5 == want: return _CONV['fixes'], None
+    return None, 'the kit was made with another docs/data/section_fixes.json (md5 %s, here %s): use the installer of the kit' % (want, _CONV['fixes'].md5)
+
+
+def layout_aux(entry, raw_be, pieces):
+    """'layout': the whole finished DRM as far as rules and tables know it (tools/pc_layout.py), from the pieces the other conversions
+    of this file made; entry['layout'] = {numbers (section_numbers()), fixes (section_fixes()), take: [[k, n], ...]: section k of the
+    Xbox DRM is the n-th PC section at hand (Pieces.copies), or with -1 the converted one, with -2 that one without the numbers no
+    relocation entry names, with -3 also without the wider record list, where the rule for that is wrong}. Returns (bytes, None) or
+    (None, error)."""
+    L = pc_layout(); numbers, why = section_numbers(entry); fixes, also = section_fixes(entry)
+    if why or also: return None, why or also
+    parts = drm_parts(raw_be, 'be')[1]; none = L.R.Reloc()
+
+    def made(k):
+        typ, sid, rel, data = parts[k]
+        if typ == L.TEXTURE: return pieces.other.get(numbers.number(typ, sid)) or pieces.tex.get(k, data), none, ()
+        if typ == L.WAVE:
+            try: return L.wave(data), none, ()
+            except (ValueError, struct.error): return data, none, ()
+        if k in pieces.conv: return pieces.conv[k][0], L.R.parse(pieces.conv[k][1], 'le'), ()
+        if k in pieces.typed: return pieces.typed[k], pieces.found['relocs'][k], pieces.found['symbols'].get(k, ())
+        return data, none, ()
+    return L.lay_out(raw_be, parts, made, pieces.libs, pieces.copies, dict(entry['layout'].get('take', ())), numbers, fixes), None
+
+
+def swapmix_aux(raw_be, typed=False, fields=False, orders=None, pieces=None):
     """'swapmix' (issue #106): the DRM header in PC byte order, the header of each Wave section as the kit mutes it, then
     the sections of swap_aux() once more, every 32-bit word byte-swapped when it looks like a float (exponent 101..159),
     a small integer (< 0x10000) or -1, else its two 16-bit halves swapped: structures that mix 16- and 32-bit fields
     come out closer than either plain swap. typed ('swaptyp'): the same bytes, but the fields whose type is known
-    (collision meshes, pointers, ids, name streams: tools/typed_swap.py) in their exact order. The same on every PC."""
+    (collision meshes, pointers, ids, name streams: tools/typed_swap.py) in their exact order. fields ('fieldtyp'): also
+    those of scripts, materials, data tables and navigation meshes (tools/field_types.py), orders: and the words
+    these rules do not know (section_orders()). The same on every PC."""
     ver, namesz, padsz, u0, u1, ns = struct.unpack('>6i', raw_be[:24])       # first the DRM header in PC byte order
     out = bytearray(struct.pack('<6i', ver, namesz, padsz, u0, u1, ns))
     for k in range(ns): out += struct.pack('<iBBHIII', *struct.unpack('>iBBHIII', raw_be[24 + 20 * k:44 + 20 * k]))
     out += raw_be[24 + 20 * ns:24 + 20 * ns + namesz + padsz]
     parts = drm_parts(raw_be, 'be')[1]
-    exact = typed_swap().convert(parts, SWAP_SKIP, swap_guess) if typed else {}
+    typed = typed or fields; rules = repo_tool('field_types', ' (with script_conv.py and dtp_schema.py)').classes if fields else None
+    exact = typed_swap().convert(parts, SWAP_SKIP, swap_guess, rules, orders, pieces and pieces.found) if typed else {}
+    if pieces: pieces.typed = exact
     for k, (typ, sid, rel, data) in enumerate(parts):
         if typ == 6 and len(data) >= 16:                   # Wave: the PC pre-header (wave_convert.build_pc_wave) and the
             rate, z, pre2, pre3 = struct.unpack('>IIII', data[:16])         # header muted by audio_fill (mute 2)
@@ -479,18 +619,27 @@ def swapmix_aux(raw_be, typed=False):
     return bytes(out)
 
 
-def xdrm_aux(entry, arcs):
+def xdrm_aux(entry, arcs, src_bytes=None):
     """'xdrm' (generalbank.drm): a DRM of the player's Xbox title update whose sections the port took over into a file
     of the PC game (loading screen, hint box, HUD scripts and their textures): that DRM decompressed, its sections in PC
-    byte order (swap_aux, swapmix_aux) and its textures converted (tex_aux). entry['xdrm'] = {archive, name, spec, md5}.
-    Required: without that archive the file is not built (the error names it). Returns (bytes, None) or (None, error)."""
+    byte order (swap_aux, swapmix_aux) and its textures converted (tex_aux). entry['xdrm'] = {archive, name, spec, md5,
+    numbers (as in entry['layout'], section_numbers()): also its scripts and data tables with the PC's numbers and pointers
+    to the sections of the PC file src_bytes (pc_layout.for_pc_file)}. Required: without that archive the file is not built
+    (the error names it). Returns (bytes, None) or (None, error)."""
     q = entry['xdrm']; a = arcs.get(q['archive'])
     if a is None: return None, 'needs the Xbox title update %s (--xbox-tu)' % q['archive']
     b = a.read(q['name'], q['spec'])
     if b is None or md5(b) != q['md5']:
         return None, 'Xbox file %s in %s %s' % (q['name'], q['archive'], 'missing' if b is None else 'has a different MD5')
-    raw = cdrm_decode(b, 'be')
-    try: return raw + swap_aux(raw) + swapmix_aux(raw) + tex_aux(raw), None
+    raw = cdrm_decode(b, 'be'); more = b''
+    try:
+        if q.get('numbers'):
+            numbers, why = section_numbers(dict(layout=q))
+            if why: return None, why
+            parts = drm_parts(raw, 'be')[1]; found = {}; rules = repo_tool('field_types', ' (with script_conv.py and dtp_schema.py)').classes
+            typed = typed_swap().convert(parts, SWAP_SKIP, swap_guess, rules, None, found)
+            more = pc_layout().for_pc_file(parts, typed, found, drm_parts(cdrm_decode(src_bytes, 'le'), 'le')[1], numbers)
+        return raw + swap_aux(raw) + swapmix_aux(raw) + tex_aux(raw) + more, None
     except RuntimeError as e: return None, str(e)
 
 
@@ -759,7 +908,7 @@ def xvs_blobs(numbers, arcs, raw_be):
     return out, None
 
 
-def shdr_aux(entry, arcs, raw_be):
+def shdr_aux(entry, arcs, raw_be, pieces=None):
     """'shdr' (issue #106): the port's shader libraries of the DRM rebuilt exactly on this PC from recipes:
     entry['shdr'] = {pc: [PC shader rows as in 'pcshd'], md5: [per library], libs: [shdr_lib() recipes], rules: [hash
     prefixes], pch: [PC shader rows whose entry hash a shader keeps], xvs: [numbers in xbox_vs_blobs()]}; the instruction pools are the Xbox pixel shaders of the source
@@ -779,10 +928,11 @@ def shdr_aux(entry, arcs, raw_be):
         except (IndexError, struct.error) as e: return None, 'shader library %d: recipe does not fit the translation (%s)' % (lq['sid'], e)
         if md5(b) != lq['md5']: return None, 'shader library %d: rebuilt bytes differ (translator or numpy difference?)' % lq['sid']
         out += b
+        if pieces: pieces.libs[lq['sid']] = b
     return bytes(out), None
 
 
-def xtex_aux(entry, arcs, raw_be):
+def xtex_aux(entry, arcs, raw_be, pieces=None):
     """'xtex' (issue #106): texture sections the port took from another Xbox DRM of the DLC or re-encoded, converted on
     this PC: entry['xtex'] = [{sid, op[, xsid, archive, hash, spec, md5]}, ...]: the Xbox texture section xsid (default
     sid; the port renumbered some textures, e.g. Xbox 2079 of doppelganger.drm is 2226 in the DLC 2 costumes) of that DRM
@@ -813,6 +963,7 @@ def xtex_aux(entry, arcs, raw_be):
         except Exception as e:
             return None, 'texture %d: conversion failed (%s)' % (q['sid'], e)
         out += c
+        if pieces: pieces.other[q['sid']] = bytes(c)
     return bytes(out), None
 
 
@@ -939,24 +1090,32 @@ def fallback(entry, arcs, src_bytes):
     return (b, 'fallback') if md5(b) == q['md5'] else (None, 'fallback MD5 mismatch')
 
 
-def conversions(entry, arcs, src_bytes=None, clock=None):
+def conversions(entry, arcs, src_bytes=None, clock=None, pieces=None):
     """Install-time conversions of the player's own Xbox files that join the patch source (issue #106 steps 3 and 4):
     'img': entry['img'] = {archive, name, spec, md5}, that Xbox '!WAR' image converted to the PC layout (image_convert.py);
-    'conv': section_aux() of the source DRM (src_bytes); 'swap': swap_aux(), 'swapmix' / 'swaptyp': swapmix_aux(), 'shd':
+    'conv': section_aux() of the source DRM (src_bytes); 'swap': swap_aux(), 'swapmix' / 'swaptyp' / 'fieldtyp': swapmix_aux(), 'shd':
     shader_aux(), 'dtpmask': dtpmask_aux(), 'xdrm': xdrm_aux(), a title-update DRM, 'xtex': xtex_aux() of the source DRM; 'pcshd': pcshd_aux(), PC pixel shaders; 'shdr': shdr_aux(), the port's shader libraries rebuilt; 'xraw': entry['xraw'] =
     [{archive, name, spec, md5, op raw|swap32}, ...], Xbox files of the packs (object / unit lists) as they are or 32-bit
     swapped; 'loc': loc_build(), a language table of locals.bin; 'mulconv': entry['mulconv'] = {archive, name, spec,
     md5}, a .mul converted to a silent PC container (tools/lang_variants_build.stub_of: mul_convert.convert with
-    the pinned unit ids of #142). Returns (bytes, None) or (None, error). The kit builder calls the very same function.
-    clock: a Clock that gets one phase per conversion ('cv_' + kind, the decompression 'cv_cdrm_decode')."""
-    out = bytearray()
-    raw = cdrm_decode(src_bytes, 'be') if any(k in entry['aux'] for k in ('conv', 'swap', 'swapmix', 'swaptyp', 'shd', 'xtex', 'shdr', 'dtpmask')) else None
+    the pinned unit ids of #142); 'musconv': mus_aux(), a .mus by its layout. Returns (bytes, None) or (None, error). The kit builder calls the very same function.
+    clock: a Clock that gets one phase per conversion ('cv_' + kind, the decompression 'cv_cdrm_decode'). pieces: a Pieces that
+    keeps the converted sections for 'layout' (build_old); 'conv', 'fieldtyp' and 'shdr' are then only there."""
+    out = bytearray(); loose = 'layout' not in entry['aux']
+    raw = cdrm_decode(src_bytes, 'be') if any(k in entry['aux'] for k in ('conv', 'swap', 'swapmix', 'swaptyp', 'fieldtyp', 'shd', 'xtex', 'shdr', 'dtpmask')) else None
     _mark(clock, 'cv_cdrm_decode')
     try:
-        if 'conv' in entry['aux']: out += section_aux(raw); _mark(clock, 'cv_conv')
+        if 'conv' in entry['aux']:
+            formats, why = vertex_formats(entry, arcs)
+            if why: return None, why
+            b = section_aux(raw, pieces, formats); out += b if loose else b''; _mark(clock, 'cv_conv')
         if 'swap' in entry['aux']: out += swap_aux(raw); _mark(clock, 'cv_swap')
         if 'swapmix' in entry['aux']: out += swapmix_aux(raw); _mark(clock, 'cv_swapmix')
         if 'swaptyp' in entry['aux']: out += swapmix_aux(raw, typed=True); _mark(clock, 'cv_swaptyp')
+        if 'fieldtyp' in entry['aux']:
+            orders, why = section_orders(entry)
+            if why: return None, why
+            b = swapmix_aux(raw, fields=True, orders=orders, pieces=pieces); out += b if loose else b''; _mark(clock, 'cv_fieldtyp')
         if 'shd' in entry['aux']: out += shader_aux(raw); _mark(clock, 'cv_shd')
     except RuntimeError as e: return None, str(e)
     if 'dtpmask' in entry['aux']:
@@ -964,11 +1123,11 @@ def conversions(entry, arcs, src_bytes=None, clock=None):
         if b is None: return None, why
         out += b; _mark(clock, 'cv_dtpmask')
     if 'xdrm' in entry['aux']:
-        b, why = xdrm_aux(entry, arcs)
+        b, why = xdrm_aux(entry, arcs, src_bytes)
         if b is None: return None, why
         out += b; _mark(clock, 'cv_xdrm')
     if 'xtex' in entry['aux']:
-        b, why = xtex_aux(entry, arcs, raw)
+        b, why = xtex_aux(entry, arcs, raw, pieces)
         if b is None: return None, why
         out += b; _mark(clock, 'cv_xtex')
     if 'pcshd' in entry['aux']:
@@ -976,10 +1135,10 @@ def conversions(entry, arcs, src_bytes=None, clock=None):
         if b is None: return None, why
         out += b; _mark(clock, 'cv_pcshd')
     if 'shdr' in entry['aux']:
-        try: b, why = shdr_aux(entry, arcs, raw)
+        try: b, why = shdr_aux(entry, arcs, raw, pieces)
         except RuntimeError as e: return None, str(e)
         if b is None: return None, why
-        out += b; _mark(clock, 'cv_shdr')
+        out += b if loose else b''; _mark(clock, 'cv_shdr')
     if 'mulconv' in entry['aux']:                          # a .mul: its Xbox record as a silent PC container
         q = entry['mulconv']; a = arcs.get(q['archive'])
         b = a.read(q['name'], q['spec']) if a else None
@@ -988,6 +1147,10 @@ def conversions(entry, arcs, src_bytes=None, clock=None):
         try: out += lang_tools().stub_of(entry['rel'], b)
         except (RuntimeError, ImportError) as e: return None, str(e)
         _mark(clock, 'cv_mulconv')
+    if 'musconv' in entry['aux']:
+        b, why = mus_aux(entry, arcs, src_bytes)
+        if b is None: return None, why
+        out += b; _mark(clock, 'cv_musconv')
     for q in (entry.get('xraw') or []) if 'xraw' in entry['aux'] else []:
         a = arcs.get(q['archive']); b = a.read(q['name'], q['spec']) if a else None
         if b is None or md5(b) != q['md5']:
@@ -1382,18 +1545,24 @@ def keep_languages(g, stage, lang_files, have):
     return kept
 
 
-def build_old(entry, src_bytes, pc_bytes, pcsec_bytes=None, conv_bytes=None, clock=None):
+def build_old(entry, src_bytes, pc_bytes, pcsec_bytes=None, conv_bytes=None, clock=None, pieces=None):
     """Patch source for one file (the kit builder calls the very same function). pcsec_bytes: pc_sections() output,
-    conv_bytes: conversions() output; clock: a Clock that gets 'old_cdrm_decode', 'tex' (texture sections), 'old_pc'."""
+    conv_bytes: conversions() output; clock: a Clock that gets 'old_cdrm_decode', 'tex' (texture sections), 'old_pc', 'layout';
+    pieces: for 'layout', the Pieces both kept the sections in. With 'layout' the source is the laid out DRM and the PC sections, without
+    it the Xbox DRM with every converted piece behind it."""
     if entry['mode'] == 'cdrm':
         raw = cdrm_decode(src_bytes, 'be' if entry['source']['kind'] == 'xbox' else 'le')
         old = bytearray(raw); _mark(clock, 'old_cdrm_decode')
-        if 'tex' in entry['aux']: old += tex_aux(raw); _mark(clock, 'tex')
+        if 'tex' in entry['aux']: old += tex_aux(raw, pieces); _mark(clock, 'tex')
+        if 'layout' in entry['aux']:                          # instead of the loose pieces: they are all in it
+            b, why = layout_aux(entry, raw, pieces)
+            if b is None: raise RuntimeError('%s: %s' % (entry['rel'], why))
+            old = bytearray(b); _mark(clock, 'layout')
         if 'pc' in entry['aux'] and pc_bytes is not None: old += cdrm_decode(pc_bytes, 'le'); _mark(clock, 'old_pc')
     else:
         old = bytearray(src_bytes)
         if 'pc' in entry['aux'] and pc_bytes is not None: old += pc_bytes
-    if any(k in entry['aux'] for k in ('img', 'conv', 'mulconv', 'swap', 'swapmix', 'swaptyp', 'shd', 'xtex', 'loc', 'xraw', 'pcshd', 'shdr', 'dtpmask', 'xdrm')):
+    if any(k in entry['aux'] for k in ('img', 'conv', 'mulconv', 'musconv', 'swap', 'swapmix', 'swaptyp', 'fieldtyp', 'shd', 'xtex', 'loc', 'xraw', 'pcshd', 'shdr', 'dtpmask', 'xdrm')):
         if conv_bytes is None: raise ValueError('%s: install-time conversions not made' % entry['rel'])
         old += conv_bytes
     if 'pcsec' in entry['aux']:
@@ -1625,14 +1794,14 @@ def _process_timed(f, ck):
             q = f['pc_also']; pb = arcs[q['archive']].read(q['name'], q['spec'])
             if pb is None or md5(pb) != q['md5']: return dict(rel=f['rel'], err='%s: PC file %s missing or different' % (f['rel'], q['name']))
             ck.mark('read')
-        xb = None
+        xb = None; pieces = Pieces(pb) if 'layout' in f['aux'] else None
         if 'pcsec' in f['aux']:
-            xb, why = pc_sections(f, arcs)
+            xb, why = pc_sections(f, arcs, pieces)
             if xb is None: return dict(rel=f['rel'], err='%s: %s' % (f['rel'], why))
             ck.mark('pcsec')
-        cb, why = conversions(f, arcs, sb, ck)
+        cb, why = conversions(f, arcs, sb, ck, pieces)
         if cb is None: return dict(rel=f['rel'], err='%s: %s' % (f['rel'], why))
-        old = build_old(f, sb, pb, xb, cb, ck)                  # also in --check: catches numpy/Python conversion drift before installing
+        old = build_old(f, sb, pb, xb, cb, ck, pieces)                 # also in --check: catches numpy/Python conversion drift before installing
         ck.mark('build_old')
         if f.get('old_md5') and md5(old) != f['old_md5']:
             why = ''

@@ -33,6 +33,45 @@ Chapters are added as topics come; their numbers follow a fixed outline, so gaps
 | B281 | 322 words in 16 DRMs: base copies 206 in 3 (colour ramp DTP 18577 in `dlc_yggdrasil_end` / `dlc_yggdrasil_hall02`, 82 each; DTP 19397 in `dlc_yggdrasil_hall01`, 42; ramp bytes 00 01 02 03 ... swapped as u32), unit DTP intro data 112 in 13 DLC 1 / DLC 2 units (26 of them are water volume words of 11.1), uber action 1 (`dlc2_uo_capsuleadren_switch` DTP 25839 `+0x6c4`), SoundPlex type 9 3 (`dlc1_uo_dragon_slider` DTP 23637). Check / fix: `tools/typed_family_fix.py` | offline |
 | Effect | the single words were not measured in game | hypothesis |
 
+### 2.3 Which fields have a byte order the layout tells (`tools/field_types.py`)
+
+Compared: every section of the 297 DLC DRMs made from the Xbox files with the section of the played build, word by
+word. "Missed" = a byte order of the Xbox word gives the PC word, but not the one the rule says.
+
+| Section | Rule | Level |
+|---|---|---|
+| Script (type 8) | the typed walk of `tools/script_conv.py` names every word: type data, functions, bytecode with its operand words, strings; a word it does not reach is a u32. Two additions: the start value of a bool is one byte (word kept), and the first words of the start values of 21 native types hold a u16 pair or bytes (223, 909 and 1654 found after the count here). 2 809 different pairs, 608 288 words, 226 missed (start values of native types with a variable layout, Symbols 219, 221 and 299) | offline |
+| Material (type 10) | the layout of 17.1: `+0x00` u16 pair, `+0x4c`, `+0x50`, `+0x70` bytes, vertex input records of 28 bytes with a u16 pair at `+8`, texture record `+0xc` {u8, u8, u16}, every other word a u32. 569 different pairs, 184 416 words, 0 missed | offline |
+| Data table (type 7), strings | a pointer target that is printable text up to a NUL keeps its bytes | offline |
+| Model data table | pointers at `+0x0c`, `+0x24`, `+0x2c`, `+0x34`. Header u32 up to `+0x64`, u16 pairs `+0x68` .. `+0x70`; `[+4]` segments of 0x40 bytes at `[+0xc]`, u32 but for the u16 pair `+0x34`; behind `+0x24` and `+0x34` two streams of u16 up to the next pointer target (47 000 to 74 000 words each) | offline (17 models; what the streams hold is open) |
+| State chart (12.1) | state 0x28 bytes: `+0x00` .. `+0x13` u16; `[+0x18]`, `[+0x1c]` lists of u16. Transition 0x14 bytes: `+0`, `+4` u16 pairs, `[+0xc]` conditions {u16, u16, u16, u8, u8}. Event 0x10 bytes with one pointer at `+0xc`: single bytes. Animation entries 0x24 bytes in one array: `+0x10` u32, `+0x14` {u16, u8, u8}, then bytes; `[+4]` list of {u16, u8, u8} | offline (7 charts) |
+| Navigation mesh, map header | 15.1 and 14.1: kept but for the word `[Level+0x68]`; map header `+8` u16 pair, `+0x10` bytes | offline |
+| Not known | about 330 000 of 5.7 million words in the data tables the kit still corrects. Many of them are not a matter of layout: the converter typed them by the shape of the value (2.2), so the same field has two byte orders in the build. The installer reads them from `docs/data/section_orders.json`: per section runs of "one u32", "two u16", "bytes", two mixed forms and "first u16 twice", no values (`python tools/section_orders.py 7 20122` shows one section) | offline |
+| Lists with an odd count | a state chart's lists of u16 (12.1) are filled up to 4 bytes: 0 on the Xbox, in the build the last index once more in about two of three such lists (447 of the 1 252 760-byte charts of the costumes, 426 of DTP 20212). The count in the state (`+0x0e`) says how many are read, so the filling has no effect | offline; no effect: hypothesis |
+
+### 2.4 How a finished DRM is put together (`tools/pc_layout.py`)
+
+Compared: the section tables, relocation tables and ids of the 297 DLC DRMs made from the Xbox files with the played
+build. The k-th section below is the k-th in the file.
+
+| Item | Rule | Level |
+|---|---|---|
+| Order | the sections in the order of the Xbox DRM without its shader libraries (type 9), then the PC shader libraries by number (`tools/assemble_dlc.py`); a library the port made stands right behind the PC library whose place it takes. 297 of 297 files; three files have a few more sections at the end | offline |
+| Which libraries | the ones the materials name (`+0x28` .. `+0x34`), the port's own and the PC libraries those stand behind: 295 of 297 files | offline |
+| Table entry | type, flags and load mask are the Xbox values in every entry; sizes are those of the finished section. Version: Xbox value for every type but data tables and scripts; there the version of the PC section with the same number and the same two sizes when the PC DRMs the file already uses hold one, else the Xbox value (44 691 of 45 488 entries) | offline |
+| Relocation table | the Xbox table in PC byte order with the section index of external pointers moved by the order above: 44 836 of 45 639 tables byte for byte. The others belong to sections with another layout on the PC (re-authored scripts, meshes, materials with more parameters) | offline |
+| Wave size | the samples of an XMA1 sound follow from its frame headers: 512 per frame + 128, minus the counts the first and last frame cut (10 bits each); PC data = 36 bytes per 64 samples, filled up to 32, behind 144 bytes of headers. 2 176 of 2 180 sounds (the other four have another sound in the port) | offline |
+| Section numbers | one Xbox number has one PC number: 17 718 numbers, 5 625 of them changed, two with more than one PC number (script 8453, object 857). Names in id fields follow the same numbers. The table: `docs/data/section_numbers.json` (`python tools/section_numbers.py 7 1056` shows one number) | offline |
+| Numbers without an id field | data tables also name other data tables in words the relocation table does not list: in the 5 993 different DLC tables that are no copy of a PC one, 106 222 words hold the number of another data table of the same file and carry its PC number in the build, 1 301 hold it by chance. Mostly a pointer or 0 before the word and 0 behind it | offline |
+| Start values with a Symbol | the start value of a member of the native types with Xbox Symbol 193, 196, 223, 909 and 1654 begins with {Symbol, u16}: 6 702 words, none against. Blocks further down hold two Symbols in the first word: types 301 (third and fourth block) and 314 (third), 60 different words, two against | offline |
+| PC data in the build | an animation, data table, script or material that the PC game holds with the same number and size is the PC one, not the converted one (27 032 of 27 084 such sections). A data table of the base game may have 36 bytes more in the DLC (2.2): then the PC bytes and the converted trailer | offline |
+| Pointers into re-authored scripts | where the PC game has another version of a script, pointers of other sections into it go to the function, prototype or member of the same name there (`tools/script_conv.py` `offset_map`). The names do not tell for 15 places of the scripts 63, 87 and 93 (28, 56 or 672 bytes further on). Between two sections that both are PC copies the PC's own table has the place | offline |
+| Longer record lists | a data table with the record list of 5.3 grows by 4 bytes per record, filled up to 16; everything behind a record moves, every pointer and id field with it. That is the whole difference in size of the data tables between Xbox and build: 18 different tables grow (Lara's and the doppelganger's models by 256 or 304 bytes), 28 with one or two records keep their size | offline |
+| Units and objects | a level names units by their place in `unitlist.txt` (Level `+0x4c`, portal record `+0x84`, start values of the native types with Xbox Symbol 68, 1700 and 4485) and objects by their place in `objectlist.txt` (u16 `+0x50` of the intro and marker records). The PC lists have other places: units from 88 on are one higher, objects follow 17 stretches of one shift each | offline |
+| Texts in scripts | the number of a text (7.3) follows five stretches: + 22 from 30 on, + 41 from 441, + 301 from 982, + 77 from 1178, + 3 885 from 1286. The word 8 bytes behind it is 0 on the Xbox and the u16 pair {0, 1} on the PC in every uitext | offline |
+| Changed words | what is left and the same in every file with the section is in `docs/data/section_fixes.json` (`python tools/section_fixes.py 7 2513` shows one section): words with a number no field tells, slots of textures, sizes in scripts, corrections of the port (`docs/DATA_FIXES.md`) | offline |
+| Symbols | one Xbox Symbol has one PC Symbol: 5 978 Symbols in 764 558 fields, one field against it. Above 16348 all 3 191 are 480 higher; the 2 787 below fall into 238 stretches with the same shift | offline |
+
 ## 3. Main loop and global state
 
 ### 3.1 CPU count at start-up: more than 31 logical CPUs (stage 51 `threadcap`)
@@ -796,6 +835,7 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | Vertex format | `{u64 hash, u16 n, u8 stride, u8 0, u32 0, elems[n] {u32 semantic, u16 offset, u8 type, u8 0}}` (layout in `tools/mesh_convert.py`). The PC bigfile.000 holds 18 element lists in 1 527 Mesh sections of 1 056 DRMs, each list always with the same hash (0 conflicts); the base pairs give the same 18 lists and hashes. `mesh_convert` looks the hash up by element list (semantic, offset, PC type); an unknown list gets a synthetic md5 hash | offline |
 | DEC3N -> UBYTE4N | Xbox element type `0x11` (three 10-bit two's complement values: `x >> 20`, `x >> 10`, `x`) becomes PC type 5, bytes 0 / 1 / 2 (+ byte 3 = 127). The byte per 10-bit value is a table, not a formula: majority over the base pairs (Mesh sections paired by position, batches of equal vertex count, element `0x11` against type 5 at the same offset, every Xbox Mesh id once): 11 650 581 components, 95.92 % on the majority byte, 0 ties; 127 of 1 024 values differ from `trunc(127.5 + s / 4)`, 1 value never occurs (formula kept) | offline |
 | Files | `mesh_convert` reads `work/render/pc_vdecl_hash.pkl` and `work/render/dec3n_lut.pkl`. `mesh_tables_build.py build` writes both from the PC game alone (format hashes from bigfile.000, DEC3N table from `docs/data/mesh_tables.json`, md5 gate on both); `learn` re-derives both from the base pairs (needs the Xbox layers) and compares them with the recorded file | offline |
+| Installer | reads the hashes from the player's `bigfile.000` too: `docs/data/vertex_formats.json` (`tools/release/vertex_formats_build.py`, 9 s) names one place per element list, 18 in all, no hash; the md5 of the 18 blocks is checked | offline |
 | Effect | DLC Mesh sections converted with these tables against the B289 kit: 331 sections in 230 DRMs, 330 byte-equal outside the id words (texture / material ids, mapped by the id table), relocations 331 / 331 equal. The one left is `co_lights.drm` Mesh 22614 (no batches): the kit keeps 8 header words at `+0x30` .. `+0x4c` in Xbox byte order, `mesh_convert` swaps them - not a table byte. Without the tables 307 of the 331 differ (3 648 hash bytes, 1 120 655 UBYTE4N bytes) | offline |
 | Terrain | `tools/terrain_convert.py` does not read these two tables | offline (code) |
 
@@ -809,6 +849,7 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | `+0x38` | blend type (5 additive SRCALPHA / ONE, 6 reverse subtract, 2 - 4 / 7 - 9 others; `0x527a80`) | offline (code) |
 | `+0x40` | bits 0x88 = translucent sort class only | offline (code) |
 | `+0x44` bit 1 | back-buffer users (153 / 153 such materials): render key 0x400 at `0x50fa54` -> list `+0x648` instead of `+0x628` (`0x503367`, terrain `0x5116f8`) | offline (code, data) |
+| `+0x4d`, `+0x4e` | render flags: Xbox {6, 0} is {3, 3} on the PC (923 different materials of the DLC files), {0, 0} stays (3) | offline |
 | `+0x4c` .. `+0x53` | per-pass bytes: `+0x51` ordinary texture records, `+0x52` all records; records [`+0x52`, `+0x52` + byte `+0x50`) are per-instance textures | offline |
 | `+0x58` / `+0x5c` | PS MaterialParams count / pointer -> PS c100 (`0x505acf`) | offline (code) |
 | `+0x68` / `+0x6c` | VS MaterialParams count / pointer -> VS c25 (`0x505c2a`); `+0x3c` is not a VS count | offline (code) |
@@ -922,6 +963,16 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | Without them | a build tree or kit with only `<name>.mul` (from the English record) plays these cutscenes and lines in English on every game language; with them the DLC 1 intro speaks German on a German game | offline (rule); in game: German intro with the files (fork build) |
 | Cinematic ids | `mul_convert.convert` maps the unit id of the cinematic header (type-110 space): for the 35 language records only 88 -> 89, 103 -> 104, 105 -> 106 change (`dlc_generic.DlcIds`, 59 lookups, the same in every language); `tools/lang_variants_build.py` carries these three, a player has no learned id map | offline |
 | Build | `tools/lang_variants_build.py`: per record `mul_convert.convert` (cinematic) or `music_convert.convert_mul` (voice), then the encoder of 18.5; gate against `docs/data/lang_variants_md5.tsv` (md5; else container md5 with the IMA data zeroed + SNR per channel under the game decoder model, because the IMA bytes follow ffmpeg's XMA decoder) | offline |
+
+### 18.7 Music control files (`music\<name>\<name>.mus`, `.sam`)
+
+| Item | PC | Level |
+|---|---|---|
+| Header | 16 words, `Mus!` as text in both byte orders: `[1]` song offset - 8, `[2]` offset of the preset table, `[4]` version (5 on the Xbox, 0 on the PC), `[6]` songs (1), `[7]` tracks, `[8]` 120, `[9]` track records, `[10]` / `[11]` number / offset of the marks, `[12]` samples (4), `[13]` programs (52), `[14]` presets (50). Offsets of the songs and programs from `0x40`, of the presets at `[2]`, then the sample records | offline (25 DLC files, one PC base track) |
+| Records | sample 0x34 B: name[20], offset, 0, size, loop, rate, key, loops, 0 (the `.sam` it describes). Program: name[20], number of splits, 0x68 B per split with four single bytes at `+0x40`. Preset: name[20], bank, number, number of layers, 12 B per layer {s32, four single bytes, u32 program}. The four bytes read as key and velocity range (0, 127, 0, 127). Behind the end of a name stand left-overs of the authoring tool, the same on both platforms | offline; meaning of the four bytes: guess from the values |
+| Song | `QSMa` as text, u32 600000 (tempo), u16 480, u16, u16, u16, u32, 4 bytes kept, the path of the source file (the PC files name another drive) and the events as bytes; then 32-bit marks into the events and one record of 0x58 B per track, 32-bit numbers, `+0x10` = samples of the track | offline |
+| Byte order | everything else is one 32-bit number per word: the layout gives all 25 DLC files byte for byte as built before (`tools/mus_convert.py`), no table of word classes as in `tools/music_convert.py` is needed. Not from the Xbox file: version, sample records and drive letter (any base game track of the PC has them), track length = the `.mul` total rounded to 256 | offline |
+| `.sam` | four test samples (sine tones, a brass sound), the same in every track: the DLC tracks have the Xbox base game's file, the port takes the PC one of `l3_chapel_mus_01` | offline |
 
 ## 19. Costumes
 

@@ -9,6 +9,11 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Topic | What it means | Level | Detail |
 |---|---|---|---|
 | Learned typing | The converter turns most DLC data round by a table it learned from the base game. Where the base game never showed a field, the table guesses - and some values end up with their bytes in the wrong order | offline | ENGINE 2.2 |
+| What the layout tells | Scripts and materials are built so regularly that their layout alone says how every value has to be turned round (apart from the start values of three script types). In the data tables that holds for texts, models and Lara's list of moves; for the rest the installer looks into a small list that names only the kind of each value, never the value | offline | ENGINE 2.3 |
+| How a file is put together | A finished DLC file keeps the parts of the Xbox file in their order; only the shader collections move to the end. Which part points to which, how large each part is and even how long a sound is can all be worked out from the Xbox file, so the installer now lays out the whole file itself and the patch only touches up single values | offline | ENGINE 2.4 |
+| Other numbers on the PC | The PC game numbers its parts and names in another order than the Xbox game. Every Xbox number has exactly one PC number (two exceptions among 17 718), whichever file it stands in | offline | ENGINE 2.4 |
+| Longer lists on the PC | Some data tables grow on the PC, Lara's models among them. The reason is always the same: a list in their head has records that are four bytes longer there. Knowing that, the installer makes these tables itself | offline | ENGINE 2.4, 5.3 |
+| Areas, objects and texts have other numbers too | The PC lists of areas, objects and texts are not in the Xbox order. A few steps of a fixed shift each turn one numbering into the other | offline | ENGINE 2.4 |
 | Copies of base data | Some DLC data is an exact copy of base-game data (for example colour ramps in the DLC 2 Yggdrasil areas). The PC already has these copies, so the fix takes them word for word | offline | ENGINE 2.2 |
 | Area set-up data | Each area lists what it places (objects, markers, water); parts of that list were turned round in 13 DLC areas. A fix tool sets them as the base game stores its own areas | offline | ENGINE 2.2 |
 | Switches and machines | One action value of the DLC 2 adrenaline capsule switch and three sound-switch values of the DLC 1 dragon slider were turned round as well | offline | ENGINE 2.2 |
@@ -153,6 +158,7 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Layers of a stream | Every Xbox audio stream of a `.mul` (mono voice lines, layered music with 4 or 6 layers) has its own channel slot in the PC file, in the same order | offline | ENGINE 18.5 |
 | Languages of cutscenes and voice lines | The Xbox DLC keeps the DLC cutscenes, Lara's and Zip's radio calls and the doppelganger's lines once per language (English, French, German, Italian, Spanish). The PC game picks a language version by a number added to the file name (`_004` = German); without these files it plays the English one. They are built on the player's PC from the player's Xbox files, nothing of them is in a release | offline; German DLC 1 intro heard in game | ENGINE 18.6 |
 | Dutch and other languages | There is no Dutch (or Polish, Russian ...) speech in the Xbox files; such a game plays the English file, as the Xbox does | offline | ENGINE 18.6 |
+| Files next to the music | Every music track has two small files beside its sound: a control file (when which layer starts, a list of instruments) and a file with four test tones. The instruments and tones look like left-overs of the tool the music was made with, they are the same in every track. The installer makes both from the player's own files | offline | ENGINE 18.7 |
 
 ## Effects and lights
 

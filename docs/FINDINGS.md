@@ -583,8 +583,19 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   Xbox stream. 908 046 -> 14, literal bytes 380 -> 0.
 * Together: corrections 5 120 554 -> 1 374 630, patches 2.49 -> 1.77 MB. The manifest without indentation: 115 -> 21.6 MB.
   Whole install with that kit: 574 / 574 files byte-equal to the install of the kit before.
-* Not used yet: the `.sam` of all 25 DLC music tracks is the file of a base game track (`l3_chapel_mus_01`); the `.mus`
-  differ from the Xbox ones only in byte order, 14 fixed words and the track records (`tools/music_convert.py`).
+* `musconv` (`tools/mus_convert.py`) for the 25 `.mus`: the byte order follows from the layout of the file (ENGINE 18.7); the 14
+  words that differ come from the `.mus` of a base game track in the player's `bigfile.000`, the track length from the Xbox
+  `.mul`. The 25 `.sam` are the file of that base game track. 92 080 -> 0 correction bytes, no table.
+* `fieldtyp` (`tools/field_types.py`) takes the place of `swaptyp`: the byte order of scripts, materials, strings, models, state
+  charts and navigation meshes by their layout (ENGINE 2.3).
+* `layout` (`tools/pc_layout.py`): the installer lays out the whole finished DRM (order, section table, relocation tables,
+  sound sizes, PC copies in their place, numbers a rule gives: ENGINE 2.4). The patch only corrects single values.
+* Three optional tables for what the rules do not know, each made from a finished build by a script and without a value of
+  the game: `section_orders.json` (kind of byte order per run of words), `section_numbers.json` (Xbox number -> PC number as
+  runs), `section_fixes.json` (words the port changed, by place and kind). They belong to one build, so none is in the
+  repository yet; `tools/release/section_<name>_build.py` makes them. Without them the rules work alone.
+* Measured on the build of the fork (494 files), correction bytes in the patches: 1 374 630 (kit before) -> 1 126 430
+  (`musconv`, `fieldtyp`) -> 271 640 with the orders table and `layout` -> 11 891 with all three tables. Same 574 files.
 
 ## The port's shader libraries rebuilt from recipes (#106, offline, Dec 2026)
 * What a port shader is made of (40 sampled, 18 117 instructions, registers normalised): 47 % instructions of the Xbox

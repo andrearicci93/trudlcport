@@ -15,13 +15,19 @@
 #    shader libraries that are not PC copies) and the textures the port took from another Xbox DRM or re-encoded ('xtex':
 #    only where that conversion equals the baseline section byte for byte) join the source, made at install time too.
 #  - the DTPs of the costume packs (pack1 / pack2 / pack20, DTPMASK_ARCHIVES): per u32 word one of four byte orders
-#    (u32 swapped, u16 halves swapped, kept, the 'swapmix' guess) as a 2-bit mask ('dtpmask', dtpmask_plan; no game bytes).
+#    (u32 swapped, u16 halves swapped, kept, the 'swapmix' guess) as a 2-bit mask ('dtpmask', dtpmask_plan; no game bytes):
+#    only without docs/data/section_orders.json (--no-orders), the byte order table that holds the words of every DRM.
+#  - 'layout' (tools/pc_layout.py): the installer lays out the whole finished DRM from these conversions and the PC sections; that DRM
+#    and the PC sections are the source then, 'swap' is not made. The numbers of the PC: docs/data/section_numbers.json (--no-numbers); the words
+#    the port changed: docs/data/section_fixes.json (--no-fixes); the vertex formats of the meshes: docs/data/vertex_formats.json.
+#    The three section_*.json belong to one build (tools/release/section_<name>_build.py makes them); without them the rules work alone.
 #  - the port's shader libraries as recipes ('shdr', shader_recipe.py): the instruction pools are the Xbox pixel shaders
 #    translated, PC pixel shaders and, for a DRM with port vertex-shader libraries, its Xbox vertex shaders translated by the
 #    installer ('xvs', work/ws/shader4/xenos2sm3_vs.py: the kit names them by number), every PC vertex shader and the shaders
 #    of the DRM's own PC libraries (pc_entry_index); entry hashes by the port builders' prefix rules or the PC entry's.
 #  - a DRM of the PC game that the title update also has (generalbank.drm):the title update's DRM, its sections in PC
-#    byte order and its textures join the source ('xdrm', xdrm_plan); TitleUpdate.000 is then required for that file.
+#    byte order, its scripts and data tables also with the PC's numbers and pointers into the PC file, and its textures join the
+#    source ('xdrm', xdrm_plan); TitleUpdate.000 is then required for that file.
 #  - audio (issue #106 step 2, tools/audio_fill.py): a .mul with audio blocks and a DRM whose Wave sections come from its
 #    Xbox DRM are patched to the baseline with that audio MUTED ('audio': md5 of the muted file, the Xbox record, the SNR
 #    of the baseline per channel / Wave); the installer encodes the audio from the player's Xbox files with ffmpeg. The
@@ -86,6 +92,15 @@ CONV = not os.environ.get('TRU_KIT_NO_CONV')                   # --no-conv (set 
 AUDIO = not os.environ.get('TRU_KIT_NO_AUDIO')                 # --no-audio (set for the workers too): comparisons only
 SWAP = not os.environ.get('TRU_KIT_NO_SWAP')                   # --no-swap / --no-shd / --no-xtex: comparisons only
 SWAPTYP = not os.environ.get('TRU_KIT_NO_SWAPTYP')             # --no-swaptyp: 'swapmix' as before (comparisons, or a kit an older installer reads)
+FIELDTYP = SWAPTYP and not os.environ.get('TRU_KIT_NO_FIELDTYP')      # --no-fieldtyp: 'swaptyp' as before (the same reasons)
+TABLES = {k: os.path.isfile('%s/docs/data/section_%s.json' % (T, k)) for k in ('orders', 'numbers', 'fixes')}   # made for one build by
+                                                               # section_<k>_build.py; a repository without them: the rules alone
+ORDERS = FIELDTYP and TABLES['orders'] and not os.environ.get('TRU_KIT_NO_ORDERS')     # --no-orders: 'fieldtyp' with the rules alone
+DTPMASK = not os.environ.get('TRU_KIT_NO_DTPMASK')             # --no-dtpmask: comparisons only; not used with ORDERS, that table holds these words too
+LAYOUT = FIELDTYP and not os.environ.get('TRU_KIT_NO_LAYOUT')  # --no-layout: the pieces alone, as an older installer builds them
+NUMBERS = LAYOUT and TABLES['numbers'] and not os.environ.get('TRU_KIT_NO_NUMBERS')    # --no-numbers: 'layout' with the rules alone
+FIXES = NUMBERS and TABLES['fixes'] and not os.environ.get('TRU_KIT_NO_FIXES')         # --no-fixes: 'layout' without the changed words
+MUSCONV = not os.environ.get('TRU_KIT_NO_MUSCONV')             # --no-musconv: comparisons, or a kit an older installer reads
 SHD = not os.environ.get('TRU_KIT_NO_SHD')
 XTEX = not os.environ.get('TRU_KIT_NO_XTEX')
 LOC = not os.environ.get('TRU_KIT_NO_LOC')
@@ -106,6 +121,24 @@ def audio_fill():
     return _AF[0]
 
 
+def orders_md5():
+    """md5 of the byte order table docs/data/section_orders.json as the installer reads it; the file must be there (--no-orders: without)"""
+    if 'orders' not in _PS: _PS['orders'] = I.repo_tool('section_orders').Orders().md5
+    return _PS['orders']
+
+
+def numbers_md5():
+    """md5 of the number table docs/data/section_numbers.json as the installer reads it; the file must be there (--no-numbers: without)"""
+    if 'numbers' not in _PS: _PS['numbers'] = I.repo_tool('section_numbers').Numbers().md5
+    return _PS['numbers']
+
+
+def fixes_md5():
+    """md5 of the table docs/data/section_fixes.json as the installer reads it; the file must be there (--no-fixes: without)"""
+    if 'fixes' not in _PS: _PS['fixes'] = I.repo_tool('section_fixes').Fixes().md5
+    return _PS['fixes']
+
+
 def audio_candidate(rel, B):
     """a file whose patch the audio step may change: a .mul, or a DRM of the baseline with Wave sections"""
     if not AUDIO: return False
@@ -122,10 +155,14 @@ def job_key(job):
     k = [CACHE_VER, CONV, r, os.path.basename(B), os.path.basename(pcidx or ''), extra]
     if audio_candidate(r['rel'], B): k.append(['audio', 5 if r['rel'].lower().endswith('.drm') else 2])          # only these keys change: the other cached patches stay valid
     if mulconv_candidate(r['rel']): k.append(['mulconv', 1])
-    if r['rel'].lower().endswith('.drm'): k.append(['swap-shd-xtex', 2, SWAP, SHD, XTEX, 'pcshd', 1, PCSHD, PCSHD_K, 'swaptyp', 1, SWAPTYP, 'swapmix', 2, 'pcsec-heads', 2, 'pcshd-ab', 1, 'shdr', 7, SR.PMASK, SR.WMASK, SHDR, SHDR_K, XVS])
-    if r['rel'].lower().endswith('.drm') and (r['source'] or {}).get('archive') in DTPMASK_ARCHIVES: k.append(['dtpmask', 1, SWAP])
+    if music_file(r['rel']): k.append(['musconv', 1, MUSCONV])
+    if r['rel'].lower().endswith('.drm'): k.append(['swap-shd-xtex', 2, SWAP, SHD, XTEX, 'pcshd', 1, PCSHD, PCSHD_K, 'swaptyp', 1, SWAPTYP, 'fieldtyp', 3, FIELDTYP, 'swapmix', 2, 'pcsec-heads', 2, 'pcshd-ab', 1, 'shdr', 7, SR.PMASK, SR.WMASK, SHDR, SHDR_K, XVS])
+    if r['rel'].lower().endswith('.drm') and (r['source'] or {}).get('archive') in DTPMASK_ARCHIVES: k.append(['dtpmask', 1, SWAP, DTPMASK and not ORDERS])
+    if r['rel'].lower().endswith('.drm') and ORDERS: k.append(['orders', orders_md5()])
+    if r['rel'].lower().endswith('.drm') and LAYOUT: k.append(['layout', 2, NUMBERS and numbers_md5(), FIXES and fixes_md5()])
+    if r['rel'].lower().endswith('.drm') and CONV: k.append(['formats', 1, formats_md5()])
     if r['rel'].lower().endswith('.drm') and r['source'] and r['source']['kind'] == 'pc':
-        k.append(['xdrm', 2, SWAP, 'TitleUpdate.000' in arcs(dirs)])
+        k.append(['xdrm', 3, SWAP, 'TitleUpdate.000' in arcs(dirs), NUMBERS and numbers_md5()])
     opt = sorted(n for n in I.OPTIONAL_ARCHIVES if n in arcs(dirs))      # optional Xbox files found (other sources, other bytes)
     if r['rel'].lower().startswith('local/locals.bin_'): k.append(['loc', 3, LOC, opt])
     elif r['source'] and r['source']['kind'] == 'pc' and not r['rel'].lower().endswith('.drm'): k.append(['xraw', 2, LOC, opt])
@@ -153,9 +190,17 @@ def work_cached(job):
     return e
 
 
-def conv_md5s(raw_be):
-    """md5 digests of the sections section_aux converts (data and relocation table, as it appends them)"""
-    MC, TC, CG = I.converters(); out = set()
+def formats_md5():
+    """md5 of the table docs/data/vertex_formats.json as the installer reads it; the file must be there"""
+    if 'formats' not in _PS: _PS['formats'] = I.repo_tool('vertex_formats').load()['md5']
+    return _PS['formats']
+
+
+def conv_md5s(e, raw_be, dirs):
+    """md5 digests of the sections section_aux converts for a kit entry (data and relocation table, as it appends them)"""
+    MC, TC, CG = I.converters(); out = set(); formats, why = I.vertex_formats(e, arcs(dirs))
+    if why: raise RuntimeError(why)
+    MC._DECL = formats
     for typ, sid, rel, data in I.drm_parts(raw_be, 'be')[1]:
         if typ not in I.CONV_TYPES or not data: continue
         try:
@@ -432,6 +477,50 @@ def dtpmask_plan(raw_le, raw_be):
     return dict(secs=secs, words=int(len(c)), mask=base64.b64encode(zlib.compress(m, 9)).decode(), md5=hashlib.md5(m).hexdigest())
 
 
+def wrong_bytes(a, b):
+    """bytes in which b is another than a, a missing or surplus byte counted too"""
+    import numpy as np
+    n = min(len(a), len(b))
+    return 0 if a == b else int((np.frombuffer(a, np.uint8, n) != np.frombuffer(b, np.uint8, n)).sum()) + abs(len(a) - len(b))
+
+
+CONVERSIONS = (-1, -2, -3)                    # pc_layout.CONVERTED, PLAIN, NARROW
+
+
+def layout_take(new, raw_be, laid, copies):
+    """'take' of a 'layout' file (scripts/install_dlc.py layout_aux): [[section of the Xbox DRM raw_be, n]] where not the usual one
+    (pc_layout.Copies.usual) but the n-th PC section at hand, or one of the CONVERSIONS, is nearest to the finished DRM new. laid: per
+    conversion the DRM laid out with it alone. PC sections of the same type and size (a data table also without the trailer of the
+    DLC); with another number only the very same bytes or a data table / script (a material would name other shader libraries)"""
+    keep = laid_sections(raw_be); near = {}; take = []; L = I.pc_layout()
+    for n, (row, rel, data, rows) in enumerate(copies.listed): near.setdefault((row[1], row[0]), []).append(n)
+    for k, want, have, *less in zip(keep, *(I.drm_parts(q, 'le')[1] for q in (new, *laid))):
+        def wrong(n):
+            return wrong_bytes((have, *less)[-1 - n][3] if n < 0 else copies.in_place(n, have[0], have[3]) or copies.listed[n][2], want[3])
+        usual = copies.usual(have[0], have[1], have[3]); first = copies.first.get((have[0], have[1])); size = len(want[3])
+        best = {n: wrong(n) for n in {-1, usual} | {n for n, q in zip(CONVERSIONS[1:], less) if q[3] != have[3]}}
+        for n in near.get((want[0], size), []) + near.get((L.DATA, size - L.TRAILER), []) * (want[0] == L.DATA) if min(best.values()) else ():
+            if n == first or not wrong(n) or want[0] in (L.DATA, L.SCRIPT): best[n] = wrong(n)
+        pick = min(best, key=lambda n: (best[n], n != usual, n))
+        if pick != usual: take.append([k, pick])
+    return take
+
+
+def layout_plan(e, raw_be, new, pieces):
+    """layout_take() for one kit entry, from the pieces its conversions made"""
+    laid = []
+    for n in CONVERSIONS:
+        b, why = I.layout_aux(dict(layout=dict(e['layout'], take=[(k, n) for k in laid_sections(raw_be)])), raw_be, pieces)
+        if b is None: raise RuntimeError('%s: %s' % (e['rel'], why))
+        laid.append(b)
+    return layout_take(new, raw_be, laid, pieces.copies)
+
+
+def laid_sections(raw_be):
+    """indexes of the sections of an Xbox DRM that stay in the finished one: all but the shader libraries"""
+    return [k for k, p in enumerate(I.drm_parts(raw_be, 'be')[1]) if p[0] != 9]
+
+
 def xdrm_plan(name, dirs):
     """'xdrm' entry (scripts/install_dlc.py xdrm_aux) for a DRM of the PC game: the Xbox DRM of that name in the title
     update (the port took scripts, data tables and textures of the title update's generalbank), or None. Required by the
@@ -439,7 +528,7 @@ def xdrm_plan(name, dirs):
     a = arcs(dirs).get('TitleUpdate.000')
     b = a.read(name, 0xffffffff) if a else None
     if b is None or b[:4] != b'CDRM': return None
-    return dict(archive='TitleUpdate.000', name=name, spec=0xffffffff, md5=hashlib.md5(b).hexdigest())
+    return dict(archive='TitleUpdate.000', name=name, spec=0xffffffff, md5=hashlib.md5(b).hexdigest(), **(dict(numbers=numbers_md5()) if NUMBERS else {}))
 
 
 LOC_SPEC = {'001': 0xfffff7e1, '002': 0xfffff7e2, '004': 0xfffff7e4, '008': 0xfffff7e8, '016': 0xfffff7f0, '032': 0xffffffe0}
@@ -562,6 +651,27 @@ def mulconv_candidate(rel):
     return AUDIO and rel.lower().endswith('.mul')
 
 
+def music_file(rel):
+    """a track's control file (.mus) or its test samples (.sam)"""
+    return rel.lower().startswith('music/') and rel.lower().endswith(('.mus', '.sam'))
+
+
+def base_track(ext, dirs):
+    """the base game track's .mus / .sam in the player's PC archive: {archive, name, spec, md5}"""
+    import mus_convert as MU
+    q = dict(archive='bigfile.000', name=MU.pc_name(ext), spec=0xffffffff); b = entry_bytes(q, dirs)
+    if b is None: raise RuntimeError('%s is not in %s' % (q['name'], q['archive']))
+    return dict(q, md5=hashlib.md5(b).hexdigest())
+
+
+def musconv_entry(rel, dirs):
+    """'musconv' of a .mus: the Xbox stream of the same track (chosen like the audio of its .mul) and the PC base track"""
+    rec = audio_fill().xbox_mul_record(arcs(dirs), rel[:-4] + '.mul')
+    if rec is None: raise RuntimeError('%s: no Xbox stream of this track' % rel)
+    q = dict(zip(('archive', 'name', 'spec'), rec))
+    return dict(mul=dict(q, md5=hashlib.md5(entry_bytes(q, dirs)).hexdigest()), pc=base_track('mus', dirs))
+
+
 def audio_entry(e, r, tb, new, sb, dirs):
     """issue #106 step 2: the audio of this file muted in the patch target, rebuilt by the installer. Returns the new
     patch target (new unchanged when the file has no audio the installer can rebuild)."""
@@ -601,6 +711,8 @@ def work(job):
         os.makedirs(os.path.join(OUT, 'authored'), exist_ok=True); open(os.path.join(OUT, pf), 'wb').write(tb)
         return e
     sb = entry_bytes(r['source'], dirs); e['source'] = dict(r['source'], md5=hashlib.md5(sb).hexdigest())
+    music = MUSCONV and music_file(rel) and r['source']['kind'] == 'xbox'
+    if music and rel.lower().endswith('.sam') and not r.get('pc_also'): r = dict(r, pc_also=base_track('sam', dirs))   # the same file on the PC
     pb = entry_bytes(r.get('pc_also'), dirs)
     if pb is not None: e['pc_also'] = dict(r['pc_also'], md5=hashlib.md5(pb).hexdigest()); e['aux'].append('pc')
     if r['source']['kind'] == 'xbox' and tb[:4] == b'!WAR' and sb[:4] == b'!WAR':
@@ -644,8 +756,10 @@ def work(job):
             if r['source']['kind'] == 'xbox':
                 e['aux'].insert(0, 'tex')
                 xparts = I.drm_parts(I.cdrm_decode(sb, 'be'), 'be')[1]
-                if CONV and any(t in I.CONV_TYPES for t, *_ in xparts): e['aux'].append('conv')
-                if SWAP and any(t not in I.SWAP_SKIP and d for t, i, rl, d in xparts): e['aux'] += ['swap', 'swaptyp' if SWAPTYP else 'swapmix']
+                if CONV and any(t in I.CONV_TYPES for t, *_ in xparts): e['aux'].append('conv'); e['conv'] = dict(formats=formats_md5())
+                if SWAP and any(t not in I.SWAP_SKIP and d for t, i, rl, d in xparts):
+                    e['aux'] += ['fieldtyp'] if LAYOUT else ['swap', 'fieldtyp' if FIELDTYP else 'swaptyp' if SWAPTYP else 'swapmix']
+                if ORDERS and 'fieldtyp' in e['aux']: e['fieldtyp'] = dict(orders=orders_md5())
             elif SWAP and 'TitleUpdate.000' in arcs(dirs) and 'pc-w' in r['source']['name']:
                 q = xdrm_plan(r['source']['name'].replace('pc-w', 'xenon-w'), dirs)   # a PC DRM the title update also has
                 if q: e['aux'].append('xdrm'); e['xdrm'] = q
@@ -655,17 +769,18 @@ def work(job):
         if rec:
             xd = arcs(dirs)[rec[0]].read(rec[1], rec[2]); e['aux'].append('mulconv')
             e['mulconv'] = dict(archive=rec[0], name=rec[1], spec=rec[2], md5=hashlib.md5(xd).hexdigest())
-    xb = None
+    if music and rel.lower().endswith('.mus'): e['aux'].append('musconv'); e['musconv'] = musconv_entry(rel, dirs)
+    xb = None; named = I.Pieces(pb)                            # named.copies: the PC sections at hand one by one
     have = set()
     if e['mode'] == 'cdrm':
         have = PCC.parts_md5s(I.cdrm_decode(sb, 'be' if r['source']['kind'] == 'xbox' else 'le'),
                               'be' if r['source']['kind'] == 'xbox' else 'le')
         if pb is not None: have |= PCC.parts_md5s(I.cdrm_decode(pb, 'le'), 'le')
         if 'tex' in e['aux']: have |= tex_md5s(I.cdrm_decode(sb, 'be'))
-        if 'conv' in e['aux']: have |= conv_md5s(I.cdrm_decode(sb, 'be'))
+        if 'conv' in e['aux']: have |= conv_md5s(e, I.cdrm_decode(sb, 'be'), dirs)
     if e['mode'] == 'cdrm' and r['source']['kind'] == 'xbox':
         idx = pc_index(pcidx) if pcidx else None; xraw = I.cdrm_decode(sb, 'be')
-        if SWAP and r['source'].get('archive') in DTPMASK_ARCHIVES:
+        if SWAP and DTPMASK and not ORDERS and r['source'].get('archive') in DTPMASK_ARCHIVES:
             q = dtpmask_plan(new, xraw)
             if q: e['aux'].append('dtpmask'); e['dtpmask'] = q
         if XTEX:
@@ -698,12 +813,17 @@ def work(job):
                       [PCC.locate(arcs(dirs), *x) for x in sorted(extra or (), key=lambda x: (x[0], x[1], x[2]))])
         if ps:
             e['aux'].append('pcsec'); e['pcsec'] = ps
-            xb, why = I.pc_sections(e, arcs(dirs))               # the installer's own reader
+            xb, why = I.pc_sections(e, arcs(dirs), named)        # the installer's own reader
             if xb is None: raise RuntimeError('%s: %s' % (rel, why))
+    if LAYOUT and 'fieldtyp' in e['aux']:                      # the whole finished DRM as far as it can be computed
+        e['aux'].append('layout'); e['layout'] = {**(dict(numbers=numbers_md5()) if NUMBERS else {}), **(dict(fixes=fixes_md5()) if FIXES else {})}
     def make(e):
-        cb, why = I.conversions(e, arcs(dirs), sb)            # the installer's own conversions (menu images, sections)
+        pieces = I.Pieces(); pieces.copies = named.copies
+        cb, why = I.conversions(e, arcs(dirs), sb, pieces=pieces)      # the installer's own conversions (menu images, sections)
         if cb is None: raise RuntimeError('%s: %s' % (rel, why))
-        old = I.build_old(e, sb, pb, xb, cb)
+        if 'layout' in e['aux'] and 'take' not in e['layout']:
+            raw = I.cdrm_decode(sb, 'be'); I.tex_aux(raw, pieces); e['layout']['take'] = layout_plan(e, raw, new, pieces)
+        old = I.build_old(e, sb, pb, xb, cb, pieces=pieces)
         d, mv = BR.refine(old, new, bsdiff4.diff(old, new))   # literal stretches the source holds -> copies (gate of #106)
         return old, d, mv, len(BR.parse(d)[2])
     old, d, mv, lit = make(e)
@@ -722,7 +842,8 @@ def work(job):
     if 'audio' in e['aux']:                                   # the patch gives the muted file; the installer adds the audio
         st = 'exact' if hashlib.md5(bsdiff4.patch(old, d)).hexdigest() == e['audio']['muted_md5'] else 'muted MD5 mismatch'
     else: chk, st = I.finish(e, bsdiff4.patch(old, d))
-    if st != 'exact': raise RuntimeError('%s: verifica patch fallita (%s)' % (rel, st))
+    if st not in ('exact', 'equivalent'):                     # 'equivalent': the content is right, the installer packs it at another level
+        raise RuntimeError('%s: verifica patch fallita (%s)' % (rel, st))
     with open(os.path.join(OUT, pf) + '.tmp', 'wb') as f: f.write(d)
     os.replace(os.path.join(OUT, pf) + '.tmp', os.path.join(OUT, pf))
     return e
@@ -846,6 +967,18 @@ def main():
     ap.add_argument('--no-pcshd', action='store_true', help="no 'pcshd' source (PC pixel shaders like the port's; comparisons only)")
     ap.add_argument('--no-swaptyp', action='store_true', help="'swapmix' instead of 'swaptyp': the byte order of collision meshes guessed as "
                     "before (comparisons, or a kit an older installer reads)")
+    ap.add_argument('--no-fieldtyp', action='store_true', help="'swaptyp' instead of 'fieldtyp': the byte order of scripts, materials, data "
+                    "tables and navigation meshes guessed as before (comparisons, or a kit an older installer reads)")
+    ap.add_argument('--no-orders', action='store_true', help="'fieldtyp' with the rules of tools/field_types.py alone, without the table "
+                    "docs/data/section_orders.json (comparisons only)")
+    ap.add_argument('--no-layout', action='store_true', help="no 'layout' source: section table, relocation tables and order of the DRMs come "
+                    "from the patch as before (comparisons, or a kit an older installer reads)")
+    ap.add_argument('--no-numbers', action='store_true', help="'layout' with the rules of tools/pc_layout.py alone, without the table "
+                    "docs/data/section_numbers.json (comparisons only)")
+    ap.add_argument('--no-fixes', action='store_true', help="'layout' without the table docs/data/section_fixes.json (comparisons only)")
+    ap.add_argument('--no-dtpmask', action='store_true', help="no 'dtpmask' source (the costume packs' data tables word by word; comparisons only)")
+    ap.add_argument('--no-musconv', action='store_true', help="the .mus / .sam of the music from the Xbox bytes and the patch alone "
+                    "(comparisons, or a kit an older installer reads)")
     ap.add_argument('--no-loc', action='store_true', help="no 'loc' / 'xraw' sources (locals.bin from the PC and Xbox text tables, the "
                     "Xbox object / unit lists; comparisons only)")
     ap.add_argument('--extra-parts', help='JSON {rel: [[archive, hash, spec, part, index(, size for part s)], ...]}: PC parts to add '
@@ -861,7 +994,11 @@ def main():
     if a.no_conv: os.environ['TRU_KIT_NO_CONV'] = '1'; globals()['CONV'] = False
     if a.no_audio: os.environ['TRU_KIT_NO_AUDIO'] = '1'; globals()['AUDIO'] = False
     for f, k in ((a.no_swap, 'SWAP'), (a.no_shd, 'SHD'), (a.no_xtex, 'XTEX'), (a.no_loc, 'LOC'), (a.no_pcshd, 'PCSHD'), (a.no_shdr, 'SHDR'),
-                 (a.no_xvs, 'XVS'), (a.no_swaptyp, 'SWAPTYP')):
+                 (a.no_xvs, 'XVS'), (a.no_swaptyp, 'SWAPTYP'), (a.no_swaptyp or a.no_fieldtyp, 'FIELDTYP'), (a.no_dtpmask, 'DTPMASK'),
+                 (a.no_swaptyp or a.no_fieldtyp or a.no_orders, 'ORDERS'), (a.no_musconv, 'MUSCONV'),
+                 (a.no_swaptyp or a.no_fieldtyp or a.no_layout, 'LAYOUT'),
+                 (a.no_swaptyp or a.no_fieldtyp or a.no_layout or a.no_numbers, 'NUMBERS'),
+                 (a.no_swaptyp or a.no_fieldtyp or a.no_layout or a.no_numbers or a.no_fixes, 'FIXES')):
         if f: os.environ['TRU_KIT_NO_' + k] = '1'; globals()[k] = False
     if a.xbox_tu: os.environ['TRU_KIT_XBOX_TU'] = os.path.abspath(a.xbox_tu)   # read by the workers too
     os.environ['TRU_KIT_PC'] = os.path.abspath(a.pc); os.environ['TRU_KIT_DLC'] = os.path.abspath(a.dlc)

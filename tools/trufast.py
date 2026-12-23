@@ -130,12 +130,13 @@ def deflate(b, level):
 
 # ---- selftest --------------------------------------------------------------------------------------------------------
 def _selftest():
-    sys.path[:0] = [HERE, os.path.join(HERE, '..', 'scripts')]
+    sys.path[:0] = [os.path.join(HERE, '..', 'scripts'), HERE]      # scripts/tex_convert.py uses the library, tools/ has a copy without
     global lib
     if lib is None: print('FAIL library not loaded (%s)' % NAME); return False
     ok = []
     def chk(name, cond): ok.append(bool(cond)); print('%-4s %s' % ('ok' if cond else 'FAIL', name))
-    import audio_parse as AP, wave_convert as WC, mul_audio_nch as MN, tex_convert as TC
+    import tex_convert as TC, audio_parse as AP, wave_convert as WC, mul_audio_nch as MN
+    chk('texture code uses the library', getattr(TC, 'TF', None) is sys.modules['trufast'])
     rng = np.random.default_rng(11); keep = lib
     def python(f, *a):                                     # the same call without the library
         global lib

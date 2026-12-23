@@ -420,8 +420,8 @@ def test_exe_by_md5(tmp: Path, c: Checks, blobs: dict[str, bytes], md5s: dict[st
          and (mig['ready'] or 'clang' in mig['reason']), 'migration 49 -> kit 52: 3 steps (%s)' % (
              mig and (mig['ready'] or mig['reason'])))
     mig = S.migration_report(infos, None)
-    c.ok(mig is not None and mig['target_from'] == 'newest chain stage' and mig['steps'][-1:] == ['52 veincam'],
-         'without a kit: target = the newest chain stage')
+    c.ok(mig is not None and mig['target_from'] == 'newest chain stage' and mig['steps'][:3] == ['50 continue', '51 threadcap', '52 veincam']
+         and mig['steps'] == sorted(mig['steps'], key=lambda s: int(s.split()[0])), 'without a kit: target = the newest chain stage')
     mig = S.migration_report([S.ExeInfo('tru.exe', 'c2b13f5faef10b10eae89ae202085c47', 'stage', '52 veincam', 52)],
                              '817b2ddc362bb9adc85177b892589704')
     c.ok(mig is not None and not mig['ready'] and 'no path' in mig['reason'], 'no step back: 52 -> 49 not ready')

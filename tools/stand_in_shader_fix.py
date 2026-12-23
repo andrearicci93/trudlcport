@@ -60,8 +60,9 @@ GROUPS = (
          out='51ea5983dc804aa4ad82afd005562441', what='DLC 1 wall switch'),
     dict(xlib=2216, stand_in=1219, new=3655, move={}, copies={'dlc_caverns.drm': (23253,)},
          out='f07d9a4109874669c2563e63bcc5b05e', what='DLC 1 caverns'),
-    dict(xlib=2195, stand_in=1008, new=3656, move={}, copies={'dlc_caverns_hall.drm': (23171,), WATER: (26586,)},
-         out='cadd5258f432adb3419a94f13c1f78fc', what='water: DLC 1 cavern hall, DLC 2 treasure room'),
+    # not for material 23171 of dlc_caverns_hall: it stands in 11 DRMs and must name the same library in all of them (tools/shared_number_check.py)
+    dict(xlib=2195, stand_in=1008, new=3656, move={}, copies={WATER: (26586,)},
+         out='cadd5258f432adb3419a94f13c1f78fc', what='water: DLC 2 treasure room'),
     dict(xlib=2106, stand_in=1038, new=3657, move={107: 111}, copies={
         GATE + '.drm': (20856, 20857), GATE + '_two.drm': (20856, 20857), 'dlc2_goo_spout.drm': (25264,), 'dlc2_goo_spout_lrg.drm': (25264,),
         'streamgroups/dlc2_hall_goo_machine_goo_machine_end.drm': (25264,)},

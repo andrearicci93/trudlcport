@@ -12,11 +12,13 @@ plus exe chain); it is mandatory and never depends on an extra. An extra is:
 - **removable**: uninstalling it (deleting its files, or a registry value back to the recorded old value) restores
   the core exactly.
 
-Categories (see `AGENTS.md`): `parity` = the Xbox does it and the PC does not, with Xbox evidence (lives on `main`);
+Categories (see `AGENTS.md`): `parity` = the Xbox does it and the PC does not, with Xbox evidence;
 `qol` = only changes how the PC game is operated (e.g. a frame limiter); `cheat` = skips or changes the game's
 progression or rules (unlocks, invulnerability, weapons): never on by default, shown in a group of its own in the
-installer; `enhancement` = anything else the Xbox does not do. `qol`, `cheat` and `enhancement` live on the
-`extras-enhancement` branch, opt-in.
+installer; `enhancement` = anything else the Xbox does not do.
+
+The manifests of **all** categories go to `main` (pull requests: base `main`): the installer lists only the extras of
+its own checkout, so it would not see one on another branch. Being on `main` does not switch an extra on.
 
 ## One source per extra, and credits
 
@@ -61,7 +63,7 @@ This repository still lists every extra, so the player sees all of them in one i
 |---|---|
 | `repo` | GitHub repository URL (`https://github.com/<owner>/<name>`) |
 | `commit` | full 40-character commit the manifest is pinned to (tags can move, commits cannot) |
-| `tag` | optional: the release tag of that commit |
+| `tag` | the release tag of that commit; required together with `asset` (the installer downloads the file from this release) |
 | `path` | folder of the plugin inside the repository |
 | `sites_path` | optional: JSON site list inside the repository (a list of sites, or `{"sites": [...]}`), read at `commit` |
 | `asset` | optional until the author publishes a release: `{name, sha256}` of the release file the installer downloads |
@@ -94,6 +96,42 @@ every extra matches with no overlap. Run it on the core exe (the last exe chain 
 A site list named by `source.sites_path` is read from `build/extras_cache/<id>/<commit>/sites.json`; `--fetch`
 downloads it first from `raw.githubusercontent.com` at the pinned commit (parsed as JSON data only, validated like an
 inline list). Without `--fetch` and without a cached copy the extra fails as `unresolved`.
+
+## Installer
+
+`scripts/install_dlc.py` installs the extras with the core (backend: `scripts/tru_extras.py`; the guided mode
+`--wizard` and the launchers `install.bat` / `install.sh` use the same options, see `docs/INSTALLER.md`).
+
+    python -I scripts/install_dlc.py --list-extras [--game G] [--allow-cheats]   title, description, category, authors,
+                                                                                licence, default, release, gate, installed
+    python -I scripts/install_dlc.py --game G --dlc D --kit K [--extra ID ...] [--no-extra ID ...]
+    python -I scripts/install_dlc.py --game G --extras-only --extra ID | --no-extra ID          on an installed build
+
+- **Which**: the extras with `"default": "on"` (the 60 fps limiter), plus every `--extra <id>`, minus every
+  `--no-extra <id>`; `--no-extras` installs none. Cheats need `--allow-cheats` (and are hidden from the list without
+  it). Two extras that clash (`tools/extras_check.py`) are refused together. The player sees `title` and
+  `description`; the `id` is only for flags and logs.
+- **Where the files come from**: the pinned release file `source.asset` (from `--extras-dir`, the cache
+  `build/extras_cache/<id>/<commit>/`, or downloaded from the author's release at `source.tag`), always checked
+  against its SHA-256; a `.zip` asset provides the `files` by name. An extra with no release yet installs only from a
+  local build in `--extras-dir` (`<dir>/<id>/` or `<dir>/`), recorded as "local build (unpinned)". `--offline` never
+  downloads.
+- **Before anything is written** (also with `--check`): every chosen extra is fetched and checked; a plugin extra must
+  pass the gate against the `tru.exe` this install leaves behind (every site `match`, no core overlap). An extra asked
+  for by name that fails stops the run; a default extra that is not available (no release yet) is skipped with a note.
+- **Plugin extras**: the `files` are copied next to `tru.exe`; a file of the same name already there (e.g. the player's
+  own ini) is kept as `<name>.before_trudlcport_<time>`. `registry` values are written on Windows with their old value
+  recorded; on Linux / Steam Deck (Proton prefix) an extra with registry values is refused for now.
+- **Data extras** (`kind: data`, e.g. the costume packs): the release asset is a small kit (`manifest.json` +
+  `patches/`, kit format 3) rebuilt from the player's files listed in `inputs` (found under `--dlc`), exactly like the
+  core files, into `mods/`; a file the kit writes must be listed in `files`. A pack the player does not have is skipped
+  with its outfits.
+- **Record**: every extra goes into `trudlcport_install.json` under `extras` (version, commit, asset SHA-256, origin,
+  md5 of every file, backups, registry values). `--verify` checks them with the core files; `--restore` takes them out
+  first (files renamed `*.removed_<time>`, backups and registry values put back). A new core install takes the previous
+  install's extras out and installs this run's choice. Nothing is deleted.
+- **Self test**: `python -I scripts/tru_extras.py --selftest` (synthetic manifests, files, exe and a data kit; no game
+  data, no network).
 
 ## Switching installed extras on and off (Windows)
 

@@ -27,11 +27,21 @@ override both.
 
 --baseline DIR: the literal share by DRM section type (the EXTRA runs of a DRM patch mapped onto the parts of the
 decompressed baseline file: header, relocation tables, section data by type), other files by extension; this is how the
-install-time conversions of issue #106 steps 3 and 4 are measured.
+install-time conversions of issue #106 steps 3 and 4 are measured. --sections TSV writes every part with literal bytes.
 
-usage: python -I patch_audit.py KIT_DIR [--top 30] [--json out.json] [--baseline B_DIR] [--pc PC_DIR [--min-run 128] [--find-run 64] [--max-pc-bytes 0]
-       [--jobs N] [--fail-fast]]   --jobs: worker processes over the PC entries; --fail-fast: stop at the first failing stretch
-exit 1 when --pc is given and more than --max-pc-bytes literal bytes equal PC archive content in stretches of --min-run+.
+--allowlist TSV (with --baseline; issue #106 step 7, the literal gate): every literal byte of the kit (DRM parts, other
+files, tru.exe) must be covered by a row of the allowlist (docs/data/kit_literal_allowlist.tsv): columns rel (fnmatch
+pattern on the kit path), part (h header, r relocation table, d section data, f a whole file other than a DRM, or *),
+type (the part type as --baseline prints it: shaderlib, reloc:dtp, .mul, .exe ..., fnmatch), sid (section id or *),
+max_bytes (the most literal bytes the row covers, all its parts together, or *) and the reason. A part is counted on the
+first row that matches it; bytes beyond a row's max_bytes and bytes no row matches are outside the allowlist. Exit 2 when
+more than --literal-limit (default 0) bytes are outside it.
+
+usage: python -I patch_audit.py KIT_DIR [--top 30] [--json out.json] [--baseline B_DIR [--sections TSV] [--allowlist TSV [--literal-limit 0]]]
+       [--pc PC_DIR [--min-run 128] [--find-run 64] [--max-pc-bytes 0] [--jobs N] [--fail-fast]]
+       --jobs: worker processes over the PC entries; --fail-fast: stop at the first failing stretch
+exit 1 when --pc is given and more than --max-pc-bytes literal bytes equal PC archive content in stretches of --min-run+;
+exit 2 when the literal gate (--allowlist) fails.
 """
 import sys, os, json, bz2, struct, argparse, collections, time
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -134,16 +144,16 @@ def _prefilter(np, A, B, g, q, RS, RE, min_run, batch=1 << 16):
 
 def _parts(raw):
     """[(start, end, label, part, section index, part size)] of a decompressed little-endian DRM (parts as scripts/install_dlc.py
-    pc_sections names them: 'h' header, 'r' relocation table, 'd' section data), or [] if it does not parse"""
+    pc_sections names them: 'h' header, 'r' relocation table, 'd' section data; section id last), or [] if it does not parse"""
     try:
         ver, namesz, padsz, u0, u1, n = struct.unpack('<iiiiii', raw[:24]); p = 24; secs = []
         for _ in range(n):
-            size, typ, pad, vid, packed, sid, spec = struct.unpack('<iBBHIII', raw[p:p + 20]); p += 20; secs.append((size, typ, packed >> 8))
-        p += namesz + padsz; out = [(0, p, 'header', 'h', 0, p)]
-        for i, (size, typ, rel) in enumerate(secs):
+            size, typ, pad, vid, packed, sid, spec = struct.unpack('<iBBHIII', raw[p:p + 20]); p += 20; secs.append((size, typ, packed >> 8, sid))
+        p += namesz + padsz; out = [(0, p, 'header', 'h', 0, p, -1)]
+        for i, (size, typ, rel, sid) in enumerate(secs):
             t = TYPES.get(typ, 't%d' % typ)
-            out.append((p, p + rel, 'reloc:' + t, 'r', i, rel)); p += rel
-            out.append((p, p + size, t, 'd', i, size)); p += size
+            out.append((p, p + rel, 'reloc:' + t, 'r', i, rel, sid)); p += rel
+            out.append((p, p + size, t, 'd', i, size, sid)); p += size
         return out
     except Exception:
         return []
@@ -152,27 +162,32 @@ def _parts(raw):
 def _log(*a): print(*a, flush=True)
 
 
-def by_section_type(B, ents, kit):
+def by_section_type(B, ents, kit, detail=None):
     """{label: [output bytes, EXTRA bytes]}: the DRM parts of the baseline files (mode cdrm) by section type, the other
-    files by extension; EXTRA runs counted on the part they fall in"""
+    files by extension; EXTRA runs counted on the part they fall in. detail (a dict): {(rel, part, section index): [label,
+    section id, part size, EXTRA bytes]} for every part with EXTRA bytes (rel, 'f', 0 for a file that is not a DRM)"""
     import bisect
     import install_dlc as I
     out = collections.defaultdict(lambda: [0, 0])
+    if detail is None: detail = {}
     for e in ents:
         p = os.path.join(B, 'mods', e['rel'])
         if not os.path.isfile(p): continue
         runs = parse(os.path.join(kit, e['patch']))['runs']
         parts = _parts(I.cdrm_decode(open(p, 'rb').read(), 'le')) if e.get('mode') == 'cdrm' else []
         if not parts:
-            k = os.path.splitext(e['rel'])[1].lower() or e['rel']
-            out[k][0] += e['size']; out[k][1] += sum(r[2] for r in runs); continue
+            k = os.path.splitext(e['rel'])[1].lower() or e['rel']; x = sum(r[2] for r in runs)
+            out[k][0] += e['size']; out[k][1] += x
+            if x: detail[(e['rel'], 'f', 0)] = [k, -1, e['size'], x]
+            continue
         starts = [q[0] for q in parts]
         for a0, b0, lab, *_ in parts: out[lab][0] += b0 - a0
         for pos, _, n in runs:
             while n > 0:
-                i = max(0, bisect.bisect_right(starts, pos) - 1); a0, b0, lab = parts[i][:3]
+                i = max(0, bisect.bisect_right(starts, pos) - 1); a0, b0, lab, part, si, size, sid = parts[i]
                 k = min(n, b0 - pos) if pos < b0 else n
                 out[lab][1] += k; pos += k; n -= k
+                detail.setdefault((e['rel'], part, si), [lab, sid, size, 0])[3] += k
     return out
 
 
@@ -295,11 +310,40 @@ def _gate_entry(e):
                 a0, ln = gi - bk, bk + fw
                 if ln >= min_run:
                     if cd and secs is None: secs = _parts(d)
-                    pq = qi - bk; st = [x[2:] for x in (secs or []) if x[0] <= pq < x[1]]
+                    pq = qi - bk; st = [x[2:6] for x in (secs or []) if x[0] <= pq < x[1]]
                     matches.append((ri, a0, ln, an, h, spec, pq) + (st[0] if st else ('file', 'f', 0, len(d))))
                     if stop_at and ln >= stop_at: return len(d), matches     # fail-fast
                 i = int(np.searchsorted(g[i:end_i], gi + max(fw, 1))) + i
     return len(d), matches
+
+
+def read_allowlist(path):
+    """rows of the literal allowlist: [dict(rel, part, type, sid, max, reason, line)]"""
+    out = []
+    for n, ln in enumerate(open(path, encoding='utf-8'), 1):
+        if not ln.strip() or ln.startswith('#'): continue
+        c = ln.rstrip('\n').split('\t')
+        if c[0] == 'rel': continue
+        if len(c) < 6 or not c[5].strip(): raise ValueError('%s:%d: 6 columns needed, the last one the reason' % (path, n))
+        out.append(dict(rel=c[0], part=c[1], type=c[2], sid=c[3], max=None if c[4] == '*' else int(c[4]), reason=c[5], line=n, used=0))
+    return out
+
+
+def literal_gate(detail, allow):
+    """detail {(rel, part, index): [type, sid, size, literal bytes]} against the allowlist rows: (bytes outside the
+    allowlist, [(rel, part, index, type, sid, bytes outside)]); the rows get their 'used' byte counts"""
+    import fnmatch
+    out, outside = 0, []
+    for (rel, part, si), (lab, sid, size, x) in sorted(detail.items()):
+        left = x
+        for a in allow:
+            if not (fnmatch.fnmatchcase(rel, a['rel']) and a['part'] in ('*', part) and fnmatch.fnmatchcase(lab, a['type'])
+                    and a['sid'] in ('*', str(sid))): continue
+            k = left if a['max'] is None else max(0, min(left, a['max'] - a['used']))
+            a['used'] += k; left -= k
+            break                                       # the first matching row only
+        if left: out += left; outside.append((rel, part, si, lab, sid, left))
+    return out, outside
 
 
 def literal_union(rows, t):
@@ -328,6 +372,10 @@ def main():
     ap.add_argument('--jobs', default='auto', help='gate worker processes, or auto (parallel.py: CPUs and free RAM; default)')
     ap.add_argument('--fail-fast', action='store_true', help='gate: stop at the first stretch of --min-run+ bytes and exit 1')
     ap.add_argument('--baseline', help='baseline folder (mods/): literal share by DRM section type')
+    ap.add_argument('--sections', help='with --baseline: write every DRM part (or other file) with EXTRA bytes to this TSV '
+                                       '(rel, part h/r/d/f, section index, type, section id, part size, EXTRA bytes)')
+    ap.add_argument('--allowlist', help='with --baseline: the literal gate (issue #106 step 7), e.g. docs/data/kit_literal_allowlist.tsv')
+    ap.add_argument('--literal-limit', type=int, default=0, help='literal gate: most bytes allowed outside the allowlist (default 0)')
     a = ap.parse_args()
     man = json.load(open(os.path.join(a.kit, 'manifest.json')))
     rows = []; by = collections.defaultdict(lambda: [0, 0, 0, 0, 0])
@@ -342,11 +390,14 @@ def main():
         rows.append(dict(rel=e['rel'], new=r['new'], extra=r['extra_bytes'], diff_nonzero=r['diff_nonzero'], patch=r['patch'], pcsec=pcs,
                          extra_pct=100.0 * r['extra_bytes'] / max(1, r['new']), new_pct=100.0 * lit / max(1, r['new'])))
         b = by[ext]; b[0] += r['new']; b[1] += r['extra_bytes']; b[2] += r['diff_nonzero']; b[3] += 1; b[4] += pcs
+    import shader_recipe as SR                             # 'shdr': port instructions the recipes store as they are
+    glue = {e['rel']: SR.glue_bytes(e['shdr']) for e in pent if e.get('shdr')}
     T = sum(r['new'] for r in rows); X = sum(r['extra'] for r in rows); Z = sum(r['diff_nonzero'] for r in rows)
     PCS = sum(r['pcsec'] for r in rows)
     print('kit %s (format %s)  files %d  output bytes %d' % (man.get('build'), man.get('format'), len(rows), T))
     print('  literal share (EXTRA, carried in the patches): %d = %.2f%%' % (X, 100.0 * X / T))
     print('  non-zero DIFF bytes (delta against the source): %d = %.2f%%' % (Z, 100.0 * Z / T))
+    if glue: print('  shader glue stored in the recipes (shdr, counted as literal by the gate): %d bytes in %d files' % (sum(glue.values()), len(glue)))
     print('  PC-copy source (sections read from the user\'s PC archives, referenced only): %d = %.2f%% (%d files)' % (
         PCS, 100.0 * PCS / T, sum(1 for r in rows if r['pcsec'])))
     print('\nby extension: n  MB_output  %extra  %delta  %pc-copy')
@@ -355,13 +406,37 @@ def main():
     print('\nmost literal (extra%):')
     for r in sorted(rows, key=lambda r: -r['extra'])[:a.top]:
         print('  %6.1f%%  %10d  %s' % (r['extra_pct'], r['extra'], r['rel']))
-    out = dict(total=T, extra=X, diff_nonzero=Z, pcsec=PCS, rows=rows)
+    out = dict(total=T, extra=X, diff_nonzero=Z, pcsec=PCS, rows=rows, shader_glue=sum(glue.values()))
     if a.baseline:
-        bt = by_section_type(a.baseline, [e for e in pent if e['rel'] != 'tru.exe'], a.kit)
+        det = {}
+        bt = by_section_type(a.baseline, [e for e in pent if e['rel'] != 'tru.exe'], a.kit, det)
+        if a.sections:
+            with open(a.sections, 'w') as fo:
+                fo.write('rel\tpart\tindex\ttype\tsid\tsize\textra\n')
+                for (rel, part, si), (lab, sid, size, x) in sorted(det.items(), key=lambda kv: -kv[1][3]):
+                    fo.write('%s\t%s\t%d\t%s\t%d\t%d\t%d\n' % (rel, part, si, lab, sid, size, x))
         print('\nby DRM part type (baseline %s): MB_output  MB_extra  %%extra' % os.path.basename(os.path.normpath(a.baseline)))
         for k, (n, x) in sorted(bt.items(), key=lambda kv: -kv[1][1]):
             if x or n > 1e6: print('  %-22s %9.1f %9.1f %6.1f' % (k, n / 1e6, x / 1e6, 100.0 * x / max(1, n)))
         out['by_type'] = {k: v for k, v in bt.items()}
+        for r in rows:                                     # the exe patch (port code) is a part of its own
+            if r['rel'] == 'tru.exe' and r['extra']: det[('tru.exe', 'f', 0)] = ['.exe', -1, r['new'], r['extra']]
+        for rel, g in glue.items():                        # stored shader glue: a part of its own (part g)
+            if g: det[(rel, 'g', 0)] = ['shaderglue', -1, g, g]
+    lit_fail = False
+    if a.allowlist:
+        if not a.baseline: sys.exit('--allowlist needs --baseline')
+        allow = read_allowlist(a.allowlist); n_out, outside = literal_gate(det, allow)
+        print('\nliteral gate (issue #106 step 7), allowlist %s:' % a.allowlist)
+        for r in allow:
+            print('  line %3d  %10d / %-10s  %s %s %s %s  %s' % (r['line'], r['used'], '*' if r['max'] is None else r['max'], r['rel'],
+                                                               r['part'], r['type'], r['sid'], r['reason'][:70]))
+        for rel, part, si, lab, sid, x in sorted(outside, key=lambda t: -t[5])[:a.top]:
+            print('  outside: %10d  %s %s%d %s id %d' % (x, rel, part, si, lab, sid))
+        lit_fail = n_out > a.literal_limit
+        print('literal gate: %d literal bytes outside the allowlist in %d parts: %s (limit %d bytes)' % (
+            n_out, len(outside), 'FAIL' if lit_fail else 'PASS', a.literal_limit))
+        out.update(literal_outside=n_out, literal_allow=[{k: v for k, v in r.items()} for r in allow])
     fail = False
     if a.pc:
         if a.find_run > a.min_run: sys.exit('--find-run must not exceed --min-run')
@@ -391,7 +466,7 @@ def main():
     import parallel
     print('peak RSS of this process: %s MB' % ('%.0f' % parallel.peak_mb() if parallel.peak_mb() else '?'))
     if a.json: json.dump(out, open(a.json, 'w'), indent=1)
-    sys.exit(1 if fail else 0)
+    sys.exit(1 if fail else 2 if lit_fail else 0)
 
 
 if __name__ == '__main__':

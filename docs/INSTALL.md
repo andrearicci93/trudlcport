@@ -22,9 +22,10 @@ Time: about 15 minutes, plus 5-20 minutes per credits movie. Disk: about 4 GB fr
 | 2 | [**Steamless**](https://github.com/atom0s/Steamless/releases) (tested: the March 2024 release, v3.1.0.x, default options) | GitHub | Steam only: run it once on your `tru.exe`. It writes `tru.exe.unpacked.exe` (MD5 `56d1ce2dffa62f16354063da2df44d5a`). GOG: not needed |
 | 3 | **Beneath the Ashes**: `pack10.000` (+ `credits_DLC1.wmv`) | your Xbox 360 content folder `Content/<profile>/534307EC/00000002/9CA70CF0EDA43654D158C2E37470D301DFA850E753/` | checked by the installer |
 | 4 | **Lara's Shadow**: `pack11.000` (+ `credits_DLC2.wmv`) | same, folder `600A12643FCDAC84003E6E0DBD0A1A8F7DAE9DD153/` | required. Use `--dlc1-only` (untested) if you do not have it |
+| 4b | *Optional*: `pack1.000` / `pack2.000` (same content folder, `E5AFB2B959A72C52120D73678AED11BD8752686753/`, `9FDDD06617D1016DE468ACF53AC663E8BA2AD41853/`) and the Xbox title update archive `TitleUpdate.000` (`--xbox-tu`, if it is not under `--dlc`) | your Xbox 360 files | not needed. With them two small parts are the Xbox bytes; without them the installer uses the port's own version: text 5211 stays as in pack11 (no DLC script shows it) and the DLC 1 adrenaline-bridge rumble uses the base game's bridge-collapse rumble |
 | 5 | **ModLoader** (`ModLoader.asi` + its `binkw32.dll` proxy) | <https://github.com/TombRaiderModding/ModLoader/releases> | makes the game read the `mods` folder |
 | 6 | **Python 3.9+** with `bsdiff4` and `numpy` | <https://www.python.org/>, then `python -m pip install bsdiff4 numpy` | `python --version` |
-| 7 | *(credits, Windows only)* **ffmpeg** and **RAD Video Tools** | <https://www.gyan.dev/ffmpeg/builds/>, <https://www.radgametools.com/bnkdown.htm> | needed to finish each DLC (see step 4) |
+| 7 | **ffmpeg** (with the XMA decoder; the gyan.dev and BtbN builds have it) and, for the credits (Windows only), **RAD Video Tools** | <https://www.gyan.dev/ffmpeg/builds/>, <https://www.radgametools.com/bnkdown.htm> | converter kits: the DLC audio is decoded from your Xbox files and encoded on your PC (`--ffmpeg` if it is not on PATH); the credits are needed to finish each DLC (see step 4) |
 | 8 | The **kit**: `trudlcport-kit-B289.zip`, `install_dlc.py`, `tex_convert.py`, `credits_convert.py` | this repository's **Releases** page | the kit's MD5 is in the release notes |
 
 Other versions of the game (retail DVD, other exe) are **not supported**. The installer refuses them instead of producing a broken build.
@@ -63,7 +64,7 @@ What the installer writes (nothing is deleted):
 | `trudlcport_install.json` | install record: MD5 of every installed file and the backup names | — |
 
 - `--no-exe` keeps your exe. DLC2 will not work properly without the patched one.
-- If a file is reported as *content-identical but recompressed by a different zlib build*, that is fine. Its decompressed content matches the author's byte for byte.
+- If files are reported as *content-identical, only packed differently*, that is fine. The installer packs faster than the author did; the decompressed content matches the author's byte for byte.
 
 ### Updating from B270
 
@@ -104,6 +105,8 @@ Start the game from Steam: main menu → **Downloadable Content** → **Beneath 
 | Black screen after a final cutscene | credits movie missing: `--credits` |
 | Game crashes immediately at start, sometimes | known FMOD (audio) start-up failure. Start it again |
 | The DLC entry is missing from the menu | ModLoader is not installed |
+| The DLC no longer loads after moving the game to another Steam library or after "Verify integrity of game files" | Steam put back its own `tru.exe` and `binkw32.dll` (measured for the move; very likely the same for the verify). Run the installer again (`--reinstall`); `mods\` stays |
+| Linux / Steam Deck: after moving the game to another Steam library the DirectX setup appears, the saves are gone and the language is English | Steam started the game with a new, empty Proton prefix (measured; the installer's check finds both prefixes and names them). Click the DirectX setup through (accept the licence, Next, Finish: Steam's own step, the installer cannot do it). Saves and settings are still in the moved prefix (`steamapps/compatdata/8140` next to the game): with the game closed, copy `pfx/drive_c/users/steamuser/Documents/Eidos/Tomb Raider - Underworld` into the new prefix, then set the language again |
 | "A problem has occurred with your display driver" | see [TROUBLESHOOTING.md](TROUBLESHOOTING.md): native test v3, DXVK |
 
 ## Using a coding agent

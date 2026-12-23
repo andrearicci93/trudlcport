@@ -1,0 +1,193 @@
+{
+ "id": "aspect",
+ "name": "TruAspect",
+ "title": "Ultrawide support",
+ "description": "Adds optional ultrawide aspect choices and adjusts UI, PDA, zoom and supported FMVs for wide displays. Off by default.",
+ "version": "1.0 (TruAspect v25; no game art)",
+ "category": "enhancement",
+ "authors": [
+  {
+   "name": "Sevastopol2269",
+   "github": "Sevastopol2269",
+   "role": "plugin and findings"
+  }
+ ],
+ "license": "MIT",
+ "source": {
+  "repo": "https://github.com/Sevastopol2269/trudefinitiveedition",
+  "commit": "082dff8e64b43fb921dde5a32c88029339a896d6",
+  "sites_path": "plugins/TruAspect/sites.json",
+  "path": "plugins/TruAspect",
+  "asset": {"name": "TruAspect-082dff8e-msvc.zip", "sha256": "8c01e3abb86feda5945af9d444cc09caf8832e0efcd63c8dcf8d1ce4de3ae582"},
+  "note": "v25 no-game-art source; side-only strips, recipe, composer, and version-matched patch-site list are in the pinned commit. The 96-sample PDA signature is embedded in TruAspect.cpp."
+ },
+ "compose": {
+  "recipe": "recipe.json",
+  "stock": {
+   "pda": {
+    "file": "pc-w\\image\\pda_bg_1280.raw",
+    "format": "bgra",
+    "header": 128,
+    "size": [
+     1280,
+     720
+    ],
+    "md5": "18126f5fc3922d8e3304161d3ae5a7c7"
+   },
+   "lens": {
+    "file": "pc-w\\g_binoculars.drm",
+    "format": "texture",
+    "id": 649,
+    "size": [
+     1024,
+     512
+    ],
+    "md5": "6841ecaa2ffe4e9fafe46e2c549522a9"
+   }
+  },
+  "pictures": [
+   {
+    "out": "TruAspect/PDA/pda_21x9.png",
+    "strips": "pda_21x9_strips.png",
+    "recipe": "pda_21x9",
+    "stock": "pda"
+   },
+   {
+    "out": "TruAspect/Zoom/zoom_21x9.png",
+    "strips": "zoom_21x9_strips.png",
+    "recipe": "zoom_21x9",
+    "stock": "lens"
+   },
+   {
+    "out": "TruAspect/Zoom/zoom_32x9.png",
+    "strips": "zoom_32x9_strips.png",
+    "recipe": "zoom_32x9",
+    "stock": "lens"
+   }
+  ]
+ },
+ "exe": "steamless-56d1ce2d (written against GOG 1.1, which normalises to it)",
+ "tested": [
+  {
+   "build": "gog",
+   "core": "base game, GOG 1.1 tru.exe (no port core; D-4 tests)",
+   "level": "in game",
+   "note": "owner (Sevastopol2269): PDA and zoom overlay both worked on a fresh GOG 1.1 launch with pda_stock_1280x720.png removed. Nothing else was re-tested; Steam and other features are not verified"
+  }
+ ],
+ "files": [
+  "TruAspect.asi",
+  "TruAspect.ini"
+ ],
+ "files_note": "No game art is shipped. The pinned source contains side-only PDA/zoom strips, recipe, composer and site list only; the player's own textures are used to compose final PNGs locally.",
+ "registry": [],
+ "registry_note": "the plugin sets no registry value itself; picking 21:9 / 32:9 makes the game store AspectRatio = 23703 / 35556, which stays after the plugin is removed",
+ "profile": "TruAspect.ini enables FMV crop, cutscene aspect handling, PDA and zoom replacement, reticle/menu/cursor fixes, and legal-screen fit. AspectMenu.SortAscending and RememberUltrawide default to 1 in source. Debug logging/dumps default to 0.",
+ "bss": [
+  {
+   "va": "0xa039b4",
+   "len": 4,
+   "writes": true,
+   "when": "UltrawideCrop=1",
+   "what": "display aspect float (movie path): saved at clip start, set to the configured ratio each movie draw; no file bytes (uninitialised .data), gate cannot compare"
+  },
+  {
+   "va": "0xa039c4",
+   "len": 4,
+   "writes": true,
+   "when": "UltrawideCrop=1",
+   "what": "movie aspect float: saved at clip start, set to configured ratio (64:27 bits at >=3.0) or restored; no file bytes"
+  },
+  {
+   "va": "0xedea18",
+   "len": 4,
+   "writes": true,
+   "when": "SortAscending=1 (write); always (read)",
+   "what": "aspect choice index 0..4: written by AspectCycleNext/Previous (the stock routines write it too), read by AspectChoiceLabel"
+  },
+  {
+   "va": "0xad75e4",
+   "len": 4,
+   "writes": false,
+   "when": "always",
+   "what": "PCDeviceManager pointer (graphics config); base of the runtime reads/writes below"
+  },
+  {
+   "va": "0xe80534",
+   "len": 4,
+   "writes": false,
+   "when": "PerFrameFovMonitor=1",
+   "what": "current camera pointer; compared with 0xe80de0 (cutscene camera) and [0xe81070] (gameplay camera)"
+  },
+  {
+   "va": "0xe81070",
+   "len": 4,
+   "writes": false,
+   "when": "PerFrameFovMonitor=1",
+   "what": "gameplay camera (camera manager + 0xb80)"
+  }
+ ],
+ "runtime": [
+  {
+   "base": "[0xad75e4]",
+   "offset": "0x170",
+   "what": "configured AspectRatio (int, 1/10000): READ only, by every feature to decide 4:3..32:9",
+   "when": "always"
+  },
+  {
+   "base": "UIRenderImage object (this of 0x5a6f90, vtable 0x852e1c, name at +0x390 'loading_bg_*')",
+   "offset": "0xe4",
+   "what": "float = 1.5 every 16 ms (crop) when ratio >= 30000",
+   "when": "always"
+  },
+  {
+   "base": "UIRenderImage object, name 'outfit_*' / 'dlc_outfit_*'",
+   "offset": "0xe0",
+   "what": "float = 0.16 * (16:9)/aspect every 16 ms (0.16 on non-wide ratios)",
+   "when": "always"
+  },
+  {
+   "base": "UIRenderImage object, name 'legal_*'",
+   "offset": "0xe0",
+   "what": "float = (16:9)/aspect on wider ratios, else 1.0, every 16 ms",
+   "when": "LegalScreen.Fix=1"
+  },
+  {
+   "base": "UIRenderImage object, name 'pda_bg_1280'",
+   "offset": "0xe0",
+   "what": "float = (16:9)/aspect, or 23703/ratio / 1.0 with the external art, every 16 ms",
+   "when": "always"
+  },
+  {
+   "base": "movie quad (ecx at 0x4a128d, argument of 0x5bfc00)",
+   "offset": "0x14, 0x34, 0x54, 0x74",
+   "what": "vertex V floats: 0.125/0.875 on ultrawide, 0/1 otherwise, for prevontr/medsea_loop/intro/explode only",
+   "when": "UltrawideCrop=1"
+  },
+  {
+   "base": "stack arguments of 0x502820 (entry esp)",
+   "offset": "0x8",
+   "what": "vertex source pointer replaced by a plugin buffer with X scaled (reticle quad, pause/sub-menu dim quads, debug quad-patch rules)",
+   "when": "Reticle.Fix=1 or MenuDim.Fix=1 or LogTextures=1"
+  },
+  {
+   "base": "IDirect3DTexture9 1280x720 found by content match while the PDA is open",
+   "offset": "level 0 pixels",
+   "what": "LockRect + overwrite with a locally reconstructed external PNG, stock copy restored on non-ultrawide ratios; PDA recognition uses 96 embedded BGR samples and does not read pda_stock_1280x720.png",
+   "when": "PdaBackground.Enable=1 and both PNGs present"
+  },
+  {
+   "base": "D3D9 device vtable of [[0xad75e4]+0x20] and [[[0xad75e4]+0x284]+0xc]",
+   "offset": "0x144..0x150 (slots 81-84)",
+   "what": "DrawPrimitive / DrawIndexedPrimitive / DrawPrimitiveUP / DrawIndexedPrimitiveUP -> debug counters (vtable lives in d3d9.dll, not tru.exe)",
+   "when": "LogTextures=1"
+  },
+  {
+   "base": "D3D9 device vtable of [[0xad75e4]+0x20]",
+   "offset": "0x104 (slot 65, SetTexture)",
+   "what": "dead code: PdaHookThread is never started in this source",
+   "when": "never"
+  }
+ ],
+ "coexistence": "Offline, stage 52 core exe (c2b13f5f): extras_check.py --fetch matches all 17 sites, no overlap with a core patch, and no clash with TruDoF, TruFlashShadow, TruMotionBlur, TruPhotoMode, TruShadowHD, TruSkipIntro, TruAchievements or TruXboxGamma. Not run in game. Known interactions from #115: v24g hooked 0x5cb0a8 and 0x4a12b0; v25 does not use those sites, and TruQoL 0.1.1 avoids both conflicts."
+}

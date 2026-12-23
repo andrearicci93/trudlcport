@@ -207,11 +207,11 @@ def case_fallback():
                 env['TRU_NO_NATIVE'] = '1'
             else:
                 folder = os.path.join(tmp, case.replace(' ', '_'))
-                os.makedirs(folder)
+                os.makedirs(os.path.join(folder, 'native'))
                 for path in glob.glob(os.path.join(TOOLS, '*.py')):
                     shutil.copy(path, folder)
                 if case != 'no library':
-                    with open(os.path.join(folder, TF.NAME), 'wb') as f:
+                    with open(os.path.join(folder, 'native', TF.NAME), 'wb') as f:
                         f.write(b'this is no library')
             r = subprocess.run([sys.executable, '-I', script, folder], env=env, capture_output=True, text=True, timeout=120)
             check(r.stdout.split() == ['none', want], 'fallback, %s: numpy, the same bytes%s' % (

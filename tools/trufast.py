@@ -4,7 +4,8 @@
 lib is None when the library is missing, does not load (other CPU / system) or has another ABI, or when TRU_NO_NATIVE=1:
 every caller then runs its own Python / numpy code. The kernels give the same bytes as that code (--selftest compares them
 on synthetic data, no game data); only deflate() differs: the same content in other zlib bytes (libdeflate).
-Library: tools/native/trufast.dll (build.cmd) or trufast.so / .dylib (build.sh), looked for next to this file and in native/.
+Library: tools/native/trufast.dll (build.cmd) or trufast.so / .dylib (build.sh), looked for in native/, on Windows also next to
+this file. Not there on Linux: 'import trufast' would take a trufast.so in the same folder for the module itself and fail.
 
 usage: python -I tools/trufast.py --selftest      exit 1 when the library is missing or a kernel differs
 """
@@ -26,7 +27,7 @@ SIG = dict(tf_abi=(I32,), tf_init=(None,), tf_avx2=(I32, I32), tf_decode_game=(N
 
 def _load():
     if os.environ.get('TRU_NO_NATIVE') == '1': return None
-    for p in (os.path.join(HERE, NAME), os.path.join(HERE, 'native', NAME)):
+    for p in ([os.path.join(HERE, NAME)] if os.name == 'nt' else []) + [os.path.join(HERE, 'native', NAME)]:
         if not os.path.isfile(p): continue
         try:
             L = C.CDLL(p)

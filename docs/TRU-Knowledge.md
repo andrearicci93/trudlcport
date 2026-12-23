@@ -26,6 +26,7 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Textures of a neighbour area | Textures are requested for the area Lara stands in as the main area. Moved into a neighbour without crossing its door, that area stays dark | in game | ENGINE 4.4 |
 | View distance | How far the camera sees is a value of each area (fog end); beyond it the picture shows the fog colour, black for example in the DLC 1 start area | offline | ENGINE 4.5 |
 | Out of memory in DLC 2 | The game keeps one fixed memory block of 256 MB. Two DLC 2 crashes "Out of memory" came after many area changes, when an 18 MB terrain block of the machine room or goo room no longer found a free piece large enough; a third one showed the largest free piece shrink from 88 to 16 MB on the way there. Exe stage 53 lets the block grow to 512 MB | in game (the crash); the fix offline | ENGINE 4.5, EXE_PATCHES ours.heap512 |
+| Loading a save of the other DLC from the game | The game has room for 3000 animations. Lara needs 1744 and the DLC 2 player 1361; when a DLC 2 save is loaded while DLC 1 is played, both are loaded at once and the game crashes. Exe stage 54 makes room for 6000 | in game (the crash); the fix offline | ENGINE 4.5, EXE_PATCHES ours.animcap |
 
 ## Puzzle machines
 

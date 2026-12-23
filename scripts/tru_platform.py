@@ -95,7 +95,7 @@ WINE_UNIX_DRIVE = 'Z'                                       # every Wine prefix 
 
 REG_TYPE_NAMES = {1: 'REG_SZ', 2: 'REG_EXPAND_SZ', 3: 'REG_BINARY', 4: 'REG_DWORD', 7: 'REG_MULTI_SZ', 11: 'REG_QWORD'}
 
-# Build time (SPD2, docs/Befund-SPD2-1219.md, measured 19./20.12.2026 on an Intel i9-9980XE = core_speed 1.0):
+# Build time (measured 19./20.12.2026 on an Intel i9-9980XE = core_speed 1.0):
 #   process seconds of the whole install (574 files + 80 language files, 1 process, 1 thread): KS #140 ~21 300,
 #   FX #158 ~8 900 (section 2 "neue Summen", scaled from isolated probes);
 #   speed-up of N processes = the "split" bundle of the 5 slowest audio files (section 3) at N physical cores. The 32

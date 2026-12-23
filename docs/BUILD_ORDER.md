@@ -95,7 +95,8 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 34 | B321_nodoppel | B320 | 1 | `REMOVE dlc_doppel_costume_a.drm`: the clone of the DLC 2 player leaves the tree, so the loading screen no longer offers it as an outfit (no Xbox package has the DRM; D.doppelcostume) |
 | 35 | B322_pointer | B321 | 1 | `tools/script_mark_call.py fix`: generalbank script 6 shows the mouse pointer when the outfit menu opens and hides it at the fade-out again, as the PC script did before B320 (two calls in place of two pairs of line markers; D.pointer) |
 | 36 | B325_recordwords | B322 | 24 | `tools/record_words_fix.py fix`: 432 words of known record kinds the other tools do not reach (54 sound numbers in DLC 2 rooms and treadmill blocks, unit lists, camera shake curves, intros, thrall records; table 25114 in 5 character files) (D.recwords) |
-| 37 | B326_matlanes | B325 | 3 | `tools/material_lane_fix.py fix`: 32 material values of `dlc1_uo_sluice_gate` 21084 / 23198 and `dlc1_health_pack` 21016 in the right lanes (D.matlanes); `tools/stand_in_shader_fix.py fix`: `dlc_costume_j` 24275 with its translated Xbox pixel shader 2097 -> 3659 (D.standin) |
+| 37 | B327_texnumbers | B325 | 6 | `tools/texture_number_fix.py fix`: textures 7915 -> 259 and 7916 -> 2224 with the PC game's content, in 6 DRMs; `co_dlc_lara_f` and `lara_doppelganger` hold the texture their material names (D.texnumbers) |
+| 38 | B326_matlanes | B327 | 3 | `tools/material_lane_fix.py fix`: 32 material values of `dlc1_uo_sluice_gate` 21084 / 23198 and `dlc1_health_pack` 21016 in the right lanes (D.matlanes); `tools/stand_in_shader_fix.py fix`: `dlc_costume_j` 24275 with its translated Xbox pixel shader 2097 -> 3659 (D.standin) |
 <!-- end of the generated chain table -->
 
 The table is generated from the step files: `python -I tools/build_chain.py list --write-doc` writes it, `list

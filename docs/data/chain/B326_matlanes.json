@@ -1,5 +1,5 @@
 {
-  "parent": "B325_recordwords",
+  "parent": "B327_texnumbers",
   "files": 3,
   "what": "material values measured into the right lanes (sluice gate 21084 / 23198, health pack 21016); outfit J material 24275 drawn with the translated Xbox shader instead of a stand-in",
   "run": [

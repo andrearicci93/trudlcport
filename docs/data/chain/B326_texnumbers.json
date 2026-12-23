@@ -1,0 +1,10 @@
+{
+  "parent": "B322_pointer",
+  "files": 6,
+  "what": "two DLC textures that are a base-game texture (PC 259 and 2224) get the PC game's number: co_dlc_lara_f and lara_doppelganger no longer borrow them from another DRM",
+  "run": [
+    ["tools/texture_number_fix.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/texture_number_fix.py fix`: textures 7915 -> 259 and 7916 -> 2224 with the PC game's content, in 6 DRMs; `co_dlc_lara_f` and `lara_doppelganger` hold the texture their material names (D.texnumbers)",
+  "comment": "counted on the B289 release files + the steps B290 - B321 that need no generalbank"
+}

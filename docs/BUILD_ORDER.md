@@ -94,6 +94,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 33 | B320_loadscreen | B319 | 5 (new) | `tools/generalbank_s6_port.py --rows 5` (pinned Symbol map `docs/data/symbol_base_gpda.json` + twins, and `docs/data/generalbank_s6_symbols.json`): TU generalbank script 6 converted and ported into the tree's generalbank (8:6 replaced, 8:20082 added; 5 checked words, start-list count 193), `tools/script_count_gate.py` against the TU, `tools/loadscreen_images.py`: `image/loading_bg_dlc1.raw` / `_dlc2.raw` from pack11 + `_004` copies (D.loadscreen) |
 | 34 | B321_nodoppel | B320 | 1 | `REMOVE dlc_doppel_costume_a.drm`: the clone of the DLC 2 player leaves the tree, so the loading screen no longer offers it as an outfit (no Xbox package has the DRM; D.doppelcostume) |
 | 35 | B322_pointer | B321 | 1 | `tools/script_mark_call.py fix`: generalbank script 6 shows the mouse pointer when the outfit menu opens and hides it at the fade-out again, as the PC script did before B320 (two calls in place of two pairs of line markers; D.pointer) |
+| 36 | B326_texnumbers | B322 | 6 | `tools/texture_number_fix.py fix`: textures 7915 -> 259 and 7916 -> 2224 with the PC game's content, in 6 DRMs; `co_dlc_lara_f` and `lara_doppelganger` hold the texture their material names (D.texnumbers) |
 <!-- end of the generated chain table -->
 
 The table is generated from the step files: `python -I tools/build_chain.py list --write-doc` writes it, `list

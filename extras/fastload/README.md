@@ -45,6 +45,11 @@ warm-up cost is a property of the driver, so the factor will differ elsewhere. T
 also without the plugin: 5 of 25 and 1 of 14 starts without it, 1 of 25 and 1 of 14 with it in the same two series, 11 of 41
 in the last series with it (0 of 5 without). The cause is not known. `run_bench.py` starts the copy again and says so.
 
+**With other plugins:** TruMotionBlur compares the code of one draw call this plugin used to change; since then that draw is
+noted at the call before it. Checked in the isolated copy (`dlc_dungeon`, `dlc2_goo_room`, 1.26 and 1.16 s): TruFastLoad,
+TruMotionBlur, TruDoF, TruShadowHD and TruFlashParity all report themselves active in one run. The times in the tables
+are from before that change.
+
 ## Why the game loads slowly
 
 **1. Shader warm-up.** For every pixel shader of a level the game draws one tiny triangle per combination of its boolean

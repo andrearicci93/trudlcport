@@ -290,12 +290,15 @@
    "what": "scene draw: mov reg,[reg+0x144] (DrawPrimitive) -> call to a stub that notes the shader and its combination, runs the same instruction and returns"
   },
   {
-   "va": "0x50efed",
-   "len": 6,
-   "orig": "8b8b48010000",
+   "va": "0x50ef92",
+   "len": 5,
+   "orig": "e869790100",
    "writes": true,
    "when": "Enabled=1, ShaderWarmup=1",
-   "what": "scene draw: mov reg,[reg+0x148] (DrawIndexedPrimitive) -> call to a stub that notes the shader and its combination, runs the same instruction and returns"
+   "what": "scene draw at 0x50eff7, noted at the call before it: call 0x526900 (vertex declaration) -> stub that notes the shader and its combination and goes on to 0x526900. The code of the draw itself stays as it is: TruMotionBlur compares it",
+   "calls": [
+    "0x526900"
+   ]
   },
   {
    "va": "0x50f06e",

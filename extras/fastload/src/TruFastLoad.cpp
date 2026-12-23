@@ -100,10 +100,14 @@ const BYTE kShaderBytes[8] = {0x56, 0x8b, 0xf1, 0x8b, 0x46, 0x14, 0x57, 0x8b};
 const Load kDraws[] = {
     {0x0050375f, {0x8b, 0x88, 0x48, 0x01, 0x00, 0x00}}, {0x00503853, {0x8b, 0x80, 0x48, 0x01, 0x00, 0x00}},
     {0x00503891, {0x8b, 0x8b, 0x44, 0x01, 0x00, 0x00}}, {0x005038e9, {0x8b, 0x8b, 0x44, 0x01, 0x00, 0x00}},
-    {0x0050efed, {0x8b, 0x8b, 0x48, 0x01, 0x00, 0x00}}, {0x0050f06e, {0x8b, 0x8b, 0x48, 0x01, 0x00, 0x00}},
+    {0x0050f06e, {0x8b, 0x8b, 0x48, 0x01, 0x00, 0x00}},
     {0x0050f0c8, {0x8b, 0x83, 0x48, 0x01, 0x00, 0x00}}, {0x00511188, {0x8b, 0x88, 0x48, 0x01, 0x00, 0x00}},
     {0x0051120b, {0x8b, 0x88, 0x48, 0x01, 0x00, 0x00}},
 };
+// The first draw of 0x50ee60 is noted at the call before it (it sets the vertex declaration; the shader and its constants
+// are final by then): TruMotionBlur compares the code from 0x50efb1 up to and including that draw and must find it as is.
+const DWORD kDeclCall = 0x0050ef92, kDecl = 0x00526900;
+const BYTE kDeclCallBytes[] = {0xe8, 0x69, 0x79, 0x01, 0x00};
 const DWORD kDeviceManager = 0x00ad75e4, kRenderer = 0x00a1407c;
 const int kStateCache = 0x284 / 4;                        // device manager -> state cache
 const int kStateShader = 0x20 / 4, kStateBools = 0x4b0 / 4, kStateTable = 0x600;  // in the state cache
@@ -319,6 +323,18 @@ void HookDraw(BYTE *stub, const Load &site) {
     FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(site.va), 6);
 }
 
+// call kDecl -> call to: pushfd; pushad; call NoteDraw; popad; popfd; jmp kDecl
+void HookDecl(BYTE *stub) {
+    const BYTE head[] = {0x9c, 0x60, 0xe8}, tail[] = {0x61, 0x9d, 0xe9};
+    memcpy(stub, head, 3);
+    DWORD to = reinterpret_cast<DWORD>(&NoteDraw) - reinterpret_cast<DWORD>(stub + 7);
+    memcpy(stub + 3, &to, 4);
+    memcpy(stub + 7, tail, 3);
+    to = kDecl - reinterpret_cast<DWORD>(stub + 14);
+    memcpy(stub + 10, &to, 4);
+    Write(kDeclCall + 1, reinterpret_cast<DWORD>(stub) - (kDeclCall + 5));
+}
+
 void Install(HMODULE self) {
     char ini[MAX_PATH];
     DWORD n = GetModuleFileNameA(self, ini, sizeof(ini));
@@ -357,6 +373,7 @@ void Install(HMODULE self) {
         if (!Holds(kWarmCall, kWarmCallBytes, sizeof(kWarmCallBytes)) || !Holds(kWarm, kWarmBytes, sizeof(kWarmBytes)) ||
             !Holds(kVariants, kVariantsBytes, sizeof(kVariantsBytes)) || !Holds(kShader, kShaderBytes, sizeof(kShaderBytes))) return;
         for (const Load &l : kDraws) if (!Holds(l.va, l.bytes, sizeof(l.bytes))) return;
+        if (!Holds(kDeclCall, kDeclCallBytes, sizeof(kDeclCallBytes))) return;
     }
     if (allCores && !Holds(kAffinity, kAffinityBytes, sizeof(kAffinityBytes))) return;
 
@@ -373,6 +390,7 @@ void Install(HMODULE self) {
     if (stubs) {
         ReadUsed();
         for (const Load &l : kDraws) { HookDraw(stubs, l); stubs += 16; }
+        HookDecl(stubs);
         Write(kWarmCall + 1, reinterpret_cast<DWORD>(&Warm) - (kWarmCall + 5));
         Log("on: shaders are prepared for the combinations in use, %d shaders known", g_usedCount);
     }

@@ -1,5 +1,5 @@
 {
-  "parent": "B322_pointer",
+  "parent": "B325_recordwords",
   "files": 6,
   "what": "two DLC textures that are a base-game texture (PC 259 and 2224) get the PC game's number: co_dlc_lara_f and lara_doppelganger no longer borrow them from another DRM",
   "run": [

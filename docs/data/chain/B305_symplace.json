@@ -1,0 +1,9 @@
+{
+  "parent": "B300_jumpflags",
+  "files": 12,
+  "what": "Symbol placeholders 42047 / 42048 in the DLC 1 copies of script 72 -> PC Symbols 2108 / 2109: 24 words",
+  "run": [
+    ["tools/symbol_placeholder_fix.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/symbol_placeholder_fix.py fix`: 24 Symbol words (placeholders 42047 / 42048 -> 2108 / 2109) in the DLC 1 copies of script 72 (D.symplace)"
+}

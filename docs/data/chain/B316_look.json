@@ -1,0 +1,9 @@
+{
+  "parent": "B312_gpda",
+  "files": 6,
+  "what": "full-screen look materials 24958 / 24356 of the DLC 2 doppelganger and thralls translated from the Xbox (PS 3610 / 3611, VS 3612 with the vertex colour, Xbox params) instead of the stand-in 405 (black end scene flashback)",
+  "run": [
+    ["tools/look_material_fix.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/look_material_fix.py fix`: the full-screen look materials 24958 / 24356 of the DLC 2 doppelganger and thralls translated from the Xbox (new PS libraries 3610 / 3611, VS 3612 = 406 + vertex colour, 7 Xbox params of 24958) instead of the stand-in 405 (D.look; the black DLC 2 end scene flashback)"
+}

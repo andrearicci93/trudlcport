@@ -1,0 +1,10 @@
+{
+  "parent": "B291_uitextid",
+  "files": 26,
+  "what": "UI element init words of DLC scripts from the Xbox original: 2387 words, caption screen 26728 timeline flags (black screen)",
+  "run": [
+    ["tools/ui_init_fix.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/ui_init_fix.py fix`: 2387 UI element init words in 31 DLC scripts (D.uiinit)",
+  "comment": "26 on the maintainer's baselines, 24 on the fork's tree (#62)"
+}

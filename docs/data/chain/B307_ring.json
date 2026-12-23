@@ -1,0 +1,9 @@
+{
+  "parent": "B306_leftovers",
+  "files": 2,
+  "what": "DLC 1 grapple rings: materials 21164 / 21093 and 20345 / 20344 = the PC base ring material 16637 with its ShaderLibs and textures (#93)",
+  "run": [
+    ["RING"]
+  ],
+  "table": "`RING` = `tools/rule_owned.py apply`: DLC 1 grapple ring materials 21164 / 21093 (`dlc1_ei_grapple_wall`) and 20345 / 20344 (`dlc1_ei_grapple_ceiling`) = the PC base ring material 16637 with its ShaderLibs 1704-1707 and textures (D.owned.ring, #93)"
+}

@@ -1,0 +1,9 @@
+{
+  "parent": "B290_texcount",
+  "files": 26,
+  "what": "uitext text ids written through the Symbol map: 993 ids set to the text map of the Xbox id (both DLCs)",
+  "run": [
+    ["tools/uitext_id_fix.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/uitext_id_fix.py fix`: 993 uitext text ids through the text map"
+}

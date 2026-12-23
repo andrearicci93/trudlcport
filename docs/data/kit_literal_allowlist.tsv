@@ -1,0 +1,22 @@
+# Literal gate of the release kit (issue #106 step 7; tools/release/patch_audit.py --allowlist, build_release_kit.py step 4z_literal).
+# Every literal byte of the kit (bsdiff EXTRA, mapped onto the baseline file's parts) must be covered by a row; a part is counted on
+# the first row that matches it (rel and type are fnmatch patterns, part h/r/d/f or *, sid a section id or *), and a row covers at
+# most max_bytes of all its parts together. Bytes outside the rows fail the build (--literal-limit, default 0).
+# Ceilings: the B306_leftovers kit + exe ff579bbe built with the converter of steps 1-7 and the sources of the literal-zero PR
+# (xtex xsid, loc, xraw, swapmix, pcshd, Wave mute 2, optional Xbox files, shdr recipes; offline, Dec 2026). Lower a ceiling when a new install-time source removes
+# bytes; raising one or adding a row needs a reason here and a reviewed PR. Every reason starts with its class: GAME DATA (bytes
+# of the game's files the player's PC and Xbox files cannot give), DERIVED (the port's own transformation of game data) or
+# PORT (numbers and code the port wrote).
+rel	part	type	sid	max_bytes	reason
+tru.exe	f	.exe	*	16562	PORT: exe code written for the port (the exe chain of scripts/build_exe.sh; the patch starts from the player's Steamless exe)
+*	d	dtp	*	15462	PORT: words the port's data fixes changed in data tables (DTP; remapped ids, the DLC 2 table rules), left after the 'swap' / 'swapmix' sources
+*	d	script	*	8983	PORT: words the port's data fixes changed in scripts (text / symbol ids, counts), left after the 'swap' / 'swapmix' sources
+*	d	material	*	914	PORT: words the port changed in material sections, left after the 'swap' / 'swapmix' sources
+*	h	header	*	756	PORT: section tables of DRM headers the port changed (sections added, removed, renumbered), left after the Xbox header in PC order ('swapmix') and the PC headers ('pcsec')
+*	d	general	*	440	PORT: words the port's data fixes changed in general sections, left after the 'swap' / 'swapmix' sources
+*	d	wave	*	312	PORT: bytes of the 16-byte pre-header of Wave sections (sample rate, flags: the Xbox pre-header 32-bit swapped) that bsdiff keeps literal although 'swapmix' gives them; the FSB4 / sample header is muted and the audio built at install time (Wave mute 2)
+tr8/pc-w/objlist.dat	f	.dat	*	443	PORT: unit ids of the port's binary object list (the DLC objects renumbered for the PC list), left after the Xbox lists ('xraw')
+*.mul	f	.mul	*	380	PORT: 2-byte block-size words of .mul headers the port's converter wrote, not covered by the muted audio or the Xbox record
+*	r	reloc:*	*	348	PORT: relocation table entries the port changed (objects, data tables, scripts, meshes)
+*	d	rendermesh	*	114	PORT: render mesh bytes the install-time mesh conversion ('conv') does not give
+*	g	shaderglue	*	10384	PORT: what the 'shdr' recipes of the port's pixel-shader libraries store as it is: (1) 38 instructions (608 B) of the native D3D9 fixes (B133 'cmp -|c|' -> def + cmp with a constant swizzle, 'rcp ..._abs'; the rewrite of tools/win_diag/fix_ps.py / constsplit), found in no Xbox translation (today's xenos2sm3 or the oldest in git, 8367da09) and in none of the 5 536 PC pixel shaders; (2) 1 222 entry hashes (8 B each, 728 distinct) made by work/ws/shader4/f4_build.py make_hash over the bytecode before those fixes ('entry hashes and ids stay unchanged', fix_ps.py), in no Xbox or PC shader library. Everything else of the libraries is rebuilt from the player's files (docs/FINDINGS.md)

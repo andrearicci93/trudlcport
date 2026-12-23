@@ -21,6 +21,51 @@
   "asset": null,
   "note": "v25 no-game-art source; side-only strips, recipe, composer, and version-matched patch-site list are in the pinned commit. The 96-sample PDA signature is embedded in TruAspect.cpp."
  },
+ "compose": {
+  "recipe": "recipe.json",
+  "stock": {
+   "pda": {
+    "file": "pc-w\\image\\pda_bg_1280.raw",
+    "format": "bgra",
+    "header": 128,
+    "size": [
+     1280,
+     720
+    ],
+    "md5": "18126f5fc3922d8e3304161d3ae5a7c7"
+   },
+   "lens": {
+    "file": "pc-w\\g_binoculars.drm",
+    "format": "texture",
+    "id": 649,
+    "size": [
+     1024,
+     512
+    ],
+    "md5": "6841ecaa2ffe4e9fafe46e2c549522a9"
+   }
+  },
+  "pictures": [
+   {
+    "out": "TruAspect/PDA/pda_21x9.png",
+    "strips": "pda_21x9_strips.png",
+    "recipe": "pda_21x9",
+    "stock": "pda"
+   },
+   {
+    "out": "TruAspect/Zoom/zoom_21x9.png",
+    "strips": "zoom_21x9_strips.png",
+    "recipe": "zoom_21x9",
+    "stock": "lens"
+   },
+   {
+    "out": "TruAspect/Zoom/zoom_32x9.png",
+    "strips": "zoom_32x9_strips.png",
+    "recipe": "zoom_32x9",
+    "stock": "lens"
+   }
+  ]
+ },
  "exe": "steamless-56d1ce2d (written against GOG 1.1, which normalises to it)",
  "tested": [
   {
@@ -144,5 +189,5 @@
    "when": "never"
   }
  ],
- "coexistence": "The previous v24g manifest passed the offline stage-52 gate. The v25 site list is updated for the pinned source; rerun the gate against stage 52 before claiming v25 compatibility. Known interactions from #115: v24g hooks 0x5cb0a8 and 0x4a12b0; TruQoL 0.1.1 avoids both conflicts and TruSkipIntro passes non-skipped movies through 0x4a12b0."
+ "coexistence": "Offline, stage 52 core exe (c2b13f5f): extras_check.py --fetch matches all 17 sites, no overlap with a core patch, and no clash with TruDoF, TruFlashShadow, TruMotionBlur, TruPhotoMode, TruShadowHD, TruSkipIntro, TruAchievements or TruXboxGamma. Not run in game. Known interactions from #115: v24g hooked 0x5cb0a8 and 0x4a12b0; v25 does not use those sites, and TruQoL 0.1.1 avoids both conflicts."
 }

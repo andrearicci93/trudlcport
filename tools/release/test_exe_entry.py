@@ -64,6 +64,9 @@ def named(root):
     check('a profile needs only its md5: entry %s' % plan['entry'],
           plan['patch'] is None and plan['entry'] == dict(rel='tru.exe', md5=PORT, size=6483968, profile='b318'))
     check('--exe "" = a kit without tru.exe', K.exe_plan(options(exe='')) is None)
+    XFC, book = I.exe_book()
+    cat = XFC.EP.load_catalog(str(XFC.CATALOG)); newest = XFC.last_profile(cat)
+    check('the newest stage of the catalogue is in the recipe: %s' % newest, book.profile(cat['profiles'][newest]['md5']) == newest)
     check('no exe at hand: nothing proved, the log line says so', K.exe_proof(plan, options()) is False and 'not made here' in K.exe_text(plan))
     kit = make_kit(root, dict(rel='tru.exe', md5='old', size=1, patch='patches/tru.exe.bsdiff', source=dict(md5='s')))
     left = put(os.path.join(kit, 'patches', 'tru.exe.bsdiff'), b'exe bytes of an earlier build')

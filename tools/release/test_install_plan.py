@@ -1,13 +1,16 @@
 # Self-test of the build plan (tools/install_plan.py, tools/release/install_plan_build.py) on made-up files, no game data:
 #  1. written and read again it is the same, twice written the same bytes; a part that is damaged, missing or of another plan is an error;
 #  2. the corrections: pieces, own words and words from the player's files give the finished file; a place outside a source is an error;
-#  3. the builder: the pieces of a patch without its corrections, rows of neighbouring words, what an own word looks like;
+#  3. the builder: the pieces of a patch without its corrections, rows of neighbouring words, what an own word looks like; a plan from a kit
+#     with MD5.txt, and none from a kit with another ready-made file, which is named;
 #  4. whole installs with a plan in the place of a kit: without --kit options, a costume pack put there later, first without and then with
 #     tru.exe, a stopped install of another build, input files of another version (named before anything is written);
 #  5. the plan of the repository: complete, made with the tables that lie next to it, no own word looks like a text.
 # usage: python -I tools/release/test_install_plan.py   (exit 0 = all checks passed)
 import collections
+import contextlib
 import hashlib
+import io
 import json
 import os
 import random
@@ -15,6 +18,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
@@ -46,6 +50,11 @@ def md5(b): return hashlib.md5(b).hexdigest()
 def put(path, b):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'wb') as f: f.write(b)
+
+
+def close_archives():
+    for f in I.FileSpan._open.values(): f.close()
+    I.FileSpan._open.clear()
 
 
 def bytes_of(folder): return {n: open(os.path.join(folder, n), 'rb').read() for n in sorted(os.listdir(folder))}
@@ -106,7 +115,7 @@ class Made:
         fix = {'room.bin': dict(size=200, copy=[[-1, 200]], sections=[['file', 0, [[196, 4711]], [[0, 'file', 0, 49, 1]]]]), 'suit.bin': dict(size=360)}
         files = [dict(rel=rel, md5=md5(new), size=len(new), mode='plain', aux=[], dlc='dlc1', old_md5=md5(src), source=dict(kind='xbox', archive=pack, name=rel, spec=ANY, md5=md5(src)))
                  for rel, pack, src, new in (('room.bin', 'pack10.000', self.room, self.done), ('suit.bin', 'pack2.000', self.suit, self.suit))]
-        write_plan(self.plan, files, fix); put(os.path.join(tmp, 'exe.bsdiff'), bsdiff4.diff(*self.exe))
+        write_plan(self.plan, files, fix); put(os.path.join(tmp, 'exe.bsdiff'), bsdiff4.diff(*self.exe)); self.files = files
 
     def game(self, name, packs, room=None):
         g, dlc = os.path.join(self.tmp, name), os.path.join(self.tmp, name + '_xbox'); os.makedirs(g); os.makedirs(dlc)
@@ -128,6 +137,28 @@ class Made:
         cmd = [sys.executable, '-I', '-X', 'utf8', os.path.join(ROOT, 'scripts', 'install_dlc.py'), '--game', g, '--dlc', dlc, '--kit', recipe or self.plan]
         p = subprocess.run(cmd + ['--jobs', '1', '--offline', '--no-extras', *more], capture_output=True, text=True, encoding='utf-8', errors='replace', env=dict(os.environ, TRU_RUN_LOG='off'))
         return p.returncode, p.stdout + p.stderr
+
+
+def kitting(tmp):
+    """the builder from a whole kit: MD5.txt, a list the port wrote, is left out; any other file without a source stops it with its name"""
+    m = Made(tmp); g, dlc = m.game('game', ('pack10.000', 'pack11.000', 'pack2.000')); files = []; done = {'room.bin': (m.room, m.done), 'suit.bin': (m.suit, m.suit)}
+    for f in m.files: files.append(dict(f, patch='patches/%s.bsdiff' % f['rel'])); put(os.path.join(tmp, 'kit', files[-1]['patch']), bsdiff4.diff(*done[f['rel']]))
+
+    def build(name, *ready):
+        man = dict(format=3, build='MADE UP', files=files + [dict(rel=q, md5=md5(b'x'), size=1, mode='plain', aux=[], dlc='shared', source=None, patch='authored/' + q) for q in ready])
+        put(os.path.join(tmp, 'kit', 'manifest.json'), json.dumps(man).encode()); out = os.path.join(tmp, name)
+        args = ['--kit', os.path.join(tmp, 'kit'), '--pc', g, '--dlc', dlc, '--xbox-tu', dlc, '--index', os.path.join(tmp, 'index'), '--jobs', '1', '--out', out]
+        text = io.StringIO()
+        with mock.patch.object(sys, 'argv', ['install_plan_build.py'] + args), mock.patch.object(PB.section_numbers, 'Numbers', lambda: None), contextlib.redirect_stdout(text):
+            try: PB.main()                                 # in this process: the table of section numbers belongs to one build, these files need none
+            except SystemExit as e: text.write(str(e))
+        return text.getvalue(), out
+    try:
+        text, out = build('plan_a', 'MD5.txt')
+        check('left out of the plan' in text and 'MD5.txt' in text and [f['rel'] for f in P.load(out)['files']] == ['room.bin', 'suit.bin'], 'a kit with MD5.txt: a plan of the other files')
+        text, out = build('plan_b', 'MD5.txt', 'menu.raw')
+        check(text.endswith('something ready made: menu.raw') and not os.path.exists(out), 'another ready-made file: no plan, the file is named')
+    finally: PB.K.ARC = PB.K.PCIDX = None; os.environ.pop('TRU_KIT_XBOX_TU', None); close_archives()
 
 
 def installing(tmp):
@@ -158,8 +189,7 @@ def pc_archive(tmp):
     check(I.contents_md5(I.Archive(os.path.join(path, 'bigfile.000'), 'le')) != known['bigfile.000'] and I.input_problems(files, {}, path, known) == [], 'another archive with the same parts is fine')
     X._bigfile(os.path.join(path, 'bigfile.000'), {'a': (ANY, b'SAME!'), 'b': (ANY, b'1')}, '<'); bad = I.input_problems(files, {}, path, known)
     check(len(bad) == 1 and bad[0].startswith('bigfile.000') and '1 of the 1' in bad[0], 'another archive with another part is named')
-    for f in I.FileSpan._open.values(): f.close()
-    I.FileSpan._open.clear()
+    close_archives()
 
 
 def repository():
@@ -178,7 +208,7 @@ def repository():
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
-        for part, name in ((reading, 'r'), (correcting, None), (building, 'b'), (installing, 'i'), (pc_archive, 'p')):
+        for part, name in ((reading, 'r'), (correcting, None), (building, 'b'), (kitting, 'k'), (installing, 'i'), (pc_archive, 'p')):
             if name: os.makedirs(os.path.join(tmp, name)); part(os.path.join(tmp, name))
             else: part()
     repository(); print('%d checks failed' % len(FAILS) if FAILS else 'all checks passed')

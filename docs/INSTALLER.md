@@ -114,7 +114,8 @@ size and profile (a stage of the exe chain, e.g. `b318`).
    `<name>.unpacked.exe` next to a Steam original with another name, then every other `tru.exe.*` in the folder. An
    original comes before any port exe, so an update over an older build starts from it.
 3. An exe of an older build, no original left: the migration steps (`tools/exe_migrate.py`; some need clang).
-4. None of these: the message what is missing, exit 1, the game folder unchanged.
+4. Only the Steam original (Windows): Steamless unlocks a copy of it (`unlocked_way()`, section "Missing tools").
+5. None of these: the message what is missing, exit 1, the game folder unchanged.
 
 From an original, `tools/exe_from_catalogue.py` (`ExeBook`) builds the exe in memory (0.04 s) and gives it back only when
 its md5 is the one the kit names; it replaces `tru.exe` at the end of the install, the old one is kept. The log says

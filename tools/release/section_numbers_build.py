@@ -87,16 +87,21 @@ def one(job):
     if new[:4] != b'CDRM': return row['rel'], votes
     raw, new = I.cdrm_decode(K.entry_bytes(row['source'], dirs), 'be'), I.cdrm_decode(new, 'le')
     rows = L.table(new, 'le'); old = [r for r in L.table(raw, 'be') if r[1] != L.SHADERS]
-    if [r[1] for r in old] != [r[1] for r in rows[:len(old)]]: raise RuntimeError('%s: not in the order of the Xbox DRM' % row['rel'])
-    parts = I.drm_parts(raw, 'be')[1]; keep = [k for k, p in enumerate(parts) if p[0] != L.SHADERS]; a, b = [parts[k] for k in keep], I.drm_parts(new, 'le')[1]
-    if table: places(a, b[:len(a)], index, SN.Numbers(table), votes); return row['rel'], votes
-    for q in zip(a, b): pair(*q, index, votes)
+    at = L.same_places([r[1] for r in old], [r[1] for r in rows])
+    if at is None: raise RuntimeError('%s: not in the order of the Xbox DRM' % row['rel'])
+    parts = I.drm_parts(raw, 'be')[1]; keep = [k for k, p in enumerate(parts) if p[0] != L.SHADERS]; made = I.drm_parts(new, 'le')[1]
+    a, b, whole = [parts[k] for k in keep], [made[k] for k in at], at == list(range(len(at)))      # not whole: the port put a texture in between
+    if table:
+        if whole: places(a, b, index, SN.Numbers(table), votes)
+        return row['rel'], votes
+    for q in zip(a, b):
+        if whole or q[0][0] != L.TEXTURE: pair(*q, index, votes)
     for k, fields in F.unit_fields(parts, {k: R.parse(p[2], 'be') for k, p in enumerate(parts) if p[0] in (0, L.DATA)}).items():
         n = b[keep.index(k)][3]
         if len(n) == len(parts[k][3]): symbol_votes(parts[k][3], fields, n, votes)
     libraries(rows, index, votes); copies, why = I.pc_copies(entry, K.arcs(dirs))
     if copies is None: raise RuntimeError('%s: %s' % (row['rel'], why))
-    for a, b in zip(old, rows):
+    for a, b in zip(old, [rows[k] for k in at]):
         if b[1] in (L.DATA, L.SCRIPT): votes['version'][b[1], b[6], copies.version(b[1], b[6], b[0], b[4], a[3]), b[3]] += 1
     return row['rel'], votes
 

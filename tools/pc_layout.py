@@ -62,6 +62,17 @@ def table(raw, endian):
             for size, typ, pad, version, packed, sid, mask in struct.iter_unpack(e + ENTRY, raw[24:24 + 20 * count])]
 
 
+def same_places(old, new):
+    """for every section of the Xbox DRM without its shader libraries (old: their types) the index of the one made from it in the finished DRM
+    (new: its types), or None when that has another order. A texture the port put between them is stepped over"""
+    out, k = [], 0
+    for typ in old:
+        while k < len(new) and new[k] == TEXTURE != typ: k += 1
+        if k == len(new) or new[k] != typ: return None
+        out.append(k); k += 1
+    return out
+
+
 def wave(data):
     """a Wave section as the kit mutes it: the pre-header, then zeros for as many samples as the Xbox sound has"""
     head = struct.pack('<4I', *struct.unpack('>4I', data[:WAVE_HEAD]))

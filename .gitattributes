@@ -1,0 +1,4 @@
+# Shell scripts run on Linux, the Steam Deck and macOS, where a CR at the line end breaks them
+# ("set: -: invalid option"). Keep them LF in every checkout and git archive, also on Windows with
+# core.autocrlf=true (the Git for Windows default). Deliberately narrow: no "* text=auto", no other file changes.
+*.sh text eol=lf

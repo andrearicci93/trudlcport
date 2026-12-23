@@ -1,0 +1,7 @@
+## Installer: a build plan in the repository can take the place of the kit - Dec 2026
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | With `docs/data/install_plan/` in the repository the installer, the guided mode, the setup check and `build-copy` need no kit: every file is made from the player's own files by rules, places and the port's own numbers, and checked by md5. Without a plan the kit is used as before. No plan is added here: it belongs to one build | offline: `tools/release/test_install_plan.py`; the way was used for a whole install of the fork's build (574 files, kit folder locked) |
+| Tools | `tools/release/install_plan_build.py` makes the plan from a kit; `tools/install_plan.py` reads it | offline |
+| Installer | Before the build every archive entry that is needed is compared by md5 (0.9 s): another version of a file is named before anything is written. "Nothing to do" no longer when a costume pack or the title update came later. Left-over stage folders are named | offline |

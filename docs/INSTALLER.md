@@ -23,6 +23,39 @@ get a Python with the pinned modules and start it.
 The first word after the launcher picks the front end: `install.bat check` / `./install.sh check` runs the setup check (on Linux and macOS with any Python 3.8+, no venv, no modules), `build-copy` builds for
 another machine; anything else goes to `install_dlc.py` as before.
 
+## Build plan instead of a kit (`docs/data/install_plan/`)
+
+When the repository has a build plan, the installer needs no kit: without `--kit` it uses the plan. Without a plan nothing changes, the
+kit is used as before. The plan belongs to one build and is made from the kit of that build with one script; none is in the
+repository yet.
+
+| Part | What an entry means |
+|---|---|
+| `plan.json` | name of the build, `tru.exe` (md5, size, profile), md5 of the tables of contents of the archives it was made with, md5 of the other parts |
+| `files.json` | one line per finished file: the Xbox or PC file it is made from, the rules, md5 of source and result |
+| `corrections.json` | one line per section: words the rules and tables do not give. Own ones (pointers, numbers, sizes), the others only as the place in a file of the player where they stand |
+| `places.json.xz` | which sections of the PC game a file takes over: archive, entry, section, size, md5 |
+| `sounds.json.xz` | which Xbox sound belongs to which finished one, md5 of the sound heads, quality to reach |
+| `shaders.json.xz` | the port's shader libraries as a selection of translated Xbox and PC shaders with other registers; no instruction |
+
+How a maintainer makes it from a finished build (details: [DEVELOPMENT.md](DEVELOPMENT.md)):
+
+1. `tools/release/build_patches_kit.py`: a kit. Then `section_orders_build.py`, `section_numbers_build.py`, `section_fixes_build.py`:
+   three tables with what the rules do not know. They need the finished build, the Xbox files and the kit.
+2. The kit again (it uses the tables now), then `install_plan_build.py --kit KIT ...`. It makes every file once from the plan and
+   checks the md5, and it names own words that look like a text or a decimal number: look at them before a commit.
+
+`tools/install_plan.py` reads the plan (`python -I tools/install_plan.py <file>` shows the corrections of one file). Self-test:
+`tools/release/test_install_plan.py`.
+
+Before the build the installer reads every entry of the Xbox and PC archives it needs one by one and compares the md5 (0.9 s), with a
+plan and with a kit. An archive that is another version or damaged is named with the entries that differ; nothing is built or
+written then.
+
+An install of the same build says "nothing to do" only when it could not do more than the last one: not when a costume pack or the
+title update it lacked is there now, and not when the last one ran with `--no-exe` and this one does not. Folders `mods.new_*` a
+stopped install of another build left are named with their size, never deleted.
+
 ## Setup check (`scripts/tru_setup.py`)
 
     python -I scripts/tru_setup.py check [--game G] [--dlc D] [--tu T] [--kit K] [--json] [--lang en|de|it] [--quick] [--no-exe]

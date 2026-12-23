@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Install the Tomb Raider: Underworld Xbox 360 DLC port (Beneath the Ashes + Lara's Shadow) on the PC game (Steam or GOG).
 
-Kit formats 3 and 4 (format 2 kits are still read). Every output file is rebuilt on YOUR machine from YOUR OWN files:
+What it builds by is a kit (--kit, formats 2 - 4: binary patches) or, when the repository has one, its build plan (docs/data/install_plan,
+tools/install_plan.py: places, numbers, checksums and the port's own corrections, no game data); "kit" below means either. Every output file is rebuilt on YOUR machine from YOUR OWN files:
   * the PC game (Steam, v1.1): bigfile.000-003, patch.000 and tru.exe unpacked with Steamless (default options are fine,
     see README); GOG: its tru.exe is used as it is (no Steamless). The port's tru.exe is made from that exe with the exe
     catalogue and recipe of this repository (docs/data/exe_patches.json, exe_range_recipe.json, tools/exe_from_catalogue.py)
     and a few values of your pack11.000; a kit's own exe patch is only used when its exe is not in the catalogue,
   * the Xbox 360 DLC packages: pack10.000 (Beneath the Ashes) and pack11.000 (Lara's Shadow),
   * optionally credits_DLC1.wmv / credits_DLC2.wmv (end credits; converted locally with RAD Video Tools, --credits).
-How: each DRM is decompressed, its Xbox textures are converted on your PC (tex_convert.py), then a binary patch (bsdiff4)
-turns that into the PC file, which is recompressed. DRM sections the port takes unchanged from the base game (animations,
+How: each DRM is decompressed, its Xbox textures are converted on your PC (tex_convert.py), then the corrections of the plan (a
+kit: a binary patch, bsdiff4) turn that into the PC file, which is recompressed. DRM sections the port takes unchanged from the base game (animations,
 shader libraries, ...) are read from YOUR patch.000 / bigfile.000 (format 3, 'pcsec': only their location is in the kit).
 The menu images are converted from YOUR Xbox files on this PC (image_convert.py, 'img'), so are the meshes and animations
 of the Xbox DRMs ('conv': the repository's mesh_convert.py / terrain_convert.py / convert_generic.py), their other sections
@@ -31,10 +32,10 @@ the old mods/ and tru.exe are kept, and --restore puts them back.
 Requirements: Python 3.9+,   python -m pip install bsdiff4 numpy,   and ffmpeg (https://ffmpeg.org) for the audio;
   tools/native/trufast.dll (.so, .dylib) is optional: the same files, many times faster
 Usage:
-  python install_dlc.py --game "<game folder>" --dlc "<folder with the Xbox DLC files>" --kit kit --check   verify only
-  python install_dlc.py --game ... --dlc ... --kit kit                       install (DLC1 + DLC2); the same build already
+  python install_dlc.py --game "<game folder>" --dlc "<folder with the Xbox DLC files>" --check   verify only
+  python install_dlc.py --game ... --dlc ...                                 install (DLC1 + DLC2); the same build already
                                                        installed and intact: "nothing to do" (--reinstall installs it again)
-  python install_dlc.py --game ... --dlc ... --kit kit --credits --rad "<...\\radvideo64.exe>"   + end credits (Windows);
+  python install_dlc.py --game ... --dlc ... --credits --rad "<...\\radvideo64.exe>"   + end credits (Windows);
                                                        if this build is already installed and intact, only the credits are built
   python install_dlc.py --game ... --verify                                  re-check the installed files against the record
   python install_dlc.py --game ... --restore                                 undo the last install (mods/, tru.exe, credits, extras)
@@ -1345,8 +1346,7 @@ def exe_way(g, x, rec=None, exe_source=None, no_migrate=False, clang=None, run=T
         gog = h == GOG_EXE_MD5
         if XFC and h in XFC.INPUTS: src = XFC.normalise(src)[0]    # GOG / default options: the Steamless output, in memory
         if gog: say('tru.exe: GOG exe found (%s), used without Steamless' % sp)
-        say('tru.exe: made from %s, %s' % (os.path.basename(sp), 'with the exe catalogue and recipe (profile %s), no exe patch of the '
-            'kit' % plan['profile'] if plan['how'] == 'catalogue' else 'with the exe patch of the kit (%s)' % plan['why']))
+        say('tru.exe: made from %s, %s' % (os.path.basename(sp), 'with the exe catalogue and recipe (profile %s)' % plan['profile'] if plan['how'] == 'catalogue' else 'with the exe patch of the kit (%s)' % plan['why']))
         way.update(kind='gog' if gog else 'source', src=src, file=os.path.basename(sp), how=plan['how'], profile=plan['profile'])
         return way
     mig_bytes = mig_info = mig_why = None
@@ -1438,9 +1438,50 @@ def gog_folder(g):
     return os.path.isdir(g) and any(n.lower().startswith('goggame-') for n in os.listdir(g))
 
 
+PLAN = os.path.normpath(os.path.join(HERE, '..', 'docs', 'data', 'install_plan'))   # the build plan of this repository
+PLAN_HEAD = 'plan.json'
+
+
+def recipe_folder(kit=None):
+    """the folder with what this install is built by: the kit when one is named, else the build plan of the repository when it has one, else
+    the folder kit next to this file"""
+    return kit or (PLAN if is_plan(PLAN) else os.path.join(HERE, 'kit'))
+
+
+def is_plan(folder):
+    """the folder holds a build plan (tools/install_plan.py), not a kit"""
+    return os.path.isfile(os.path.join(folder, PLAN_HEAD))
+
+
+def recipe_head(folder):
+    """the file that says the folder is a kit or a build plan (its time and size change with the content)"""
+    return os.path.join(folder, PLAN_HEAD if is_plan(folder) or os.path.abspath(folder) == PLAN else 'manifest.json')
+
+
+def read_plan(folder):
+    """the build plan as a manifest; a clear stop (exit 1) when it is not complete"""
+    try: return repo_tool('install_plan').load(folder)
+    except (ValueError, KeyError, RuntimeError) as e: sys.exit('%s; nothing was built, the game folder was not changed.' % e)
+
+
+def corrected(f, old, src_bytes, arcs):
+    """(the finished file with its audio muted, None) from old (build_old) and the corrections of the build plan, f['fix'] as
+    tools/install_plan.py apply() has it; (None, error) when a file of the player it takes words from is not there or another one"""
+    fix = f['fix']; read = {}; pc, why = pc_sections(dict(pcsec=fix.get('places')), arcs); q = fix.get('update')
+    if why: return None, why
+    if q:
+        b = arcs[q['archive']].read(q['name'], q['spec']) if q['archive'] in arcs else None
+        if b is None or md5(b) != q['md5']: return None, 'Xbox file %s in %s %s' % (q['name'], q['archive'], 'missing' if b is None else 'has a different MD5')
+        read['update'] = cdrm_decode(b, 'be') if b[:4] == b'CDRM' else b
+    if f['mode'] == 'cdrm': src_bytes = cdrm_decode(src_bytes, 'be' if f['source']['kind'] == 'xbox' else 'le')
+    try: return repo_tool('install_plan').apply(old, fix, dict(read, old=old, file=src_bytes, pc=pc)), None
+    except (ValueError, KeyError, struct.error) as e: return None, 'corrections do not fit (%s)' % e
+
+
 def read_manifest(kit):
-    """manifest.json of the kit folder; a clear stop with the path (exit 1, no traceback) when it is not there or is
-    not a readable JSON object"""
+    """manifest.json of the kit folder, or the build plan (is_plan) in the same form; a clear stop with the path (exit 1, no
+    traceback) when it is not there or is not a readable JSON object"""
+    if recipe_head(kit).endswith(PLAN_HEAD): return read_plan(kit)
     p = os.path.join(kit, 'manifest.json')
     if not os.path.isfile(p):
         sys.exit('No manifest.json in the kit folder %s: choose the kit folder in which manifest.json lies (next to '
@@ -1753,8 +1794,7 @@ def _init_worker(pack_paths, game, kit, stage, check, ffmpeg=None, threads=1, ca
     arcs = {k: Archive(q, 'be') for k, q in pack_paths.items()}
     arcs['patch.000'] = Archive(os.path.join(game, 'patch.000'), 'le')
     arcs['bigfile.000'] = Archive(os.path.join(game, 'bigfile.000'), 'le')
-    import bsdiff4
-    _W.update(arcs=arcs, kit=kit, stage=stage, check=check, bsdiff4=bsdiff4)
+    _W.update(arcs=arcs, kit=kit, stage=stage, check=check)
 
 
 def _process_file(f):
@@ -1819,8 +1859,13 @@ def _process_timed(f, ck):
                 why = ' (texture conversion differs: numpy %s)' % __import__('numpy').__version__ if md5(tex_aux(cdrm_decode(sb, 'be'))) != f['tex_md5'] else ' (decompression differs)'
             return dict(rel=f['rel'], err='%s: converted source differs from the kit%s. Please report your Python and numpy versions.' % (f['rel'], why or ' (numpy/python difference?)'))
         if check: return dict(rel=f['rel'], err=None)
-        new = _W['bsdiff4'].patch(old, open(os.path.join(kit, f['patch']), 'rb').read())
-        ck.mark('bsdiff')
+        if 'fix' in f:
+            new, why = corrected(f, old, sb, arcs); ck.mark('corrections')
+            if new is None: return dict(rel=f['rel'], err='%s: %s' % (f['rel'], why))
+        else:
+            import bsdiff4
+            with open(os.path.join(kit, f['patch']), 'rb') as fh: new = bsdiff4.patch(old, fh.read())
+            ck.mark('bsdiff')
         if 'audio' in f['aux']: tb, st = fill_audio(f, new, sb, arcs, ck)
         else: tb, st = finish(f, new); ck.mark('zlib')
         if tb is None: return dict(rel=f['rel'], err='%s: %s' % (f['rel'], st))
@@ -2042,6 +2087,18 @@ def resume_stage(g, man):
     return None, {}
 
 
+def folder_size(folder):
+    """bytes of the files below a folder"""
+    return sum(os.path.getsize(os.path.join(d, n)) for d, _, names in os.walk(folder) for n in names)
+
+
+def leftovers(g, used=None):
+    """a line for every stage folder a stopped install left that this one does not go on with: named, never deleted"""
+    names = sorted(n for n in os.listdir(g) if n.startswith('mods.new_') and os.path.isdir(os.path.join(g, n))) if os.path.isdir(g) else []
+    return ['NOTE: %s (%.1f GB) is left of an earlier stopped install and not used any more: delete it to free the space.' % (
+        n, folder_size(os.path.join(g, n)) / 1e9) for n in names if os.path.join(g, n) not in (used, '%s.cache' % used)]
+
+
 def reusable_status(f, rec):
     """the status the install that wrote rec gave a file of the same build: 'fallback', 'audio' (other encoder bytes
     within the kit's SNR), 'equivalent' (other zlib) or 'exact'"""
@@ -2089,6 +2146,61 @@ def reuse_languages(g, rec, man, langs):
         if not os.path.isfile(p) or md5_file(p) != h: continue
         if same_build or (rel in listed and language_is(listed[rel], p, h)): out[rel] = h
     return out
+
+
+# ------------------------------------------------------------------ the player's files, checked before the build
+def named_inputs(f):
+    """the entries of the player's archives a file is made from, as far as the recipe names them one by one: [{archive, name, spec, md5}]"""
+    rows = [f.get('source'), f.get('pc_also'), f.get('img'), f.get('mulconv'), f.get('xdrm'), (f.get('audio') or {}).get('xbox'), (f.get('fix') or {}).get('update')]
+    rows += list((f.get('musconv') or {}).values()) + list(f.get('xraw') or [])
+    return [q for q in rows if q and q.get('md5') and q.get('name')]
+
+
+def contents_md5(archive):
+    """md5 of the table of contents of an Archive (names, sizes and places of its entries): tells one version of it from another"""
+    return md5(json.dumps(sorted((h, [[r[k] for k in ('size', 'offset', 'spec', 'clen')] for r in rows]) for h, rows in archive.idx.items())).encode())
+
+
+def other_parts(files, archive, name):
+    """how many places of a PC archive the files take sections from, and the entries where one of them is not what the recipe names"""
+    want = {}
+    for f in files:
+        for g in (f.get('pcsec') or []) + ((f.get('fix') or {}).get('places') or []):
+            if g['archive'] == name: want.setdefault((g['hash'], g['spec']), {}).update({tuple(p): None for p in g['parts']})
+
+    bad = []
+    for (h, spec), parts in want.items():                  # one after the other: FileSpan has one file handle per archive
+        if pc_sections(dict(pcsec=[dict(archive=name, hash=h, spec=spec, parts=list(parts))]), {name: archive})[1]: bad.append('%08x' % h)
+    return len(want), bad
+
+
+def input_problems(files, packs, g, known=None):
+    """the player's archives against the recipe before anything is built or written: every entry it names is read (md5). known = {archive:
+    contents_md5} of the archives the recipe was made with: a PC archive with other contents is also looked through for the
+    sections taken from it. One line per archive that is another version or damaged, with what differs; [] = all as they should be"""
+    paths = dict(packs, **{n: os.path.join(g, n) for n in ('patch.000', 'bigfile.000')}); rows, bad = {}, []
+    for f in files:
+        for q in named_inputs(f):
+            if q['archive'] in paths: rows[q['archive'], q['name'], q['spec']] = q['md5']
+    arcs = {n: Archive(paths[n], 'be' if n in packs else 'le') for n in sorted({k[0] for k in rows} | set(known or {})) if n in paths}
+
+    def wrong(item):
+        (archive, name, spec), want = item
+        try: b = arcs[archive].read(name, spec)
+        except (OSError, zlib.error): b = None
+        return None if b is not None and md5(b) == want else (archive, name.replace('\\', '/').rsplit('/', 1)[-1])
+    found = {}
+    for q in side_by_side(wrong, list(rows.items())):
+        if q: found.setdefault(q[0], []).append(q[1])
+    for n, archive in arcs.items():
+        count, other = sum(k[0] == n for k in rows), sorted(set(found.get(n, ())))
+        if not other and n not in packs and (known or {}).get(n, '') and contents_md5(archive) != known[n]:
+            print('%s has other contents than the one this port was made with: looking at every part ...' % n, flush=True)
+            count, other = other_parts(files, archive, n)
+            if not other: print('  every part the DLC needs is the same: fine')
+        if other: bad.append('%s (%s) is another version than the one this port knows, or damaged: %d of the %d entries the DLC is made from differ (%s%s).' % (
+            n, paths[n], len(other), count, ', '.join(other[:3]), ', ...' if len(other) > 3 else ''))
+    return bad
 
 
 # ------------------------------------------------------------------ install
@@ -2290,7 +2402,8 @@ def main():
                     'optional: pack1.000, pack2.000, TitleUpdate.000)')
     ap.add_argument('--xbox-tu', help='optional: the Xbox title update TitleUpdate.000 (or its folder) if it is not under --dlc: the '
                     'exact DLC 1 rumble entry; without it the port\'s own entry is used')
-    ap.add_argument('--kit', default=os.path.join(HERE, 'kit'), help='folder with manifest.json and patches/')
+    ap.add_argument('--kit', help='kit: folder with manifest.json and patches/; without it the build plan of this repository is used '
+                    '(docs/data/install_plan), or the folder kit next to this file when there is no plan')
     ap.add_argument('--check', action='store_true', help='verify all inputs, write nothing')
     ap.add_argument('--no-exe', action='store_true', help='do not patch tru.exe')
     ap.add_argument('--exe-source', help='Steamless output of your tru.exe (default: <game>/tru.exe.unpacked.exe or an already unpacked tru.exe)')
@@ -2345,13 +2458,12 @@ def main():
         for b in bad[:50]: print('  ' + b)
         sys.exit(1 if bad else 0)
     if not a.dlc: sys.exit('--dlc is required to install')
-    try:
-        import bsdiff4
-    except ImportError:
-        sys.exit('Missing module bsdiff4 (it applies the patches); the game folder was not changed. ' + vendor_way('numpy'))
-    man = read_manifest(a.kit)
-    if man.get('format') not in FORMATS_READ: sys.exit('This installer reads kits of format %s (this kit: %s). Use the install_dlc.py that came with the kit.' % (
-        '/'.join(map(str, FORMATS_READ)), man.get('format')))
+    a.kit = recipe_folder(a.kit); plan = recipe_head(a.kit).endswith(PLAN_HEAD); man = read_manifest(a.kit)
+    if not plan and man.get('format') not in FORMATS_READ:
+        sys.exit('This installer reads kits of format %s (this kit: %s). Use the install_dlc.py that came with the kit.' % (
+            '/'.join(map(str, FORMATS_READ)), man.get('format')))
+    if not plan and not have_module('bsdiff4'):
+        sys.exit('Missing module bsdiff4 (it applies the patches of a kit); the game folder was not changed. ' + vendor_way('numpy'))
     unknown = {k for f in man['files'] for k in f['aux']} - KNOWN_AUX
     if unknown: sys.exit('This kit needs a newer install_dlc.py (unknown patch sources: %s). Use the install_dlc.py that came with the kit.' % (
         ', '.join(sorted(unknown))))
@@ -2377,7 +2489,8 @@ def main():
             sys.exit('Module numpy does not load (%s); the game folder was not changed. %s' % (e, vendor_way('numpy')))
     this = build_text(dict(build=man['build'], build_id=build_id(man))); print('Reference build:', this)
     rec = load_record(g)
-    if a.credits and not a.check and not a.reinstall and record_is_kit(g, rec, man):
+    more = more_to_install(a, man, rec, g) if rec else ''
+    if a.credits and not a.check and not a.reinstall and not more and record_is_kit(g, rec, man):
         bad = verify(g, rec)
         if not bad:                                      # same build already installed and intact: only (re)build the credits
             note_id(g, rec, man)
@@ -2389,8 +2502,10 @@ def main():
         note_id(g, rec, man)
         print('Build %s is already installed, same version, every file intact: nothing to do (exit 0).\n'
               '  --reinstall installs it again, --extras-only --extra / --no-extra changes the extras, --verify checks.' % this)
+        for ln in leftovers(g): print(ln)
         return 0
-    if rec and not a.check: print('Installed now: build %s%s' % (build_text(rec), '' if rec.get('build_id') else ' (written by an older installer)'))
+    if rec and not a.check: print('Installed now: build %s%s%s' % (
+        build_text(rec), '' if rec.get('build_id') else ' (written by an older installer)', '; %s' % more if more else ''))
     for f in ('tru.exe', 'bigfile.000', 'patch.000'):
         if not os.path.isfile(os.path.join(g, f)): sys.exit('Not a TRU game folder (missing %s): %s' % (f, g))
     if not a.check: stop_if_running(g)                     # before the long work, and again right before writing
@@ -2414,6 +2529,8 @@ def main():
         if old_stage:
             stage = old_stage; print('Going on with %s: %d files from the stopped install are reused (md5 checked)' % (
                 os.path.basename(stage), len(res)))
+        for ln in leftovers(g, stage): print(ln)
+    bad += input_problems([f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')], packs, g, man.get('archives'))
     for f in man.get('pc_original') or []:                 # used as the player has it: checked, never written to mods/
         a0 = Archive(os.path.join(g, f['archive']), 'le')
         b = a0.read(f['name'], f['spec'])
@@ -2439,7 +2556,7 @@ def main():
             if why: bad.append(why)
             elif a.check: exe_new = tb; ok += 1
             else: exe_out = tb
-            if not why: print('tru.exe: ready in %.2f s, MD5 %s as the kit names it%s' % (
+            if not why: print('tru.exe: ready in %.2f s, MD5 %s as expected%s' % (
                 time.time() - t0, x['md5'], '' if a.check else ' (goes into the game folder at the end of the install)'))
     bad += missing_packs([f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')], packs, a.dlc)
     todo = [f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')]
@@ -2634,17 +2751,34 @@ def main():
 
 def same_install(a, man, rec, langs, g):
     """True when this run would install what is already there: the same choices (DLC 1 only, languages, no explicit exe /
-    extras options), no optional Xbox file that the last install lacked is there now, the same build by its content
+    extras options), nothing the last install had to leave out (more_to_install), the same build by its content
     (record_is_kit) and every recorded file intact (md5)"""
     if not rec: return False
     if bool(rec.get('dlc1_only')) != bool(a.dlc1_only): return False
     if rec.get('languages') and sorted(rec['languages']) != sorted(langs): return False
     if a.extra or a.no_extra or a.exe_source or (a.no_extras and rec.get('extras')): return False
     if a.no_exe and 'tru.exe' in (rec.get('extra') or {}): return False
-    fell = set(rec.get('fallback') or [])                  # parts the last install made without an optional Xbox file
-    needs = {n for f in man['files'] if f['rel'] in fell for n in (f.get('fallback') or {}).get('needs', [])}
-    if any(optional_input(a, n) for n in needs): return False   # that file is there now: install again for the exact bytes
+    if more_to_install(a, man, rec, g): return False
     return record_is_kit(g, rec, man) and not verify(g, rec)
+
+
+def more_to_install(a, man, rec, g):
+    """what an install of the same build would do now that the recorded one could not: '' = nothing, else in words"""
+    fell = set(rec.get('fallback') or []); have = rec.get('files') or {}; there = {}
+
+    def here(name):
+        if name not in there: there[name] = bool(a.dlc and optional_input(a, name))
+        return there[name]
+    for f in man['files']:                                 # parts made without an optional Xbox file, files of a costume pack
+        needs = (f.get('fallback') or {}).get('needs', []) if f['rel'] in fell else []
+        source = (f.get('source') or {}).get('archive')
+        if source in OPTIONAL_ARCHIVES and f['rel'] not in have and not (a.dlc1_only and f.get('dlc') == 'dlc2'): needs = [source]
+        found = [n for n in needs if here(n)]
+        if found: return '%s is there now' % found[0]
+    x, exe = man.get('exe'), os.path.join(g, 'tru.exe')
+    if x and not a.no_exe and os.path.isfile(exe) and 'tru.exe' not in (rec.get('extra') or {}) and md5_file(exe) != x['md5']:
+        return 'tru.exe was left as it is by the last install'
+    return ''
 
 
 def optional_input(a, p):

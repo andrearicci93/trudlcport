@@ -90,6 +90,8 @@ def choose_game(a, ui):
 
 def choose_kit(a, ui):
     if a.kit: return a.kit
+    import install_dlc
+    if install_dlc.is_plan(install_dlc.PLAN): return install_dlc.PLAN      # the repository's build plan: no kit needed
     ks = F.kits()
     r = ui.pick('Kit folder (manifest.json + patches/)', ks) if ks else ui.ask('Path of the kit folder (manifest.json + patches/)', '')
     k = ks[r] if isinstance(r, int) else r
@@ -152,7 +154,7 @@ def checks(a, ui, g, kit, writes=True):
     free = F.free_gb(g)
     if free is not None:
         ui.say('Free space on the game drive: %.1f GB%s' % (free, '' if free >= FREE_GB else '  (LOW: about %d GB are needed)' % FREE_GB))
-    aux = F.kit_aux(kit) or []
+    aux = {k for f in kit_manifest(kit).get('files', ()) for k in f.get('aux', ())}
     ff, ver, xma = F.ffmpeg(a.ffmpeg)
     need = 'audio' in aux
     ui.say('ffmpeg: %s%s' % ('%s (%s), XMA decoder %s' % (ff, ver.split(' Copyright')[0], 'yes' if xma else 'NO') if ff else 'not found',
@@ -405,7 +407,7 @@ def selftest():
         good = open(os.path.join(dlc, 'Content', '534307EC', '00000002', 'A', 'pack11.000'), 'rb').read()
         open(os.path.join(dlc, 'Content', '534307EC', '00000002', 'A', 'pack11.000'), 'wb').write(good[:2050] + b'!' + good[2051:])   # entry data
         if wiz('--game', g, '--dlc', dlc, '--kit', kit, '--jobs', '1') == 0 or os.path.isfile(os.path.join(g, RECORD)) \
-                or not any('different MD5' in ln for ln in lines):
+                or not any('pack11.000' in ln and 'another version' in ln for ln in lines) or any('Processing' in ln for ln in lines):
             fails.append('a changed DLC pack must stop the install before anything is written')
         open(os.path.join(dlc, 'Content', '534307EC', '00000002', 'A', 'pack11.000'), 'wb').write(good)
         fails += _selftest_no_exe_way(wiz, lines, g, dlc, kit)

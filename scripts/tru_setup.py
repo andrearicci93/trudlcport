@@ -491,18 +491,30 @@ def raw_record(game: Path) -> dict | None:
     return record if isinstance(record, dict) else None
 
 
+def default_kit() -> Path | None:
+    """what the install is built by when no kit is named: the build plan of the repository when it has one, else a kit found near it"""
+    plan = _installer().PLAN
+    return Path(plan) if _installer().is_plan(plan) else next((Path(k) for k in tru_find.kits()), None)
+
+
 def read_manifest(kit: Path) -> dict:
-    """manifest.json of a kit, parsed once per state of the file (0.6 s for 22 MB, one check asks four times); callers
-    only read it"""
-    path = Path(kit) / 'manifest.json'
+    """manifest.json of a kit, or the build plan of the repository in the same form, parsed once per state of the file (about 0.6 s, one
+    check asks four times); callers only read it. OSError or ValueError when it is missing or damaged"""
+    path = Path(_installer().recipe_head(str(kit)))
     stat = path.stat()
     return _parsed(str(path), stat.st_mtime_ns, stat.st_size)
 
 
 @functools.lru_cache(maxsize=1)
 def _parsed(path: str, _mtime: int, _size: int) -> dict:
-    """the JSON of a file; its time and size are part of the key: a changed file is read again"""
-    return json.loads(Path(path).read_text(encoding='utf-8'))
+    """the content of a kit or plan; time and size of its file are part of the key: a changed file is read again"""
+    installer = _installer()
+    if os.path.basename(path) != installer.PLAN_HEAD:
+        return json.loads(Path(path).read_text(encoding='utf-8'))
+    try:
+        return installer.repo_tool('install_plan').load(os.path.dirname(path))
+    except (KeyError, RuntimeError) as exc:
+        raise ValueError(str(exc)) from exc
 
 
 def exe_way_report(game: Path, kit: Path | None, more: Iterable[str] = (), only: Iterable[str] | None = None,
@@ -630,7 +642,8 @@ def kit_installed(game: Path, kit: Path) -> bool | None:
         return None
     if record.get('build_id'):
         return _installer().record_is_kit(str(game), record, read_manifest(kit))
-    return _kit_installed_old(str(game), path.stat().st_mtime_ns, str(kit), (Path(kit) / 'manifest.json').stat().st_mtime_ns)
+    return _kit_installed_old(str(game), path.stat().st_mtime_ns, str(kit),
+                              os.stat(_installer().recipe_head(str(kit))).st_mtime_ns)
 
 
 @functools.lru_cache(maxsize=4)
@@ -1132,7 +1145,7 @@ def kit_inputs(kit: Path | None) -> dict:
             manifest = {}
     files = manifest.get('files') or []
     required = list(DLC_REQUIRED)
-    if any('xdrm' in (f.get('aux') or []) for f in files):
+    if any('xdrm' in (f.get('aux') or []) or (f.get('fix') or {}).get('update') for f in files):
         required.append(TITLE_UPDATE)
     needs = {n for f in files for n in ((f.get('fallback') or {}).get('needs') or [])}
     return dict(required=required, optional=sorted(needs - set(required)))
@@ -1267,7 +1280,7 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
         problems.append(_finding('not_game', chosen))
     if not chosen:
         problems.append(_finding('no_game'))
-    kit_path = Path(kit) if kit else next((Path(k) for k in tru_find.kits()), None)
+    kit_path = Path(kit) if kit else default_kit()
     hashes = ExeHashes()
     stages = stages_report(Path(chosen), kit_path, hashes, hashed) if chosen and tru_find.is_game(chosen) else None
     content_roots = emudeck_paths(mounts=mounts)
@@ -1804,7 +1817,7 @@ def parser() -> argparse.ArgumentParser:
     build = sub.add_parser('build-copy')
     build.add_argument('--game', required=True)
     build.add_argument('--dlc', required=True)
-    build.add_argument('--kit', required=True)
+    build.add_argument('--kit', help='default: the build plan of the repository, when it has one')
     build.add_argument('--out', required=True)
     build.add_argument('--link-mode', choices=('auto', 'hardlink', 'symlink', 'copy'), default='auto')
     build.add_argument('--dry-run', action='store_true')
@@ -1854,7 +1867,7 @@ def main(argv: list[str] | None = None) -> int:
         return tru_setup_selftest.run()
     command = args.command or 'check'
     if command == 'build-copy':
-        return build_copy(Path(args.game), Path(args.dlc), Path(args.kit), Path(args.out), args.link_mode,
+        return build_copy(Path(args.game), Path(args.dlc), Path(_installer().recipe_folder(args.kit)), Path(args.out), args.link_mode,
                           args.dry_run, args.more,
                           target_state=Path(args.target_state) if args.target_state else None)
     tr = Texts(getattr(args, 'lang', None) or system_language())

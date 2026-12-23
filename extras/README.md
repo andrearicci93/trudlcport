@@ -118,8 +118,9 @@ inline list). Without `--fetch` and without a cached copy the extra fails as `un
   pass the gate against the `tru.exe` this install leaves behind (every site `match`, no core overlap). An extra asked
   for by name that fails stops the run; a default extra that is not available (no release yet) is skipped with a note.
 - **Plugin extras**: the `files` are copied next to `tru.exe`; a file of the same name already there (e.g. the player's
-  own ini) is kept as `<name>.before_trudlcport_<time>`. `registry` values are written on Windows with their old value
-  recorded; on Linux / Steam Deck (Proton prefix) an extra with registry values is refused for now.
+  own ini) is kept as `<name>.before_trudlcport_<time>`. `registry` values are written with their old value
+  recorded: on Windows into the registry, on Linux / Steam Deck into the Proton prefix of the game (HKCU only,
+  `docs/INSTALLER.md` "Linux and the Steam Deck"). A build for another device only notes them, its import sets them there.
 - **Data extras** (`kind: data`, e.g. the costume packs): the release asset is a small kit (`manifest.json` +
   `patches/`, kit format 3) rebuilt from the player's files listed in `inputs` (found under `--dlc`), exactly like the
   core files, into `mods/`; a file the kit writes must be listed in `files`. A pack the player does not have is skipped

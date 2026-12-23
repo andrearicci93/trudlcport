@@ -581,6 +581,7 @@ def test_build_copy(tmp: Path, c: Checks) -> None:
     c.ok((out / 'bigfile.001').is_file() and (out / 'tru.exe').read_bytes() == b'patched',
          'archives linked, exe copied')
     test_copy_list(tmp, out, kit, game, fake, c)
+    test_own_original(tmp, out, kit, game, fake, c)
     lines = S.stage_game(game, out)
     c.ok(lines[0].startswith('again:') and (out / 'mods' / 'pc-w' / 'x.drm').read_bytes() == b'new'
          and (out / 'tru.exe').read_bytes() == b'original exe' and any(ln == 'kept bigfile.001' for ln in lines),
@@ -594,6 +595,29 @@ def test_build_copy(tmp: Path, c: Checks) -> None:
     except RuntimeError:
         refused = True
     c.ok(refused, 'staging refuses a folder that is not empty and holds no earlier build')
+
+
+def test_own_original(tmp: Path, out: Path, kit: Path, game: Path, fake: Path, c: Checks) -> None:
+    """a build for a device takes the player's own exe along under the name the install looks for, wherever it was"""
+    own = b'unlocked exe stand-in'
+    real, S.accepted_originals = S.accepted_originals, lambda: ['0' * 32, hashlib.md5(own).hexdigest()]
+    try:
+        c.ok(S.own_original(game) is None and S.keep_original(out, game) is None and not (out / S.OWN_EXE).exists(),
+             'own exe: none here, nothing taken along')
+        given = tmp / 'elsewhere.exe'
+        given.write_bytes(own)
+        c.ok(S.keep_original(out, game, str(given)) and (out / S.OWN_EXE).read_bytes() == own, 'own exe: the file of --exe-source')
+        c.ok(S.keep_original(out, game, str(given)) is None and any(S.OWN_EXE in line for line in S.copy_list(out, 'g')),
+             'own exe: there already; COPY_TO_GAME.txt lists it')
+        (out / S.OWN_EXE).unlink()
+        other = make_game(tmp / 'own_game', b'original exe')
+        (other / 'other name.unpacked.exe').write_bytes(own)
+        with contextlib.redirect_stdout(io.StringIO()) as shown:
+            rc = S.build_copy(other, tmp, kit, tmp / 'own_out', installer=fake)
+        c.ok(rc == 0 and (tmp / 'own_out' / S.OWN_EXE).read_bytes() == own and S.OWN_EXE in shown.getvalue(),
+             'own exe: build-copy takes it along (rc %s)' % rc)
+    finally:
+        S.accepted_originals = real
 
 
 def test_copy_list(tmp: Path, out: Path, kit: Path, game: Path, fake: Path, c: Checks) -> None:
@@ -997,13 +1021,21 @@ def test_exe_messages(tmp: Path, c: Checks) -> None:
     c.ok(note is not None and 'clang wird gebraucht (Stufen 50 continue)' in S.finding_text(note, S.Texts('de'))
          and note['text'].endswith('CLANG_DIR); the install starts from the original exe'),
          'no kit (way unknown): note kept, reason translated, JSON text English: %s' % note)
-    env = _env(False, 'ff', 'steamos')
+    env = _env(False, 'none', 'ff', 'steamos')
     env['ffmpeg']['xma'] = True
     problems: list = []
     notes = []
     S._env_findings(env, problems, notes)
     c.ok([n.code for n in notes] == ['modules'] and not problems, 'numpy missing: only the modules note (the launcher sets it '
          'up), no "stops before the build": %s' % [n.code for n in notes])
+    texts = S.Texts('en')
+    shown = [S.native_text(state, texts) for state in (dict(env['native'], native=True, md5='a5e8556d00'), env['native'])]
+    c.ok('launcher' in shown[0] and 'a5e8556d' in shown[0] and 'launcher' in shown[1] and 'cannot run' not in ''.join(shown),
+         'conversion line without numpy: after the launcher\'s setup, native when the library loads: %s' % shown)
+    broken = dict(_env(True, 'none', 'ff', 'steamos'))
+    problems, notes = [], []
+    S._env_findings(broken, problems, notes)
+    c.ok('no_numpy' in [n.code for n in notes], 'numpy there but the converters cannot run: no_numpy stays')
 
 
 def test_kit_manifest(tmp: Path, c: Checks, game: Path, dlc: Path) -> None:
@@ -1048,7 +1080,7 @@ def test_missing_packs(tmp: Path, c: Checks) -> None:
 def test_verdict(tmp: Path, c: Checks) -> None:
     """READY only when a build can run here: modules missing = READY AFTER SETUP (the launcher sets them up), ffmpeg
     without XMA is a problem when the kit converts audio"""
-    env = _env(False, 'ff', 'windows')
+    env = _env(False, 'none', 'ff', 'windows')
     problems: list = []
     notes: list = []
     S._env_findings(env, problems, notes, audio=True)
@@ -1086,10 +1118,11 @@ def test_texts(tmp: Path, c: Checks) -> None:
         c.ok(len(lines) > 20 and not tr.missing, '%s render: missing keys %s' % (code, sorted(tr.missing)[:8]))
 
 
-def _env(numpy_ok: bool, ffmpeg_path: str | None, platform_key: str) -> dict:
+def _env(numpy_ok: bool, runs: str, ffmpeg_path: str | None, platform_key: str) -> dict:
     """an environment dict for _env_findings"""
+    state = dict(native=runs == 'native', path='p', md5=None, reason='no library at p', numpy=numpy_ok, runs=runs)
     return dict(modules={'bsdiff4': ['1', '1'], 'numpy': ['2' if numpy_ok else None, '2']}, tkinter='yes',
-                ffmpeg=dict(path=ffmpeg_path, version='', xma=False), platform_key=platform_key)
+                ffmpeg=dict(path=ffmpeg_path, version='', xma=False), native=state, platform_key=platform_key)
 
 
 def _codes(env: dict) -> list[str]:
@@ -1100,17 +1133,104 @@ def _codes(env: dict) -> list[str]:
     return ['PROBLEM'] * len(problems) + [n.code for n in notes]
 
 
-def test_notes(tmp: Path, c: Checks) -> None:
-    """numpy / ffmpeg missing give notes with the vendor way"""""
-    codes = _codes(_env(False, None, 'windows'))
+def _number_in(path: Path, pattern: str) -> str | None:
+    """the number a pattern finds in a source file"""
+    import re
+    found = re.search(pattern, path.read_text(encoding='utf-8'), re.M)
+    return found.group(1) if found else None
+
+
+def test_native(tmp: Path, c: Checks) -> None:
+    """numpy / ffmpeg missing give notes with the vendor way; the ABI number is the same in the library's source, in
+    trufast.py and in the check (standard library)"""
+    codes = _codes(_env(False, 'none', None, 'windows'))
     c.ok(codes == ['modules', 'no_ffmpeg', 'ffmpeg_way_windows'], 'no numpy, no ffmpeg (numpy only as a module the '
          'launcher sets up): %s' % codes)
-    codes = _codes(_env(True, 'ff', 'steamos'))
-    c.ok(codes == ['no_xma', 'ffmpeg_way_steamos'], 'ffmpeg without XMA: %s' % codes)
-    codes = _codes(dict(_env(True, None, 'macos'), ffmpeg=dict(path='ff', version='', xma=True)))
+    codes = _codes(_env(True, 'numpy', 'ff', 'steamos'))
+    c.ok(codes == ['no_xma', 'ffmpeg_way_steamos', 'native_missing'], 'ffmpeg without XMA, no library: %s' % codes)
+    codes = _codes(dict(_env(True, 'native', None, 'macos'), ffmpeg=dict(path='ff', version='', xma=True)))
     c.ok(codes == [], 'all there: %s' % codes)
     text = S.Texts('en').get('Setup.Problem.ffmpeg_way_windows')
     c.ok('winget install Gyan.FFmpeg' in text and 'gyan.dev' in text, 'Windows way names winget and gyan.dev')
+    tools = HERE.parent / 'tools'
+    abis = (_number_in(tools / 'trufast.py', r'^ABI = (\d+)'), _number_in(tools / 'native' / 'trufast.c', r'^#define TF_ABI (\d+)'))
+    c.ok(set(abis) == {str(S.tru_find.NATIVE_ABI)}, 'the ABI is the same in trufast.py, trufast.c and the check: %s' % (abis,))
+
+
+# test_native_rule: case -> (what lies in tools/ and in tools/native/, environment, ABI of this port, native or not). 'real' = a
+# copy of the library, 'junk' = no library, 'other' = a library without tf_abi
+NATIVE_CASES = {
+    'tools': (('real', None), {}, 1, True),
+    'native': ((None, 'real'), {}, 1, True),
+    'both': (('real', 'real'), {}, 1, True),
+    'none': ((None, None), {}, 1, False),
+    'junk': (('junk', None), {}, 1, False),
+    'junk_first': (('junk', 'real'), {}, 1, True),
+    'other': ((None, 'other'), {}, 1, False),
+    'abi': ((None, 'real'), {}, 2, False),
+    'off': ((None, 'real'), {'TRU_NO_NATIVE': '1'}, 1, False),
+}
+
+
+def _library() -> Path | None:
+    """the native library of this checkout, None when it is not built"""
+    return next((Path(p) for p in S.tru_find.native_places() if Path(p).is_file()), None)
+
+
+def build_native_trees(root: Path, library: Path) -> None:
+    """one tree per case: tools/trufast.py of this checkout (with the ABI of the case) and the libraries"""
+    import _ctypes
+    other = getattr(_ctypes, '__file__', None)             # any other library of this Python
+    content = {'real': library.read_bytes(), 'junk': b'not a library', 'other': Path(other).read_bytes() if other else b''}
+    source = (HERE.parent / 'tools' / 'trufast.py').read_text(encoding='utf-8')
+    for case, (places, _env_, abi, _native) in NATIVE_CASES.items():
+        tools = root / case / 'tools'
+        (tools / 'native').mkdir(parents=True)
+        (tools / 'trufast.py').write_text(source.replace('\nABI = 1\n', '\nABI = %d\n' % abi), encoding='utf-8')
+        for folder, what in zip((tools, tools / 'native'), places):
+            if what:
+                (folder / S.tru_find.NATIVE_NAME).write_bytes(content[what])
+
+
+def native_probe(root: Path) -> int:
+    """child process of test_native_rule (the libraries stay loaded until it ends): per case the check's answer
+    (tru_find.native_state), the hardware JSON's (tru_platform.expected_backend) and the library trufast.py loaded, as
+    JSON lines"""
+    import importlib.util
+    import tru_platform as P
+    for case, (_places, env, abi, _native) in NATIVE_CASES.items():
+        os.environ.pop(S.tru_find.NATIVE_OFF, None)
+        os.environ.update(env)
+        S.tru_find.NATIVE_ABI = abi
+        tools = root / case / 'tools'
+        spec = importlib.util.spec_from_file_location('trufast_' + case, tools / 'trufast.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        print(json.dumps(dict(case=case, check=S.tru_find.native_state(os.environ, True, tools=str(tools)),
+                              expected=P.expected_backend(tools), loaded=module.lib._name if module.lib else None)), flush=True)
+    return 0
+
+
+def test_native_rule(tmp: Path, c: Checks) -> None:
+    """one search rule for the native library: in every case the check, the hardware JSON and trufast.py itself give the
+    same answer and the same file; without it the reason names both places"""
+    library = _library()
+    if not S.tru_find.numpy_present() or library is None:
+        print('  (numpy or the native library missing: the search rule is not compared)')
+        return
+    build_native_trees(tmp, library)
+    env = {k: v for k, v in os.environ.items() if k != S.tru_find.NATIVE_OFF}
+    probe = subprocess.run([sys.executable, '-I', str(Path(__file__).resolve()), '--native-probe', str(tmp)],
+                           capture_output=True, text=True, timeout=300, env=env)
+    rows = [json.loads(line) for line in probe.stdout.splitlines() if line.startswith('{')]
+    c.ok(probe.returncode == 0 and len(rows) == len(NATIVE_CASES), 'native probe ran: exit %d, %d rows, %s' % (
+        probe.returncode, len(rows), probe.stderr[-400:]))
+    for row in rows:
+        want, check = NATIVE_CASES[row['case']][3], row['check']
+        same = os.path.normcase(row['loaded'] or '') == (os.path.normcase(check['path']) if want else '')
+        c.ok(check['native'] == want and (row['expected'] == 'native') == want and same, '%s: %s' % (row['case'], row))
+        if row['case'] == 'none':
+            c.ok(check['reason'].startswith('no library at') and check['reason'].count(' or ') == 1, 'none: both places named: %s' % check['reason'])
 
 
 def test_reason_texts(tmp: Path, c: Checks) -> None:
@@ -1176,7 +1296,7 @@ def sample_report() -> dict:
                      'exe_no_way_skipped', 'record_bad', 'running',
                      'no_dlc', 'dlc_size', 'dlc_md5', 'dlc_missing', 'low_space', 'modules', 'no_ffmpeg', 'no_xma',
                      'no_tk', 'modloader', 'tu_missing', 'tu_optional', 'dlc_packed', 'proton_launch',
-                     'flatpak_cards',
+                     'flatpak_cards', 'no_numpy', 'native_missing',
                      'ffmpeg_way_windows', 'ffmpeg_way_steamos', 'ffmpeg_way_linux', 'ffmpeg_way_macos')
     findings = [dict(code=code, args=['a', 'b'], text='') for code in finding_codes]
     import install_dlc
@@ -1188,7 +1308,8 @@ def sample_report() -> dict:
         S.DLC_REFERENCE, ('ok', 'size', 'md5', 'found', 'missing', 'missing', 'ok', 'missing'))}
     return dict(platform=dict(system='Linux', machine='x86_64', steam_deck=True),
                 environment=dict(python='3.13', executable='py', venv=True, tkinter='yes', modules={
-                    'numpy': [None, '2']}, ffmpeg=dict(path='ff', version='v', xma=False)),
+                    'numpy': [None, '2']}, ffmpeg=dict(path='ff', version='v', xma=False), native=dict(
+                        native=True, path='a', md5='0123456789', reason=None, numpy=False, runs='none')),
                 games=[dict(store='steam', path='g', proton_prefix='p', sd_card=True),
                        dict(store='steam', path='h', proton_prefix='q', sd_card=False, prefix_from='steam_root')],
                 game='g', proton_launch='option',
@@ -1239,7 +1360,7 @@ def run() -> int:
     tests: list[Callable[[Path, Checks], None]] = [test_discovery, test_dlc, test_tu_near, test_inputs, test_stages,
                                                    test_extras,
                                                    test_proc, test_dummy, test_build_copy, test_exe_way,
-                                                   test_exe_catalogue, test_missing_packs, test_verdict, test_texts, test_notes, test_exe_messages,
+                                                   test_exe_catalogue, test_missing_packs, test_verdict, test_texts, test_native, test_native_rule, test_exe_messages,
                                                    test_reason_texts, test_steam_restored]
     with tempfile.TemporaryDirectory() as tmp_name:
         for test in tests:
@@ -1253,4 +1374,6 @@ def run() -> int:
 
 
 if __name__ == '__main__':
+    if sys.argv[1:2] == ['--native-probe']:
+        sys.exit(native_probe(Path(sys.argv[2])))
     sys.exit(run())

@@ -9,6 +9,7 @@
   dlc_files()      the Xbox 360 files under a folder (pack10.000, pack11.000, pack1.000, pack2.000, credits_DLC*.wmv)
   ffmpeg()         ffmpeg and whether it has the XMA decoders (Xbox audio); hint() says how to get it on this OS
   python_state()   Python and the pinned modules (scripts/requirements-installer.txt)
+  native_state()   what a build here converts with: the native C library, numpy (same bytes, slower) or none
 Read only: nothing here writes.
 
   python -I scripts/tru_find.py                 print what it finds on this PC
@@ -102,14 +103,19 @@ def _acf(path):
     return dict(re.findall(r'"(appid|installdir|name)"\s+"([^"]*)"', t))
 
 
-def steam_games(roots):
+def steam_libraries(roots):
+    """every Steam library folder of these Steam roots (libraryfolders.vdf), the roots first"""
     libs = []
     for r in roots:
         for p in [r] + vdf_paths(_read(os.path.join(r, 'steamapps', 'libraryfolders.vdf'))):
             p = os.path.realpath(p)
             if p not in libs and os.path.isdir(os.path.join(p, 'steamapps')): libs.append(p)
+    return libs
+
+
+def steam_games(roots):
     out = []
-    for lib in libs:
+    for lib in steam_libraries(roots):
         apps = os.path.join(lib, 'steamapps')
         byname = {}
         for f in os.listdir(apps):
@@ -225,7 +231,8 @@ def dlc_files(folder):
 # The ffmpeg decoders a build needs: only xma1. Every XMA stream it decodes is a RIFF with format tag 0x165 (XMA1),
 # which ffmpeg hands to its xma1 decoder: the .mul channels are wrapped by tools/mul_audio.py riff_xma1_mono() with tag
 # 0x165, the Wave sections carry the Xbox RIFF as it is, and every Xbox Wave the kit fills is tag 0x165 (counted on the
-# DLC packs 21.12.2026; docs/INSTALLER.md). The same rule: tools/audio_fill.py ffmpeg_ok().
+# DLC packs 21.12.2026; docs/INSTALLER.md). The same rule: tools/audio_fill.py ffmpeg_ok(), scripts/tru_recv.py
+# ffmpeg_probe() (QuickCheck); tru_remote_selftest checks them against each other.
 XMA_DECODERS = ('xma1',)
 
 
@@ -432,10 +439,56 @@ def rad(explicit=None, os_name=os.name):
     return dict(path=path, found=bool(path), usable=bool(path), reason=None if path else 'radvideo64.exe not found')
 
 
+# ------------------------------------------------------------------ the native library (standard library only)
+# tools/native/trufast.c (audio, textures, zlib) is not in the repository as a library; without it the build runs the
+# numpy code with the same bytes, slower. Which one a build here would run is told without numpy (ctypes only), by the
+# rule of tools/trufast.py, which loads the library and needs numpy: tru_setup_selftest (test_native_rule) compares the
+# two for every case (library in tools/, in tools/native/, missing, not loadable, another ABI, switched off).
+NATIVE_ABI = 1           # ABI of tools/trufast.py
+NATIVE_NAME = 'trufast' + {'win32': '.dll', 'darwin': '.dylib'}.get(sys.platform, '.so')
+NATIVE_OFF = 'TRU_NO_NATIVE'   # =1: numpy although the library is there
+
+
+def native_places(here=HERE, tools=None):
+    """the places a build looks for the library, in this order: next to trufast.py and in native/ below it. here:
+    scripts/, tools: tools/ (default: next to here)"""
+    tools = tools or os.path.join(os.path.dirname(here), 'tools')
+    return [os.path.join(tools, NATIVE_NAME), os.path.join(tools, 'native', NATIVE_NAME)]
+
+
 def numpy_present():
     """numpy importable (found, not imported: the check stays fast)"""
     import importlib.util
     return importlib.util.find_spec('numpy') is not None
+
+
+def _library_problem(path):
+    """why the library at path cannot be used, None when it loads with the right ABI"""
+    try:
+        import ctypes
+        abi = ctypes.CDLL(path).tf_abi
+        abi.restype = ctypes.c_int32
+        version = abi()
+    except (OSError, AttributeError) as err:
+        return 'library not loadable: %s' % str(err)[:200]
+    return None if version == NATIVE_ABI else 'library ABI %d, this port needs %d' % (version, NATIVE_ABI)
+
+
+def native_state(env=os.environ, have_numpy=None, here=HERE, tools=None):
+    """dict(native, path, md5, reason, numpy, runs): runs = 'native' (the C library loads with the right ABI), 'numpy'
+    (same bytes, slower) or 'none' (numpy missing: the converters need it either way, the build cannot run); reason:
+    why not native (a missing library names every place searched)"""
+    places = native_places(here, tools); there = [p for p in places if os.path.isfile(p)]
+    out = dict(native=False, path=(there or places)[0], md5=None, reason=None, numpy=numpy_present() if have_numpy is None else have_numpy)
+    if env.get(NATIVE_OFF) == '1': out['reason'] = '%s=1' % NATIVE_OFF
+    elif not there: out['reason'] = 'no library at %s' % ' or '.join(places)
+    else:
+        problems = [_library_problem(p) for p in there]
+        good = next((p for p, why in zip(there, problems) if why is None), None)      # one that does not load: the next one
+        out.update(native=good is not None, path=good or there[0], reason=None if good else problems[0])
+        out['md5'] = md5_file(out['path'])
+    out['runs'] = ('native' if out['native'] else 'numpy') if out['numpy'] else 'none'
+    return out
 
 
 def pins(path=os.path.join(HERE, 'requirements-installer.txt')):
@@ -504,6 +557,17 @@ def selftest():
         if ('winget install Gyan.FFmpeg' not in ways['windows'] or 'BtbN' not in ways['steamos'] or 'apt install ffmpeg' not in ways['linux']
                 or 'evermeet.cx' not in ways['macos'] or 'johnvansickle' in ''.join(ways.values())): fails.append('ffmpeg hints %s' % ways)
         if 'requirements-installer.txt' not in hint('numpy'): fails.append('numpy hint')
+        scripts_dir, tools_dir = os.path.join(home, 'scripts'), os.path.join(home, 'tools')
+        off = native_state({NATIVE_OFF: '1'}, True)
+        if off['native'] or off['reason'] != 'TRU_NO_NATIVE=1' or off['runs'] != 'numpy': fails.append('native library switched off: %s' % off)
+        gone = native_state({}, True, scripts_dir)
+        if gone['native'] or gone['runs'] != 'numpy' or gone['reason'] != 'no library at %s or %s' % (
+                os.path.join(tools_dir, NATIVE_NAME), os.path.join(tools_dir, 'native', NATIVE_NAME)):
+            fails.append('native library missing: the reason names both places (%s)' % gone)
+        junk = os.path.join(tools_dir, NATIVE_NAME); os.makedirs(tools_dir); open(junk, 'wb').write(b'not a library')
+        bad = native_state({}, False, scripts_dir)
+        if bad['native'] or not bad['reason'].startswith('library not loadable') or bad['runs'] != 'none' or not bad['md5'] or bad['path'] != junk:
+            fails.append('native library not loadable / no numpy: %s' % bad)
         for name, decoders, want in (('both', ('xma1', 'xma2'), True), ('xma1', ('xma1',), True), ('xma2', ('xma2',), False)):
             fake = os.path.join(home, 'ffmpeg_%s%s' % (name, '.cmd' if os.name == 'nt' else ''))
             if os.name == 'nt':
@@ -539,8 +603,11 @@ def main():
     p, v, xma = ffmpeg()
     print('ffmpeg: %s' % ('%s, %s, XMA %s' % (p, v, 'yes' if xma else 'NO') if p else 'not found'))
     if not xma: print('  ' + hint('ffmpeg'))
+    st = native_state()
+    print('conversion: %s' % {'native': 'native library %s (md5 %s)' % (st['path'], st['md5']), 'numpy': 'numpy, slower, same result (%s)'
+                              % st['reason'], 'none': 'needs numpy: not with this Python, the launcher install.bat / install.sh sets it '
+                              'up in its venv'}[st['runs']])
     if not numpy_present(): print('  ' + hint('numpy'))
-    for k in kits(): print('kit:', k, kit_aux(k))
     return 0
 
 

@@ -15,6 +15,7 @@
 #include <string.h>
 #include <string>
 #include <vector>
+#include "play_profile.h"
 #pragma comment(lib, "user32.lib")
 
 namespace {
@@ -60,6 +61,25 @@ BOOL WINAPI CreateDirectoryWHook(LPCWSTR n, LPSECURITY_ATTRIBUTES s) { return Cr
 DWORD WINAPI GetFileAttributesWHook(LPCWSTR n) { return GetFileAttributesW(Redirect(n).c_str()); }
 LSTATUS WINAPI RegSetValueExAHook(HKEY, LPCSTR, DWORD, DWORD, const BYTE *, DWORD) { return ERROR_SUCCESS; }
 LSTATUS WINAPI RegSetValueExWHook(HKEY, LPCWSTR, DWORD, DWORD, const BYTE *, DWORD) { return ERROR_SUCCESS; }
+// Settings the ini replaces for this run only (Reg=EnableVSync:0,...); the registry itself is not changed.
+std::map<std::wstring, DWORD> g_reg;
+typedef LSTATUS(WINAPI *QueryA)(HKEY, LPCSTR, LPDWORD, LPDWORD, LPBYTE, LPDWORD);
+typedef LSTATUS(WINAPI *QueryW)(HKEY, LPCWSTR, LPDWORD, LPDWORD, LPBYTE, LPDWORD);
+LSTATUS Replaced(const std::wstring &name, LSTATUS r, LPDWORD type, LPBYTE data, LPDWORD size) {
+    auto i = g_reg.find(name);
+    if (i == g_reg.end() || !data || !size) return r;
+    if (type) *type = REG_DWORD;
+    memcpy(data, &i->second, 4); *size = 4;
+    fprintf(g_log, "REG %ls=%lu\n", name.c_str(), i->second);
+    return ERROR_SUCCESS;
+}
+LSTATUS WINAPI RegQueryAHook(HKEY k, LPCSTR n, LPDWORD z, LPDWORD t, LPBYTE d, LPDWORD s) {
+    std::string a = n ? n : "";
+    return Replaced(std::wstring(a.begin(), a.end()), RegQueryValueExA(k, n, z, t, d, s), t, d, s);
+}
+LSTATUS WINAPI RegQueryWHook(HKEY k, LPCWSTR n, LPDWORD z, LPDWORD t, LPBYTE d, LPDWORD s) {
+    return Replaced(n ? n : L"", RegQueryValueExW(k, n, z, t, d, s), t, d, s);
+}
 
 // ---------------------------------------------------------------- counters
 
@@ -92,7 +112,8 @@ DWORD WINAPI Sampler(void *) {
     timeBeginPeriod(1);  // only with Sample=1: it also makes the game's own Sleep(5) shorter
     for (;;) {
         Sleep(1);
-        if (!g_sampling) continue;
+        if (play::sampling && !g_phase) play::TakeSample();
+        if (!g_sample || !g_sampling) continue;
         CONTEXT c = {};
         c.ContextFlags = CONTEXT_CONTROL;
         DWORD stack[192]; SIZE_T got = 0;
@@ -128,7 +149,8 @@ int __cdecl ArgHook(void *p, void *q) {
         strcpy(reinterpret_cast<char *>(0x9eec48), g_units[0].c_str());
         *reinterpret_cast<char *>(0x8ab4e5) = 0;
     }
-    if (g_sample) { g_samples.reserve(400000); CreateThread(nullptr, 0, Sampler, nullptr, 0, nullptr); }
+    play::mainThread = g_main;
+    if (g_sample || !play::modes.empty()) { g_samples.reserve(g_sample ? 400000 : 1); play::stacks.reserve(120000); CreateThread(nullptr, 0, Sampler, nullptr, 0, nullptr); }
     return 0;
 }
 
@@ -155,11 +177,21 @@ void __cdecl GameplayHook(void *ctx) {
         fflush(g_log);
         g_playFrom = NowMs();
     }
+    // The scene settles for HoldFrames, then the profiler has it.
+    bool profile = !play::modes.empty() && g_playFrames >= static_cast<unsigned>(g_holdFrames);
+    if (profile) {
+        play::unitName = g_units.empty() ? "-" : g_units[g_unit]; play::unitNo = static_cast<DWORD>(g_unit);
+        BYTE *manager = *reinterpret_cast<BYTE **>(0xad75e4);
+        play::BeforeFrame(manager ? *reinterpret_cast<IDirect3DDevice9 **>(manager + 0x20) : nullptr);
+    }
     reinterpret_cast<void(__cdecl *)(void *)>(0x5dffe0)(ctx);
-    if (++g_playFrames < static_cast<unsigned>(g_holdFrames) || g_units.empty()) return;
-    fprintf(g_log, "FPS %u frames in %.1f ms\n", g_playFrames, NowMs() - g_playFrom);
+    if (profile) { if (!play::AfterFrame()) return; }
+    else if (++g_playFrames >= static_cast<unsigned>(g_holdFrames) && !play::modes.empty()) return;
+    if (!profile && g_playFrames < static_cast<unsigned>(g_holdFrames) || g_units.empty()) return;
+    if (!profile) fprintf(g_log, "FPS %u frames in %.1f ms\n", g_playFrames, NowMs() - g_playFrom);
     if (++g_unit >= g_units.size()) {
         Event("end", "-");
+        if (!play::modes.empty()) play::Finish();
         for (const Sample &s : g_samples) fprintf(g_log, "S %lu %lx %lx\n", s.phase, s.eip, s.caller);
         fclose(g_log);
         TerminateProcess(GetCurrentProcess(), 0);
@@ -169,6 +201,10 @@ void __cdecl GameplayHook(void *ctx) {
     if (g_units[g_unit] == "@reload") *reinterpret_cast<DWORD *>(static_cast<BYTE *>(ctx) + 0x30) |= 0x80000;
     else reinterpret_cast<void(__cdecl *)(const char *, char)>(0x5dfb20)(g_units[g_unit].c_str(), 1);
 }
+
+typedef void(__cdecl *CtxFn)(void *);
+void __cdecl UpdateFrameHook(void *c) { double t = NowMs(); reinterpret_cast<CtxFn>(0x5dfbe0)(c); play::cur.update += float(NowMs() - t); }
+void __cdecl RenderFrameHook(void *c) { double t = NowMs(); reinterpret_cast<CtxFn>(0x5da1c0)(c); play::cur.render += float(NowMs() - t); }
 
 // ---------------------------------------------------------------- install
 
@@ -186,6 +222,19 @@ bool CallTo(DWORD site, DWORD expect, void *f) {
     return true;
 }
 
+// The two import slots are found by their content: they hold the address of the function.
+void HookRegistryReads() {
+    HMODULE m = GetModuleHandleA("advapi32");
+    DWORD a = reinterpret_cast<DWORD>(GetProcAddress(m, "RegQueryValueExA")), w = reinterpret_cast<DWORD>(GetProcAddress(m, "RegQueryValueExW"));
+    int n = 0;
+    for (DWORD s = 0x83e000; s < 0x83e030; s += 4) {
+        DWORD v = *reinterpret_cast<DWORD *>(s);
+        if (v == a) { Slot(s, RegQueryAHook); ++n; }
+        else if (v == w) { Slot(s, RegQueryWHook); ++n; }
+    }
+    if (n != 2) fprintf(g_log, "ERROR registry slots %d\n", n);
+}
+
 void Install(HMODULE self) {
     char path[MAX_PATH];
     GetModuleFileNameA(self, path, MAX_PATH);
@@ -199,6 +248,13 @@ void Install(HMODULE self) {
     if (!GetPrivateProfileIntA("Bench", "Isolated", 0, ini.c_str())) return;  // written by run_bench.py only
     g_docs = std::wstring(g_dir.begin(), g_dir.end()) + L"\\docs";
     g_log = fopen((g_dir + "\\TruLoadBench.log").c_str(), "w");
+    GetPrivateProfileStringA("Bench", "Play", "", buf, sizeof(buf), ini.c_str());
+    for (char *m = strtok(buf, ", "); m; m = strtok(nullptr, ", ")) play::modes.push_back(m);
+    play::framesPerMode = GetPrivateProfileIntA("Bench", "PlayFrames", 200, ini.c_str());
+    play::rounds = GetPrivateProfileIntA("Bench", "PlayRounds", 3, ini.c_str());
+    play::log = g_log; play::Now = NowMs;
+    GetPrivateProfileStringA("Bench", "Reg", "", buf, sizeof(buf), ini.c_str());
+    for (char *m = strtok(buf, ", "); m; m = strtok(nullptr, ", ")) if (char *c = strchr(m, ':')) g_reg[std::wstring(m, c)] = strtoul(c + 1, nullptr, 0);
     LARGE_INTEGER f, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t);
     g_msPerTick = 1000.0 / f.QuadPart;
     FILETIME c, x, now; GetProcessTimes(GetCurrentProcess(), &c, &x, &x, &x); GetSystemTimePreciseAsFileTime(&now);
@@ -208,6 +264,7 @@ void Install(HMODULE self) {
     Slot(0x83e0c4, CreateFileWHook); Slot(0x83e0cc, DeleteFileWHook); Slot(0x83e0d0, FindFirstFileWHook);
     Slot(0x83e0e8, CopyFileWHook); Slot(0x83e0ec, SetFileAttributesWHook); Slot(0x83e0f0, CreateDirectoryWHook);
     Slot(0x83e04c, GetFileAttributesWHook); Slot(0x83e000, RegSetValueExAHook); Slot(0x83e018, RegSetValueExWHook);
+    if (!g_reg.empty()) HookRegistryReads();
     Slot(0x83e0fc, ReadFileHook); Slot(0x83e104, SleepHook);
     g_update = *reinterpret_cast<UpdateFn *>(0x84cd74 + 0x1c); Slot(0x84cd74 + 0x1c, UpdateHook);
     g_request = *reinterpret_cast<RequestFn *>(0x84cd74); Slot(0x84cd74, RequestHook);
@@ -220,6 +277,7 @@ void Install(HMODULE self) {
     Poke(0x5dddf0, j, 7);
     CallTo(0x5df416, 0x4778c0, ArgHook); CallTo(0x5de89c, 0x5de2b0, LoadHook); CallTo(0x5de2c1, 0x5dded0, FirstHook);
     CallTo(0x5de3c0, 0x5de040, UnitHook); CallTo(0x5dfcda, 0x5de480, ReloadHook); CallTo(0x5e007e, 0x5dffe0, GameplayHook);
+    CallTo(0x5e0000, 0x5dfbe0, UpdateFrameHook); CallTo(0x5e000e, 0x5da1c0, RenderFrameHook);
     Event("attach", "-");
 }
 

@@ -41,6 +41,20 @@ Other versions of the game (retail DVD, other exe) are **not supported**. The in
 
 ## 3. Run the installer
 
+### With the window
+
+In the folder of this whole repository, with the `kit` folder in it: `install.bat gui`. Choose the game folder and the folder with the Xbox files. The status says **READY** or what is missing; then **Install**. The window can bring ModLoader, ffmpeg and Steamless itself, after asking.
+
+**Onto a Steam Machine or a Steam Deck in your network:**
+
+1. On the device: start the game once and close it. In Desktop Mode, Konsole: `passwd`, then `sudo systemctl enable --now sshd`.
+2. On the PC, PowerShell: `ssh-keygen -t ed25519`, then
+   `type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh deck@<device> "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"`
+3. In the window: **Settings → Devices**, a device over ssh, its address, user `deck`, the key file, tick **Allow ssh**.
+4. **QuickCheck** proposes who builds, the PC or the device. You choose, then **Install on the device**. At the end the device checks itself.
+
+### By command
+
 1. Put `install_dlc.py`, `tex_convert.py`, `credits_convert.py` and the unzipped `kit` folder in one folder.
 2. Close the game. Open PowerShell in that folder.
 3. Do a dry run first. It only reads:

@@ -536,6 +536,16 @@ def default_kit() -> Path | None:
     return Path(plan) if _installer().is_plan(plan) else next((Path(k) for k in tru_find.kits()), None)
 
 
+def recipe_folder(kit: str | None = None) -> str:
+    """what the install is built by: the kit named here, else default_kit(), else the folder where a kit is looked for first"""
+    return kit or str(default_kit() or REPO / 'kit')
+
+
+def recipe_there(folder: str) -> bool:
+    """the folder holds a kit or the build plan"""
+    return bool(folder) and os.path.isfile(_installer().recipe_head(folder))
+
+
 def read_manifest(kit: Path) -> dict:
     """manifest.json of a kit, or the build plan of the repository in the same form, parsed once per state of the file (about 0.6 s, one
     check asks four times); callers only read it. OSError or ValueError when it is missing or damaged"""
@@ -659,7 +669,7 @@ def read_kit(kit: Path | None, hashes: ExeHashes) -> dict | None:
         return None
     exe_md5 = (manifest.get('exe') or {}).get('md5')
     exe = hashes.classify('kit exe', exe_md5) if exe_md5 else None
-    return dict(path=str(kit), build=manifest.get('build'), build_id=_installer().build_id(manifest),
+    return dict(path=str(kit), plan=_installer().is_plan(str(kit)), build=manifest.get('build'), build_id=_installer().build_id(manifest),
                 format=manifest.get('format'), exe_md5=exe_md5,
                 exe_stage=exe.stage if exe else None, exe_stage_no=exe.stage_no if exe else None,
                 files=len(manifest.get('files', [])), exe_info=exe)
@@ -1613,7 +1623,7 @@ def _render_stages(stages: dict | None, tr: Texts) -> list[str]:
         out.append('  ' + exe_way_text(stages['exe_way'], tr))
     kit = stages.get('kit')
     if kit:
-        out.append(tr.get('Setup.Kit', kit['path'], kit['build'], kit['exe_stage'] or '?'))
+        out.append(tr.get('Setup.Plan' if kit.get('plan') else 'Setup.Kit', kit['path'], kit['build'], kit['exe_stage'] or '?'))
         out.append('  ' + tr.get('Setup.KitRel.' + (kit['relation'] or 'unknown'), exe['stage'] if exe else '?',
                                  kit['exe_stage'] or '?'))
         if kit.get('installed') is False:

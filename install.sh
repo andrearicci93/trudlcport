@@ -6,6 +6,7 @@
 # The first word picks another front end:
 #   ./install.sh check [--game G] [--dlc D] [--json] [--lang de]   setup check (scripts/tru_setup.py, read only; needs
 #                                                                   only a Python 3.8+ without modules, no venv)
+#   ./install.sh gui [--lang de] [--theme dark]                     the window (scripts/tru_setup_gui.py, Tk)
 #   ./install.sh build-copy --game G --dlc D --kit K --out O        build for another machine: the game folder is only
 #                                                                   read, O/COPY_TO_GAME.txt lists what to copy
 # macOS has no Windows game to run: it builds only (build-copy from a copy of the game files).
@@ -105,6 +106,7 @@ if ! venv_ok; then
     venv_ok || { echo "The venv $VENV was set up but bsdiff4 / numpy do not import: see the pip output above" >&2; exit 1; }
 fi
 case ${1:-} in
+    gui) shift; exec "$VENV/bin/python" -I "$ROOT/scripts/tru_setup_gui.py" "$@" ;;
     build-copy) exec "$VENV/bin/python" -I "$ROOT/scripts/tru_setup.py" "$@" ;;
 esac
 [ $# -eq 0 ] && set -- --wizard

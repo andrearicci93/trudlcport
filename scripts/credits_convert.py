@@ -9,7 +9,7 @@ It does NOT bundle or redistribute ffmpeg, RAD Video Tools, the Xbox movie or th
 
 Exit code: 0 = .bik created and validated, 1 = error (see message and log).
 """
-import argparse, json, os, shutil, struct, subprocess, sys, time
+import argparse, json, os, re, shutil, struct, subprocess, sys, time
 
 # parameterized for DLC1/DLC2 (b266): --dlc 1|2 (default 1 = original behaviour)
 PROFILES = {
@@ -183,64 +183,185 @@ def decode(ffmpeg, src, work, limit):
 
 
 # ---------------------------------------------------------------- RAD (GUI with a command line)
-def _windows_titles(pid):
-    """Titles of the top-level windows of the process (Windows only, ctypes)."""
+# RAD Video Tools has no console mode: it is a window that does not exit by itself. Measured 21.12.2026
+# (scripts/Bink/Test-BinkCli.ps1): started hidden it works the same, its fields are readable with WM_GETTEXT
+# ("Frame:" "Processing 208 of 300 (52%)...", "Remaining:" "850 milliseconds", title "52% - Bink Video Compressor",
+# "... - Done!" at the end), and WM_CLOSE ends it with exit 0.
+SW_HIDE = 0
+WM_GETTEXT, WM_CLOSE = 0x000D, 0x0010
+NOISE_WINDOWS = ('Default IME', 'MSCTFIME UI')     # input-method windows of every process, not RAD's
+CLOSE_WAIT_S = 10                                    # after WM_CLOSE; then terminate (with a log line)
+PROGRESS_EVERY_S = 2                                 # at most one progress line this often (the window shows them)
+RAD_TIME = re.compile(r'(\d+)\s*(millisecond|second|minute|hour)s?', re.I)
+RAD_FRAME = re.compile(r'Processing (\d+) of (\d+) \((\d+)%\)')
+RAD_PERCENT = re.compile(r'^(\d+)%')
+
+
+def _rad_windows(pid):
+    """The windows of the process (Windows only, ctypes): [(handle, title, field texts, visible)]; the texts are read
+    with WM_GETTEXT (SendMessageTimeout, 500 ms), input-method windows and empty titles left out."""
     import ctypes
     from ctypes import wintypes
     user32 = ctypes.windll.user32
-    titles = []
-    WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    user32.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPVOID,
+                                           wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_size_t)]
+    enum_proc = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
 
-    def cb(hwnd, _lp):
-        p = wintypes.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(p))
-        if p.value == pid:
-            n = user32.GetWindowTextLengthW(hwnd)
-            if n:
-                buf = ctypes.create_unicode_buffer(n + 1)
-                user32.GetWindowTextW(hwnd, buf, n + 1)
-                titles.append(buf.value)
+    def text(hwnd):
+        buf = ctypes.create_unicode_buffer(1024)
+        result = ctypes.c_size_t()
+        user32.SendMessageTimeoutW(hwnd, WM_GETTEXT, 1024, ctypes.cast(buf, wintypes.LPVOID), 0x0002, 500,
+                                   ctypes.byref(result))
+        return buf.value.strip()
+
+    tops = []
+
+    def on_top(hwnd, _lp):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid:
+            tops.append(hwnd)
         return True
-    proc = WNDENUMPROC(cb)
-    user32.EnumWindows(proc, 0)
-    return titles
+    keep_top = enum_proc(on_top)
+    user32.EnumWindows(keep_top, 0)
+    out = []
+    for hwnd in tops:
+        title = text(hwnd)
+        if not title or title in NOISE_WINDOWS or title.startswith('GroupyListen'):
+            continue
+        children = []
+
+        def on_child(child, _lp):
+            children.append(child)
+            return True
+        keep_child = enum_proc(on_child)
+        user32.EnumChildWindows(hwnd, keep_child, 0)
+        fields = [t for t in (text(child) for child in children) if t]
+        out.append((hwnd, title, fields, bool(user32.IsWindowVisible(hwnd))))
+    return out
+
+
+def field_after(fields, label):
+    """the field that follows the label field (RAD shows 'Frame:' then its value)"""
+    for index, value in enumerate(fields[:-1]):
+        if value.startswith(label):
+            return fields[index + 1]
+    return ''
+
+
+def rad_seconds(text):
+    """'850 milliseconds' / '1 second' / '2 minutes, 5 seconds' -> seconds (None when there is no time in it)"""
+    found = RAD_TIME.findall(text or '')
+    if not found:
+        return None
+    scale = dict(millisecond=0.001, second=1, minute=60, hour=3600)
+    return sum(int(number) * scale[unit.lower()] for number, unit in found)
+
+
+def rad_progress(title, fields):
+    """(percent, frame, frames, rest seconds) from the RAD window; None for what it does not show (the rest also at 0 %:
+    RAD says '0 milliseconds' there before it knows one, seen 22.12.2026)"""
+    frame = RAD_FRAME.search(field_after(fields, 'Frame'))
+    percent = RAD_PERCENT.match(title)
+    rest = rad_seconds(field_after(fields, 'Remaining'))
+    if frame:
+        done = int(frame.group(3))
+        return done, int(frame.group(1)), int(frame.group(2)), rest if done else None
+    done = int(percent.group(1)) if percent else None
+    return done, None, None, rest if done else None
+
+
+def rad_window(windows):
+    """(RAD's own window, the others): the one that says Done, else the one named Bink; another window of the process
+    is a message box of RAD, which would stand in front of a hidden window"""
+    ranked = sorted(windows, key=lambda w: ('Done' not in w[1], 'Bink' not in w[1]))
+    return (ranked[0], ranked[1:]) if ranked else (None, [])
+
+
+def progress_line(what, percent, frame, frames, rest):
+    """the line tru_setup_gui.py reads: 'RAD progress: DLC1 Binkc 52% frame 208/300 rest 12 s'"""
+    line = 'RAD progress: DLC%s %s %d%%' % (DLC, what, percent or 0)
+    if frame is not None:
+        line += ' frame %d/%d' % (frame, frames)
+    if rest is not None:
+        line += ' rest %d s' % round(rest)
+    return line
+
+
+def hidden_start():
+    """STARTUPINFO that starts RAD's window hidden (SW_HIDE), None outside Windows"""
+    if os.name != 'nt':
+        return None
+    info = subprocess.STARTUPINFO()
+    info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    info.wShowWindow = SW_HIDE
+    return info
+
+
+def close_rad(p, hwnd, what):
+    """WM_CLOSE to RAD's window, then wait CLOSE_WAIT_S; terminate only when it is still running then (logged)"""
+    if p.poll() is not None:
+        return
+    if hwnd:
+        import ctypes
+        ctypes.windll.user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+        log('  %s: closing RAD with WM_CLOSE' % what)
+    try:
+        p.wait(CLOSE_WAIT_S)
+        log('  %s: RAD ended, exit %s' % (what, p.returncode))
+        return
+    except subprocess.TimeoutExpired:
+        log('  %s: RAD still running %d s after WM_CLOSE: terminate()' % (what, CLOSE_WAIT_S))
+    p.terminate()
+    try:
+        p.wait(10)
+    except subprocess.TimeoutExpired:
+        p.kill()
 
 
 def run_rad(rad, args, out_file, timeout, what):
-    """Launch RADVideo (a windowed application: it does not exit by itself, it shows 'Done!' in the title)."""
+    """Launch RADVideo hidden (no window of its own); every second its fields are read and a progress line printed
+    (at most every PROGRESS_EVERY_S, the installer window shows it); 'Done' in the title = finished -> WM_CLOSE. The
+    timeout per step stays the watchdog."""
     if os.path.exists(out_file):
         os.remove(out_file)
     cmd = [rad] + args
-    log('> ' + ' '.join('"%s"' % c if ' ' in c else c for c in cmd))
-    p = subprocess.Popen(cmd, cwd=os.path.dirname(os.path.abspath(out_file)))
+    log('> ' + ' '.join('"%s"' % c if ' ' in c else c for c in cmd) + '  (window hidden)')
+    p = subprocess.Popen(cmd, cwd=os.path.dirname(os.path.abspath(out_file)), startupinfo=hidden_start())
     t0 = time.time()
-    last = ''
+    last, last_line, shown_state, hwnd = None, 0.0, None, None
+    noted = set()
     done = False
     try:
         while time.time() - t0 < timeout:
             rc = p.poll()
-            titles = _windows_titles(p.pid) if rc is None else []
-            t = ' | '.join(titles)
-            if t != last:
-                log('  %s: %s' % (what, t))
-                last = t
-            if any('Done' in x for x in titles):
-                done = True
-                break
             if rc is not None:
                 done = rc == 0
                 break
-            time.sleep(2)
+            main, others = rad_window(_rad_windows(p.pid))
+            for _hwnd, title, fields, _visible in others:
+                if title not in noted:                  # a message box of RAD: its text belongs into the log
+                    log('  %s: further RAD window "%s": %s' % (what, title, ' | '.join(fields)[:300]))
+                    noted.add(title)
+            if main:
+                hwnd, title, fields, visible = main
+                state = 'VISIBLE' if visible else 'hidden'
+                if state != shown_state:
+                    log('  %s: RAD window %s' % (what, state))
+                    shown_state = state
+                if 'Done' in title:
+                    log('  %s: %s (%s)' % (what, title, field_after(fields, 'Total time') or '-'))
+                    done = True
+                    break
+                now = rad_progress(title, fields)
+                if now != last and time.time() - last_line >= PROGRESS_EVERY_S:
+                    log('  ' + progress_line(what, *now))
+                    last, last_line = now, time.time()
+            time.sleep(1)
         else:
             fail('ERROR: %s: timeout after %d s.' % (what, timeout))
     finally:
-        if p.poll() is None:
-            time.sleep(1)
-            p.terminate()
-            try:
-                p.wait(10)
-            except Exception:
-                p.kill()
+        close_rad(p, hwnd, what)
     if not done or not os.path.isfile(out_file) or os.path.getsize(out_file) < 1024:
         fail('ERROR: %s did not produce %s (RAD window closed or error: check the paths, no spaces or accented characters).' % (what, out_file))
 

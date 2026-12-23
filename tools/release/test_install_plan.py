@@ -4,7 +4,8 @@
 #  3. the builder: the pieces of a patch without its corrections, rows of neighbouring words, what an own word looks like; a plan from a kit
 #     with MD5.txt, and none from a kit with another ready-made file, which is named;
 #  4. whole installs with a plan in the place of a kit: without --kit options, a costume pack put there later, first without and then with
-#     tru.exe, a stopped install of another build, input files of another version (named before anything is written);
+#     tru.exe, a stopped install of another build, input files of another version (named before anything is written),
+#     a plan that needs the title update, without and with it;
 #  5. the plan of the repository: complete, made with the tables that lie next to it, no own word looks like a text.
 # usage: python -I tools/release/test_install_plan.py   (exit 0 = all checks passed)
 import collections
@@ -179,6 +180,27 @@ def installing(tmp):
     rc, text = m.install(g, dlc, recipe=os.path.join(tmp, 'none')); check(rc == 1 and 'No manifest.json' in text and bytes_of(g) == before, 'a kit folder without a kit: a clear stop')
 
 
+def title_update(tmp):
+    """a plan that takes words from the title update: without the file a stop before the build that names it and its place, with it an install.
+    Without a need in the plan, and with a kit, it stays optional"""
+    m = Made(tmp); update = b'title update file!'; place = dict(archive=I.TITLE_UPDATE, name='room.bin', spec=ANY, md5=md5(update)); need = os.path.join(tmp, 'need')
+    fix = {'room.bin': dict(size=200, copy=[[-1, 200]], update=place, sections=[['file', 0, [[196, 4711]], [[0, 'file', 0, 49, 1]]]]), 'suit.bin': dict(size=360)}
+    write_plan(need, m.files, fix); g, dlc = m.game('without', ('pack10.000', 'pack11.000')); before = bytes_of(g)
+    for more in ((), ('--check',)):
+        rc, text = m.install(g, dlc, *more, recipe=need)
+        check(rc == 1 and 'TitleUpdate.000' in text and dlc in text and '--xbox-tu' in text and 'room.bin' in text and 'Processing' not in text and bytes_of(g) == before,
+              'no title update%s: a stop before the build, with the name of the file and its place' % (' with --check' if more else ''))
+    other = os.path.join(tmp, 'else', I.TITLE_UPDATE); os.makedirs(os.path.dirname(other)); X._bigfile(other, {'room.bin': (ANY, update)})
+    rc, text = m.install(g, dlc, '--xbox-tu', other, recipe=need)
+    found = [q for q in text.splitlines() if q.startswith('found TitleUpdate.000')]
+    check(rc == 0 and open(os.path.join(g, 'mods', 'room.bin'), 'rb').read() == m.done and len(found) == 1 and 'optional' not in found[0], 'the title update from --xbox-tu: installed (exit %d)' % rc)
+    g, dlc = m.game('free', ('pack10.000', 'pack11.000')); rc, text = m.install(g, dlc); check(rc == 0 and 'TitleUpdate' not in text, 'a plan that takes nothing from it: not asked for')
+    kit = os.path.join(tmp, 'old_kit'); f = dict(m.files[0], patch='patches/r.bsdiff', aux=['xdrm'], xdrm=place); put(os.path.join(kit, 'patches', 'r.bsdiff'), b'')
+    put(os.path.join(kit, 'manifest.json'), json.dumps(dict(format=3, build='KIT', files=[f])).encode())
+    g, dlc = m.game('by_kit', ('pack10.000', 'pack11.000')); rc, text = m.install(g, dlc, recipe=kit)
+    kept = rc == 1 and 'needs the Xbox title update' in text and 'is required' not in text; check(kept, 'a kit without it: as before%s' % ('' if kept else text[-600:]))
+
+
 def pc_archive(tmp):
     """a PC archive with other contents: fine as long as every part the plan names is the same"""
     path = os.path.join(tmp, 'pc'); os.makedirs(path); files = [dict(rel='x', pcsec=[dict(archive='bigfile.000', hash=I.crc('a'), spec=ANY, parts=[['s', 0, 4, md5(b'same')]])])]
@@ -208,7 +230,7 @@ def repository():
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
-        for part, name in ((reading, 'r'), (correcting, None), (building, 'b'), (kitting, 'k'), (installing, 'i'), (pc_archive, 'p')):
+        for part, name in ((reading, 'r'), (correcting, None), (building, 'b'), (kitting, 'k'), (installing, 'i'), (title_update, 't'), (pc_archive, 'p')):
             if name: os.makedirs(os.path.join(tmp, name)); part(os.path.join(tmp, name))
             else: part()
     repository(); print('%d checks failed' % len(FAILS) if FAILS else 'all checks passed')

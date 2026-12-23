@@ -52,6 +52,10 @@ Before the build the installer reads every entry of the Xbox and PC archives it 
 plan and with a kit. An archive that is another version or damaged is named with the entries that differ; nothing is built or
 written then.
 
+A plan whose files are made from the title update (`xdrm`, or a correction with words from it) needs `TitleUpdate.000`. Without it the
+installer stops at the start of the checks, also with `--check`: it names the file, the files made from it and where it belongs. With a
+kit nothing changes, there the title update stays one of the optional Xbox files.
+
 An install of the same build says "nothing to do" only when it could not do more than the last one: not when a costume pack or the
 title update it lacked is there now, and not when the last one ran with `--no-exe` and this one does not. Folders `mods.new_*` a
 stopped install of another build left are named with their size, never deleted.

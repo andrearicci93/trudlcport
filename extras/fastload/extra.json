@@ -1,0 +1,214 @@
+{
+ "id": "fastload",
+ "name": "TruFastLoad",
+ "title": "Faster loading",
+ "description": "Keeps the disk and the decompression busy while a loading screen is up; the original does one small step per frame and waits in between. Works in the base game and in the DLCs. Off by default.",
+ "version": "0.1",
+ "category": "qol",
+ "default": "off",
+ "authors": [
+  {
+   "name": "andrearicci93",
+   "github": "andrearicci93",
+   "role": "loading analysis and plugin"
+  }
+ ],
+ "license": "MIT",
+ "source": {
+  "repo": "https://github.com/andrearicci93/trudlcport",
+  "commit": "0000000000000000000000000000000000000000",
+  "path": "extras/fastload/src",
+  "asset": null,
+  "note": "this repository; build with extras/build_plugin.cmd fastload TruFastLoad. Brings along libdeflate 1.27 (MIT, src/libdeflate)"
+ },
+ "exe": "steamless-56d1ce2d (sites identical in the stage-53 core exe)",
+ "tested": [
+  {
+   "build": "steam",
+   "core": "base game (56d1ce2d) and exe chain stage 53 (c8d0f99f), base-game archives",
+   "level": "offline",
+   "note": "bench/offline_host.cpp: the exe's own file system, CDRM layer, worker threads and loading loop 0x5d2870, with a made-up 60 Hz display and without the engine's work on the loaded data; 3 sets of about 100 files, 284 to 371 MB: 14.3 / 11.1 / 15.3 s -> 1.2 / 0.9 / 0.8 s; 309 of 309 files identical to an independent unpacker. Not yet played, no loading time of the real game measured"
+  }
+ ],
+ "files": [
+  "TruFastLoad.asi",
+  "TruFastLoad.ini"
+ ],
+ "registry": [],
+ "profile": "TruFastLoad.ini: Enabled=0 (off by default); Enabled=1 -> NoFramePacing=1 and FastInflate=1 unless switched off; SkipMinimumWait and AllCores are off unless switched on. One differing byte at a site in use and nothing is written",
+ "sites": [
+  {
+   "va": "0x5d28ee",
+   "len": 5,
+   "orig": "e8fdb40000",
+   "writes": true,
+   "when": "Enabled=1, NoFramePacing=1",
+   "what": "wait for one DRM: call 0x5dddf0 (one loading-screen frame) -> LoadingFrame, which runs the file system Update for up to FrameMs and then makes that call",
+   "calls": [
+    "0x5dddf0"
+   ]
+  },
+  {
+   "va": "0x5ddff4",
+   "len": 5,
+   "orig": "e8f7fdffff",
+   "writes": true,
+   "when": "Enabled=1, NoFramePacing=1",
+   "what": "level load, first part: call 0x5dddf0 (one loading-screen frame) -> LoadingFrame, which runs the file system Update for up to FrameMs and then makes that call",
+   "calls": [
+    "0x5dddf0"
+   ]
+  },
+  {
+   "va": "0x5de146",
+   "len": 5,
+   "orig": "e8a5fcffff",
+   "writes": true,
+   "when": "Enabled=1, NoFramePacing=1",
+   "what": "level load, the unit: call 0x5dddf0 (one loading-screen frame) -> LoadingFrame, which runs the file system Update for up to FrameMs and then makes that call",
+   "calls": [
+    "0x5dddf0"
+   ]
+  },
+  {
+   "va": "0x5de22c",
+   "len": 5,
+   "orig": "e8bffbffff",
+   "writes": true,
+   "when": "Enabled=1, NoFramePacing=1",
+   "what": "level load, stream groups and shaders: call 0x5dddf0 (one loading-screen frame) -> LoadingFrame, which runs the file system Update for up to FrameMs and then makes that call",
+   "calls": [
+    "0x5dddf0"
+   ]
+  },
+  {
+   "va": "0x5de45e",
+   "len": 5,
+   "orig": "e88df9ffff",
+   "writes": true,
+   "when": "Enabled=1, NoFramePacing=1",
+   "what": "reload, stream groups and shaders: call 0x5dddf0 (one loading-screen frame) -> LoadingFrame, which runs the file system Update for up to FrameMs and then makes that call",
+   "calls": [
+    "0x5dddf0"
+   ]
+  },
+  {
+   "va": "0x5de6ed",
+   "len": 5,
+   "orig": "e8fef6ffff",
+   "writes": true,
+   "when": "Enabled=1, NoFramePacing=1",
+   "what": "reload after death: call 0x5dddf0 (one loading-screen frame) -> LoadingFrame, which runs the file system Update for up to FrameMs and then makes that call",
+   "calls": [
+    "0x5dddf0"
+   ]
+  },
+  {
+   "va": "0x5d28a8",
+   "len": 6,
+   "orig": "8b1d04e18300",
+   "writes": true,
+   "when": "Enabled=1, NoFramePacing=1",
+   "what": "wait for one DRM: mov reg,[0x83e104] (Sleep, called with 5) -> operand = a function that only yields"
+  },
+  {
+   "va": "0x5d2bab",
+   "len": 6,
+   "orig": "8b1d04e18300",
+   "writes": true,
+   "when": "Enabled=1, NoFramePacing=1",
+   "what": "stream portal wait: mov reg,[0x83e104] (Sleep, called with 5) -> operand = a function that only yields"
+  },
+  {
+   "va": "0x5ddf90",
+   "len": 6,
+   "orig": "8b3d04e18300",
+   "writes": true,
+   "when": "Enabled=1, NoFramePacing=1",
+   "what": "level load, first part: mov reg,[0x83e104] (Sleep, called with 5) -> operand = a function that only yields"
+  },
+  {
+   "va": "0x5de137",
+   "len": 6,
+   "orig": "8b3d04e18300",
+   "writes": true,
+   "when": "Enabled=1, NoFramePacing=1",
+   "what": "level load, the unit and stream groups: mov reg,[0x83e104] (Sleep, called with 5) -> operand = a function that only yields"
+  },
+  {
+   "va": "0x5de423",
+   "len": 6,
+   "orig": "8b3504e18300",
+   "writes": true,
+   "when": "Enabled=1, NoFramePacing=1",
+   "what": "reload, stream groups: mov reg,[0x83e104] (Sleep, called with 5) -> operand = a function that only yields"
+  },
+  {
+   "va": "0x5de6b7",
+   "len": 6,
+   "orig": "8b1d04e18300",
+   "writes": true,
+   "when": "Enabled=1, NoFramePacing=1",
+   "what": "reload after death: mov reg,[0x83e104] (Sleep, called with 5) -> operand = a function that only yields"
+  },
+  {
+   "va": "0x5dddf0",
+   "len": 7,
+   "orig": "51db0544bf8a00",
+   "writes": false,
+   "when": "Enabled=1, NoFramePacing=1",
+   "what": "loading-screen frame: push ecx; fild [0x8abf44] (guard; called by the plugin)"
+  },
+  {
+   "va": "0x472b50",
+   "len": 6,
+   "orig": "a178e29c00c3",
+   "writes": false,
+   "when": "Enabled=1, NoFramePacing=1",
+   "what": "getter of the current file system (guard; called by the plugin)"
+  },
+  {
+   "va": "0x554f9b",
+   "len": 5,
+   "orig": "e820ffffff",
+   "writes": true,
+   "when": "Enabled=1, FastInflate=1",
+   "what": "inflate job: call 0x554ec0 -> InflateBlock (libdeflate), which falls back to that routine",
+   "calls": [
+    "0x554ec0"
+   ]
+  },
+  {
+   "va": "0x554ec0",
+   "len": 10,
+   "orig": "b854a50000e816f22b00",
+   "writes": false,
+   "when": "Enabled=1, FastInflate=1",
+   "what": "the game's inflate routine (guard; called by the plugin for a refused block)"
+  },
+  {
+   "va": "0x5de211",
+   "len": 7,
+   "orig": "3d983a0000731b",
+   "writes": true,
+   "when": "Enabled=1, SkipMinimumWait=1",
+   "what": "first level load: cmp eax,15000; jae -> immediate 0"
+  },
+  {
+   "va": "0x5de6e2",
+   "len": 7,
+   "orig": "3db80b0000730b",
+   "writes": true,
+   "when": "Enabled=1, SkipMinimumWait=1",
+   "what": "reload after death: cmp eax,3000; jae -> immediate 0"
+  },
+  {
+   "va": "0x47a0c9",
+   "len": 6,
+   "orig": "ff1578e08300",
+   "writes": true,
+   "when": "Enabled=1, AllCores=1",
+   "what": "WinMain: call [0x83e078] (SetThreadAffinityMask, mask 1) -> operand = a function that does nothing"
+  }
+ ]
+}

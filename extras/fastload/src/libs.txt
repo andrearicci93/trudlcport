@@ -1,0 +1,5 @@
+libdeflate/lib/adler32.c
+libdeflate/lib/deflate_decompress.c
+libdeflate/lib/utils.c
+libdeflate/lib/zlib_decompress.c
+libdeflate/lib/x86/cpu_features.c

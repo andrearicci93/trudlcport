@@ -28,6 +28,15 @@ if not exist "%OUT%" mkdir "%OUT%"
 call "%VCVARS%" amd64_x86 >nul
 if errorlevel 1 exit /b %errorlevel%
 
-cl /nologo /LD /O2 /MT /W4 /WX /EHsc /std:c++17 /D_CRT_SECURE_NO_WARNINGS /Fo"%OUT%\%NAME%.obj" /Fe"%OUT%\%NAME%.asi" "%SRC%\%NAME%.cpp" /link /NOLOGO kernel32.lib
+rem C sources of a library the plugin brings along (src\<library>\...\*.c), compiled as C
+set "LIBS="
+if exist "%SRC%\libs.txt" (
+    if not exist "%OUT%\libs" mkdir "%OUT%\libs"
+    pushd "%SRC%"
+    cl /nologo /c /O2 /MT /W3 /std:c11 /experimental:c11atomics /Fo"%OUT%\libs\\" @libs.txt || (popd & exit /b 1)
+    popd
+    set "LIBS="%OUT%\libs\*.obj""
+)
+cl /nologo /LD /O2 /MT /W4 /WX /EHsc /std:c++17 /D_CRT_SECURE_NO_WARNINGS /Fo"%OUT%\%NAME%.obj" /Fe"%OUT%\%NAME%.asi" "%SRC%\%NAME%.cpp" %LIBS% /link /NOLOGO kernel32.lib
 if errorlevel 1 exit /b %errorlevel%
 copy /y "%SRC%\%NAME%.ini" "%OUT%\%NAME%.ini" >nul

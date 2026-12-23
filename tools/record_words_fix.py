@@ -10,8 +10,7 @@ when they give one PC word for it, at least MIN_WORDS base words in MIN_TABLES t
 four bytes in another order. Anything else stays and is counted. `proof` checks every base table against the others.
 
 Record kinds (addresses: the 2008 Steam build of tru.exe, docs/ENGINE.md):
-  tune      records an enemy's tunes name (13.1): (tune field, place). The spawn record of the two DLC 2 yetis (tune +0x11c) held the
-            number of the entrance animation, 95, as 24320
+  tune      records an enemy's tunes name (13.1): (tune field, place), for example the entrance animation in the spawn record (tune +0x11c)
   melee     melee attack records (13.5): also the ones that follow a record in the same block and that no slot or link names
   particle  particle records of 0x17c bytes behind {.., u16 count +0x0c, pointer +0x10} at the start of a table (reader 0x543f70): also in
             tables a room names, not only in the ones an object names

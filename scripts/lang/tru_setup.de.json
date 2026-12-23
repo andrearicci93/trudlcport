@@ -53,7 +53,7 @@
   "Setup.ExeWay.none": "Weg zur Kit-Exe: hier keiner (siehe unten)",
   "Setup.ExeWay.same": "Weg zur Kit-Exe: tru.exe ist sie schon",
   "Setup.ExeWay.source": "Weg zur Kit-Exe: aus der Steamless-Ausgabe {0}",
-  "Setup.ExeWay.steamless": "Weg zur Port-Exe: Steamless entsperrt eine Kopie von {0}",
+  "Setup.ExeWay.steamless": "Weg zur Kit-Exe: Steamless entsperrt eine Kopie von {0}",
   "Setup.Problem.fetch_tool": "{0} {1} fehlt: das Einspielen lädt es ({2} MB, {3}, mit SHA-256 geprüft)",
   "Setup.Extras": "Extras: {0} verfügbar, {1} installiert",
   "Setup.Ffmpeg": "ffmpeg: {0}",

@@ -53,7 +53,7 @@
   "Setup.ExeWay.none": "percorso verso l'exe del kit: nessuno qui (vedi sotto)",
   "Setup.ExeWay.same": "percorso verso l'exe del kit: tru.exe lo è già",
   "Setup.ExeWay.source": "percorso verso l'exe del kit: creato dall'output di Steamless {0}",
-  "Setup.ExeWay.steamless": "percorso verso l'exe del port: Steamless sblocca una copia di {0}",
+  "Setup.ExeWay.steamless": "percorso verso l'exe del kit: Steamless sblocca una copia di {0}",
   "Setup.Problem.fetch_tool": "{0} {1} manca: l'installazione lo scarica ({2} MB, {3}, controllato con SHA-256)",
   "Setup.Extras": "Extra: {0} disponibili, {1} installati",
   "Setup.Ffmpeg": "ffmpeg: {0}",

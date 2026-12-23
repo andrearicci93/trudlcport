@@ -60,6 +60,7 @@
   "Setup.GamesFound": "Games found: {0}",
   "Setup.Heading": "Tomb Raider: Underworld - Xbox 360 DLC port: setup check (changes nothing)",
   "Setup.Kit": "Kit: {0} (build {1}, exe stage {2})",
+  "Setup.KitOther": "the installed DLC is not the build of this kit",
   "Setup.KitRel.branch": "same stage number as the kit, other bytes (another branch): stage {0}, kit {1}",
   "Setup.KitRel.newer": "the exe is NEWER than the kit (stage {0}, kit stage {1}): this kit would step it back",
   "Setup.KitRel.older": "the exe is older than the kit (stage {0}, kit stage {1}): the install replaces it by the kit exe (see the way to the kit exe)",

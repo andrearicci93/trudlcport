@@ -61,6 +61,7 @@
   "Setup.GamesFound": "Gefundene Spiele: {0}",
   "Setup.Heading": "Tomb Raider: Underworld - Xbox-360-DLC-Port: Prüfung der Einrichtung (ändert nichts)",
   "Setup.Kit": "Kit: {0} (Build {1}, Exe-Stufe {2})",
+  "Setup.KitOther": "installiert ist ein anderer Stand als in diesem Kit",
   "Setup.KitRel.branch": "gleiche Stufennummer wie das Kit, andere Bytes (anderer Zweig): Stufe {0}, Kit {1}",
   "Setup.KitRel.newer": "die Exe ist NEUER als das Kit (Stufe {0}, Kit-Stufe {1}): dieses Kit würde sie zurückstufen",
   "Setup.KitRel.older": "die Exe ist älter als das Kit (Stufe {0}, Kit-Stufe {1}): das Einspielen ersetzt sie durch die Kit-Exe (siehe Weg zur Kit-Exe)",

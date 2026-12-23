@@ -586,7 +586,8 @@ def read_kit(kit: Path | None, hashes: ExeHashes) -> dict | None:
         return None
     exe_md5 = (manifest.get('exe') or {}).get('md5')
     exe = hashes.classify('kit exe', exe_md5) if exe_md5 else None
-    return dict(path=str(kit), build=manifest.get('build'), format=manifest.get('format'), exe_md5=exe_md5,
+    return dict(path=str(kit), build=manifest.get('build'), build_id=_installer().build_id(manifest),
+                format=manifest.get('format'), exe_md5=exe_md5,
                 exe_stage=exe.stage if exe else None, exe_stage_no=exe.stage_no if exe else None,
                 files=len(manifest.get('files', [])), exe_info=exe)
 
@@ -615,9 +616,28 @@ def read_record(game: Path, hashed: bool = True) -> dict | None:
             changed.append('changed: %s' % file_path.relative_to(game).as_posix())
         else:
             counts['ok'] += 1
-    return dict(build=record.get('build'), time=record.get('time'), files=len(listed), hashed=hashed,
+    return dict(build=record.get('build'), build_id=record.get('build_id'), time=record.get('time'), files=len(listed), hashed=hashed,
                 extras=sorted(record.get('extras') or {}), exe_md5=(record.get('extra') or {}).get('tru.exe'),
                 problems=changed[:50], **counts)
+
+
+def kit_installed(game: Path, kit: Path) -> bool | None:
+    """the installed build is the result of this kit (install_dlc.record_is_kit: the same id; a record written before
+    there were ids: the same name and every file by its content); None without a readable record"""
+    path = game / RECORD
+    record = raw_record(game)
+    if not record or record.get('build') is None or not record.get('files'):
+        return None
+    if record.get('build_id'):
+        return _installer().record_is_kit(str(game), record, read_manifest(kit))
+    return _kit_installed_old(str(game), path.stat().st_mtime_ns, str(kit), (Path(kit) / 'manifest.json').stat().st_mtime_ns)
+
+
+@functools.lru_cache(maxsize=4)
+def _kit_installed_old(game: str, _record_time: int, kit: str, _kit_time: int) -> bool:
+    """kit_installed for a record without an id: it reads the packed files, so once per state of record and kit (whether
+    the files are still the recorded ones is read_record's part)"""
+    return _installer().record_is_kit(game, raw_record(Path(game)), read_manifest(Path(kit)))
 
 
 def steam_restored(game: Path, record: dict | None, loader_code: str) -> list[str]:
@@ -648,6 +668,7 @@ def stages_report(game: Path, kit: Path | None, hashes: ExeHashes, hashed: bool 
     if kit_info:
         kit_info.pop('exe_info')
         kit_info['relation'] = relation
+        kit_info['installed'] = kit_installed(game, kit)
     ordered = ([current] if current else []) + [i for i in infos if i is not current]
     return dict(exe=asdict(current) if current else None,
                 backups=[asdict(i) for i in infos if i is not current],
@@ -1478,6 +1499,8 @@ def _render_stages(stages: dict | None, tr: Texts) -> list[str]:
         out.append(tr.get('Setup.Kit', kit['path'], kit['build'], kit['exe_stage'] or '?'))
         out.append('  ' + tr.get('Setup.KitRel.' + (kit['relation'] or 'unknown'), exe['stage'] if exe else '?',
                                  kit['exe_stage'] or '?'))
+        if kit.get('installed') is False:
+            out.append('  ' + tr.get('Setup.KitOther'))
     else:
         out.append(tr.get('Setup.NoKit'))
     record = stages.get('record')

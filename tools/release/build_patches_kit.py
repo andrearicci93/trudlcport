@@ -852,6 +852,7 @@ def write_manifest(man, path):
     """manifest.json without indentation (it was 4 of 5 bytes of the kit), one line per key and per file; always a new file:
     the old one may be a hard link"""
     def text(v): return json.dumps(v, separators=(',', ':'))
+    man['build_id'] = I.build_id(man)                          # to read: the installer works it out itself
     rows = ['"files":[\n%s\n]' % ',\n'.join(map(text, v)) if k == 'files' else '%s:%s' % (text(k), text(v)) for k, v in man.items()]
     with open(path + '.tmp', 'w', encoding='ascii', newline='\n') as f: f.write('{\n%s\n}\n' % ',\n'.join(rows))
     os.replace(path + '.tmp', path)

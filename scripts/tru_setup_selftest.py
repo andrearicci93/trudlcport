@@ -386,6 +386,7 @@ def test_stages(tmp: Path, c: Checks) -> None:
     rep = S.stages_report(game, kit, hashes)
     c.ok(rep['exe']['stage'] == '52 veincam' and rep['kit']['relation'] == 'newer', 'stages: newer than the kit')
     c.ok([b['kind'] for b in rep['backups']] == ['stage'] and rep['record']['ok'] == 3, 'backups + record ok')
+    _kit_installed_cases(game, kit, record, hashes, c)
     (game / 'mods' / 'pc-w' / 'a.drm').write_bytes(b'changed')
     (game / 'TruX.asi').unlink()
     rec = S.read_record(game)
@@ -396,6 +397,25 @@ def test_stages(tmp: Path, c: Checks) -> None:
     c.ok(real.classify('a', 'c2b13f5faef10b10eae89ae202085c47').stage_no == 52, 'real list: stage 52')
     c.ok(real.classify('a', '2d3d469ffad728a7e03efe0c33f2c274').kind == 'steamless_norealign', 'known list read')
     test_exe_by_md5(tmp, c, blobs, md5s)
+
+
+def _kit_installed_cases(game: Path, kit: Path, record: dict, hashes: S.ExeHashes, c: Checks) -> None:
+    """is the installed build this kit's: by its content, with the same name everywhere; records with and without an id"""
+    def answer(man: dict, rec: dict) -> bool | None:
+        kit_folder = kit.parent / ('kit_%d' % len(list(kit.parent.iterdir())))
+        kit_folder.mkdir()
+        (kit_folder / 'manifest.json').write_text(json.dumps(man), encoding='utf-8')
+        (game / S.RECORD).write_text(json.dumps(rec), encoding='utf-8')
+        return S.stages_report(game, kit_folder, hashes)['kit']['installed']
+
+    files = [dict(rel=rel, md5=md5) for rel, md5 in record['files'].items()]
+    same = dict(build='B999', format=3, files=files)
+    other = dict(same, files=[dict(files[0], md5='0' * 32), files[1]])
+    ident = S._installer().build_id(same)
+    got = [answer(man, rec) for man, rec in ((same, record), (other, record), (same, dict(record, build_id=ident)),
+                                             (other, dict(record, build_id=ident)), (same, dict(build='B999')))]
+    c.ok(got == [True, False, True, False, None], 'the installed build is this kit\'s, by content and not by name: %s' % got)
+    (game / S.RECORD).write_text(json.dumps(record), encoding='utf-8')
 
 
 def test_exe_by_md5(tmp: Path, c: Checks, blobs: dict[str, bytes], md5s: dict[str, str]) -> None:

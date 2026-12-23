@@ -220,6 +220,16 @@ def _cdrm_decode(d, endian):
 FAST_LEVEL = 6           # libdeflate level: the size of zlib level 9 (+0.1 %) at 8 times its speed
 
 
+def cdrm_md5(d):
+    """md5 of cdrm_decode(d, 'le') block by block: with threads 5x as fast as joining the content first (2 465 MB: 2.8 s)"""
+    if d[:4] != b'CDRM': return md5(d)
+    n, = struct.unpack_from('<I', d, 8); pos = (16 + 8 * n + 15) & ~15; h = hashlib.md5(); d = memoryview(d)
+    for i in range(n):
+        u, c = struct.unpack_from('<II', d, 16 + 8 * i); blk = d[pos:pos + c]
+        h.update(zlib.decompress(blk) if (u & 0xff) == 2 else blk); pos = (pos + c + 15) & ~15
+    return h.hexdigest()
+
+
 def cdrm_encode(raw, block=CDRM_BLOCK, level=9):
     """Same encoder as tools/drm_write.py (PC, little endian, zlib level 9, 256 KiB blocks); in the installer's
     worker processes with the native library (native()) libdeflate makes the zlib streams: the same content in other bytes ('equivalent')."""
@@ -1906,87 +1916,178 @@ def split_first(order, jobs, share_factor=1.0):
     return [f for f in order if (f.get('audio') or {}).get('kind') == 'mul' and 'audio' in f['aux'] and 'lang' not in f and _cost(f) > share]
 
 
-def open_journal(stage, build):
+def language_list():
+    """{path: (md5, md5 without its audio)} of the language files this installer builds (docs/data/lang_variants_md5.tsv)"""
+    p = os.path.join(os.path.dirname(HERE), 'docs', 'data', 'lang_variants_md5.tsv')
+    if not os.path.isfile(p): return {}
+    with open(p, encoding='utf-8') as fh: rows = [ln.rstrip('\r\n').split('\t') for ln in fh if ln.strip() and ln[0] != '#']
+    return {r[2]: (r[0], r[5]) for r in rows if len(r) > 5 and r[0] != 'md5'}
+
+
+def build_id(man):
+    """the id of what a kit installs: md5 over path and md5 of every finished file (a packed DRM: of its content), tru.exe
+    and the language files. The same result has the same id, whatever the patches, sources and names of the kit are.
+    Worked out from the manifest, so older kits have one too (the kit's own field 'build_id' is for reading only)"""
+    rows = {f['rel']: f.get('raw_md5') or f.get('md5') for f in man.get('files') or []}
+    rows['tru.exe'] = (man.get('exe') or {}).get('md5')
+    if man.get('lang_variants'): rows.update((rel, h[0]) for rel, h in language_list().items())
+    return md5('\n'.join('%s\t%s' % (rel, h) for rel, h in sorted(rows.items())).encode('utf-8'))
+
+
+def build_text(d):
+    """name and id of a kit or an install record, for the output"""
+    return '%s (id %s)' % (d.get('build'), d['build_id'][:8]) if d.get('build_id') else str(d.get('build'))
+
+
+def installed_as(f, path, h, reencoded=False):
+    """what a finished file (path, its md5 h) is for the kit file f, by its content alone: 'exact' = the kit's md5,
+    'equivalent' = the same content packed otherwise, 'fallback' = the port's own version of a part, 'audio' = every
+    byte but the audio is the kit's (only when reencoded: an install encoded it here and checked its quality); None =
+    another file, or it cannot be told (no numpy for the audio)"""
+    if h == f['md5']: return 'exact'
+    if h == (f.get('fallback') or {}).get('md5'): return 'fallback'
+    packed, q = f.get('mode') == 'cdrm', f.get('audio') if reencoded else None
+    if not packed and not q: return None
+    try:
+        with open(path, 'rb') as fh: b = fh.read()
+        if packed and cdrm_md5(b) == f['raw_md5']: return 'equivalent'
+        if not q: return None
+        AF = audio_tools(); b = cdrm_decode(b, 'le') if packed else b
+        muted = AF.mute_mul(b) if q['kind'] == 'mul' else AF.mute_waves(b, q['waves'], q.get('mute', 1))
+        return 'audio' if md5(muted) == q['muted_md5'] else None
+    except (OSError, ValueError, IndexError, struct.error, zlib.error, RuntimeError, ImportError): return None
+
+
+def language_is(row, path, h):
+    """the installed language file (its md5 h) is the one of the list row (md5, md5 without its audio)"""
+    if h == row[0]: return True
+    try:
+        with open(path, 'rb') as fh: return lang_tools().container_md5(fh.read()) == row[1]
+    except (OSError, ValueError, IndexError, struct.error, RuntimeError, ImportError): return False
+
+
+def side_by_side(work, items):
+    """[work(item)] with a few threads: reading, md5 and zlib run beside each other"""
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool: return list(pool.map(work, items))
+
+
+def other_files(g, rec, man):
+    """what in the record of an installer without ids is not the result of this kit: paths, [] = all of it is. The md5
+    values of the record decide where they can, only the files packed or encoded here are read (verify() checks that the
+    files are still the recorded ones)"""
+    have = dict(rec.get('files') or {}); exe = (rec.get('extra') or {}).get('tru.exe')
+    languages = language_list() if man.get('lang_variants') else {}
+    audio = set(rec.get('audio_reencoded') or []); made_here = audio | set(rec.get('equivalent') or []); bad = []; read = []
+    if man.get('exe') and exe and exe != man['exe']['md5']: bad.append('tru.exe')
+    for f in man['files']:
+        h = have.pop(f['rel'], None)
+        if h is None:                                      # not installed: only where the player chose or lacks it
+            if not (rec.get('dlc1_only') and f.get('dlc') == 'dlc2') and (f.get('source') or {}).get('archive') not in OPTIONAL_ARCHIVES:
+                bad.append(f['rel'])
+        elif h not in (f['md5'], (f.get('fallback') or {}).get('md5')): (read if f['rel'] in made_here else bad).append(f['rel'])
+    bad += [rel for rel in have if rel not in languages]
+    if bad: return bad                                     # known without reading a file
+    kit = {f['rel']: f for f in man['files']}
+
+    def is_kit(rel):
+        path, h = os.path.join(g, 'mods', rel), rec['files'][rel]
+        return installed_as(kit[rel], path, h, rel in audio) if rel in kit else language_is(languages[rel], path, h)
+
+    todo = read + sorted(have)
+    return [rel for rel, ok in zip(todo, side_by_side(is_kit, todo)) if not ok]
+
+
+def record_is_kit(g, rec, man):
+    """the install record names the result of this kit: the same id; a record of an installer without ids: the same name
+    and every file by its content (two kits can have the same name)"""
+    if not rec or rec.get('build') is None: return False
+    if rec.get('build_id'): return rec['build_id'] == build_id(man)
+    return rec['build'] == man.get('build') and not other_files(g, rec, man)
+
+
+def note_id(g, rec, man):
+    """the id into a record without one, once its files were found to be this kit's: the next run needs not read them"""
+    if rec.get('build_id'): return
+    rec['build_id'] = build_id(man)
+    with open(os.path.join(g, RECORD), 'w') as fh: json.dump(rec, fh, indent=1)
+
+
+def open_journal(stage, man):
     """append handle of the stage's journal (first line: the build), so a stopped install can go on"""
     os.makedirs(stage, exist_ok=True)
     p = os.path.join(stage, JOURNAL); new = not os.path.isfile(p)
     fh = open(p, 'a', encoding='utf-8')
-    if new: fh.write(json.dumps(dict(build=build)) + '\n'); fh.flush()
+    if new: fh.write(json.dumps(dict(build=man['build'], build_id=build_id(man))) + '\n'); fh.flush()
     return fh
 
 
-def resume_stage(g, build):
+def resume_stage(g, man):
     """the newest stage folder a stopped install of the same build left: (path, {rel: result}) with only the files whose
-    md5 on disk is the one the journal recorded; (None, {}) when there is none"""
+    md5 on disk is the one the journal recorded; (None, {}) when there is none. A journal without an id (older
+    installer, same name): only the files that are this kit's by their content"""
+    kit = {f['rel']: f for f in man['files']}; ident = build_id(man)
     for d in sorted((n for n in os.listdir(g) if n.startswith('mods.new_')), reverse=True):
         p = os.path.join(g, d, JOURNAL)
         if not os.path.isfile(p): continue
         rows = [json.loads(ln) for ln in open(p, encoding='utf-8') if ln.strip()]
-        if not rows or rows[0].get('build') != build: continue
+        if not rows or (rows[0]['build_id'] != ident if 'build_id' in rows[0] else rows[0].get('build') != man['build']): continue
         done = {}
         for r in rows[1:]:
-            q = os.path.join(g, d, r['rel'])
-            if os.path.isfile(q) and md5_file(q) == r['h']:
-                done[r['rel']] = dict(rel=r['rel'], err=None, st=r['st'], h=r['h'], **({'rep': r['rep']} if 'rep' in r else {}))
+            q = os.path.join(g, d, r['rel']); st = r['st']
+            if not os.path.isfile(q) or md5_file(q) != r['h']: continue
+            if 'build_id' not in rows[0]: st = installed_as(kit[r['rel']], q, r['h'], st == 'audio') if r['rel'] in kit else None
+            if st: done[r['rel']] = dict(rel=r['rel'], err=None, st=st, h=r['h'], **({'rep': r['rep']} if 'rep' in r else {}))
         return os.path.join(g, d), done
     return None, {}
 
 
-def reusable_status(f, rec, packs):
-    """how a file already in mods/ may be taken over without building it again, or None:
-    'exact' when its md5 is the kit's (any build, any machine: these are the bytes the kit pins); otherwise only from
-    the install record of the SAME build, with the status that install gave it ('equivalent' = other zlib, 'audio' =
-    other encoder bytes within the kit's SNR, 'fallback'). A fallback is not taken over when the optional Xbox file it
-    lacked is there now (the exact bytes can be built)."""
-    if not rec or rec.get('build') is None: return None
-    if f['rel'] in (rec.get('fallback') or []):
-        if all(n in packs for n in (f.get('fallback') or {}).get('needs', [])): return None
-        return 'fallback'
+def reusable_status(f, rec):
+    """the status the install that wrote rec gave a file of the same build: 'fallback', 'audio' (other encoder bytes
+    within the kit's SNR), 'equivalent' (other zlib) or 'exact'"""
+    if f['rel'] in (rec.get('fallback') or []): return 'fallback'
     if f['rel'] in (rec.get('audio_reencoded') or []): return 'audio'
-    if f['rel'] in (rec.get('equivalent') or []): return 'equivalent'
-    return 'exact'
+    return 'equivalent' if f['rel'] in (rec.get('equivalent') or []) else 'exact'
 
 
 def reuse_present(g, man, rec, stage, todo, packs, res):
-    """'already there' check: every kit file of todo that is not built yet (res) and lies in the game's mods/
-    with the md5 it must have - the kit md5, or the md5 the install record of the same build wrote - is linked (else
-    copied) into the stage folder instead of being built again. The old mods/ itself is kept as before (renamed).
-    Returns {rel: result} of the files taken over."""
+    """'already there' check: every kit file of todo that is not built yet (res) and lies in the game's mods/ as
+    this kit makes it - with the md5 the install record of the same build (id) wrote, else by its content (installed_as:
+    any build, any machine) - is linked (else copied) into the stage folder instead of being built again. A fallback is
+    not taken over when the optional Xbox file it lacked is there now (the exact bytes can be built). The old mods/ itself
+    is kept as before (renamed). Returns {rel: result} of the files taken over."""
     mods = os.path.join(g, 'mods')
     if not os.path.isdir(mods): return {}
-    recorded = (rec or {}).get('files') or {}
-    same_build = bool(rec) and rec.get('build') == man['build']
-    took = {}
-    for f in todo:
-        rel = f['rel']
-        if rel in res: continue
-        src = os.path.join(mods, rel)
-        if not os.path.isfile(src): continue
-        if not same_build and f.get('size') is not None and os.path.getsize(src) != f['size']: continue   # cannot be exact
-        h = md5_file(src)
-        if h == f['md5']: st = 'exact'
-        elif same_build and recorded.get(rel) == h: st = reusable_status(f, rec, packs)
-        else: st = None
-        if st is None: continue
-        dst = os.path.join(stage, rel); os.makedirs(os.path.dirname(dst), exist_ok=True)
-        if os.path.exists(dst): continue
+    recorded = (rec or {}).get('files') or {}; audio = set((rec or {}).get('audio_reencoded') or [])
+    same_build = bool(rec) and rec.get('build_id') == build_id(man)
+
+    def take(f):
+        rel = f['rel']; src = os.path.join(mods, rel); dst = os.path.join(stage, rel)
+        if rel in res or not os.path.isfile(src) or os.path.exists(dst): return None
+        if not same_build and f.get('mode') != 'cdrm' and f.get('size') is not None and os.path.getsize(src) != f['size']: return None
+        h = md5_file(src); known = recorded.get(rel) == h
+        st = reusable_status(f, rec) if same_build and known and h != f['md5'] else installed_as(f, src, h, known and rel in audio)
+        if st is None or (st == 'fallback' and all(n in packs for n in f['fallback']['needs'])): return None
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
         try: os.link(src, dst)                             # never written in place later: a link is enough
         except OSError: shutil.copy2(src, dst)
-        if md5_file(dst) != h: os.remove(dst); continue    # disk / antivirus: build it instead
-        took[rel] = dict(rel=rel, err=None, st=st, h=h, reused=True)
-    return took
+        if md5_file(dst) != h: os.remove(dst); return None   # disk / antivirus: build it instead
+        return dict(rel=rel, err=None, st=st, h=h, reused=True)
+
+    return {r['rel']: r for r in side_by_side(take, todo) if r}
 
 
 def reuse_languages(g, rec, man, langs):
-    """language files of the same build's record that are in mods/ with the recorded md5: {rel: md5}
-    (keep_languages takes only the ones of the languages chosen now)"""
-    if not rec or rec.get('build') != man['build'] or not langs: return {}
-    kit_rels = {f['rel'] for f in man['files']}
+    """language files of the record that are in mods/ with the recorded md5: {rel: md5}; of another build (id) only the ones
+    that are the listed ones by their content (keep_languages takes only the ones of the languages chosen now)"""
+    if not rec or not langs: return {}
+    kit_rels = {f['rel'] for f in man['files']}; same_build = rec.get('build_id') == build_id(man); listed = language_list()
     out = {}
     for rel, h in (rec.get('files') or {}).items():
         if rel in kit_rels: continue                       # a kit file: reuse_present handles it
         p = os.path.join(g, 'mods', rel)
-        if os.path.isfile(p) and md5_file(p) == h: out[rel] = h
+        if not os.path.isfile(p) or md5_file(p) != h: continue
+        if same_build or (rel in listed and language_is(listed[rel], p, h)): out[rel] = h
     return out
 
 
@@ -2205,7 +2306,7 @@ def main():
     ap.add_argument('--split-share', type=float, default=1.0, help='without the native library: split a long .mul over all workers when its cost exceeds this factor x (total cost / workers); lower = more files split (same bytes)')
     ap.add_argument('--reinstall', action='store_true', help='install again even if the same build is installed and intact')
     ap.add_argument('--rebuild-all', action='store_true', help='build every file, also the ones already in mods/ with the right md5 '
-                    '(default: those are taken over - the kit md5, or the md5 the record of the same build wrote)')
+                    '(default: those are taken over - the kit md5, or the same content packed / its audio encoded here)')
     ap.add_argument('--no-exe-migrate', action='store_true', help='do not migrate a chain-stage tru.exe to the kit exe '
                     '(tools/exe_migrate.py); only the original exe is used')
     ap.add_argument('--clang', help='folder with clang for the exe migration steps that assemble code (default: CLANG_DIR, PATH)')
@@ -2239,7 +2340,7 @@ def main():
         if not rec: sys.exit('No install record (%s) in %s' % (RECORD, g))
         bad = verify(g, rec)
         n = len(rec['files']) + len(rec.get('extra', {})) + sum(len(x['files']) for x in rec.get('extras', {}).values())
-        print('Installed build %s: %d files checked%s, %s' % (rec['build'], n, ' (extras: %s)' % ', '.join(sorted(rec['extras'])) if rec.get('extras') else '',
+        print('Installed build %s: %d files checked%s, %s' % (build_text(rec), n, ' (extras: %s)' % ', '.join(sorted(rec['extras'])) if rec.get('extras') else '',
                                                           'all OK' if not bad else '%d problems' % len(bad)))
         for b in bad[:50]: print('  ' + b)
         sys.exit(1 if bad else 0)
@@ -2274,19 +2375,22 @@ def main():
             import numpy  # noqa: F401  (tex_convert.py, image_convert.py)
         except ImportError as e:
             sys.exit('Module numpy does not load (%s); the game folder was not changed. %s' % (e, vendor_way('numpy')))
-    print('Reference build:', man['build'])
+    this = build_text(dict(build=man['build'], build_id=build_id(man))); print('Reference build:', this)
     rec = load_record(g)
-    if a.credits and rec and rec.get('build') == man['build'] and not a.check and not a.reinstall:
+    if a.credits and not a.check and not a.reinstall and record_is_kit(g, rec, man):
         bad = verify(g, rec)
         if not bad:                                      # same build already installed and intact: only (re)build the credits
-            print('Build %s is already installed and intact: only the credits are built (use --reinstall to install again).' % man['build'])
+            note_id(g, rec, man)
+            print('Build %s is already installed and intact: only the credits are built (use --reinstall to install again).' % this)
             rec['credits'] = sorted(set(rec.get('credits', []) + run_credits(a, g)))
             json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1); return
         print('Installed files differ from the record (%d problems): installing again.' % len(bad))
     if not a.check and not a.reinstall and not a.credits and same_install(a, man, rec, langs, g):
+        note_id(g, rec, man)
         print('Build %s is already installed, same version, every file intact: nothing to do (exit 0).\n'
-              '  --reinstall installs it again, --extras-only --extra / --no-extra changes the extras, --verify checks.' % man['build'])
+              '  --reinstall installs it again, --extras-only --extra / --no-extra changes the extras, --verify checks.' % this)
         return 0
+    if rec and not a.check: print('Installed now: build %s%s' % (build_text(rec), '' if rec.get('build_id') else ' (written by an older installer)'))
     for f in ('tru.exe', 'bigfile.000', 'patch.000'):
         if not os.path.isfile(os.path.join(g, f)): sys.exit('Not a TRU game folder (missing %s): %s' % (f, g))
     if not a.check: stop_if_running(g)                     # before the long work, and again right before writing
@@ -2306,7 +2410,7 @@ def main():
     ts = time.strftime('%Y%m%d_%H%M%S'); stage = os.path.join(g, 'mods.new_' + ts)
     ok = skip = 0; bad = []; equiv = []; res = {}
     if not a.check:                                        # an install that was stopped: go on with its finished files
-        old_stage, res = resume_stage(g, man['build'])
+        old_stage, res = resume_stage(g, man)
         if old_stage:
             stage = old_stage; print('Going on with %s: %d files from the stopped install are reused (md5 checked)' % (
                 os.path.basename(stage), len(res)))
@@ -2385,7 +2489,7 @@ def main():
     initargs = (packs, g, a.kit, stage, a.check, ffmpeg, threads, cache, a.reference_zlib)
     wall.mark('prepare')
     prog = Progress(order, jobs)
-    journal = None if a.check else open_journal(stage, man['build'])
+    journal = None if a.check else open_journal(stage, man)
     for r in present.values():                              # a stopped run goes on with them too
         journal.write(json.dumps(dict(rel=r['rel'], h=r['h'], st=r.get('st'))) + '\n')
     if present: journal.flush()
@@ -2457,7 +2561,7 @@ def main():
             ok, skip, '; extras ready: %s' % ', '.join(r['extra']['id'] for r in xready) if xready else '')); return
     stop_if_running(g, stage)
     old = rec
-    rec = dict(build=man['build'], kit_format=man['format'], time=ts, files=written, extra={}, mods_backup=None, exe_backup=None, credits=[],
+    rec = dict(build=man['build'], build_id=build_id(man), kit_format=man['format'], time=ts, files=written, extra={}, mods_backup=None, exe_backup=None, credits=[],
                equivalent=equiv, audio_reencoded=reenc, fallback=fell, dlc1_only=a.dlc1_only, languages=sorted(langs) if lang_written else [],
                left_out=left_out)
     if left_out: print('Left out (an optional costume pack is not in your Xbox files): %s' % ', '.join(left_out))
@@ -2529,10 +2633,10 @@ def main():
 
 
 def same_install(a, man, rec, langs, g):
-    """True when this run would install what is already there: same build, the same choices (DLC 1 only, languages,
-    no explicit exe / extras options), no optional Xbox file that the last install lacked is there now, and every
-    recorded file intact (md5)"""
-    if not rec or rec.get('build') != man['build']: return False
+    """True when this run would install what is already there: the same choices (DLC 1 only, languages, no explicit exe /
+    extras options), no optional Xbox file that the last install lacked is there now, the same build by its content
+    (record_is_kit) and every recorded file intact (md5)"""
+    if not rec: return False
     if bool(rec.get('dlc1_only')) != bool(a.dlc1_only): return False
     if rec.get('languages') and sorted(rec['languages']) != sorted(langs): return False
     if a.extra or a.no_extra or a.exe_source or (a.no_extras and rec.get('extras')): return False
@@ -2540,7 +2644,7 @@ def same_install(a, man, rec, langs, g):
     fell = set(rec.get('fallback') or [])                  # parts the last install made without an optional Xbox file
     needs = {n for f in man['files'] if f['rel'] in fell for n in (f.get('fallback') or {}).get('needs', [])}
     if any(optional_input(a, n) for n in needs): return False   # that file is there now: install again for the exact bytes
-    return not verify(g, rec)
+    return record_is_kit(g, rec, man) and not verify(g, rec)
 
 
 def optional_input(a, p):

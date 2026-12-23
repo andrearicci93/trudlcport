@@ -230,7 +230,18 @@ as before. Self-test without game data: `python -I tools/release/test_shdr_pools
 
 `install_dlc.py` itself does the same without asking: the same build installed with the same choices (DLC 1 only,
 languages, no `--extra` / `--no-extra` / `--exe-source`) and every recorded file intact -> "nothing to do", exit 0,
-nothing written. `--reinstall` installs it again anyway.
+nothing installed. `--reinstall` installs it again anyway.
+
+"The same build" is decided by its content, not by the name (every kit has the name of the game folder it was made
+from): `install_dlc.build_id()` = md5 over the paths and md5 values of all finished files (a packed DRM: of its content),
+`tru.exe` and the language files. Two kits with the same result have the same id whatever their patches are, and an older
+kit has one too, because it is worked out from the manifest; the field `build_id` in `manifest.json` is for reading only.
+The install record and the journal of a stopped install keep the id. A record or journal of an older installer has none:
+then the name must be the same and every file must be the kit's by its content (the md5; for DRMs packed on this PC the md5
+of what is inside; for audio encoded on this PC the md5 of everything but the audio). A record found right this way gets the
+id at the next start of the installer. With another kit only the files that differ are built, the others are taken over from
+`mods/` (`--rebuild-all` builds every file). The setup check has the answer as `stages.kit.installed`. Self-test:
+`tools/release/test_build_id.py`.
 
 Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `--no-extra`, `--jobs`, `--credits`,
 `--ffmpeg` ...) and `--yes` takes the default answers, so the same wizard runs unattended.

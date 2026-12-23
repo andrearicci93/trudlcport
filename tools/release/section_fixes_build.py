@@ -102,7 +102,9 @@ def meaning(typ, x, o, want, here):
 def one(job):
     """{(type, Xbox number, size): (times it is there, {offset: Counter of (kind of row, kind, meaning)})} of one DRM, and what was left out"""
     e, base, dirs, index = job; out, left = {}, collections.Counter(); numbers = SN.Numbers(); pc = PcSections(K.pc_index(index), K.arcs(dirs))
-    old, plains, laid, new = laid_out(e, base, dirs); here = {p[1] for p in new if p[0] in (L.DATA, L.WAVE)}
+    old, plains, laid, new = laid_out(e, base, dirs); at = L.same_places([p[0] for p in old], [p[0] for p in new])
+    if at is None: raise RuntimeError('%s: not in the order of the Xbox DRM' % e['rel'])
+    new = [new[k] for k in at]; here = {p[1] for p in new if p[0] in (L.DATA, L.WAVE)}
     for x, plain, a, b in zip(old, plains, laid, new):
         if x[0] not in TYPES: continue
         if len(a[3]) != len(b[3]): left['another size'] += K.wrong_bytes(a[3], b[3]); continue

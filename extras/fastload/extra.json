@@ -16,7 +16,7 @@
  "license": "MIT",
  "source": {
   "repo": "https://github.com/andrearicci93/trudlcport",
-  "commit": "c38563351bf215c0c7f80b1fc91d671b0e8bd9c0",
+  "commit": "a2a01203460db161f9f458f2c50e7692a97ec623",
   "path": "extras/fastload/src",
   "asset": null,
   "note": "this repository; build with extras/build_plugin.cmd fastload TruFastLoad. Brings along libdeflate 1.27 (MIT, src/libdeflate)"

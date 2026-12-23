@@ -18,7 +18,7 @@
   "commit": "082dff8e64b43fb921dde5a32c88029339a896d6",
   "sites_path": "plugins/TruAspect/sites.json",
   "path": "plugins/TruAspect",
-  "asset": null,
+  "asset": {"name": "TruAspect-082dff8e-msvc.zip", "sha256": "8c01e3abb86feda5945af9d444cc09caf8832e0efcd63c8dcf8d1ce4de3ae582"},
   "note": "v25 no-game-art source; side-only strips, recipe, composer, and version-matched patch-site list are in the pinned commit. The 96-sample PDA signature is embedded in TruAspect.cpp."
  },
  "compose": {

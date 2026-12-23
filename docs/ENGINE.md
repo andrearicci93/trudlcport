@@ -161,6 +161,21 @@ Nothing in this section was tried in game.
 | DLC data | B281: object lists 0 words - the six sub `0x32` id words (`doppelganger_casual` DTP 20172 `+0xc58` / `+0xc68`, the four DLC 2 thralls `+0x39c`) already hold the u32. Anim lists 2 words in `doppelganger_casual`: DTP 22271 `+0x1c` (kind 2, event type 14: Xbox `000e0009`, PC `000e0900`) and DTP 24382 `+0x12c` (type 13: Xbox `000d0008`, PC `08000d00`); base class u16 pair (242 / 241 base words). `fix` sets a word only when its PC bytes are another order of the wanted bytes | offline |
 | Effect | the u16-halves form of a sub `0x32` id faulted in `0x54df80` in an older build of ours; what the two kind-2 events of type 13 / 14 do, and whether their wrong order shows in game, was not checked | in game (the fault, our build) / hypothesis (the two events) |
 
+### 5.2.1 Records of known kinds, reached another way
+
+`tools/record_words_fix.py` names a word by its record kind and its place in the record and takes the byte order from every
+base-game record of that kind (`proof`: 1.6 million judged base words, 0 against). Words that were wrong in B289 + the later
+data steps, without the sound leaves (18.1):
+
+| Record | Where | Words | What the PC read | Level |
+|---|---|---|---|---|
+| Record lists of a level unit: root `+0x6c` (0x60 bytes), `+0x1a4` (0x100), `+0x1e4` (0x70), `+0x11c` -> `+0x50` (0x60), `+0x124` -> `+0x64` (0x50) | 10 units; `dlc_level2_start` 7, `dlc2_hall_ceremony_goo` and `dlc_yggdrasil_end` 4 each | 28 | elements of a direction matrix as huge numbers (`dlc_level2_start` `+0x5d4` 3.4e34 instead of -0.002, `+0x604` -7.6e20 instead of -5861), three colours `ff000000` turned round, fourth values of a row that are noise on both sides. What the lists behind `+0x11c`, `+0x124` and `+0x1e4` are is not known | offline |
+| Camera shake table: 0x3e0 bytes, seven curves of 128 single bytes, each with three f32 behind it | `dlc2_goo_room` 24307, `dlc2_machine_room` 26736 / 26840, `dlc_yggdrasil_hall02` 26008 | 18 | four steps of a curve in another order: a jerk in the shake | offline |
+| Curves of 256 single bytes (table of 0x31c0 bytes) | DTP 26697 of `dlc2_uo_capsuleadren_switch` and `dlc2_uo_punch_switch` | 4 | as above; what uses them is not known | offline |
+| Melee records behind a named one (13.5), record `+0x5c` of a tune (13.1), event lists behind a section number | the four DLC 2 thralls | 17 + 2 + 6 | the melee records are named by nothing, so they have no effect; the others: not known | offline |
+| Intro blocks by their first word, sound tree node of type 0 | `dlc2_hall_ceremony_goo`, `dlc_dungeon`; `dlc1_uo_raft_bridge_spawned` 21223 | 2 + 1 | 2.0 as nearly 0; a flag byte as 0; {0, 3} instead of {3, 0} | offline |
+| Table 25114 `+0x100` .. `+0x1ff`, single bytes | `doppelganger_casual` and the four thralls | 300 | 240 of the bytes are the curve of the base table PC 836. The Xbox bytes of these files are an even curve (41, 42) | offline; effect not known |
+
 ### 5.3 Record lists `+0x34` / `+0x38` (record length 0x24 -> 0x28)
 
 | Item | PC | Level |
@@ -862,6 +877,7 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | Proof | base game DTP pairs (same size, same internal relocations): 750 pairs, 4 718 leaves, `+0` = mapped id in all (4 655 changed, 62 identity), `+4` u8u8u16 in all, 0 against; the same rule on the 4 leaves of trees embedded in anim event lists (`tools/soundplex_wave_id_fix.py proof [--embedded]`) | offline |
 | DLC data | the learned type-7 table gave the wave id word the DTP-id class or no class: in B281 215 wave ids in 22 DLC 2 DRMs are wrong (156 converted as DTP ids, 59 not mapped). `fix` rewrites only these words; `scan` then exit 0 (1 930 leaf words ok) | offline |
 | Effect | those leaves play no sound (doppelganger, goo rooms, machines, bridges); not yet confirmed in game | hypothesis |
+| Leaves inside other tables | a level unit or a moving object can hold sound trees in the middle of its table; each node there is {type, pointer, number of the own table, 0}. The tools above walk trees from `+0` or from an event list only. B289: 54 such leaves in eight DLC 2 DRMs hold the PC number of a data table: `dlc2_hall_ceremony_goo` (21), `dlc2_hall_goo_machine` (12), `dlc2_machine_room` (5), `dlc_yggdrasil_hall01` (4), `dlc_yggdrasil_hall02` (6), the three `dlc2_uo_treadmill_block_spawned` files (2 each). The Wave sections they mean stand in the same files (an energy hum). `tools/record_words_fix.py` (rule waves): 214 such leaves in the base game, 0 against | offline; that they are silent: hypothesis |
 
 ### 18.2 SoundPlex Sequence repeat word (`data+0xc`)
 

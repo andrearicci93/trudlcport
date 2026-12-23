@@ -12,11 +12,13 @@ plus exe chain); it is mandatory and never depends on an extra. An extra is:
 - **removable**: uninstalling it (deleting its files, or a registry value back to the recorded old value) restores
   the core exactly.
 
-Categories (see `AGENTS.md`): `parity` = the Xbox does it and the PC does not, with Xbox evidence (lives on `main`);
+Categories (see `AGENTS.md`): `parity` = the Xbox does it and the PC does not, with Xbox evidence;
 `qol` = only changes how the PC game is operated (e.g. a frame limiter); `cheat` = skips or changes the game's
 progression or rules (unlocks, invulnerability, weapons): never on by default, shown in a group of its own in the
-installer; `enhancement` = anything else the Xbox does not do. `qol`, `cheat` and `enhancement` live on the
-`extras-enhancement` branch, opt-in.
+installer; `enhancement` = anything else the Xbox does not do.
+
+The manifests of **all** categories go to `main` (pull requests: base `main`): the installer lists only the extras of
+its own checkout, so it would not see one on another branch. Being on `main` does not switch an extra on.
 
 ## One source per extra, and credits
 
@@ -61,7 +63,7 @@ This repository still lists every extra, so the player sees all of them in one i
 |---|---|
 | `repo` | GitHub repository URL (`https://github.com/<owner>/<name>`) |
 | `commit` | full 40-character commit the manifest is pinned to (tags can move, commits cannot) |
-| `tag` | optional: the release tag of that commit |
+| `tag` | the release tag of that commit; required together with `asset` (the installer downloads the file from this release) |
 | `path` | folder of the plugin inside the repository |
 | `sites_path` | optional: JSON site list inside the repository (a list of sites, or `{"sites": [...]}`), read at `commit` |
 | `asset` | optional until the author publishes a release: `{name, sha256}` of the release file the installer downloads |

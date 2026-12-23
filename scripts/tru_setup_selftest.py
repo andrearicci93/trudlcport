@@ -1354,6 +1354,7 @@ def test_steam_restored(tmp: Path, c: Checks) -> None:
         c.ok('tru.exe' in text and not text.startswith('Setup.'), '%s: steam_restored text: %s' % (code, text))
 
 
+@S.tru_find.locked_test
 def run() -> int:
     """all tests; exit code 1 on a failure"""
     c = Checks()

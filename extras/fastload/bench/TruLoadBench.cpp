@@ -102,7 +102,15 @@ void *__fastcall RequestHook(void *self, void *edx, void *receiver, const char *
     return g_request(self, edx, receiver, name, start);
 }
 DWORD g_frameTramp;
-void __cdecl FrameHook() { double t = NowMs(); reinterpret_cast<void(__cdecl *)()>(g_frameTramp)(); g_n.frameMs += NowMs() - t; ++g_n.frames; }
+int g_profileLoad;   // ProfileLoad=1: the frames of the loading screen go through the gameplay profiler too, mode "load"
+void __cdecl FrameHook() {
+    if (g_profileLoad && g_phase) {
+        BYTE *manager = *reinterpret_cast<BYTE **>(0xad75e4);
+        play::BeforeLoadFrame(manager ? *reinterpret_cast<IDirect3DDevice9 **>(manager + 0x20) : nullptr);
+    }
+    double t = NowMs(); reinterpret_cast<void(__cdecl *)()>(g_frameTramp)(); g_n.frameMs += NowMs() - t; ++g_n.frames;
+    if (g_profileLoad && g_phase) play::AfterLoadFrame(float(NowMs() - t));
+}
 
 // ---------------------------------------------------------------- sampler
 
@@ -112,7 +120,7 @@ DWORD WINAPI Sampler(void *) {
     timeBeginPeriod(1);  // only with Sample=1: it also makes the game's own Sleep(5) shorter
     for (;;) {
         Sleep(1);
-        if (play::sampling && !g_phase) play::TakeSample();
+        if (play::sampling && !g_phase || g_profileLoad && g_phase) play::TakeSample();
         if (!g_sample || !g_sampling) continue;
         CONTEXT c = {};
         c.ContextFlags = CONTEXT_CONTROL;
@@ -150,7 +158,7 @@ int __cdecl ArgHook(void *p, void *q) {
         *reinterpret_cast<char *>(0x8ab4e5) = 0;
     }
     play::mainThread = g_main;
-    if (g_sample || !play::modes.empty()) { g_samples.reserve(g_sample ? 400000 : 1); play::stacks.reserve(120000); CreateThread(nullptr, 0, Sampler, nullptr, 0, nullptr); }
+    if (g_sample || g_profileLoad || !play::modes.empty()) { g_samples.reserve(g_sample ? 400000 : 1); play::stacks.reserve(120000); CreateThread(nullptr, 0, Sampler, nullptr, 0, nullptr); }
     return 0;
 }
 
@@ -159,12 +167,20 @@ int Phase(LONG id, const char *name, DWORD fn, void *a, void *b, const char *uni
     std::string u = unit ? unit : "-";
     Event((std::string(name) + "_begin").c_str(), u.c_str());
     g_phase = id; g_sampling = true;
+    play::unitName = "load:" + u; play::unitNo = 100 + static_cast<DWORD>(id);
     int r = reinterpret_cast<Fn2>(fn)(a, b);
-    g_phase = old; g_sampling = old != 0;
+    if (g_profileLoad && !old) play::WriteLoad();
+    g_phase = old; g_sampling = old != 0; play::unitNo = 100 + static_cast<DWORD>(old);
     Event((std::string(name) + "_end").c_str(), u.c_str());
     return r;
 }
-int __cdecl LoadHook(void *a, void *b) { g_requests.clear(); return Phase(1, "load", 0x5de2b0, a, b, static_cast<char *>(a)); }
+// SettleMs: loading-screen frames before the first load. The bench skips the logos and the menu, so the first load would
+// start within a second of the change to full screen, where the game now and then hangs in Present, with or without the plugin.
+int g_settleMs;
+int __cdecl LoadHook(void *a, void *b) {
+    for (double end = NowMs() + g_settleMs; NowMs() < end; Sleep(5)) reinterpret_cast<void(__cdecl *)()>(g_frameTramp)();
+    g_settleMs = 0;
+    g_requests.clear(); return Phase(1, "load", 0x5de2b0, a, b, static_cast<char *>(a)); }
 int __cdecl FirstHook(void *a, void *b) { return Phase(2, "first", 0x5dded0, a, b, static_cast<char *>(a)); }
 int __cdecl UnitHook(void *a, void *b) { return Phase(3, "unit", 0x5de040, a, b, static_cast<char *>(a)); }
 int __cdecl ReloadHook(void *a) { return Phase(4, "reload", 0x5de480, a, nullptr, "@reload"); }
@@ -191,7 +207,7 @@ void __cdecl GameplayHook(void *ctx) {
     if (!profile) fprintf(g_log, "FPS %u frames in %.1f ms\n", g_playFrames, NowMs() - g_playFrom);
     if (++g_unit >= g_units.size()) {
         Event("end", "-");
-        if (!play::modes.empty()) play::Finish();
+        if (!play::modes.empty() || g_profileLoad) play::Finish();
         for (const Sample &s : g_samples) fprintf(g_log, "S %lu %lx %lx\n", s.phase, s.eip, s.caller);
         fclose(g_log);
         TerminateProcess(GetCurrentProcess(), 0);
@@ -252,6 +268,10 @@ void Install(HMODULE self) {
     for (char *m = strtok(buf, ", "); m; m = strtok(nullptr, ", ")) play::modes.push_back(m);
     play::framesPerMode = GetPrivateProfileIntA("Bench", "PlayFrames", 200, ini.c_str());
     play::rounds = GetPrivateProfileIntA("Bench", "PlayRounds", 3, ini.c_str());
+    g_profileLoad = GetPrivateProfileIntA("Bench", "ProfileLoad", 0, ini.c_str());
+    g_settleMs = GetPrivateProfileIntA("Bench", "SettleMs", 0, ini.c_str());
+    play::perDraw = g_profileLoad == 2;
+    play::skipWarm = GetPrivateProfileIntA("Bench", "SkipWarm", 0, ini.c_str()) != 0;
     play::log = g_log; play::Now = NowMs;
     GetPrivateProfileStringA("Bench", "Reg", "", buf, sizeof(buf), ini.c_str());
     for (char *m = strtok(buf, ", "); m; m = strtok(nullptr, ", ")) if (char *c = strchr(m, ':')) g_reg[std::wstring(m, c)] = strtoul(c + 1, nullptr, 0);

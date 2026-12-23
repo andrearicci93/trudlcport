@@ -66,6 +66,29 @@ def parse_config(text):
     return name, dict(v.split(":", 1) for v in values.split(",") if v)
 
 
+def cpu_seconds(p):
+    """CPU time of a process started here (Windows)."""
+    import ctypes
+    t = (ctypes.c_uint64 * 4)()
+    ctypes.windll.kernel32.GetProcessTimes(ctypes.c_void_p(int(p._handle)), *(ctypes.byref(t, 8 * k) for k in range(4)))
+    return (t[2] + t[3]) / 1e7
+
+
+def start(rig, timeout):
+    """Exit code, "timeout", or "hang": no CPU used for 6 s. The game itself, also without the plugin, now and then hangs
+    in its first seconds (it waits for the graphics driver in Present)."""
+    p = subprocess.Popen([str(rig / "tru.exe")], cwd=rig)
+    began, history = time.time(), []
+    while p.poll() is None:
+        history.append(cpu_seconds(p))
+        if time.time() - began > timeout or (len(history) > 12 and history[-1] - history[-13] < 0.6):
+            p.kill()  # only the process started here
+            p.wait()
+            return "timeout" if time.time() - began > timeout else "hang"
+        time.sleep(0.5)
+    return p.returncode
+
+
 def run(a):
     rig = Path(a.rig)
     configs = [parse_config(c) for c in (a.config or DEFAULT_CONFIGS)]
@@ -79,20 +102,20 @@ def run(a):
             (rig / "TruFastLoad.ini").write_text("[FastLoad]\n" + "".join(f"{k}={v}\n" for k, v in values.items()))
             (rig / "TruLoadBench.ini").write_text(
                 f"[Bench]\nIsolated=1\nUnits={a.units}\nHoldFrames={a.hold}\nSample={int(a.sample)}\n"
-                f"Play={a.play}\nPlayFrames={a.play_frames}\nPlayRounds={a.play_rounds}\nReg={a.reg}\n")
+                f"Play={a.play}\nPlayFrames={a.play_frames}\nPlayRounds={a.play_rounds}\nReg={a.reg}\nProfileLoad={a.profile_load}\nSkipWarm={int(a.skip_warm)}\nSettleMs={a.settle}\n")
             log = rig / "TruLoadBench.log"
             if log.exists():
                 log.unlink()
             if a.not_with and a.not_with.lower() in subprocess.run(["tasklist"], capture_output=True, text=True).stdout.lower():
                 sys.exit(f"{a.not_with} is running: stopped before {name} run {i + 1}")
-            started = time.time()
-            p = subprocess.Popen([str(rig / "tru.exe")], cwd=rig)
-            try:
-                code = p.wait(a.timeout)
-            except subprocess.TimeoutExpired:
-                p.kill()  # only the process started here
-                code = "timeout"
-            keep = rig / "logs" / f"{time.strftime('%m%d_%H%M%S')}_{name}_{'s' if a.sample else 'p' if a.play else 't'}.log"
+            for attempt in range(4):
+                started = time.time()
+                code = start(rig, a.timeout)
+                if code != "hang":
+                    break
+                print(f"{name} run {i + 1}: hung after the start (attempt {attempt + 1}), started again", flush=True)
+                time.sleep(3)
+            keep = rig / "logs" / f"{time.strftime('%m%d_%H%M%S')}_{name}_{'s' if a.sample else 'p' if a.play or a.profile_load else 't'}.log"
             if log.exists():
                 shutil.copy2(log, keep)
             print(f"{name} run {i + 1}: exit {code}, {time.time() - started:.1f} s -> {keep.name}", flush=True)
@@ -179,6 +202,9 @@ def main():
     q.add_argument("--play", default="", help="gameplay profile modes, e.g. normal,nodraw,free,gpu,sample (read with play_report.py)")
     q.add_argument("--play-frames", type=int, default=200)
     q.add_argument("--play-rounds", type=int, default=3)
+    q.add_argument("--profile-load", type=int, default=0, help="1: GPU and driver times of the loading screen's frames; 2: per draw call")
+    q.add_argument("--settle", type=int, default=3000, help="ms of loading-screen frames before the first load")
+    q.add_argument("--skip-warm", action="store_true", help="drop the draws of the shader warm-up (needs --profile-load)")
     q.add_argument("--reg", default="", help="game settings replaced for this run only, e.g. EnableVSync:0")
     q.add_argument("--not-with", help="stop before the next run when this process is running, e.g. another.exe")
     q = s.add_parser("report")

@@ -2,8 +2,8 @@
  "id": "fastload",
  "name": "TruFastLoad",
  "title": "Faster loading",
- "description": "Keeps the disk and the decompression busy while a loading screen is up; the original does one small step per frame and waits in between. Works in the base game and in the DLCs. Off by default.",
- "version": "0.1",
+ "description": "Keeps the disk and the decompression busy while a loading screen is up, and has the graphics driver prepare only the shader variants the game draws with. Works in the base game and in the DLCs. Off by default.",
+ "version": "0.2",
  "category": "qol",
  "default": "off",
  "authors": [
@@ -35,7 +35,7 @@
   "TruFastLoad.ini"
  ],
  "registry": [],
- "profile": "TruFastLoad.ini: Enabled=0 (off by default); Enabled=1 -> NoFramePacing=1 and FastInflate=1 unless switched off; SkipMinimumWait and AllCores are off unless switched on. One differing byte at a site in use and nothing is written",
+ "profile": "TruFastLoad.ini: Enabled=0 (off by default); Enabled=1 -> NoFramePacing=1, FastInflate=1 and ShaderWarmup=1 unless switched off; SkipMinimumWait and AllCores are off unless switched on. Writes TruFastLoad.shaders (shader ids and combinations seen) and a log next to the plugin. One differing byte at a site in use and nothing is written",
  "sites": [
   {
    "va": "0x5d28ee",
@@ -209,6 +209,113 @@
    "writes": true,
    "when": "Enabled=1, AllCores=1",
    "what": "WinMain: call [0x83e078] (SetThreadAffinityMask, mask 1) -> operand = a function that does nothing"
+  },
+  {
+   "va": "0x5097e3",
+   "len": 5,
+   "orig": "e808b60100",
+   "writes": true,
+   "when": "Enabled=1, ShaderWarmup=1",
+   "what": "render frame, shader warm-up: call 0x524df0 (one draw per combination of boolean constants) -> Warm, which leaves only the combinations in use and then makes that call; while a loading screen is up, for up to 8 shaders of the list",
+   "calls": [
+    "0x524df0"
+   ]
+  },
+  {
+   "va": "0x524df0",
+   "len": 8,
+   "orig": "83ec18a1e475ad00",
+   "writes": false,
+   "when": "Enabled=1, ShaderWarmup=1",
+   "what": "the warm-up routine (guard; called by the plugin)"
+  },
+  {
+   "va": "0x524da0",
+   "len": 8,
+   "orig": "568b74240c8b0633",
+   "writes": false,
+   "when": "Enabled=1, ShaderWarmup=1",
+   "what": "lookup of the combinations of a shader (guard; called by the plugin)"
+  },
+  {
+   "va": "0x5260e0",
+   "len": 8,
+   "orig": "568bf18b4614578b",
+   "writes": false,
+   "when": "Enabled=1, ShaderWarmup=1",
+   "what": "getter of a material's pixel shader (guard; called by the plugin)"
+  },
+  {
+   "va": "0x50375f",
+   "len": 6,
+   "orig": "8b8848010000",
+   "writes": true,
+   "when": "Enabled=1, ShaderWarmup=1",
+   "what": "scene draw: mov reg,[reg+0x148] (DrawIndexedPrimitive) -> call to a stub that notes the shader and its combination, runs the same instruction and returns"
+  },
+  {
+   "va": "0x503853",
+   "len": 6,
+   "orig": "8b8048010000",
+   "writes": true,
+   "when": "Enabled=1, ShaderWarmup=1",
+   "what": "scene draw: mov reg,[reg+0x148] (DrawIndexedPrimitive) -> call to a stub that notes the shader and its combination, runs the same instruction and returns"
+  },
+  {
+   "va": "0x503891",
+   "len": 6,
+   "orig": "8b8b44010000",
+   "writes": true,
+   "when": "Enabled=1, ShaderWarmup=1",
+   "what": "scene draw: mov reg,[reg+0x144] (DrawPrimitive) -> call to a stub that notes the shader and its combination, runs the same instruction and returns"
+  },
+  {
+   "va": "0x5038e9",
+   "len": 6,
+   "orig": "8b8b44010000",
+   "writes": true,
+   "when": "Enabled=1, ShaderWarmup=1",
+   "what": "scene draw: mov reg,[reg+0x144] (DrawPrimitive) -> call to a stub that notes the shader and its combination, runs the same instruction and returns"
+  },
+  {
+   "va": "0x50efed",
+   "len": 6,
+   "orig": "8b8b48010000",
+   "writes": true,
+   "when": "Enabled=1, ShaderWarmup=1",
+   "what": "scene draw: mov reg,[reg+0x148] (DrawIndexedPrimitive) -> call to a stub that notes the shader and its combination, runs the same instruction and returns"
+  },
+  {
+   "va": "0x50f06e",
+   "len": 6,
+   "orig": "8b8b48010000",
+   "writes": true,
+   "when": "Enabled=1, ShaderWarmup=1",
+   "what": "scene draw: mov reg,[reg+0x148] (DrawIndexedPrimitive) -> call to a stub that notes the shader and its combination, runs the same instruction and returns"
+  },
+  {
+   "va": "0x50f0c8",
+   "len": 6,
+   "orig": "8b8348010000",
+   "writes": true,
+   "when": "Enabled=1, ShaderWarmup=1",
+   "what": "scene draw: mov reg,[reg+0x148] (DrawIndexedPrimitive) -> call to a stub that notes the shader and its combination, runs the same instruction and returns"
+  },
+  {
+   "va": "0x511188",
+   "len": 6,
+   "orig": "8b8848010000",
+   "writes": true,
+   "when": "Enabled=1, ShaderWarmup=1",
+   "what": "scene draw: mov reg,[reg+0x148] (DrawIndexedPrimitive) -> call to a stub that notes the shader and its combination, runs the same instruction and returns"
+  },
+  {
+   "va": "0x51120b",
+   "len": 6,
+   "orig": "8b8848010000",
+   "writes": true,
+   "when": "Enabled=1, ShaderWarmup=1",
+   "what": "scene draw: mov reg,[reg+0x148] (DrawIndexedPrimitive) -> call to a stub that notes the shader and its combination, runs the same instruction and returns"
   }
  ]
 }

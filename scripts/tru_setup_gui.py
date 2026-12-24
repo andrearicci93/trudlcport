@@ -4658,7 +4658,8 @@ def _height_checks(window: SetupWindow, base: dict, c: Checks) -> None:
             len(sizes), sorted(set(sizes.values())), set(rooms[False].values()), set(rooms[True].values())))
         c.check(all(len(set(found.values())) == 1 for found in rooms.values()), 'the room of the sections changes only with the steps: %s' % rooms)
         c.check(len(set(sizes.values())) == 1, 'the content moved the window or its buttons: %s' % sizes)
-        c.check(root.winfo_height() + FRAME_HEIGHT <= MAX_HEIGHT, 'the window opens %d px high' % root.winfo_height())
+        c.check(root.winfo_height() + FRAME_HEIGHT <= MAX_HEIGHT or root.winfo_height() == root.winfo_screenheight(),
+                'the window opens %d px high' % root.winfo_height())      # SteamOS game mode: every window fills the screen
         old = root.geometry()
         for width, height in (MIN_SIZE, (1100, 760)):
             root.geometry('%dx%d' % (width, height))

@@ -292,6 +292,7 @@ def common(a):
     if a.offline: return o + ['--offline']
     import tru_modloader
     if a.fetch or tru_modloader.cached(): o.append('--modloader')      # ModLoader comes along where it is missing
+    if a.native_library != 'ask': o += ['--native-library', a.native_library]
     return o + (['--fetch-tools'] if a.fetch else [])
 
 
@@ -362,7 +363,6 @@ def wizard(a, ui):
     ask_download(a, ui, missing_rows(a, g, man, rec, found.get('pack11.000')))
     if not checks(a, ui, g, man, writes=act != 'check'): raise Stop('Fix the problems above, then start again')
     if not exe_way_ok(a, ui, g, man, rec, found.get('pack11.000')): raise Stop('No way to the kit\'s tru.exe (above); nothing was built or changed')
-    if act == 'install' and a.native_library == 'get' and not a.fetch: tru_native.offer(ui, 'get', a.offline)
     ui.step('Extras')
     rows, on = choose_extras(a, ui)
     xo = []

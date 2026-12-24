@@ -85,6 +85,8 @@ def main():
         write(mods, {'d.bin': b'own part!!'}); fell = dict(new, files=dict(new['files'], **{'d.bin': md5(b'own part!!')}), fallback=['d.bin'])
         check(taken('s5', fell, man)['d.bin'] == 'fallback' and 'd.bin' not in taken('s6', fell, man, ('TitleUpdate.000',)),
               'a fallback is taken over only while its optional file is missing')
+        without = dict(man, files=[{k: v for k, v in f.items() if k != 'fallback'} for f in man['files']])
+        check('d.bin' not in taken('no_fallback', fell, without), 'a recorded fallback the kit does not know is built again, no crash')
 
         for ids, m, want_rels in ((True, man, set(every)), (True, other, None), (False, man, set(every)), (False, other, {'b.mul', 'd.bin'})):
             stage = os.path.join(g, 'mods.new_%d' % len(os.listdir(g))); write(stage, here)

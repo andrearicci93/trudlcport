@@ -1,0 +1,92 @@
+# Builds the installer's native library (tools/native/trufast.c): by hand for a release, and in a pull request that changes the library.
+# It only reads the repository and publishes nothing.
+# Each job builds, runs the self test and gives one file under its release name; the SHA-256 and the commit are on the summary page.
+# What to do with the two files: docs/INSTALLER.md, "Native library".
+name: Native library
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/native-library.yml
+      - tools/trufast.py
+      - tools/native/trufast.c
+      - tools/native/libdeflate/**
+      - tools/native/build.cmd
+      - tools/native/build.sh
+      - tools/native/build_docker.py
+      - tools/native/test_trufast.py
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: '1'
+  COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --disable-pip-version-check --no-input --require-hashes -r scripts/requirements-installer.txt
+      - name: Build
+        shell: cmd
+        run: call tools\native\build.cmd
+      - name: Self test
+        run: |
+          python -I tools/trufast.py --selftest
+          python -I tools/native/test_trufast.py
+      - name: Result
+        run: |
+          mkdir out && cp tools/native/trufast.dll out/trufast-win-amd64.dll
+          { echo "commit $COMMIT"; echo '```'; (cd out && sha256sum *); echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: trufast-win-amd64
+          path: out/
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --disable-pip-version-check --no-input --require-hashes -r scripts/requirements-installer.txt
+      # Debian 12 in Docker, not the runner itself: the file must also run with the older glibc of SteamOS
+      - name: Build
+        run: |
+          docker pull -q debian:12
+          python tools/native/build_docker.py --image debian:12
+      - name: The library asks for no glibc newer than 2.14
+        run: |
+          newest=$(objdump -T tools/native/trufast.so | grep -o 'GLIBC_[0-9.]*' | sort -u -V | tail -n 1)
+          echo "newest: $newest"
+          test "$(printf '%s\n' GLIBC_2.14 "$newest" | sort -V | tail -n 1)" = GLIBC_2.14
+      - name: Self test
+        run: |
+          python -I tools/trufast.py --selftest
+          python -I tools/native/test_trufast.py
+      - name: Result
+        run: |
+          mkdir out && cp tools/native/trufast.so out/trufast-linux-x86_64.so
+          { echo "commit $COMMIT"; echo '```'; (cd out && sha256sum *); echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: trufast-linux-x86_64
+          path: out/
+          if-no-files-found: error

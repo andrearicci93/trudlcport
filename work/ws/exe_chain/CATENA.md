@@ -75,6 +75,8 @@ Variants `tuload_cs`, `s1_cs`, `s2_cs`, `s4_cs`, `s1n_log*`, `s2*`, `s4n`, `s8nh
 | 53 | heap512 | work/ws/stage_heap512/patch_heap512.py | c2b13f5f | **7f81a629** | main game heap 256 -> 512 MB: the two constants 0x10000000 -> 0x20000000 in the heap constructor 0x59a050 (0x59a093 = size of the `VirtualAlloc` reserve, 0x59a0a5 = size in the heap state +0x438); two bytes, no code, no section, no mask bit; pages are still committed only when the heap grows; gates `check_heap512.py`, `emu_heap512.py` (B323, number provisional) | stage only (offline, script run on the stage 52 exe; not played) |
 | 54 | animcap | work/ws/stage_animcap/patch_animcap.py | 7f81a629 | **6d3a3a2a** | table of the loaded animations 3000 -> 6000 entries, moved from 0x8c1240 to the new section 13 `.tuanm` (VA 0x1245000, size 0xc000, no bytes in the file); 26 operands in `.text`, no code, no mask bit; a later new section starts at VA 0x1251000, raw 0x62f000 (unchanged); gates `check_animcap.py`, `emu_animcap.py` (B328, number provisional) | stage only (offline, script run on the stage 53 exe; not played) |
 | 55 | releasewalk | work/ws/stage_releasewalk/patch_releasewalk.py | 6d3a3a2a | **d65cfb62** | the render device deletes its released resources by index (own protection; the Xbox game has a chain there that cannot outgrow its memory): the loop 0x47aba1 .. 0x47abcd of 0x47ab90, 45 B in place (25 B code + 20 nop), reads count and data of the list at PCRenderDevice +0xfdac every round; no section, no cave, no mask bit; gates `check_releasewalk.py`, `emu_releasewalk.py` (B330, number provisional) | whole chain from the Steamless output; the 45 bytes played on another exe, this exe not played |
+| 56 | approach | work/ws/stage_approach/patch_approach.py | d65cfb62 | **b1b592f5** | the melee approach 0x647080 limits its move per 1/30 s as the title update 0x8230f3c8, not per picture: 0x647157 `d9` -> `da`, 0x64715e `f1` -> `f9`; two bytes in place, no section, no cave, no mask bit; gates `check_approach.py`, `emu_approach.py` (B331, number provisional; found in PR #163) | stage only (script run on the stage 55 exe; the two bytes played in memory of another exe, this exe not played) |
+| 57 | grenade | work/ws/stage_grenade/patch_grenade.py | b1b592f5 | **c1f86845** | a projectile no longer touches the equipment its own thrower carries (own protection, the TU has the PC's code) behind bit 26 of the `.tucmb` mask (default 0x3fffffc -> 0x7fffffc, tested in byte 0x1243003), code 0x1243e80 (60 B, clang via asmx.py), diagnostics cells 0x1243fe8 (count) / 0x1243fec (last partner) (run time only): site 0x48d1bf (`mov eax, [edi]; push 0x3b; push eax` in the pair filter 0x48d170 of collision group 0xc against 1 and 3, 5 B) -> `jmp 0x1243e80`: the partner is the projectile's thrower (instance +0x54) or hangs on it (partner +0x54) -> the filter's own return 0 at 0x48d217, else the moved instructions and back to 0x48d1c4; gates `check_grenade.py`, `emu_grenade.py` (B332, number provisional) | whole chain from the Steamless output; played 2026-12-24 (Proton, DLC 1, two throws with the golden shotgun on the back: both 14.2 m away) |
 
 Machine results: `rebuild/catena/esito_catena.tsv`, `rebuild/solo/esito_solo.tsv`, full logs `rebuild/*/rebuild_*.log`.
 The side-branch exes (nullret_cs/gold B231, b157_wall_nat, tuload_flag11, s8nh, logb/c/d...) are NOT in the chain.
@@ -125,7 +127,7 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
 
      | `.tucmb` offset | use |
      |---|---|
-     | 0x000 | mask dword (file offset 0x62d000), one bit per part, default 0x04 (stage 40 `state1004`: 0x44, stage 41 `combat2`: 0x7c, stage 42 `difmedium`: 0xfc, stage 44 `death`: 0x3ffc, stage 45 `melee`: 0xfffc, stage 48 `hit`: 0x7fffc, stage 49 `mission`: 0x1ffffc, stage 50 `continue`: 0x7ffffc, stage 51 `threadcap`: 0xfffffc, stage 52 `veincam`: 0x3fffffc; stage 43 `k2fix`, stage 46 `climb` and stage 47 `padshadow` do not touch `.tucmb`) |
+     | 0x000 | mask dword (file offset 0x62d000), one bit per part, default 0x04 (stage 40 `state1004`: 0x44, stage 41 `combat2`: 0x7c, stage 42 `difmedium`: 0xfc, stage 44 `death`: 0x3ffc, stage 45 `melee`: 0xfffc, stage 48 `hit`: 0x7fffc, stage 49 `mission`: 0x1ffffc, stage 50 `continue`: 0x7ffffc, stage 51 `threadcap`: 0xfffffc, stage 52 `veincam`: 0x3fffffc, stage 57 `grenade`: 0x7fffffc; stage 43 `k2fix`, stage 46 `climb`, stage 47 `padshadow` and the stages 53 .. 55 do not touch `.tucmb`) |
      | 0x004 | marker `CMB1` |
      | 0x008 | stage 41 `combat2`: main target of the running splash call (3a) |
      | 0x00c | stage 40 `state1004`: count of hit list clears (diagnostics, wraps) |
@@ -155,7 +157,10 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
      | 0xcf0..0xd83 | code: stage 51 `threadcap` (148 B: affinity call 0x1243cf0, mask cap 0x1243d55) |
      | 0xd84..0xd8f | free (12 B) |
      | 0xd90..0xe73 | code: stage 52 `veincam` (228 B: vein class 0x1243d90, Lara camera fallback 0x1243dda, combat camera fallback 0x1243e27) |
-     | 0xe74..0xfef | free code for later parts (380 B) |
+     | 0xe74..0xe7f | free (12 B) |
+     | 0xe80..0xebb | code: stage 57 `grenade` (60 B: projectile filter 0x1243e80) |
+     | 0xebc..0xfe7 | free code for later parts (300 B) |
+     | 0xfe8 / 0xfec | stage 57 `grenade`: diagnostics cells (run time only, 0 in the file): count of dropped projectile pairs (wraps), partner instance of the last one |
      | 0xff0 / 0xff4 / 0xff8 / 0xffc | stage 52 `veincam`: diagnostics cells (run time only, wrap, 0 in the file): type-22 boxes given mode 61, type-22 boxes left at 1 without DTP 21237, fallbacks answered with 21237, with 21238 |
 
      Mask bits: bit0 / bit1 reserved (clear; a first draft held states 1008 / 1015 there, which `fin1008` now does), bit2 chunkdoll
@@ -170,11 +175,12 @@ added to PATH by rebuild.py) for all the stages that use `asmx.py` (s1...s8, log
      not copied into the snapshot, bit22 the same for the DLC 1 end record 9459 (stage 50, on; same byte; its one entry starts
      with `test byte ptr [0x1243002], 0x60` = both bits, each rule then tests its own bit), bit23 CPU count cap for PCs with more than 31 logical CPUs (stage 51, on; same byte,
      `test byte ptr [0x1243002], 0x80`), bit24 camera mode 61 for the DLC 2 rock veins, bit25 the doppelganger camera settings
-     21237 / 21238 (stage 52, on; tested in the fourth byte 0x1243003, `test byte ptr [0x1243003], 1 | 2`), bit26..31 free. A later combat part appends its code after the last part, takes the next free bit and keeps the
+     21237 / 21238 (stage 52, on; tested in the fourth byte 0x1243003, `test byte ptr [0x1243003], 1 | 2`), bit26 no contact between a projectile and its thrower's equipment (stage 57, on; same
+     byte, `test byte ptr [0x1243003], 4`), bit27..31 free. A later combat part appends its code after the last part, takes the next free bit and keeps the
      addresses of the parts before it (the gates `check_combat.py` / `check_state1004.py` / `check_combat2.py` check every
      declared part). The section is the last one of the file, so it can grow (SizeOfImage) while no
      stage adds a section after it; a further new section would start at VA 0x1244000, raw 0x62e000.
-     Since stage 46 `climb` that further section exists (`.tuclb`, below): `.tucmb` stays at 0x1000 (380 B free code since stage 52);
+     Since stage 46 `climb` that further section exists (`.tuclb`, below): `.tucmb` stays at 0x1000 (300 B free code since stage 57);
      a combat part that needs more goes into a new section behind `.tuanm` (stage 54; VA 0x1251000, raw 0x62f000).
    - Stage 46 `climb` adds section 12 `.tuclb` (VA 0x1244000..0x1245000, raw 0x62e000, RWX) for the TU's climbing fixes
      (own topic, own mask and marker, so the combat mask bits 16.. stay free for combat). Layout:

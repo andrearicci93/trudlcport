@@ -187,6 +187,7 @@ def check_exe(cat, data):
                      'sites_patched': states.count('patched'), 'sites_unknown': states.count('unknown')})
     mark_replaced(cat, rows)
     mark_taken_over(cat, pe, rows)
+    mark_replaced(cat, rows)                 # again: an alternative may only now read as patched
     patched = sorted(row['id'] for row in rows if row['state'] == 'patched')
     profile = None
     for name, prof in cat.get('profiles', {}).items():
@@ -279,6 +280,14 @@ def selftest_takes_over(base, table, expect):
     rows_a, prof_a = check_exe(cat, selftest_patch(cat, base, cat['profiles']['all']['ids'], bytes(payload)))
     expect('takes_over: exe without grow -> profile all, grow original',
            prof_a == 'all' and {r['id']: r['state'] for r in rows_a}['grow'] == 'original')
+    alt = json.loads(json.dumps(cat))        # an unselected alternative of newsec, which only reads as patched through grow
+    alt['patches'].append(site_entry('altsec', 9, [{'va': '0x%x' % (0x400000 + 0x86), 'len': 2, 'file_off': '0x86', 'orig': '0200',
+                                                    'patched': '0900'}]))
+    alt['patches'][-1]['conflicts'] = ['newsec']
+    prepare(alt)
+    rows_alt, _ = check_exe(alt, out)
+    expect('takes_over: an alternative of the entry taken over reads as replaced',
+           {r['id']: r['state'] for r in rows_alt}['altsec'] == 'replaced')
     odd = bytearray(out)
     odd[0x86] = 0x05
     expect('takes_over: a count no entry writes still reads as unknown',

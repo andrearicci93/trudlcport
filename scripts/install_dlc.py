@@ -1038,8 +1038,10 @@ def loc_build(entry, arcs, skip=()):
     return struct.pack('<II', lang, len(st)) + struct.pack('<%dI' % len(st), *out) + bytes(body), None
 
 
-OPTIONAL_ARCHIVES = ('pack1.000', 'pack2.000', 'pack20.000', 'TitleUpdate.000')   # Xbox files a player may not have (fallback(),
-# and the costume packs Wetsuit / Classic / Designer: a file whose source is one of them is left out when it is missing)
+TITLE_UPDATE = 'TitleUpdate.000'
+OPTIONAL_ARCHIVES = ('pack1.000', 'pack2.000', 'pack20.000', TITLE_UPDATE)   # Xbox files a player may not have (fallback(),
+# and the costume packs Wetsuit / Classic / Designer: a file whose source is one of them is left out when it is missing). A build plan
+# can need the title update: made_from_update()
 PAD_NAME = (8, 0x48)                                    # padshocklib.tfb entry: 'PHI!', u32 version, char name[64], words
 
 
@@ -1083,6 +1085,18 @@ def missing_packs(files, packs, dlc):
         n, len(rels), ', '.join(rels[:3]), ', ...' if len(rels) > 3 else '',
         'it is not under %s' % dlc if n in ('pack10.000', 'pack11.000') else
         'this installer does not know the package: use the install_dlc.py that came with the kit') for n, rels in sorted(need.items())]
+
+
+def made_from_update(files):
+    """the files that cannot be made without the title update: its DRM is a source ('xdrm'), or the corrections of a build plan take words from it"""
+    return [f['rel'] for f in files if 'xdrm' in f['aux'] or (f.get('fix') or {}).get('update')]
+
+
+def update_missing(a, rels):
+    """what a player without the title update is told before the build: the file, where it was looked for, where it belongs"""
+    return ('%s (the Xbox 360 title update of the game) not found under %s.\nThis build makes %d file(s) from it (%s%s), so it is required: put '
+            'the file into the folder of --dlc, or name it with --xbox-tu <file or folder>.\nNothing was built, the game folder was not changed.' % (
+                TITLE_UPDATE, a.xbox_tu or a.dlc, len(rels), ', '.join(rels[:3]), ', ...' if len(rels) > 3 else ''))
 
 
 def fallback(entry, arcs, src_bytes):
@@ -2435,9 +2449,9 @@ def main():
     ap.add_argument('--wizard', action='store_true', help='guided mode (tru_wizard.py): finds the game, asks for the folders, checks, installs')
     ap.add_argument('--game', help='PC game folder (contains tru.exe, bigfile.000, patch.000)')
     ap.add_argument('--dlc', help='folder with the Xbox 360 DLC files (searched recursively for pack10.000, pack11.000, credits_DLC*.wmv; '
-                    'optional: pack1.000, pack2.000, TitleUpdate.000)')
-    ap.add_argument('--xbox-tu', help='optional: the Xbox title update TitleUpdate.000 (or its folder) if it is not under --dlc: the '
-                    'exact DLC 1 rumble entry; without it the port\'s own entry is used')
+                    'with a build plan also TitleUpdate.000; optional: pack1.000, pack2.000, with a kit TitleUpdate.000)')
+    ap.add_argument('--xbox-tu', help='the Xbox title update TitleUpdate.000 (or its folder) if it is not under --dlc. A build plan makes files '
+                    'from it and stops without it; with a kit it is optional: the exact DLC 1 rumble entry, without it the port\'s own entry is used')
     ap.add_argument('--kit', help='kit: folder with manifest.json and patches/; without it the build plan of this repository is used '
                     '(docs/data/install_plan), or the folder kit next to this file when there is no plan')
     ap.add_argument('--check', action='store_true', help='verify all inputs, write nothing')
@@ -2568,9 +2582,12 @@ def main():
     if 'pack11.000' not in packs and not a.dlc1_only:
         sys.exit('pack11.000 (Lara\'s Shadow) not found under %s.\nThe shared files of this build are made for both DLCs; '
                  'use --dlc1-only to install without it (UNTESTED).' % a.dlc)
+    chosen = [f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')]
+    updated = made_from_update(chosen) if plan else []
     for p in OPTIONAL_ARCHIVES:                            # optional: exact Xbox bytes of two small parts (fallback())
         q = optional_input(a, p)
-        if q: packs[p] = q; print('found', p, '->', q, '(optional)')
+        if q: packs[p] = q; print('found', p, '->', q, *([] if p == TITLE_UPDATE and updated else ['(optional)']))
+    if updated and TITLE_UPDATE not in packs: sys.exit(update_missing(a, updated))
     opt = sorted({n for f in man['files'] for n in (f.get('fallback') or {}).get('needs', [])} - set(packs))
     if opt: print('Not found (optional): %s. The port\'s own version is used for the parts that need them.' % ', '.join(opt))
     add_modloader(a, g)                                    # before the long work: a failed download stops here
@@ -2582,7 +2599,7 @@ def main():
             stage = old_stage; print('Going on with %s: %d files from the stopped install are reused (md5 checked)' % (
                 os.path.basename(stage), len(res)))
         for ln in leftovers(g, stage): print(ln)
-    bad += input_problems([f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')], packs, g, man.get('archives'))
+    bad += input_problems(chosen, packs, g, man.get('archives'))
     for f in man.get('pc_original') or []:                 # used as the player has it: checked, never written to mods/
         a0 = Archive(os.path.join(g, f['archive']), 'le')
         b = a0.read(f['name'], f['spec'])
@@ -2849,7 +2866,7 @@ def more_to_install(a, man, rec, g):
 
 def optional_input(a, p):
     """path of the optional Xbox file p (OPTIONAL_ARCHIVES) under --dlc, the TU also from --xbox-tu (file or folder)"""
-    d = a.xbox_tu if p == 'TitleUpdate.000' and a.xbox_tu else a.dlc
+    d = a.xbox_tu if p == TITLE_UPDATE and a.xbox_tu else a.dlc
     return find_file(d, p) if os.path.isdir(d) else (d if os.path.basename(d).lower() == p.lower() else None)
 
 

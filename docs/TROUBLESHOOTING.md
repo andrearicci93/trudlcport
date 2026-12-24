@@ -19,6 +19,12 @@ boxes, ragdolls and physics puzzles can break, in the base game and even more in
   on such a PC. With an older exe, start it with fewer threads: `start "" /affinity FFFF tru.exe` from the game folder.
   (Seen on a 36-thread CPU, Dec 2026.)
 
+## "ERROR: Out of memory requesting ... bytes"
+
+Seen in DLC 2 after a long session, at the door to the machine room or goo room. The game manages its memory in one block
+of 256 MB, and after many areas no free piece is large enough. More RAM does not help. Exe chain stage 53 `heap512` (B323)
+raises the block to 512 MB (checked offline, not played yet). With an older exe: save, restart the game and load the save.
+
 ## "A problem has occurred with your display driver"
 
 **What happened (20-21 Oct 2026).** A player with an AMD RX 9070 XT (Windows 11, Windows' own Direct3D 9) got this box. The native test showed why: the driver refused pixel shaders that use two forms the original PC game never uses.

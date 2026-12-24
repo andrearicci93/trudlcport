@@ -23,7 +23,7 @@ get a Python with the pinned modules and start it.
 | `scripts/tru_proton_reg.py` | registry values of the extras in the Proton prefix of the game (Linux, Steam Deck, Steam Machine) |
 | `scripts/tru_modloader.py` | `--modloader`: ModLoader v1.2 into a game folder that has none (given file, cache or download, SHA-256 checked; the game's own `binkw32.dll` is renamed, not lost) |
 | `scripts/tru_tools.py` | `--fetch-tools`: a missing ffmpeg / Steamless as a fixed release, SHA-256 checked, into `build/tools`; unlocks a copy of the Steam `tru.exe` (section "Missing tools") |
-| `scripts/tru_update.py` | is there a newer installer or extra? Reads the feed named in `docs/data/installer_version.json` (empty = sample data) and compares it with `docs/data/extras_manifest.json` (written by `tools/extras_manifest.py`); installs nothing |
+| `scripts/tru_update.py` | is there a newer installer or extra? Reads the feed named in `docs/data/installer_version.json` (empty = no check) and compares it with `docs/data/extras_manifest.json` (written by `tools/extras_manifest.py`); installs nothing |
 | `scripts/tru_native.py` | the ready-made native library of a release: status, download, pins (section Native library) |
 | `docs/data/native_library.json` | its pins: release, file per platform, size, SHA-256 |
 | `scripts/requirements-installer.txt` | the modules, pinned by version and SHA-256 (`tools/installer_pins.py` writes it) |

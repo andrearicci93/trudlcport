@@ -72,6 +72,7 @@ REPO = HERE.parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import tru_find  # noqa: E402  (scripts/ of this checkout)
+import tru_tools  # noqa: E402
 
 SCHEMA = 'tru_setup/1'
 APP_ID = '8140'
@@ -541,9 +542,31 @@ def exe_way_report(game: Path, kit: Path | None, more: Iterable[str] = (), only:
     way = installer.exe_way(str(game), exe, raw_record(game), option_value(options, '--exe-source'),
                             '--no-exe-migrate' in options, option_value(options, '--clang'), run=False,
                             say=lambda line: None, only=set(only) if only is not None else None, pack11=pack11)
-    return dict(kind=way['kind'], tru_exe=way['cur'], source=(way['info'] or {}).get('source') or way['file'],
-                steps=(way['info'] or {}).get('steps', []), how=way['how'], profile=way['profile'], problem=way['problem'],
-                msg=way.get('msg'))
+    found = dict(kind=way['kind'], tru_exe=way['cur'], source=(way['info'] or {}).get('source') or way['file'],
+                 steps=(way['info'] or {}).get('steps', []), how=way['how'], profile=way['profile'], problem=way['problem'],
+                 msg=way.get('msg'), fetch=None)
+    if way['kind'] is None and option_value(options, '--exe-source') is None:
+        found.update(unlock_report(game, exe, options, only, pack11, installer))
+    return found
+
+
+def may_fetch(more: Iterable[str]) -> bool:
+    """these install_dlc.py options allow it to download a missing tool"""
+    options = list(more)
+    return '--fetch-tools' in options and '--offline' not in options
+
+
+def unlock_report(game: Path, exe: dict, options: list[str], only: Iterable[str] | None, pack11: str | None,
+                  installer: object) -> dict:
+    """the way of a game folder with only the Steam tru.exe when the install unlocks it itself (install_dlc.unlocked_way):
+    kind 'steamless', source = the file, fetch = Steamless when it has to be downloaded; {} when it cannot"""
+    if installer.exe_plan(exe, pack11)['code']:
+        return {}
+    original = tru_tools.steam_original(game, only)
+    way = tru_tools.unlock_way(may_fetch(options)) if original else None
+    if way is None:
+        return {}
+    return dict(kind='steamless', source=original.name, problem=None, msg=None, fetch=way['fetch'])
 
 
 def option_value(options: list[str], name: str) -> str | None:
@@ -1316,7 +1339,10 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
     if os.name != 'nt' and flatpak_steam():
         notes += [_finding('flatpak_cards', str(m), FLATPAK_STEAM) for m in mounts]
     env = environment(ffmpeg_path)
-    _env_findings(env, problems, notes, audio=bool(kit_builds_audio(kit_path)))
+    audio = bool(kit_builds_audio(kit_path))
+    fetch = fetch_rows(env, (stages or {}).get('exe_way'), audio, no_exe, more, ffmpeg_path)
+    _env_findings(env, problems, notes, audio, [r['name'] for r in fetch])
+    notes += [_finding('fetch_tool', r['name'], r['version'], round(r['size'] / 1e6, 1), r['source']) for r in fetch]
     space = dict(game=free_gb(chosen), out=free_gb(tempfile.gettempdir()))
     if space['game'] is not None and space['game'] < FREE_GB_NEEDED:
         problems.append(_finding('low_space', space['game'], FREE_GB_NEEDED))
@@ -1328,7 +1354,19 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
                 environment=env, games=[asdict(g) for g in games], game=chosen, stages=stages, running=running,
                 dlc=dlc_info, extras=extras_report(record, allow_cheats), free_gb=space, proton_launch=launch,
                 problems=[asdict(p) for p in problems], notes=[asdict(n) for n in notes], ready=not problems,
-                launcher_sets_up=setup, build_ready=not problems and not setup, no_exe=no_exe)
+                launcher_sets_up=setup, build_ready=not problems and not setup, no_exe=no_exe, fetch=fetch)
+
+
+def fetch_rows(env: dict, way: dict | None, audio: bool, no_exe: bool, more: Iterable[str], ffmpeg_path: str | None) -> list[dict]:
+    """the tools this install would download (tru_tools rows): ffmpeg when the kit converts audio and none here has the
+    decoder (not when the player named one himself), Steamless when only it opens the way to the kit's tru.exe"""
+    rows = []
+    if audio and not env['ffmpeg']['xma'] and not ffmpeg_path and may_fetch(more):
+        tool = tru_tools.tool_for(tru_tools.FFMPEG)
+        rows += [tru_tools.tool_row(tool)] if tool else []
+    if way and way.get('fetch') and not no_exe:
+        rows.append(way['fetch'])
+    return rows
 
 
 def launcher_sets_up(env: dict) -> list[str]:
@@ -1426,17 +1464,20 @@ def _tu_missing(needs: dict, problems: list[Finding], notes: list[Finding]) -> N
         notes.append(_finding('tu_optional'))
 
 
-def _env_findings(env: dict, problems: list[Finding], notes: list[Finding], audio: bool = False) -> None:
+def _env_findings(env: dict, problems: list[Finding], notes: list[Finding], audio: bool = False,
+                  fetched: Iterable[str] = ()) -> None:
     """modules, ffmpeg and tkinter. Missing modules stay notes (the check also runs with a system
     Python without modules, the launcher sets them up in its venv, and install_dlc.py stops before the build with the
     same advice: report['launcher_sets_up']). ffmpeg without XMA is a problem when the kit converts audio (audio=True:
-    the player has to get it, no launcher does), else a note."""""
+    the player has to get it, no launcher does), else a note; neither when the install downloads it (fetched)."""
     missing = launcher_sets_up(env)
     if missing:
         notes.append(_finding('modules', ', '.join(missing)))
     way = 'ffmpeg_way_' + env.get('platform_key', tru_find.platform_key())
     target = problems if audio else notes
-    if not env['ffmpeg']['path']:
+    if tru_tools.FFMPEG in fetched:
+        pass
+    elif not env['ffmpeg']['path']:
         target.append(_finding('no_ffmpeg'))
         notes.append(_finding(way))
     elif not env['ffmpeg']['xma']:
@@ -1477,7 +1518,7 @@ def render(report: dict, tr: Texts) -> list[str]:
     for row in ext['available']:
         out.append('  [%s] %s (%s, %s %s)' % ('x' if row['installed'] else ' ', row['title'],
                                             category_text(row['category'], tr), tr.get('Setup.Default'),
-                                            row['default']))
+                                            tr.get('Setup.Default.' + ('on' if row['default'] == 'on' else 'off'))))
     if ext['cheats_hidden']:
         out.append('  ' + tr.get('Setup.CheatsHidden', ext['cheats_hidden']))
     out.append(tr.get('Setup.FreeSpace', report['free_gb']['game'], report['free_gb']['out']))
@@ -1810,10 +1851,13 @@ def parser() -> argparse.ArgumentParser:
         if name == 'check':
             cmd.add_argument('--dlc')
             cmd.add_argument('--tu', help='the Xbox title update TitleUpdate.000 (or its folder) if not under --dlc')
-            cmd.add_argument('--kit')
+            cmd.add_argument('--kit', help='default: the build plan of the repository, when it has one, else a kit found near it')
             cmd.add_argument('--ffmpeg')
             cmd.add_argument('--quick', action='store_true', help='no md5 of the installed files and DLC packs')
             cmd.add_argument('--allow-cheats', action='store_true')
+            cmd.add_argument('--fetch-tools', action='store_true', help='the install will run with --fetch-tools: a tool it '
+                             'downloads itself is no problem (nothing is downloaded by the check)')
+            cmd.add_argument('--offline', action='store_true', help='the install will run with --offline')
             cmd.add_argument('--no-exe', action='store_true', help='the install will run with --no-exe: no way to '
                              'the kit\'s tru.exe needed (only the DLC files)')
             cmd.add_argument('--out', help='write the JSON report to this file as well')
@@ -1883,8 +1927,9 @@ def main(argv: list[str] | None = None) -> int:
         procs = [asdict(p) for p in list_processes(game=args.game)]
         print(json.dumps(procs, indent=1) if args.json else '\n'.join(_render_running(dict(running=procs), tr)))
         return 0
+    more = [flag for flag, on in (('--fetch-tools', args.fetch_tools), ('--offline', args.offline)) if on]
     report = check(args.game, args.dlc, args.kit, not args.quick, args.allow_cheats, args.ffmpeg, tu=args.tu,
-                   no_exe=args.no_exe)
+                   no_exe=args.no_exe, more=more)
     text = json.dumps(report, indent=1, ensure_ascii=False)
     if args.out:
         Path(args.out).write_text(text + '\n', encoding='utf-8')

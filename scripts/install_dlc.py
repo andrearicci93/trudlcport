@@ -42,7 +42,8 @@ Usage:
   python install_dlc.py --wizard                                             guided mode: finds the game, asks, checks, installs
 Options: --no-exe (keep tru.exe), --dlc1-only (UNTESTED: skip DLC2 files; without pack11.000 only with --no-exe or a kit with
          an exe patch: the port's tru.exe takes a few values from it),
-         --languages EN,FR,DE,IT,ES (the speech languages to build; default all five), --no-languages.
+         --languages EN,FR,DE,IT,ES (the speech languages to build; default all five), --no-languages,
+         --fetch-tools (a missing ffmpeg / Steamless is downloaded, tru_tools.py; never with --offline).
 Extras (tru_extras.py, extras/README.md): --list-extras [--game ...] shows them with their state; an install also installs
 the extras marked default "on" (the 60 fps limiter) and every --extra <id>, minus --no-extra <id>; --extras-only adds or
 removes extras on an installed build; --allow-cheats for the cheat ones; --extras-dir for local files; --no-extras skips them.
@@ -1380,8 +1381,32 @@ def exe_way(g, x, rec=None, exe_source=None, no_migrate=False, clang=None, run=T
     return way
 
 
+def tools_module():
+    """scripts/tru_tools.py (ffmpeg, Steamless: found here or fetched), None in an older checkout without it"""
+    if HERE not in sys.path: sys.path.insert(0, HERE)
+    try: import tru_tools
+    except ImportError: return None
+    return tru_tools
+
+
+def unlocked_way(a, g, x, rec, pack11):
+    """exe_way for a game folder that has only the Steam tru.exe: Steamless (found here, or fetched with --fetch-tools)
+    unlocks a copy of it outside the game folder, the way then starts from that file; None when that is not possible"""
+    T = tools_module()
+    if T is None or exe_plan(x, pack11)['code']: return None        # or no input exe would help
+    original = T.steam_original(g)
+    if original is None: return None
+    if T.unlock_way(a.fetch_tools) is None and T.unlock_way(True) is not None:
+        print('Steamless is not here. With --fetch-tools the installer downloads it and unlocks a copy of tru.exe itself:')
+        print('\n'.join(T.table([T.unlock_way(True)['fetch']])))
+    try: path = T.unlocked(original, a.fetch_tools, a.offline, print)
+    except T.Problem as e: print(e); return None
+    return exe_way(g, x, rec, str(path), a.no_exe_migrate, a.clang, pack11=pack11)
+
+
 # the messages when there is no way to the kit exe (exe_way 'problem'); tru_setup.py check shows them translated from
 # 'msg' (code + args: md5 values and file names) with the texts Setup.ExeMsg.<code> of scripts/lang
+# (the window has its own plain words for them, Gui.ExeMsg.<code>)
 EXE_MESSAGES = {
     'older_build': 'tru.exe: your tru.exe was patched by an older build of this port (MD5 {0}). Run Steamless (default options) on '
                    'tru.exe.steam_original: it writes tru.exe.steam_original.unpacked.exe next to it, then start again.',
@@ -2443,6 +2468,7 @@ def extras_only(a, g):
     if not bad and a.check: bad += X.check_data(ready, g)
     if bad:
         print('\nPROBLEMS (nothing has been changed in the game folder):'); [print('  ' + b) for b in bad]; sys.exit(1)
+    if ready: add_modloader(a, g)                          # a plugin loads only through ModLoader's binkw32.dll
     if a.check: print('Extras OK: %s' % (', '.join(r['extra']['id'] for r in ready) or 'nothing to install')); return
     ts = time.strftime('%Y%m%d_%H%M%S')
     for ln in X.remove(g, rec, [i for i in drop if i in rec.get('extras', {})], ts) + X.install(g, rec, ready, ts): print(ln)
@@ -2501,7 +2527,15 @@ def main():
     ap.add_argument('--extras-only', action='store_true', help='only add / remove extras on an installed build (needs --extra / --no-extra)')
     ap.add_argument('--extras-dir', help='folder with extras files: release files (checked against their SHA-256) or local builds')
     ap.add_argument('--allow-cheats', action='store_true', help='allow extras of the cheat category')
-    ap.add_argument('--offline', action='store_true', help='never download (extras only from --extras-dir or the cache)')
+    ap.add_argument('--modloader', nargs='?', const='', metavar='FILE', help='put ModLoader into the game folder when it is missing '
+                    '(its release file: FILE, else downloaded from GitHub and checked against its SHA-256); the game\'s own binkw32.dll is kept')
+    ap.add_argument('--fetch-tools', action='store_true', help='download a missing ffmpeg (Windows, Linux x86_64), the native library of a release and Steamless (Windows, '
+                    'for the Steam tru.exe) as fixed releases, checked by SHA-256, into the installer\'s own folder build/tools '
+                    '(also with --check: the inputs are checked with them); without it they are only named')
+    ap.add_argument('--native-library', choices=('get', 'skip'), help='the native library of a release when none works here: get = download '
+                    'only this one, skip = not with --fetch-tools either')
+    ap.add_argument('--offline', action='store_true', help='never download, also not with --fetch-tools (extras only from --extras-dir or '
+                    'the cache)')
     ap.add_argument('--extras-manifests', help=argparse.SUPPRESS)          # tests: another folder of extra.json manifests
     ap.add_argument('--timing', metavar='FILE', help='write the seconds per file and phase as JSON lines to FILE (the summary '
                     'is in the log of every run)')
@@ -2511,6 +2545,9 @@ def main():
     if a.list_extras: return list_extras(a)
     if not g: ap.error('--game is required (or --wizard / --list-extras)')
     if a.restore: return restore(g, a.keep_exe)
+    if a.extras_only and a.no_extras:
+        sys.exit('--extras-only and --no-extras do not go together. To take an extra out: --extras-only --no-extra <id> (once per '
+                 'extra, --list-extras --game shows them). Nothing was changed.')
     if a.extras_only: return extras_only(a, g)
     if a.verify:
         rec = load_record(g)
@@ -2538,11 +2575,16 @@ def main():
         # before audio_fill.py is imported (it needs numpy): one clear stop instead of "repository tools missing"
         sys.exit('Missing module numpy: the audio and texture encoders need it; the game '
                  'folder was not changed. ' + vendor_way('numpy'))
+    if a.native_library == 'get' or a.fetch_tools and a.native_library != 'skip': fetch_native(a)
+                        # before audio_fill.py: it looks for the library when it is imported
     if langs or any('audio' in f['aux'] for f in man['files']):   # the DLC audio is built on this PC (issue #106 step 2)
         try: AF = audio_tools()
         except (RuntimeError, ImportError) as e: sys.exit('The audio step needs the repository tools: %s' % e)
         if a.ffmpeg: AF.set_ffmpeg(a.ffmpeg)
         okf, why = AF.ffmpeg_ok()
+        if not okf and not a.ffmpeg and tools_module():        # winget's folder, the installer's own, or fetched (--fetch-tools)
+            a.ffmpeg = tools_module().ffmpeg(a.fetch_tools, a.offline, lambda ln: print(ln, flush=True))
+            if a.ffmpeg: AF.set_ffmpeg(a.ffmpeg); okf, why = AF.ffmpeg_ok()
         if not okf: sys.exit('The DLC audio is converted on your PC and needs ffmpeg with the XMA decoder (not shipped with the kit): '
                              '%s; the game folder was not changed. %s' % (why, vendor_way('ffmpeg')))
         ffmpeg = why; print('ffmpeg for the audio:', ffmpeg)
@@ -2555,7 +2597,7 @@ def main():
     rec = load_record(g)
     more = more_to_install(a, man, rec, g) if rec else ''
     if not a.check and not a.reinstall and same_install(a, man, rec, langs, g):
-        note_id(g, rec, man)
+        note_id(g, rec, man); add_modloader(a, g)
         if credits_to_do(a, g):
             print('Build %s is already installed, every file intact: only the end credits are made.' % this)
             stop_if_running(g); rec['credits'] = run_credits(a, g, rec, ffmpeg); json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
@@ -2583,6 +2625,7 @@ def main():
     if updated and TITLE_UPDATE not in packs: sys.exit(update_missing(a, updated))
     opt = sorted({n for f in man['files'] for n in (f.get('fallback') or {}).get('needs', [])} - set(packs))
     if opt: print('Not found (optional): %s. The port\'s own version is used for the parts that need them.' % ', '.join(opt))
+    add_modloader(a, g)                                    # before the long work: a failed download stops here
     ts = time.strftime('%Y%m%d_%H%M%S'); stage = os.path.join(g, 'mods.new_' + ts)
     ok = skip = 0; bad = []; equiv = []; res = {}
     if not a.check:                                        # an install that was stopped: go on with its finished files
@@ -2605,6 +2648,7 @@ def main():
     if x and not a.no_exe:
         pack11 = packs.get('pack11.000')
         way = exe_way(g, x, rec, a.exe_source, a.no_exe_migrate, a.clang, pack11=pack11)
+        if way['problem'] and not a.exe_source: way = unlocked_way(a, g, x, rec, pack11) or way
         if way['problem']: bad.append(way['problem'])
         elif way['kind'] == 'migrate':
             exe_migration = way['info']
@@ -2809,6 +2853,23 @@ def main():
         print('WARNING: binkw32.dll is the original RAD Bink DLL, not an ASI loader: ModLoader will not load and the DLC will not '
               'appear. Install ModLoader\'s binkw32.dll proxy (see INSTALL).')
     print('Undo at any time with:  python install_dlc.py --game "%s" --restore' % os.path.normpath(g))   # no "...\" (it eats the quote)
+
+
+def fetch_native(a):
+    """--fetch-tools / --native-library get: the native library of a release when none works here (tru_native.py); never a reason to stop"""
+    import types, tru_native
+    tru_native.offer(types.SimpleNamespace(yes=True, say=lambda text: print(text, flush=True)), 'get', a.offline)
+
+
+def add_modloader(a, g):
+    """--modloader: ModLoader into the game folder when it is missing (tru_modloader.py; --check only says it)"""
+    if a.modloader is None: return
+    if HERE not in sys.path: sys.path.insert(0, HERE)
+    import tru_modloader
+    if not a.check: stop_if_running(g)
+    try:
+        for ln in tru_modloader.add(g, a.modloader, a.offline, a.check): print(ln, flush=True)
+    except (tru_modloader.Problem, OSError) as e: sys.exit('%s. Nothing was built.' % e)
 
 
 def same_install(a, man, rec, langs, g):

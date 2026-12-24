@@ -2,6 +2,282 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## RC1, first release candidate - Dec 2026 (data B333_startscene, exe stage 57)
+
+| Part | Content | Status |
+|---|---|---|
+| Release | Both Xbox 360 DLCs, built on the player's PC from their own files. No kit and no game files in the release. Data `B333_startscene`, exe `c1f8684555ab4ed9efdf9a43d92fb500`, build id `8026b299`. No extras | What was played on this build: `docs/STATUS.md` |
+| Documentation | `README.md`, `docs/INSTALL.md`, `docs/STATUS.md` and `docs/TROUBLESHOOTING.md` written for the first release; new screenshots | |
+
+## Audio encoder - Dec 2026 (no build change; #106 step 2)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `tools/mul_audio_nch.py`: `.mul` audio encoded for tru.exe's own IMA decoder `0x5957a0` (nibble 0 ignored, step capped at 8191; `decode_game` model, `encode_game` beam search per block), one channel per Xbox stream as before; channel ranges in `--jobs` processes with the same bytes; `--encoder blind / fsb` keep the old encoders; `check`, `--selftest`. `tools/mul_audio_batch.py --jobs N` spreads the blocks of all files over the processes, Xbox packages from the setting `xbox_dlc_dir`. Docs: ENGINE 18.5, FINDINGS, TRU-Knowledge, PIPELINE | Offline: `--selftest` 30 / 30; `dlc_dungeon_mus_01.mul` (19.6 MB, 6 channels) 70.0 s with 36 processes, 97.9 s with 8 (serial 854.6 s), the same md5 with 8 / 18 / 36 processes as the earlier serial build (1 / 8 / 36 on three more files); under the game decoder model against the Xbox source 54.4 - 59.9 dB (the FSB-order encode of `main`: 16.9 - 23.8 dB); all 93 DLC `.mul` with `mul_audio_batch.py --jobs 36` in 22.1 min, 93 / 93 byte-equal to the earlier serial build; against the B270 kit (91 files, 207 channels) SNR median 43.3 / 42.0 dB, per channel -0.9 .. +4.5 dB; `import_audit.py` 0 missing |
+
+## Converter step 2: audio at install time - Dec 2026 (no build change; #106 step 2, after #140 and #142)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `tools/audio_fill.py` (new): the kit patches build every `.mul` with audio blocks and every DRM whose Wave sections pair with its Xbox DRM with that audio **muted** (`audio` in the manifest: muted md5, Xbox record, SNR of the baseline per channel / Wave); `scripts/install_dlc.py` decodes the player's Xbox streams with ffmpeg (not shipped; `--ffmpeg`, `TRU_FFMPEG`, PATH) and encodes them (`.mul`: `mul_audio_nch.py` encoder `game` of #140; Wave: `wave_convert.xbox_wave_to_pc`); result `exact` (baseline md5) or `audio` (other IMA bytes, every byte outside the audio exact, every channel / Wave at most 1.0 dB below the kit's SNR). Cutscene `.mul` get their silent PC container as patch source (`mulconv`, `lang_variants_build.stub_of` of #142). The installer builds the 80 language files of #142 after the plain files (`--languages`, `--no-languages`); `build_release_kit.py`: kit gate (no `.mul` with audio left unmuted), install test (structure of every audio file, SNR against the baseline audio in `logs/5_audio.tsv`, #142 `check` per language). Docs: DEVELOPMENT step 2, INSTALL (ffmpeg), FINDINGS (XMA decoding is not bit-exact) | Offline, B306_leftovers kit, built on the Linux mini PC and on macOS (the same 24 747 894 literal bytes): literal share 23.38 % (792.1 MB, steps 1 + 3-5) -> 0.73 % (24.7 MB), audio (`.mul` + Wave sections) about 775 MB -> 0.3 MB (`.mul` 0.1 MB, Wave 0.2 MB), what is left is shader libraries 10.5 MB and other DRM sections; PC-literal gate PASS after 4 feedback passes; 91 `.mul` and 17 124 Wave sections in 131 DRMs muted, 0 left unpaired; install test (macOS, 4 workers, 1 699 s with the 80 language files): 483 files + exe, 0 problems, 126 audio files md5-equal to the baseline, 96 with other audio bytes and every other byte exact (SNR against the baseline audio min 22.97 dB, median 56.29 dB), language files 16 / 16 ok-quality in each of EN / FR / DE / IT / ES; Windows (ffmpeg 9.0.2 gyan.dev): 3-file install test OK; `audio_fill.py --selftest` 8 / 8, `lang_variants_build.py --selftest` 0 failed, `import_audit.py` 0 missing. Not played |
+
+## Converter: the installer lays out the finished DRM by rules - Dec 2026
+
+| Area | Change | Status |
+|---|---|---|
+| Kit | New install-time sources (#106): `musconv` (`tools/mus_convert.py`, music control files), `fieldtyp` (`tools/field_types.py`, byte order by the layout of scripts, materials, data tables and navigation meshes), `layout` (`tools/pc_layout.py`, the whole finished DRM: order, section table, relocation tables, sound sizes, PC copies). The patches only correct single values | offline: self tests; kits of two builds made and installed, every file by md5 |
+| Kit | Three optional tables for what the rules do not know: `docs/data/section_orders.json`, `section_numbers.json`, `section_fixes.json`, made from a finished build by `tools/release/section_*_build.py`. They hold kinds, places and numbers, no values of the game. They belong to one build and are not in the repository; the kit builder uses the ones it finds | offline |
+| Installer | Reads the new sources; older kits still install. An older installer says that the kit is too new | offline |
+
+## Converter: install-time sources for the kit's remaining literal bytes - Dec 2026 (no build change; #106, after #151)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `scripts/install_dlc.py`: more install-time patch sources, made by the kit builder with the same code: `xtex` takes an Xbox id (`xsid`) for a texture the port renumbered (2226 of the DLC 2 costumes = Xbox 2079 of `doppelganger.drm` / `lara_doppelganger.drm`, converted); `loc` rebuilds `local/locals.bin_NNN` from the player's PC table and the pack11 / pack10 tables (id / index list, wrap widths, zero offsets; no text in the kit); `xraw` adds the Xbox object / unit lists of the packs; `swapmix` adds the Xbox DRM header in PC byte order and a 16 / 32-bit mixed swap of the other sections; `pcshd` adds the 3 PC pixel shaders of the player's archives closest to each shader of a port library (the PC light code the port transplanted), kept per file only where it lowers the literal bytes. `tools/audio_fill.py`: Wave mute version 2 (the FSB4 / sample header muted and written from the conversion, md5-checked; `swapmix` gives the pre-headers). `tools/release/bsdiff_refine.py`: all-zero windows map to the longest zero run of the source (50 KB of `.mul` zeros were literal). `tools/release/pc_copies.py`: the headers of the 3 PC DRMs giving most parts. `docs/data/kit_literal_allowlist.tsv`: new ceilings, every row classed GAME DATA / DERIVED / PORT; FINDINGS "More install-time sources", DEVELOPMENT | Offline, kit B306_leftovers + exe ff579bbe, LAN mini PC (Debian, 2 jobs): literal 2 583 160 -> 1 392 757 bytes (0.08 % -> 0.04 %): texture 699 048 -> 0, locals 65 429 -> 106, Wave 168 858 -> 312, `.mul` 50 384 -> 380, header 24 053 -> 756, general 59 403 -> 440, name lists 5 652 -> 0, shader libraries 1 459 644 -> 1 347 821; literal gate PASS (0 bytes outside); install test (Linux, patches mostly built on macOS) 483 files + tru.exe, 0 problems, verify 564 OK, language files 80 / 80. Nothing played |
+
+## Converter: no game data left in the kit outside the shader libraries - Dec 2026 (no build change; #106, after #160)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `scripts/install_dlc.py`: optional Xbox files (`pack1.000` / `pack2.000` under `--dlc`, `TitleUpdate.000` with the new `--xbox-tu`) as sources of two small parts, with a port-authored fallback recipe in the manifest when they are missing (`fallback`: `loc` without the optional rows, `pad` with the port's rumble entry), listed in the install record. Text 5211 ("The Eitr Stone ...", used by no DLC script) comes from pack1 / pack2 or keeps the pack11 value (empty, "KEIN TEXT", "NO TEXT"); the DLC 1 rumble entry `dlc1_adren_bridge` comes from the title update or is a copy of the PC entry `long_vol3_bridgecollapse`. `tools/release/build_patches_kit.py`: the optional files as sources, the fallback recipes, `loc` matches wrapped strings with end blanks (Italian 457) and checks that a fallback differs from the baseline only in the optional ids; `build_release_kit.py --xbox-tu`. Allowlist rows of `locals.bin_*` and `padshocklib.tfb` removed. INSTALL, FINDINGS, DEVELOPMENT | Offline (LAN mini PC): literal 1 392 757 -> 1 392 527 bytes, game data 230 -> 0; literal gate PASS without the two rows; install test (all optional files) 483 files + tru.exe, 0 problems, verify 564 OK; fallback path checked on the 7 files (only id 5211 / the rumble entry differ). The fallback rumble is not played |
+
+## Converter: the port's shader libraries rebuilt on the player's PC - Dec 2026 (no build change; #106, after #161)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `tools/release/shader_recipe.py` (new) and `scripts/install_dlc.py` `shdr`: every port pixel-shader library of a DRM rebuilt at install time from a recipe: each instruction taken from the Xbox shaders of the DRM translated by `xenos2sm3`, from PC pixel shaders of the player's archives or from a shader rebuilt before it, as it is or with registers / swizzles / write masks changed; `def` constants read from the player's Xbox DRM; the library layout rebuilt, entry hashes recomputed with `f4_build.make_hash` where possible; md5 per library. Stored: 608 bytes of native-fix instructions and 1 222 entry hashes (PORT, evidence in FINDINGS). `patch_audit.py` counts them as part `g` (`shaderglue`); `build_patches_kit.py` PC instruction index; `build_release_kit.py --no-install-test`. Allowlist: shader-library row removed, `shaderglue` row added | Offline (kit on a MacBook Pro M5, install test on the LAN mini PC): shader libraries in the patches 1 347 821 -> 0, kit literal 1 392 527 -> 44 714 B + 10 384 B stored in the recipes (PORT); literal gate PASS; install test 483 files + tru.exe, 0 problems, verify 564 OK, 8 519 s. Nothing played |
+
+## Release kit tools - step 1 of #106 (PC-copy source + gate) - Dec 2026 (no build change, offline)
+
+| Area | Change | Status |
+|---|---|---|
+| Kit format 3 | `scripts/install_dlc.py` reads the DRM parts the player's own `patch.000` / `bigfile.000` already hold and appends them to the bsdiff source: manifest `pcsec` = archive, entry name hash, spec, part (`h` header, `r` relocation table, `d` section data, `s` byte range), index or offset, size, md5 (our own metadata, no bytes); every part's md5 and every output file's md5 are checked as before. Format 2 kits are still read. `build_old` / `pc_sections` are the same functions in the kit builder and the installer | Offline: RC1 test kit, install test below |
+| Kit builder | `tools/release/pc_copies.py` (new): index of every part of every PC DRM (md5, type + section id, type + size) as flat `.npy` arrays memory-mapped by the workers (`pc_parts_<key>`, rebuilt only when the archive list changes), and the plan per file (exact parts, the near part of a section the port edited, the header of the base DRM). `tools/release/bsdiff_refine.py` (new): a literal run that still holds 64+ bytes present in the patch source becomes a zero-delta copy (bsdiff4 format unchanged). `tools/release/parallel.py` (new): one process-pool helper, largest items first, `--jobs auto` = min(CPUs, free RAM / worker peak measured in the last run, scaled by item size); for the patch builder adaptive (each file starts while its estimated peak fits the free RAM, the per-MB cost learned during the run; a dead worker's files run again one at a time). `build_patches_kit.py`: finished files are kept in `OUT/patch_cache/` (outside the kit), so an interrupted build resumes. `build_patches_kit.py`: `--extra-parts`, `--update`, `--no-pc-copy`, `--jobs auto` | Offline: synthetic checks of the rewrite (all-literal patches: every embedded 64+ byte copy moved, the result applies byte for byte); the memory-mapped index gives the same plans as the first (pickle) version on 4 files |
+| Gate | `tools/release/patch_audit.py --pc DIR` (the option its old docstring promised): every literal stretch of 64+ bytes equal to the PC archives' content (every entry, DRMs decompressed) is listed with its PC location; 128+ bytes fail (exit 1); also the literal share and the PC-copy share; `--jobs`, `--fail-fast`. `build_release_kit.py` runs it as step 4 and, when it fails, feeds the PC ranges it found back to those files and patches only them again (at most 4 passes, stop when a pass does not halve the failing bytes) | Offline: FAIL on the RC1 kit of the old format (`--fail-fast`), PASS on the new kit (0 bytes in 128+ stretches; 52 269 bytes in 64..127-byte stretches, reported only) |
+| RC1 rebuild | B306_leftovers + exe `ff579bbe` rebuilt into a test kit (not published): literal share 38.06 % -> 28.55 % (1 306.6 MB -> 980.0 MB carried in the patches, 326.6 MB less); 838.6 MB of DRM parts referenced from the player's PC archives (24.4 % of the output) | Offline: install test (`scripts/install_dlc.py` into a scratch game folder, then `--verify`): 484 installed files + `tru.exe` compared by md5 with B306 + exe `ff579bbe`, 0 problems |
+
+## Release kit tools - steps 3, 4 and 5 of #106 (install-time conversions, PC original) - Dec 2026 (no build change, offline)
+
+| Area | Change | Status |
+|---|---|---|
+| Step 5 | `tools/release/map_sources_kit.py` `PC_ORIGINAL`: `l3_main_bedroom.drm` (a converted base-game unit no DLC unit refers to) leaves the kit; the manifest lists it under `pc_original` with the md5 of the player's copy in `bigfile.000`, `scripts/install_dlc.py` checks that copy and writes nothing to `mods/`; `build_patches_kit.py` stops if the file comes back as a patch, `build_release_kit.py` kit gate and install test check it | Offline: install test, the file is absent from `mods/`, the player's copy md5 `38cc3138` checked. **Not played**: needs one in-game check (Croft Manor bedroom of the base game with the port installed) |
+| Step 4 | `scripts/image_convert.py` (new, the core of `tools/raw_image_convert.py`): every menu image gets the player's Xbox image converted at install time as patch source (`img`); the Xbox copy whose conversion is byte-equal to the baseline is chosen (`dlc_outfit_costume_n`: pack10 copy, flags word 0x10 instead of 0x70 in pack11, same pixels); kit gate: every image byte-equal | Offline: 38 / 38 byte-equal, literal 16.9 MB -> 0, install test md5 = baseline |
+| Step 3 | `install_dlc.py` `section_aux` (`conv`): the animation, render mesh and terrain sections of each Xbox DRM converted at install time by `tools/convert_generic.py` / `mesh_convert.py` / `terrain_convert.py` (tables pinned: DEC3N from `docs/data/mesh_tables.json`, synthetic vertex format hashes, no terrain Y-hash table, ids not remapped) join the patch source; `build_patches_kit.py --no-conv` for comparisons | Offline: B306_leftovers + exe `ff579bbe`, one clean `build_release_kit.py` run (mini PC, 2 jobs, 3 h 25 min): literal share 28.55 % -> **23.25 %** (787.9 MB), rendermesh 176.8 MB and animation 8.9 MB -> < 0.05 MB each, 259 DRMs with `conv`; PC-literal gate PASS after 4 feedback passes; install test 483 files + `tru.exe`, 0 problems |
+| Audit | `tools/release/patch_audit.py --baseline DIR`: literal bytes by DRM section type | Offline |
+
+## Converter steps 6 and 7: translated shaders, the other DRM sections and the literal gate - Dec 2026 (no build change; #106 steps 6, 7, after #149)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `scripts/install_dlc.py`: three more install-time patch sources of an Xbox DRM, made by the kit builder with the same code: `swap` (every other section through `convert_generic.convert`, ids not remapped, relocation tables converted, plus the data with 16-bit words swapped), `shd` (every Xbox pixel shader translated by `work/ws/shader4/xenos2sm3.py` + `sm3asm.py`, Xbox registers, boolean constants unset / 0 / 1; only where the baseline has shader libraries that are no PC copy), `xtex` (texture sections taken from another Xbox DRM or re-encoded, recorded only when byte-equal: 6549, and 6610 through `tex_convert.luma_alpha_dxt5`, moved there from `web_cutout.py`). `patch_audit.py`: `--sections`, and the literal gate `--allowlist` / `--literal-limit`; `build_release_kit.py` runs it as step `4z_literal` with `docs/data/kit_literal_allowlist.tsv` (17 rows, each with its byte ceiling and reason; default 0 bytes outside). Docs: FINDINGS (the port's shader libraries are not replayable; sources of the other sections and textures), DEVELOPMENT | Offline, B306_leftovers kit + exe ff579bbe on macOS M5 (4 jobs): literal share 0.73 % (24.7 MB, #149) -> 0.08 % (2.58 MB); shader libraries 10.48 -> 1.46 MB, general / collision mesh / DTP / script / material / relocation tables 10.4 MB -> 0.09 MB, texture 3.56 -> 0.70 MB (2226 only); PC-literal gate PASS after 1 feedback pass; literal gate PASS (0 bytes outside the allowlist; harness checked: a ceiling 902 bytes lower fails with exactly those 902 bytes); patches 822 s; kit 27.3 -> 14.1 MB; install test (4 workers, 1 531 s with the 80 language files): 483 files + exe, 0 problems; the new sources cost 25 CPU-s at install time (swap 3 s for 289 DRMs, shd 20 s for 94, xtex 2 s for 13). Not played |
+
+## Developer tools: data gates in one run, native diff, less memory - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `tools/gates.py` (new): 32 data gates on a tree in one run, one DRM at a time, base proofs and results kept by content. `tools/trudev.py` + `tools/native/` (new, optional library, uses libsais): bsdiff patches of `build_patches_kit.py`. `tools/zblocks.py` (new): CDRM blocks compressed on threads. `tools/diskdict.py` (new): large tables read from disk. `typed_family_fix.py`: 6.9 GB of memory -> 1.6 GB. `tools/native/vcenv.cmd` (new): compiler environment kept for plugin builds | Offline, Windows laptop with 6 cores and 7 GB of RAM. All gates on B322: 3 038 s one after another (other jobs running) -> 450 s from an empty cache with 2 workers (948 s of processor time, 3.3 GB peak); B325 after it (24 changed files) 46 s; the same tree again 2 s. On B282 (28 of the 32 gates report findings): 2 641 s -> 123 s with the base proofs kept. Exit codes and findings equal to the tools run one by one on B322 and B282, and on a B322 tree with three old files put in (8 gates). Diff of 5 DRMs 407 s -> 89 s, same bytes as `bsdiff4`; CDRM encoding of 68 MB 7.7 s -> 1.6 s, same bytes |
+
+## Installer: the content of a kit decides whether it is installed - Dec 2026
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | "Already installed" is decided by an id over the md5 of all finished files, not by the name of the build. A new kit with an old name is installed, and only the files that differ are built. Records of older installers are compared by content once | offline: `tools/release/test_build_id.py`, self tests of the installer |
+
+## Installer: a build plan in the repository can take the place of the kit - Dec 2026
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | With `docs/data/install_plan/` in the repository the installer, the guided mode, the setup check and `build-copy` need no kit: every file is made from the player's own files by rules, places and the port's own numbers, and checked by md5. Without a plan the kit is used as before. No plan is added here: it belongs to one build | offline: `tools/release/test_install_plan.py`; the way was used for a whole install of the fork's build (574 files, kit folder locked) |
+| Tools | `tools/release/install_plan_build.py` makes the plan from a kit; `tools/install_plan.py` reads it. `MD5.txt`, a list the port wrote, is left out; any other ready-made file stops it with its name | offline |
+| Installer | Before the build every archive entry that is needed is compared by md5 (0.9 s): another version of a file is named before anything is written. "Nothing to do" no longer when a costume pack or the title update came later. Left-over stage folders are named | offline |
+| Installer | With a build plan that makes files from the title update a missing `TitleUpdate.000` stops the installer at the start of the checks, with the name of the file and where it belongs (before: after the build of the other files). With a kit nothing changes. `docs/INSTALL.md` no longer calls it optional for an install without a kit | offline: `tools/release/test_install_plan.py` |
+| Tools | `tools/release/install_plan_build.py` also looks at PC sections with another number that are nearly the same, `tools/release/section_fixes_build.py` at the other places of the Xbox section. Values of the game found this way are kept as places, not as numbers: decimal numbers in the plan 30 -> 18, in `section_fixes.json` 235 -> 26 | offline: self tests; the plan of one build made again, all 486 files by md5, same build id |
+| Tools, docs | `tools/release/make_build_plan.py` runs all steps from a finished build to the plan with one command; `docs/BUILD_PLAN.md` says when a new plan is needed and what to check before the commit, `AGENTS.md` points to it | offline: self test |
+
+## Installer: end credits without RAD Video Tools, on every system - Dec 2026 (DLC files unchanged)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `scripts/bink_write.py` (new): our own Bink 1 writer, Python and numpy. `scripts/credits_convert.py` makes both credits movies with it; every install does this at its end, no option needed (`--no-credits` leaves them out). RAD Video Tools and the 1.5 GB of work files are gone, `--rad` too. Without a `.wmv` the credits of the main game are copied, so that a chapter can be finished. The movies go into the movies folder that is there (`Movies`): on Linux a second one, `movies`, hides the game's own movies. A second folder that is there already is joined into the first: only the credits movies move, it is removed only when it is empty | Offline: both movies decoded to the end by the game's own `binkw32.dll`; picture 67 dB, sound 27 dB against the `.wmv`; both in 155 s on a 6-core laptop with the game open. Self test pass. Not yet seen in the game. Steam Machine: whole install 162 s, 35 s of it for both movies; folder name checked with Proton's wine, joining two folders in five cases with the real movies |
+
+## Installer: tru.exe from the player's exe and the patch catalogue - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `tools/exe_from_catalogue.py` (new) builds an exe of the chain from the player's exe, `docs/data/exe_patches.json` and `docs/data/exe_range_recipe.json` (new, written by `tools/exe_range_recipe.py`): 17 147 bytes the port wrote, references with md5 for code and tables that come from the player's exe; 96 bytes come from the player's `pack11.000`. Input: Steamless output with default options or `--realign`, or the GOG exe | `--selftest` 19 / 19 each; 20 / 20 chain profiles with the md5 of the hash list. No clang needed |
+| Installer | `install_dlc.py` makes the port's `tru.exe` this way, in memory, and writes it only with the md5 the kit names. A kit's own exe patch stays the fallback for an exe the catalogue does not know. The Steamless output of the default options is accepted now. Clear stops before the build: damaged `tru.exe.unpacked.exe`, wrong `--exe-source`, changed GOG exe, no `pack11.000`, a kit newer than the installer | Steamless output (both kinds) and GOG exe give stage 52 `c2b13f5f` in under 1 s. Whole install as a new player: exit 0, `--verify` 575 files OK, `--restore` gives the start state back. The exe has the md5 that was played before; this install was not started as a game |
+| Release | `build_patches_kit.py` / `build_release_kit.py` write no exe patch when the target md5 is in the catalogue (kit format 4: md5, size, profile). `--exe-only` renews only the exe entry of a kit, `--exe-check EXE` builds the profile once. `patch_audit.py`, `kit_inspect.py`, `kit_rebuild.py` read such an entry | `tools/release/test_exe_entry.py` 15 / 15 |
+| Docs | `docs/INSTALLER.md` "Where tru.exe comes from"; `docs/INSTALL.md`, `README.md`, `docs/DEVELOPMENT.md` follow. The installer of the B289 release takes only the Steamless output with "Realign sections"; both player texts say so now | - |
+
+## Installer: exe recipe up to stage 53 - Dec 2026
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `docs/data/exe_range_recipe.json` has the profile `b323` (stage 53 heap512), so a kit or a build plan can name it and the installer makes it from the player's own exe | offline: it comes out with the md5 of the exe chain; a test fails when the newest stage of the catalogue has no recipe |
+
+## Installer: exe recipe up to stage 57 - Dec 2026
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `docs/data/exe_range_recipe.json` has the profiles `b328` (stage 54 animcap), `b330` (stage 55 releasewalk), `b331` (stage 56 approach) and `b332` (stage 57 grenade), so a kit or a build plan can name it and the installer makes it from the player's own exe. The new section `.tuanm` has no bytes in the file, so the profile needs no new range | offline: the md5 of the exe chain comes out of the Steamless output with and without `--realign` and of the GOG exe |
+
+## Installer: native kernels, shared results, one queue - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `tools/native/trufast.c` with `tools/trufast.py` (new, optional library): the `game` audio encoder and decoder, the Wave encoder and decoder, texture untiling, DXN to DXT5, inflate and deflate (libdeflate 1.27, source and license in `tools/native/libdeflate`). AVX2 only when the CPU has it. Without the library the Python / numpy code runs as before | `python -I tools/trufast.py --selftest`: 33 / 33, the kernels give the bytes of the numpy code |
+| Installer | `tools/run_cache.py` (new): the worker processes share conversion results for the length of one run (17 124 Waves are 2 037 different ones); the folder is removed at the end | `--selftest` 7 / 7 |
+| Installer | `scripts/install_dlc.py`: DLC files and language files in one queue, the long ones first, never more big files at a time than fit into the free RAM. This replaces the 800 MB per worker rule | Offline, 6 cores, 7 GB RAM: whole install (483 files and 80 language files) 193 s, all 563 files with the content of the reference install, same `tru.exe`; at most 1.9 GB for all processes. Small kit (22 + 80 files): 36 s, `main` 688 s, same content |
+| Installer | A stopped install also goes on with its finished language files. What a stopped run left unfinished is removed from the stage folder before it is built again (it may be a hard link to a file in `mods/`) | Offline: stopped after 68 of 102 files, resumed, same content; the installed files stay as they were |
+| Installer | DRMs are packed with libdeflate (same content, other bytes). `--reference-zlib` packs with zlib level 9 as the reference build does; the kit builder's install test uses it | Offline |
+| Tools | `tools/native/test_trufast.py` (new): the library against the Python code, with the full search as the reference and the cases without a library. `trufast.py --selftest` compared the textures with `tools/tex_convert.py`, which has no native code; it takes `scripts/tex_convert.py` now | Windows: 30 / 30 and 34 / 34 |
+
+## Installer: the native library from a release - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `scripts/tru_native.py` and `docs/data/native_library.json` (new): the guided mode offers the ready-made native library of a release, downloads it after a yes, checks size and SHA-256 and runs its self test. A library that is here and loads is never replaced. No release is named yet, so nothing is offered | `--selftest` 21 / 21; real files from a web server on the same machine: Windows and Steam Machine |
+| Tools | `.github/workflows/native-library.yml` (new, reads only; by hand, and in a pull request that changes the library): builds the Windows and the Linux file, runs the self tests, shows the commit and the SHA-256 | the Linux build in Debian 12 gives the same bytes on a PC; the first run on GitHub is the one of its pull request |
+| Docs | `docs/INSTALLER.md` "Native library": what the player sees and how a release pins the files. `docs/DEVELOPMENT.md`: libdeflate in the credits | |
+
+## Installer: the release offers no extras - Dec 2026 (installed content unchanged)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | RC1 is the DLC alone. `OFFERED` in `scripts/tru_extras.py` names the extras a release offers and is empty: the guided mode has no extras step, `--list-extras` says so, no extra is installed by default. `--extra <id>` still installs one by name, and an installed extra stays visible | Offline: self tests of `tru_extras.py`, `tru_wizard.py` and `tru_setup.py` (194 checks) pass |
+
+## Installer: setup check, problems before the build, install_dlc.py fixes - Dec 2026 (installed content unchanged, DRMs packed with zlib level 6; on top of #156, #159, #162)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `scripts/tru_setup.py` (new, standard library, read only): `check` finds the game (Steam, GOG, SD cards), names every exe of the folder by md5, checks the install record, a running game, the Xbox files (plain folder or Xenia layout), Python modules, ffmpeg with XMA, extras. Text in English, German, Italian or JSON (`tru_setup/1`); verdict NOT READY / READY AFTER SETUP / READY. `build-copy` builds into another folder and lists what to copy. Launchers: first word `check` / `build-copy` | `tru_setup.py --selftest` 166 checks (synthetic trees, no game data). `check` was run on a Windows PC, a laptop, a Steam Deck and a Steam Machine |
+| Installer | `scripts/install_dlc.py`: the way to the kit's `tru.exe`, the kit manifest, numpy and ffmpeg are checked before the build. Before, a missing way was only said after it | Steam Deck with the Steam exe and no Steamless: stop after 2.8 s instead of 12 min; laptop with an older port exe and no clang: 2.6 s instead of 19.5 min |
+| Installer | `scripts/install_dlc.py`: a running game stops the install; the first backup stays the way back over several updates; `--restore` reports a missing exe backup as a problem (exit 1); the same kit again = "nothing to do"; a stopped install goes on with its finished files; files already right are not built again | Offline on copies of a game folder: install, update, restore, missing backup, folder names with spaces and umlauts |
+| Installer | `scripts/install_dlc.py`: one process per physical core as far as the free RAM goes, longest files first, every packed DRM with zlib level 6 (checked by its content, `raw_md5`), seconds per phase in the log (`--timing FILE`), one line per texture or section a converter left out | Whole install, 18-core PC: 574 files with the content of the build before. A DRM packs 3 - 4.5x faster and is 0.8 % larger |
+| Installer | `scripts/install_dlc.py`: an Xbox package the kit's files are made from and that is not there is named before the build. Workers by free RAM: 800 MB each and 512 MB left free | Kit that needs an unknown package: stop after 3 s instead of 25 min. Whole installs: all processes together 2.8 GB with 3 workers and 3.9 GB with 6; 572 / 572 files with the content of the reference build |
+| Tools | `tools/exe_migrate.py` (new): the shortest way from the md5 of a port exe to the kit's exe over `docs/data/exe_hash_list.tsv`; runs the stage scripts on copies and checks the md5 after each | `--selftest` 26 checks; stage 49 -> 52 in 3.2 s |
+| Installer | One log file per run (`scripts/run_log.py`); `install.ps1` hashes and unzips with .NET (`Get-FileHash` was not available in a tester's PowerShell 5.1), checks the venv by importing its modules and keeps a trailing backslash in a folder name | `run_log.py --selftest`; the launchers were run on Windows, a Steam Deck and a Steam Machine |
+| Installer | `tru_wizard.py --selftest`: the synthetic kit files carry `size`. The converter stack sorts by it, so the self test of #156 fails once both are merged | `tru_wizard.py --selftest` pass |
+
+## Installer speed - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `tools/mul_audio_nch.py` (proposal on top of #140, = #158): beam search with unique integer keys + `np.partition`, back pointers, exact window pruning (`HALF`), `threads=`; `scripts/install_dlc.py`: encode threads on the CPUs `--jobs` leaves free, language files on every CPU, progress line with the time left; `tools/audio_fill.py`: Waves decoded by one ffmpeg per 48, FSB encode / SNR in one pass; `LazyCdrm` for `pc_sections`; zlib level 6 for DRMs whose audio was re-encoded | Offline, Windows laptop (Ryzen 5 4500U, `--jobs 3`): full install 14 715 s -> 5 355 s (files 11 644 -> 4 517 s, language files 3 056 -> 822 s), final check OK, 210 files re-encoded as before, peak private RAM 2.6 GB; encoder 2.4x per core with SNR equal to 0.01 dB; Waves and `pc_sections` same bytes as before; selftests 0 failed / 12 of 12 |
+
+## Kit without port shader instructions, sources by field type - Dec 2026 (kit format; installed bytes unchanged; on top of #162)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | The Xbox vertex shaders of a DRM are translated on the player's PC too (`work/ws/shader4/xenos2sm3_vs.py`, new, on the pixel-shader translator) and join the instruction pools of the `shdr` recipes (`xvs`). The constant registers come from the player's own `pc-w\shaderlib.drm` | 5 312 vertex shaders of 33 DRMs give the bytes of the research translator. Whole install + 3 s |
+| Release | `shader_recipe.py`: vertex-shader pools, entry-hash rules, and an instruction whose counterpart differs in register type or source modifier may be used where nothing closer is found | Stored shader bytes of a kit of the fork's played build 33 872 -> 512 (hashes only), ceiling 10 384. `test_shdr_pools.py` |
+| Installer, release | `swaptyp` (`tools/typed_swap.py`, new) takes the place of `swapmix`: collision meshes, pointers, section ids and name streams in the byte order of their field type instead of a guess per word. Every `.mul` with audio gets its silent container from the installer (`mulconv`, before only cutscenes) | Correction bytes in the patches 5 120 554 -> 1 374 630. `test_typed_swap.py` |
+| Release | More sources: DTPs of the costume packs by a 2-bit order mask (`dtpmask`), the title update's `generalbank.drm` (`xdrm`), language files left to the installer (#142), costume packs as optional sources. A file whose costume pack is missing is left out and listed. `manifest.json` has no indentation | Kit 117.3 -> 23.3 MB; 494 of 494 kit files have a source. `test_dtpmask.py` |
+| Tools | #161 text tables: rows of an optional file that is missing are left out of `ids` too; unwrapped descriptions are a `loc` row | `test_loc_recipe.py` |
+| All | Kits with `swapmix` and without `xvs` still install. An older `install_dlc.py` stops before it writes anything: "This kit needs a newer install_dlc.py (unknown patch sources: ...)" | Whole install on an 18-core PC: `--verify` 575 files OK, 574 / 574 files byte-equal to the install of the kit before. Offline; the files are the ones already played |
+
+## Language tracks - Dec 2026 (no build change; #106 step 2, after #140)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `tools/lang_variants_build.py`: the 80 language files `<name>.mul_001 / _002 / _004 / _008 / _016` (EN / FR / DE / IT / ES) of the 7 DLC cinematics, the 5 DLC 1 radio lines and the 4 doppelganger lines, built from the player's Xbox packages (setting `xbox_dlc_dir`) with `mul_convert` / `music_convert` and the encoder of #140, blocks of all files over `--jobs` processes; gate `docs/data/lang_variants_md5.tsv` (md5, else container md5 + SNR under the game decoder model); no `_032` / `_2048`; `check` for a mods tree or the game's mods folder, `records`, `--selftest`. Docs: ENGINE 18.6, FINDINGS, TRU-Knowledge, PIPELINE | Offline: `--selftest` 16 / 16; all 80 files with `--jobs 36` in 485.1 s, 80 / 80 md5-equal to the list and to the files of our earlier build installed in the game (`check --installed` 80 / 80); four files with 1 / 8 / 36 processes: the same bytes (330.4 / 50.9 / 39.1 s); quality gate on real data: a changed PCM gives ok-quality, the cap-blind encode DIFF (DE intro 11.1 / 9.6 dB against the listed 21.1 / 18.0 dB); `import_audit.py` 0 missing, `path_audit.py check` (#139) 0 new paths |
+
+## Path audit - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `tools/path_audit.py` + `docs/data/path_audit_baseline.json`: every path written into the sources of `tools/`, `work/ws/` and `scripts/` (`/path/to/` placeholders, drive letters, home folders, absolute paths, `pc/` / `out/` / `mods/` relative to the current folder), each with the key of `tools/settings.py` that should replace it, and whether the file imports `settings`; `check` fails only on paths that are not in the baseline (gate for new tools); `docs/DEVELOPMENT.md` "Paths", `AGENTS.md` workflow step 7 | Offline: `--selftest` 16 / 16; on `main` (7d06a81d) 1 055 files, 575 with fixed paths, 1 484 fixed paths (`tools/`: 286 files, 72 / 209); `check` against its own baseline exit 0, with a new path in a copy exit 1; `import_audit.py` 0 missing |
+
+## Shell scripts always LF - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Repository | `.gitattributes` (new): `*.sh text eol=lf`, nothing else (no `* text=auto`). The index already holds every `.sh` with LF, but a Windows clone with `core.autocrlf=true` (the Git for Windows default) writes them with CRLF, and a folder copied from there to Linux or a Steam Deck stops with `/bin/sh^M: bad interpreter` or `set: -: invalid option`. An older Windows clone gets LF copies with `git rm --cached -q -- '*.sh'` and `git checkout HEAD -- '*.sh'` | Offline: `git ls-files --eol '*.sh'` shows `eol=lf` for all 6 scripts, no index content changes. Fresh clone with `core.autocrlf=true`: 0 CR bytes in the scripts, 6 of 6 with CR before |
+
+## Installer: the build plan of B333_startscene - Dec 2026
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `docs/data/install_plan/` and the three tables `docs/data/section_orders.json`, `section_numbers.json` and `section_fixes.json`, made with `tools/release/make_build_plan.py` from the finished build `B333_startscene` with exe stage 57 (`c1f8684555ab4ed9efdf9a43d92fb500`). Build id `8026b299`, 486 files. The installer now needs no kit | offline: fresh install without a kit into a copy of the game in 5 min 53 s (6-core laptop, native library), `--verify` 567 files OK, every file has the content of the build except 210 with sound encoded on the PC; not started as a game |
+
+## B333_startscene - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B333_startscene | B329_comparedwords + `tools/start_scene_restore.py fix`: script 25699 (opening scene of the DLC 2 ceremony room) back to the Xbox code in `dlc2_ceremony_room`, `dlc2_hall_ceremony_goo`, `dlc2_hall_machine_ceremony` and `dlc2_treasure_room_cine`, words `+0x9e0`, `+0xa60`, `+0xa64`. They were the workaround fix259 for the missing message 103, which the title update script of B320 sends. With both the game crashed when the room was entered from `dlc2_hall_machine_ceremony` before the scene had played | offline: selftest 6 / 6, 4 files changed on a rebuild of B329, `scan` of the result clean. In game (2026-12-24, Steam Machine, Proton, a rebuild of B329 with the four files): the way that crashed runs, the first visit from the end of Yggdrasil plays its scene. The end scene (`dlc2_treasure_room_cine`) not played |
+
+## B332_grenade - Dec 2026 (exe only; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B332 exe | B331 exe (stage 56 `approach`) + exe chain stage 57 `grenade` (`work/ws/stage_grenade/patch_grenade.py`, catalogue entry `ours.grenade`): a grenade, spear or dart no longer touches its own thrower or the equipment the thrower carries. Against the sticky grenade that stays in the air next to Lara's hand while the golden shotgun is on her back. Site `0x48d1bf` in the projectile filter, 60 bytes in `.tucmb`, bit 26 of its mask. Own protection, the title update has the same code as the PC. md5 `c1f8684555ab4ed9efdf9a43d92fb500` | offline: `check_grenade.py` 42 / 42, `emu_grenade.py` 15579 / 15579, gates of the stages 39 / 43 .. 46 / 48 / 49 / 52 .. 56 on the new exe; played 2026-12-24 (Proton, DLC 1, two throws with the golden shotgun on the back: both 14.2 m away) |
+
+## B331_approach - Dec 2026 (exe only; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B331 exe | B330 exe (stage 55 `releasewalk`) + exe chain stage 56 `approach` (`work/ws/stage_approach/patch_approach.py`, catalogue entry `ours.approach`): the step limit of the melee approach `0x647080` counts per 1/30 s as in the title update, not per picture. Above 30 fps enemies moved too far per second during a melee attack: the pounce of the DLC 2 yeti ran at 5689 units per second at 60 fps instead of 2845. Two bytes (`0x647157`, `0x64715e`), no section, no mask bit; nothing changes at 30 fps. Found by Sevastopol2269 (#163). md5 `b1b592f5603fd872095443edb3bd6e66` | offline: `check_approach.py` 9 / 9, `emu_approach.py` 15 / 15, gates of the stages 39 / 43 / 49 / 52 .. 55 on the new exe. In game (2026-12-24, Steam Machine, 60 fps, the two bytes switched on in memory of another exe): one long pounce of `yeti_thrall_dlc2_` about 5660 units per second without and about 2900 with them, it still attacks. This exe not played; other enemies not checked |
+
+## B330_releasewalk - Dec 2026 (exe only; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B330 exe | B328 exe (stage 54 `animcap`, after #187) + exe chain stage 55 `releasewalk` (`work/ws/stage_releasewalk/patch_releasewalk.py`, catalogue entry `ours.releasewalk`): the render device deletes its released resources by index. Against the crash at `0x47abb7` while the area loads again after a death in the DLC 1 water area: the list of released resources grew while it was being deleted, and the loop went on in the freed buffer. 45 bytes in place, no section, no mask bit. Own protection, the Xbox game has another list there without the fault. md5 `d65cfb6295763611d09e2ce53b6b0797` | offline: `check_releasewalk.py` 21 / 21, `emu_releasewalk.py` 1008 / 1008, gates of the stages 39 / 43 .. 46 / 48 / 49 / 52 .. 54 on the new exe; the same 45 bytes played on another exe (fork build `4acbeb10`, 2026-12-23), this exe not played |
+
+## B329_comparedwords - Dec 2026 (data; number provisional; offline)
+
+| Build | Change | Status |
+|---|---|---|
+| B329_comparedwords | B326_matlanes + `tools/compared_words_fix.py fix`: 64 single words in 19 DRMs. Two conversions of the same Xbox files were compared; the comparison gave the places, the user's own base game decides what belongs there. Data tables (19 words): a list of ten records and five more words of `doppelganger_casual`, one word each of `dlc1_uo_water_wheel`, `fx_waterwheel_fsfx`, `dlc2_uo_goo_upcolumn`, `dlc2_uo_runes_ceremony`. Scripts (45): two UI paths of the "skip the cutscene?" question in seven DLC 2 rooms, the name of the native type `stdscreenmgr` in nine objective / hint screens (14 DRMs), the object a start value of script 24967 names in five DLC 2 rooms: 931 `yeti_thrall_dlc2_` instead of 936 (every start value of this kind in every DLC script was read: 285, the other 280 are right) | offline: `proof` nothing in the base game against the rules; every changed file read back, only the planned bytes differ, a second scan finds nothing. Not played, effects not known |
+
+## B328_animcap - Dec 2026 (exe only; number provisional; offline)
+
+| Build | Change | Status |
+|---|---|---|
+| B328 exe | B323 exe (stage 53 `heap512`, after #179) + exe chain stage 54 `animcap` (`work/ws/stage_animcap/patch_animcap.py`, catalogue entry `ours.animcap`): room for 6000 loaded animations instead of 3000. Against the crash when a DLC 2 save is loaded while DLC 1 is played: Lara and the doppelganger are loaded at once, about 3900 animations. The table moves to its own section `.tuanm`; 26 operands change, no code is added. md5 `6d3a3a2a4997ba9f9a5d59c005d6ca5e` | offline: `check_animcap.py` 31 / 31, `emu_animcap.py` 61 / 61, gates of the stages 39 / 43 / 49 / 52 / 53 on the new exe; not played |
+
+## B327_texnumbers - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B327_texnumbers | B325_recordwords + `tools/texture_number_fix.py fix`: Xbox texture 997 is PC texture 259 and Xbox 2078 is PC 2224, but the port gave them the free numbers 7915 and 7916. PC materials that name 259 / 2224 had to borrow the texture from another DRM (B89 appended a copy to seven DRMs; `co_dlc_lara_f` and `lara_doppelganger` were left). Now 5 DRMs carry them under the PC number, in `dlc_costume_f` one reference changes. New check `lent`: no DRM may name a texture it does not hold | Offline on the rebuilt tree. In game with our own build, which lacked the B89 copies: `dlc_costume_j`, water wheel -> pillory ended with R6025, with the fix seven changes of room without a fault |
+
+## B326_matlanes - Dec 2026 (data; number provisional; offline)
+
+| Build | Change | Status |
+|---|---|---|
+| B326_matlanes | B327_texnumbers + `tools/material_lane_fix.py fix`: `dlc1_uo_sluice_gate` 21084 / 23198 and `dlc1_health_pack` 21016 have the right shaders, but 13, 13 and 6 of their values stood in the wrong lane; the tool measures the lanes in both shaders. `tools/stand_in_shader_fix.py fix`: `dlc_costume_j` 24275 gets the translated Xbox shader 2097 (library 3659) instead of the stand-in 712. New check `tools/shader_role_check.py`: does a DLC material use its textures as the Xbox shader does? | offline: PC == Xbox 1.000 in every slot, no light and each of the seven lights, 2 seeds (before: 0.000 for the three). Not played |
+
+## B325_recordwords - Dec 2026 (data; number provisional; offline)
+
+| Build | Change | Status |
+|---|---|---|
+| B325_recordwords | B322_pointer + `tools/record_words_fix.py fix`: 432 words in 24 DRMs. 54 sound numbers inside the tables of DLC 2 rooms and treadmill blocks named a data table instead of the sound (8 DRMs). 78 words of other known records had the wrong byte order: lists of level units (28), camera shake and switch curves (22), melee and event records of the DLC 2 thralls (25), intros (2), one sound tree (1). Table 25114 of `doppelganger_casual` and the four thralls held the byte curve of another table (300 words). The byte orders come from the base game's own Xbox / PC pairs, no table of offsets; `docs/data/record_words_base.txt` lists the base files used | offline: `proof` 0 of 1.6 million judged base words against; every changed file read back, only the planned bytes differ, a second scan finds nothing. Not played |
+
+## B323_heap512 - Dec 2026 (exe only; number provisional; offline)
+
+| Build | Change | Status |
+|---|---|---|
+| B323 exe | B318 exe (stage 52 `veincam`) + exe chain stage 53 `heap512` (`work/ws/stage_heap512/patch_heap512.py`, catalogue entry `ours.heap512`): the main game heap may grow to 512 MB instead of 256 MB. Two constants in the heap constructor (`0x59a093`, `0x59a0a5`), two bytes. Against "Out of memory requesting 18576752 bytes" at the DLC 2 machine room after several unit changes. md5 `7f81a6290b3a95c52a8390261ccac922` | offline: `check_heap512.py` 12 / 12, `emu_heap512.py` 48 / 48, gates of the stages 39 / 43 / 49 / 52 on the new exe; not played |
+
+## B322_pointer - Dec 2026 (data; number provisional; in game on DLC 1)
+
+| Build | Change | Status |
+|---|---|---|
+| B322_pointer | B321_nodoppel + `tools/script_mark_call.py`: the loading screen (`generalbank.drm` script 6) shows the mouse pointer when the outfit menu opens and hides it at the fade-out again. The PC script had both calls; the title-update version of B320_loadscreen comes from the Xbox and has none, so the pointer stayed on the screen after the opening cutscene. Two calls in place of two pairs of line markers, same size | The fault was seen in game (DLC 1, 2026-12-22). Fix in game (Steam, DLC 1, same day): no pointer after the cutscene, and a log shows the hide call at the fade-out. Offline: 1 of 1 265 sections differs, replay byte-equal. DLC 2 uses the same script |
+
+## B321_nodoppel - Dec 2026 (data; number provisional; offline)
+
+| Build | Change | Status |
+|---|---|---|
+| B321_nodoppel | B320_loadscreen without `dlc_doppel_costume_a.drm` (`docs/data/chain/B321_nodoppel.json`, new command `REMOVE` of `tools/build_chain.py`, `--remove` of `tools/baseline_derive.py`). The file was the port's own clone of the DLC 2 player; no Xbox package has it, and its preview image is a 1 472-byte stub there as well (the real previews have 225 628 bytes). The loading screen lists a DLC outfit only when its DRM exists, so the outfit "doppelganger" is no longer offered. DLC 2 itself is not affected: it plays `doppelganger_casual` / `lara_doppelganger` | The fault was seen in game (2026-12-22: no preview, a mix of Lara and the doppelganger that cannot be played properly). The removal is checked offline: the other 492 files are byte-equal, no unit list names the outfit; not played yet |
+
+## B320_loadscreen - Dec 2026 (data; number provisional; offline, the same script played in the community fork)
+
+| Build | Change | Status |
+|---|---|---|
+| B320_loadscreen | B319_camdtp + the title-update loading screen. `tools/generalbank_s6_port.py --rows 5 --sym-twins docs/data/symbol_twins.json --sym-base docs/data/symbol_base_gpda.json --symbols docs/data/generalbank_s6_symbols.json`: the TU generalbank converted with the DLC converter and its script 6 (`uiloading`: DLC picture, title ring and description, level numbers 101 / 102 / 103, the golden-shotgun entry) ported into the tree's `generalbank.drm` in seven steps; 8:6 replaced (66 900 -> 75 348 bytes), 8:20082 added; five words checked (label text 5172, label path [member 102, 363], binding count 1, menu row word 5, start-list count 193). `tools/script_count_gate.py` against the TU (73 count words, only the known code counts differ). `tools/loadscreen_images.py`: `image/loading_bg_dlc1.raw` / `loading_bg_dlc2.raw` from pack11 in PC layout and their `_004` copies (new in the tree). New tools: the port steps, the script gates, the image step (D.loadscreen) | offline: the step's three commands on a B319-state generalbank, exit 0, all checks ok; 8:6 (data and relocations) and 8:20082 byte-equal to the sections the community fork plays since 2026-12-06; the four images byte-equal to the fork's played tree. Not played from this step; DLC 1 / DLC 2 start cinematics with the tree's three start workarounds not tested together with the TU script |
+
 ## B319_camdtp - Dec 2026 (data only; number provisional; played with stage 52)
 
 | Build | Change | Status |

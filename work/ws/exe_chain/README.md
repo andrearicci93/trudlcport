@@ -27,7 +27,8 @@ produced over the git history (stage branches and mask variants included) is in 
 | B310 (played 2026-12-12): the rest of the TU's dialog accept case 8 (DLC 2 from the game without the outfit selection, new-game block, render-hold clear) in `.tucmb` | `817b2ddc362bb9adc85177b892589704` | 49 `mission` |
 | B313 (number provisional, not played): "Continue" after the DLC credits - the checkpoint of an end scene (DLC 2 `dlc2_treasure_room_cine`, DLC 1 record 9459) does not become the save snapshot, in `.tucmb` | `31e73fc7ce89edb1233c24658ef6aa69` | 50 `continue` |
 | B317 (number provisional, not played): the game starts on PCs with more than 31 logical CPUs - the CPU count sees at most 8 CPUs there (GetProcessAffinityMask at 0x4a2238), in `.tucmb` | `6751d4f8532d387b5da06d10d5912eea` | 51 `threadcap` |
-| current (B318, number provisional, not played): the title update's camera on the DLC 2 rock veins - type 22 -> camera mode 61 and, while the doppelganger plays, the camera settings DTP 21237 / 21238 when loaded (needs the generalbank DTPs of the data step; without them = stage 51), in `.tucmb` | `c2b13f5faef10b10eae89ae202085c47` | 52 `veincam` |
+| B318 (number provisional, played): the title update's camera on the DLC 2 rock veins - type 22 -> camera mode 61 and, while the doppelganger plays, the camera settings DTP 21237 / 21238 when loaded (needs the generalbank DTPs of the data step; without them = stage 51), in `.tucmb` | `c2b13f5faef10b10eae89ae202085c47` | 52 `veincam` |
+| current (B323, number provisional, not played): main game heap 512 MB instead of 256 MB, against "Out of memory requesting" in DLC 2 after several unit changes, two constants in `.text` | `7f81a6290b3a95c52a8390261ccac922` | 53 `heap512` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -115,6 +116,10 @@ table, GlobalInfo and tracker; GATES `veincam` / `veincamemu`; `missionemu52` ru
 52 output, the single-exe gates `k2fix52` / `fin1008emu52` the stage 43 / 39 gates; `emu_threadcap.py` and
 `emu_continue.py` pass on the stage 52 output except their own check of the mask default, so they are not listed for
 stage 52; detail: `work/ws/stage_veincam/README_veincam.md`). Its script assembles with clang (`asmx.py`).
+Stage 53 `heap512` has a static gate `check_heap512.py IN52.exe NEW.exe NEW.json` and a unicorn gate
+`emu_heap512.py IN52.exe NEW.exe` (heap constructor and growth up to the limit; GATES `heap512` / `heap512emu`;
+`missionemu53` / `veincamemu53` run the stage 49 / 52 unicorn gates on the stage 53 output, the single-exe gates
+`k2fix53` / `fin1008emu53` the stage 43 / 39 gates; detail: `work/ws/stage_heap512/README_heap512.md`).
 
 ## Stage scripts
 

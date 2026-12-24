@@ -66,4 +66,7 @@ Added 2026-12-14 without a new full run: stage 51 `threadcap` (#126, `6751d4f8`)
 on the two exes: mask word 0, or one of the 22 / 24 default bits cleared). The list then had 272 rows, 271 distinct MD5s.
 
 Added 2026-12-22 without a new full run: the proposed stage 53 `heap512` (`7f81a629`), the output its stage script expects.
-It has no mask bit of its own, so it adds no mask rows. The list now has 273 rows, 272 distinct MD5s.
+It has no mask bit of its own, so it adds no mask rows. The list then had 273 rows, 272 distinct MD5s.
+
+Added 2026-12-24 without a new full run: the proposed stage 54 `animcap` (`6d3a3a2a`), the output its stage script expects.
+It has no mask bit of its own, so it adds no mask rows. The list now has 274 rows, 273 distinct MD5s.

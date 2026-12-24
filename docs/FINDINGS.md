@@ -481,6 +481,14 @@ The crash seen three times in game (fork build); the stage offline only (static 
   goo room, while 1.16 GB of address space were free.
 * Stage 53 lets the heap reserve 512 MB. Two constants; memory is still committed only when it is needed.
 
+## Crash when a save of the other DLC is loaded from the game (stage 54 `animcap`, Dec 2026)
+Detail: `docs/ENGINE.md` 4.5, `docs/EXE_PATCHES.md` `ours.animcap`, `work/ws/stage_animcap/README_animcap.md`.
+The crash seen once in game (dump of 2026-12-24); the stage offline only (static and unicorn gates), not played.
+* The game has room for 3000 loaded animations. Lara brings 1744, the DLC 2 player 1361 others, a DLC level about 900.
+* Loading a DLC 2 save while DLC 1 is played keeps Lara's animations loaded: about 3900. The game does not test the end of
+  the table, writes over other data and then copies to address 0.
+* Stage 54 moves the table to a section of its own with 6000 entries.
+
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and

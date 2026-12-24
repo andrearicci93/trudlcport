@@ -393,8 +393,8 @@ def test_hardware_plan(tmp: Path, c: Checks) -> None:
     hw = P.hardware(name='machine', os_name='posix', cpuinfo=cpuinfo, meminfo=meminfo)
     c.ok(hw['physical_cores'] == 6 and hw['cpu'] == 'Synthetic CPU', '6 cores / 12 threads -> 6: %s' % hw)
     hw['encoder'] = 'numpy'          # this checkout may hold the native library; the advice below compares numpy builds
-    c.ok((hw['ram_total_mb'], hw['ram_avail_mb']) == (15625, 11718) and hw['rad'] is False, 'RAM and RAD')
-    pc = dict(name='pc', system='Windows', rad=True, physical_cores=18, logical_cpus=36, ram_avail_mb=33000,
+    c.ok((hw['ram_total_mb'], hw['ram_avail_mb']) == (15625, 11718), 'RAM')
+    pc = dict(name='pc', system='Windows', physical_cores=18, logical_cpus=36, ram_avail_mb=33000,
               core_speed=1.0)
     ks, fx = P.estimate(pc, 'ks'), P.estimate(pc, 'fx')
     c.ok((ks['minutes'], fx['minutes'], ks['workers']) == (35, 17, 18), 'PC: KS ~35, FX ~17 min (SPD2 table)')
@@ -407,10 +407,10 @@ def test_hardware_plan(tmp: Path, c: Checks) -> None:
     c.ok((P.WORKER_MB, P.RESERVE_MB) == (install_dlc.WORKER_MB, install_dlc.RESERVE_MB), 'the same limits as install_dlc.py')
     c.ok(P.speedup('fx', 32) == 8.88, 'beyond 18 cores: the 18-core value')
     advice = [a['code'] for a in P.plan(hw, pc)['advice']]
-    c.ok(advice == ['build_other', 'credits_other'], 'machine + PC: build on the PC, credits there: %s' % advice)
+    c.ok(advice == ['build_other'], 'machine + PC: build on the PC: %s' % advice)
     advice = [a['code'] for a in P.plan(pc)['advice']]
-    c.ok(advice == ['build_here', 'credits_here'], 'PC alone: %s' % advice)
-    c.ok([a['code'] for a in P.plan(hw)['advice']] == ['build_here', 'credits_none'], 'Linux alone: no credits')
+    c.ok(advice == ['build_here'], 'PC alone: %s' % advice)
+    c.ok([a['code'] for a in P.plan(hw)['advice']] == ['build_here'], 'Linux alone')
     lines = P.render_plan(P.plan(hw, pc))
     c.ok(any('Build on pc' in line for line in lines), 'plan text names the faster device')
     machine = dict(hw, core_speed_ks=1.78)
@@ -556,17 +556,13 @@ def test_place(tmp: Path, c: Checks) -> None:
          'PC + copy = %d s + %d MB / 11 MB/s' % (build, P.BUILD_MB))
     honest = {o['code']: o for o in P.place(machine, pc, 11.0, 'pc', credits=True, rest_s=P.PC_COPY_REST_S)['options']}
     c.ok(honest['pc_copy']['seconds'] == build + P.CREDITS_S + round(P.EXPORT_CREDITS_MB / 11.0) + P.PC_COPY_REST_S and
-         len(honest['pc_copy']['parts']) == 4 and honest['device']['seconds'] == by['device']['seconds'],
-         'PC + copy with the end credits: + %d s credits, %d MB export, + %d s on the device (measured 21.12.2026); the '
-         'device option unchanged (%s)' % (P.CREDITS_S, P.EXPORT_CREDITS_MB, P.PC_COPY_REST_S,
+         len(honest['pc_copy']['parts']) == 4 and honest['device']['seconds'] == by['device']['seconds'] + round(P.CREDITS_S / 1.82),
+         'PC + copy with the end credits: + %d s credits, %d MB export, + %d s on the device ; the '
+         'device its own share (%s)' % (P.CREDITS_S, P.EXPORT_CREDITS_MB, P.PC_COPY_REST_S,
                                            [p['what'] for p in honest['pc_copy']['parts']]))
     plain = {speed: P.place(machine, pc, speed, 'pc')['proposal'] for speed in (3.0, 11.0, 100.0)}
     c.ok(plain == {speed: P.place(machine, pc, speed, 'pc', credits=True, rest_s=P.PC_COPY_REST_S)['proposal']
                    for speed in plain}, 'the credits tick and the rest never change the proposal (%s)' % plain)
-    run = {o['code']: o for o in P.place(machine, dict(physical_cores=18, encoder='native'), 10.75, 'pc', credits=True,
-                                         rest_s=P.PC_COPY_REST_S)['options']}['pc_copy']['seconds'] - build
-    c.ok(abs(run - 660) <= 0.05 * 660, 'the player run of 21.12.2026 without its build (942 - 282 s, the build was slower then) '
-         'estimated within 5 %%: %d s' % run)
     c.ok(len(by['device']['parts']) == 2 and 'Xbox files' in by['device']['parts'][0]['what'],
          'Xbox files only on the PC: the device option copies them first')
     fewest = min((o for o in result['options'] if o['available']), key=lambda o: o['seconds'])['code']
@@ -753,15 +749,15 @@ def _placeholders(text: str) -> list[str]:
 
 def test_entry(tmp: Path, c: Checks) -> None:
     """tru_setup.py platform ... reaches tru_platform.main"""
-    pc = dict(schema=P.HARDWARE_SCHEMA, name='pc', system='Windows', rad=True, physical_cores=18, ram_avail_mb=33000)
-    machine = dict(schema=P.HARDWARE_SCHEMA, name='machine', system='Linux', rad=False, physical_cores=6,
+    pc = dict(schema=P.HARDWARE_SCHEMA, name='pc', system='Windows', physical_cores=18, ram_avail_mb=33000)
+    machine = dict(schema=P.HARDWARE_SCHEMA, name='machine', system='Linux', physical_cores=6,
                    ram_avail_mb=12000)
     P.write_json(tmp / 'pc.json', pc)
     P.write_json(tmp / 'machine.json', machine)
     code, text = quiet(lambda: tru_setup.main(['platform', 'plan', '--hw', str(tmp / 'machine.json'), '--other',
                                                str(tmp / 'pc.json'), '--json']))
     result = json.loads(text) if text.strip().startswith('{') else {}
-    c.ok(code == 0 and [a['code'] for a in result.get('advice', [])] == ['build_other', 'credits_other'],
+    c.ok(code == 0 and [a['code'] for a in result.get('advice', [])] == ['build_other'],
          'tru_setup.py platform plan --json: %s' % text[:200])
     code, text = quiet(lambda: P.main(['plan', '--hw', str(tmp / 'none.json')]))
     c.ok(code == 2 and 'error' in text, 'a missing hardware file is an error, not a crash')

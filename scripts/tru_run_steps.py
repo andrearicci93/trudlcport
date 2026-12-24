@@ -19,26 +19,24 @@ from typing import Callable
 
 OPEN, RUNNING, DONE, FAILED, SKIPPED = 'open', 'running', 'done', 'failed', 'skipped'
 KINDS = {
-    'this': ('check', 'prepare', 'files', 'credits1', 'credits2', 'final', 'verify'),
-    'pc_copy': ('state', 'prepare', 'files', 'credits1', 'credits2', 'final', 'export', 'copy', 'finish'),
-    'device': ('state', 'xbox', 'send', 'prepare', 'files', 'final', 'finish'),
+    'this': ('check', 'prepare', 'files', 'credits', 'final', 'verify'),
+    'pc_copy': ('state', 'prepare', 'files', 'credits', 'final', 'export', 'copy', 'finish'),
+    'device': ('state', 'xbox', 'send', 'prepare', 'files', 'credits', 'final', 'finish'),
 }
 # seconds of the short steps for the share of the whole run (a player's run 2026-12-21: 942 s; the build's own parts
 # come from the estimate). They only weigh the progress bar and the time left
 SECONDS = dict(check=8, prepare=5, final=6, verify=8, state=10, export=20, finish=75, xbox=60, send=30)
-CREDITS_S = 141                                       # one DLC's end credits with RAD Video Tools (measured 2026-12-21)
-CREDITS_PARTS = {'Binkc': (0.0, 0.95), 'BinkMix': (0.95, 0.05)}     # start and share of RAD's two programs in a movie
+CREDITS_S = 49                                        # both end credits (credits_convert.py, measured 2026-12-24)
 STARTS = (('[1/5]', 'state'), ('[2/5]', 'prepare'), ('[3/5]', 'export'), ('[4/5]', 'copy'), ('[5/5]', 'finish'),
           ('the Xbox files of this PC ->', 'xbox'), ('device: the installer (', 'send'),
           ('device: install.sh', 'prepare'), ('device: setup check', 'finish'), ('Processing ', 'files'),
-          ('> credits DLC1', 'credits1'), ('> credits DLC2', 'credits2'),
+          ('End credits: making', 'credits'),
           ('Installed: ', 'final'), ('Final check of the installed files', 'final'), ('Installed build ', 'verify'))
 FILES = re.compile(r'(\d+)/(\d+) files\s+(\d+)% of the work')
 COPY = re.compile(r'sent (\d+) MB of (\d+) MB(?:, ([\d.]+) MB/s)?')
 FETCH = re.compile(r'Downloading (\S+ \S+): (\d+) of (\d+) MB')
 THERE = re.compile(r'(\d+) of (\d+) files already on the device')
-RAD = re.compile(r'RAD progress: DLC(\d) (\w+) (\d+)%(?: frame (\d+)/(\d+))?(?: rest (\d+) s)?')
-CREDITS_FAILED = re.compile(r'Credits DLC(\d) FAILED')
+CREDITS_FAILED = re.compile(r'NOTE: credits_DLC(\d)\.bik is missing|End credits not made:|End credits: ffmpeg not found')
 PREFIX = re.compile(r'^\s*(?:device:\s{0,3}(?=\S)(?!the installer|install\.sh|setup check))?\s*')
 # the reasons a run stops for that the window says in the player's language (Gui.Reason.<code>); the first hit counts
 REASONS = (('kit', re.compile(r'build plan docs|kit manifest|No manifest\.json|kits of format|This kit needs a newer|made with another docs/data', re.I)),
@@ -64,8 +62,8 @@ def step_seconds(kind: str, build_s: float = 0, copy_s: float = 0) -> dict[str, 
     """the estimated seconds of every step of a run: build_s = the build estimate, copy_s = the copy to the device"""
     out = {code: float(SECONDS.get(code, 0)) for code in KINDS[kind]}
     out['files'] = build_s or 600                      # the DLC files, the language files among them
-    if 'credits1' in out:
-        out['credits1'] = out['credits2'] = CREDITS_S
+    if 'credits' in out:
+        out['credits'] = CREDITS_S
     if 'copy' in out:
         out['copy'] = copy_s or 270
     if kind == 'device' and copy_s:
@@ -95,6 +93,7 @@ class RunSteps:
         self.current = -1
         self.part: dict = {}                           # what the running step says about itself (files, copy, credits)
         self.best = 0                                  # the bar never goes back
+        self.no_credits: set[int] = set()              # the DLC numbers without end credits at the end
 
     # ---------------------------------------------------------- what happens
     def begin(self, code: str) -> bool:
@@ -139,8 +138,9 @@ class RunSteps:
             return True
         failed = CREDITS_FAILED.search(text)
         if failed:
+            self.no_credits |= {int(failed.group(1))} if failed.group(1) else {1, 2}
             for step in self.steps:
-                if step['code'] == 'credits' + failed.group(1):
+                if step['code'] == 'credits':
                     step['state'] = FAILED
             return True
         code = next((code for start, code in STARTS if text.startswith(start)), None)
@@ -162,13 +162,6 @@ class RunSteps:
         found = THERE.search(text)
         if found and running in ('copy', 'xbox', 'send'):
             return dict(kind='there', done=int(found.group(1)), total=int(found.group(2)))
-        found = RAD.search(text)
-        if found and running == 'credits' + found.group(1):
-            first, size = CREDITS_PARTS.get(found.group(2), (0.0, 1.0))
-            percent = int(found.group(3))
-            return dict(kind='credits', dlc=int(found.group(1)), tool=found.group(2), percent=percent,
-                        frame=int(found.group(4) or 0), frames=int(found.group(5) or 0),
-                        rest=int(found.group(6)) if found.group(6) else None, share=first + size * percent / 100)
         return None
 
     # ---------------------------------------------------------- what the window shows
@@ -225,8 +218,7 @@ class RunSteps:
 
     def failed_credits(self) -> list[int]:
         """the DLC numbers whose end credits were not built although the run went on"""
-        return [int(step['code'][-1]) for step in self.steps
-                if step['code'].startswith('credits') and step['state'] == FAILED]
+        return sorted(self.no_credits)
 
 
 def reason(output: list[str]) -> tuple[str, str]:

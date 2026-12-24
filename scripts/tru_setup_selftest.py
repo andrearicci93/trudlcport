@@ -1377,37 +1377,6 @@ class FakeRad:
         self.terminated = True
 
 
-def test_rad_progress(_tmp: Path, c: Checks) -> None:
-    """credits_convert.py: RAD's window texts (as read 21.12.2026) into percent / frame / rest, the progress line of the
-    window, RAD's own window before a message box, a hidden start, WM_CLOSE first and terminate only after the wait"""
-    import credits_convert as C
-    fields = ['Frame:', 'Processing 208 of 300 (52%)...', 'Remaining:', '2 minutes, 5 seconds']
-    got = C.rad_progress('52% - Bink Video Compressor', fields)
-    c.ok(got == (52, 208, 300, 125.0), 'RAD fields: percent, frame, frames, rest (%s)' % (got,))
-    c.ok(C.rad_progress('0% - Bink Video Compressor', ['Frame:', 'Processing 44 of 600 (0%)...', 'Remaining:',
-                                                        '0 milliseconds']) == (0, 44, 600, None), 'RAD at 0 %: no rest yet')
-    c.ok(C.rad_progress('19% - Bink Audio Mixer', []) == (19, None, None, None), 'RAD mixer: the percent of its title')
-    line = C.progress_line('Binkc', *got)
-    c.ok(line == 'RAD progress: DLC1 Binkc 52% frame 208/300 rest 125 s', 'progress line: %s' % line)
-    box, main = (1, 'RADVideo', ['Cannot open the file'], True), (2, 'Bink Video Compressor', [], False)
-    c.ok(C.rad_window([box, main]) == (main, [box]) and C.rad_window([]) == (None, []),
-         'RAD window: its own one before a message box')
-    info = C.hidden_start()
-    c.ok(info is None if os.name != 'nt' else info.wShowWindow == 0 and bool(info.dwFlags & subprocess.STARTF_USESHOWWINDOW),
-         'RAD starts hidden (SW_HIDE)')
-    lines: list[str] = []
-    saved = C.log
-    C.log = lines.append
-    try:
-        good, bad = FakeRad(False), FakeRad(True)
-        C.close_rad(good, None, 'Binkc')
-        C.close_rad(bad, None, 'Binkc')
-    finally:
-        C.log = saved
-    c.ok(not good.terminated and bad.terminated and any('terminate()' in text for text in lines),
-         'RAD ends by itself: no terminate; still running after the wait: terminate with a log line (%s)' % lines)
-
-
 def test_plan(tmp: Path, c: Checks) -> None:
     """what an install is built by: the kit named, else the build plan of the checkout or a kit near it, else the place where a kit
     belongs, and that says it is not there"""
@@ -1436,7 +1405,7 @@ def run() -> int:
                                                    test_extras,
                                                    test_proc, test_dummy, test_build_copy, test_exe_way,
                                                    test_exe_catalogue, test_missing_packs, test_verdict, test_texts, test_native, test_native_rule, test_exe_messages,
-                                                   test_reason_texts, test_steam_restored, test_rad_progress, test_plan]
+                                                   test_reason_texts, test_steam_restored, test_plan]
     with tempfile.TemporaryDirectory() as tmp_name:
         for test in tests:
             folder = Path(tmp_name) / test.__name__

@@ -4,8 +4,8 @@
 Main window, top to bottom: title, language flags (English / German / Italian), Settings button . Game (the folder
 found with a tick or a cross, one state line, "change" = the games found or another folder) . Xbox 360 DLC (folder,
 one line DLC 1 / DLC 2 / title update / costumes) . Install on (this device, the minutes tru_platform estimates, the
-conversion "automatic") . Credits (RAD Video Tools found: ticked, a green line; not found, or not Windows: the section in
-the warning colour, not ticked, the official way) . Extras . Status (INSTALLED / READY / READY AFTER SETUP / NOT READY
+conversion "automatic") . Credits (ticked: every install makes the missing movies, on any device; without the Xbox movies the
+credits of the main game stand in) . Extras (only when the release offers some) . Status (INSTALLED / READY / READY AFTER SETUP / NOT READY
 of tru_setup.check with one reason; the build plan missing = NOT READY; without a way to the port's exe
 the button "Install DLC files only" = --no-exe) . what runs . Install, Show more / Show less, Close . Steps of an
 install (scripts/tru_run_steps.py: every step with its state and time, the bar over the whole run, the running step and
@@ -27,7 +27,7 @@ Settings (own window, tabs): General (language, appearance like the system / dar
 a device over ssh: host, user, key file as a path - no password field -, port, "Allow ssh", the game folder and Xbox
 files there, where to build, Check connection) . Build
 (conversion automatic / numpy = TRU_NO_NATIVE=1 for the install process only; processes automatic /
-a number = --jobs) . Tools (ffmpeg, clang, Steamless output, RAD Video Tools; ask before every download: the question before
+a number = --jobs) . Tools (ffmpeg, clang, Steamless output; ask before every download: the question before
 an install names what is missing and will be downloaded, fetch_question; without the tick it is downloaded unasked) .
 Locations (shown only) . Expert (--reinstall, --rebuild-all, --offline, --timing, --allow-cheats, --dlc1-only,
 --no-exe-migrate, the folder of an old kit; without one the build plan of the port is used).
@@ -117,9 +117,7 @@ SPEECH = ('EN', 'FR', 'DE', 'IT', 'ES')              # the speech languages of i
 CREDIT_SOURCES = ('credits_DLC1.wmv', 'credits_DLC2.wmv')
 COSTUMES = ('pack1.000', 'pack2.000')
 OK_STATES = ('ok', 'found')
-CREDITS_BUILD = ('found', 'found_device', 'present', 'present_device')   # credits states that can build: ticked
-CREDITS_WARN = ('missing', 'not_windows', 'no_wmv', 'device_builds')    # the section in the warning colour
-CREDITS_NO_RAD = ('missing', 'present_norad', 'present_device_norad')   # RAD Video Tools would help: the button to their page
+CREDITS_WARN = ('no_wmv',)                              # credits states with the section in the warning colour
 TICK, CROSS = '✔', '✖'
 TABS = ('general', 'devices', 'build', 'tools', 'places', 'expert')
 FIXED_BY_INSTALL = {'steam_restored', 'record_bad'}  # NOT READY that installing again repairs: Install stays on
@@ -154,7 +152,7 @@ MESSAGE_RUNS = ('install', 'device', 'verify', 'restore', 'extras')
 
 # ------------------------------------------------------------------ settings (the gui_ keys of the settings file)
 GUI_DEFAULTS = dict(gui_language='system', gui_theme='system', gui_conversion='auto', gui_jobs=0,
-                    gui_ffmpeg='', gui_clang='', gui_exe_source='', gui_rad='', gui_ask_download=True,
+                    gui_ffmpeg='', gui_clang='', gui_exe_source='', gui_ask_download=True,
                     gui_reinstall=False, gui_rebuild_all=False, gui_offline=False, gui_timing=False,
                     gui_allow_cheats=False, gui_dlc1_only=False, gui_no_exe_migrate=False, gui_kit='',
                     gui_target='this', gui_ssh_host='', gui_ssh_user='', gui_ssh_key='',
@@ -174,7 +172,7 @@ EXPERT_FLAGS = (('gui_reinstall', '--reinstall'), ('gui_rebuild_all', '--rebuild
                 ('gui_timing', '--timing'), ('gui_allow_cheats', '--allow-cheats'), ('gui_dlc1_only', '--dlc1-only'),
                 ('gui_no_exe_migrate', '--no-exe-migrate'))
 TOOL_PATHS = (('gui_ffmpeg', '--ffmpeg', 'file'), ('gui_clang', '--clang', 'folder'),
-              ('gui_exe_source', '--exe-source', 'file'), ('gui_rad', '--rad', 'file'))
+              ('gui_exe_source', '--exe-source', 'file'))
 
 
 def settings_module():
@@ -816,6 +814,8 @@ class SetupWindow:
         if self.prefs['gui_target'] == 'ssh':          # where it goes first; this PC's folders are only the source
             names = ['sec_target', 'sec_game', 'sec_dlc', 'sec_credits', 'sec_extras']
         names += ['sec_content', 'more_buttons', 'sec_log'] if self.more else []
+        if not self.extra_vars:                        # nothing on offer: no empty section
+            names.remove('sec_extras')
         self.arrange('body', [(self.widgets[name], dict(fill='both' if name == 'sec_log' else 'x', pady=3,
                                                          expand=name == 'sec_log')) for name in names])
         self.refresh_cover()
@@ -1435,7 +1435,7 @@ class SetupWindow:
         it into place, or to the home folder first when the QuickCheck says that place cannot take it; "the device builds"
         copies the Xbox files to the home folder when they are only on this PC (its own build space is not measured)"""
         inputs = way_inputs(self.dlc.get(), self.prefs['gui_device_dlc'])
-        size = P.EXPORT_CREDITS_MB if way == 'pc_copy' and self.copy_credits() else P.BUILD_MB
+        size = P.EXPORT_CREDITS_MB if way == 'pc_copy' and self.makes_credits() else P.BUILD_MB
         game = size * P.FREE_MARGIN
         if way == 'pc_copy':
             return game, 0 if (self.device_place() or {}).get('upload_beside') else size
@@ -1505,7 +1505,7 @@ class SetupWindow:
         measured, workers = (self.measured.get(key) for key in (('device', 'device_workers') if code == 'device' else
                                                                 ('pc', 'pc_workers')))
         parts = [tr.get('Gui.Dev.Src.measured') if measured else tr.get('Gui.Dev.Src.assumed', workers or '?')]
-        if code == 'pc_copy' and self.copy_credits():
+        if code == 'pc_copy' and self.makes_credits():
             parts.append(tr.get('Gui.Dev.Src.credits'))
         return ' · '.join(parts)
 
@@ -1554,18 +1554,15 @@ class SetupWindow:
 
     def seconds_here(self) -> float:
         """the estimated seconds of an install on this PC: the build, and the end credits when they are ticked"""
-        return self.estimate['seconds'] + (P.CREDITS_S if self.credits.get() else 0)
+        return self.estimate['seconds'] + (P.CREDITS_S if self.makes_credits() else 0)
 
-    def copy_credits(self) -> bool:
-        """would "this PC builds, then copies" build the end credits: the tick, or (while another way is chosen) what
-        the tick would be"""
-        if (self.way.get() or self.default_way()) == 'pc_copy':
-            return bool(self.credits.get())
-        return self.credits_state('pc_copy') in CREDITS_BUILD and self.prefs['gui_credits'] != 'off'
+    def makes_credits(self) -> bool:
+        """will the install make end credits movies: the tick, and there is something to make"""
+        return bool(self.credits.get()) and self.credits_state() == 'make'
 
     def update_place(self) -> None:
         """compute the ways again when the credits count differently from the last time (more to build and to copy)"""
-        wanted = (id(self.quick), self.copy_credits())
+        wanted = (id(self.quick), self.makes_credits())
         if self.place is None or self.quick is None or self.place_for == wanted:
             return
         self.place_for = wanted
@@ -1620,72 +1617,39 @@ class SetupWindow:
         self.tx(tick, 'Gui.CreditsBuild').pack(anchor='w')
         self.widgets['credits_tick'] = tick
         self.label(box, '', 'Ok.TLabel', 'credits_text', pack=False)
-        page = ttk.Button(box, command=self.open_rad)  # shown while RAD Video Tools are missing (refresh_credits)
-        self.widgets['credits_page'] = self.tx(page, 'Gui.OpenPage')
-
-    def open_rad(self) -> None:
-        """the page of RAD Video Tools in the browser: their licence does not let the installer fetch them"""
-        self.write(self.tr.get('Tool.RadVideo') + ': ' + S.tru_find.RAD_URL)
-        webbrowser.open(S.tru_find.RAD_URL)
 
     def refresh_credits(self) -> None:
-        """ticked and green when they can be built (RAD Video Tools here; also when the credits are there already -
-        then they are built again), else in the warning colour with the official way. The tick is set to its default
-        whenever the state changes (another check, target or way); a tick the player changed stays while it does not"""
+        """the tick as the player left it (on at first) and the line for the state; no tick while there is nothing to make"""
         state = self.credits_state()
         warn = state in CREDITS_WARN
         self.widgets['credits_box'].configure(style='Warn.TLabelframe' if warn else 'TLabelframe')
         tick = self.widgets['credits_tick']
         tick.configure(style='Warn.TCheckbutton' if warn else 'TCheckbutton')
-        usable = state in CREDITS_BUILD
         if state != self.credits_shown:
-            self.credits.set(usable and self.prefs['gui_credits'] != 'off')   # on whenever they can be built, unless
-                                                       # the player took the tick off (remembered)
+            self.credits.set(self.prefs['gui_credits'] != 'off')
             self.credits_shown = state
-        if not usable:
-            self.credits.set(False)
-        tick.state(['!disabled'] if usable else ['disabled'])
+        tick.state(['disabled'] if state in ('unknown', 'present') else ['!disabled'])
         if state != 'unknown':
             self.set_text('credits_text', self.credits_text(state), 'Warn.TLabel' if warn else 'Ok.TLabel')
-        page = [(self.widgets['credits_page'], dict(fill='none', pady=(4, 0)))] if state in CREDITS_NO_RAD else []
-        self.arrange('credits', [self.widgets['credits_text']] + page if state != 'unknown' else [])
+        self.arrange('credits', [self.widgets['credits_text']] if state != 'unknown' else [])
 
-    def credits_state(self, way: str = '') -> str:
-        """unknown (no check yet); this device: present (in the game folder, RAD here: built again) / present_norad
-        (in the game folder, no RAD: they stay), found, missing, not_windows, no_wmv (Xbox files without the credits
-        movies); a device over ssh - what the device has counts, not this PC's game folder: device_builds (the device
-        builds itself: no credits there), present_device (on the device, the QuickCheck says; this PC can build them
-        again) / present_device_norad, found_device (this PC builds them and copies them along), else as here.
-        way: as if this way were chosen for the device"""
+    def credits_state(self) -> str:
+        """unknown (no check yet); present (both movies are where the install goes: this game folder, or the device as the
+        QuickCheck says); no_wmv (the Xbox files have no credits movies: the main game's stand in); make"""
         report = self.report
         if report is None:
             return 'unknown'
-        rad = report['environment'].get('rad') or {}
+        remote = self.prefs['gui_target'] == 'ssh'
+        if (self.quick or {}).get('game_credits') if remote else self.credits_in_game:
+            return 'present'
+        if remote and self.prefs['gui_device_dlc'] and (self.way.get() or self.default_way()) == 'device':
+            return 'make'                              # the Xbox files on the device: its own check looks at them
         files = (report.get('dlc') or {}).get('files') or {}
         no_wmv = bool(files) and any((files.get(n) or {}).get('state') not in OK_STATES for n in CREDIT_SOURCES)
-        can_build = self.os_name == 'nt' and not no_wmv and bool(rad.get('usable'))
-        if self.prefs['gui_target'] == 'ssh':
-            if (way or self.way.get() or self.default_way()) == 'device':
-                return 'device_builds'
-            if (self.quick or {}).get('game_credits'):
-                return 'present_device' if can_build else 'present_device_norad'
-        elif self.credits_in_game:
-            return 'present' if can_build else 'present_norad'
-        if self.os_name != 'nt':
-            return 'not_windows'
-        if no_wmv:
-            return 'no_wmv'
-        if not rad.get('usable'):
-            return 'missing'
-        return 'found_device' if self.prefs['gui_target'] == 'ssh' else 'found'
+        return 'no_wmv' if no_wmv else 'make'
 
     def credits_text(self, state: str) -> str:
         """the line under the credits tick box"""
-        rad = (self.report or {}).get('environment', {}).get('rad') or {}
-        if state in ('found', 'found_device'):
-            return self.tr.get('Gui.Credits.' + state, rad.get('path'))
-        if state == 'device_builds':
-            return self.tr.get('Gui.Credits.device_builds', self.tr.get('Gui.Where.pc_copy'))
         return self.tr.get('Gui.Credits.' + state)
 
     def on_way(self) -> None:
@@ -1965,7 +1929,7 @@ class SetupWindow:
         return tr.get('Gui.Phase.step', steps.current + 1, len(steps.steps), name, steps.percent())
 
     def part_text(self, part: dict) -> str:
-        """how far the running step is, from its own lines: files, MB copied, the frame of the end credits"""
+        """how far the running step is, from its own lines: files, MB copied"""
         tr = self.tr
         if part.get('kind') == 'files':
             return tr.get('Gui.ProgressFiles', part['done'], part['total'], round(part['share'] * 100))
@@ -1975,12 +1939,7 @@ class SetupWindow:
             return tr.get('Gui.ProgressFetch', part['name'], part['done'], part['total'])
         if part.get('kind') == 'there':
             return tr.get('Gui.ProgressThere', part['done'], part['total'])
-        if part.get('kind') != 'credits':
-            return ''
-        text = tr.get('Gui.ProgressCredits', part['dlc'], part['percent'], part['frame'], part['frames'])
-        if part['rest'] is not None:
-            text += tr.get('Gui.ProgressRest', R.clock(part['rest']))
-        return text + tr.get('Gui.ProgressPass', {'Binkc': 1, 'BinkMix': 2}.get(part['tool'], 1))
+        return ''
 
     def build_more(self, parent: 'ttk.Frame') -> None:
         """Show more: content choices, title update, the other buttons and the log (shown with Show more)"""
@@ -2529,7 +2488,7 @@ class SetupWindow:
         """the arguments of tru_setup.check from the fields, tick boxes and settings (read on the window thread)"""
         return dict(game=self.game.get() or None, dlc=self.dlc.get() or None, kit=self.kit() or None,
                     allow_cheats=self.allow_cheats(), no_exe=bool(self.no_exe.get()), tu=self.tu.get() or None,
-                    ffmpeg_path=self.prefs['gui_ffmpeg'] or None, rad=self.prefs['gui_rad'] or None,
+                    ffmpeg_path=self.prefs['gui_ffmpeg'] or None, 
                     discover=not self.args.no_discover,
                     more=self.exe_options() + ([] if self.prefs['gui_offline'] else ['--fetch-tools']))
 
@@ -2563,7 +2522,7 @@ class SetupWindow:
         return report, search
 
     def after_check(self, report: dict, hw: dict, credits_in_game: bool, tu_find: dict | None = None) -> None:
-        """fill the fields, tick the credits when RAD Video Tools are there, log the details and the verdict"""
+        """fill the fields, log the details and the verdict"""
         self.checking = False
         if tu_find is not None:
             self.take_tu(tu_find)
@@ -2622,8 +2581,6 @@ class SetupWindow:
             self.write(tr.get('Gui.ProcessesNone'))
         for finding in report['problems'] + report['notes']:
             self.write('- ' + window_finding(finding, tr))
-        if self.credits_state() == 'missing':
-            self.write('- ' + S.tru_find.hint('rad'))
         if report.get('proton_launch'):                # a line of its own, to select and copy into Steam
             self.write(tr.get('Setup.ProtonLaunch'))
             self.write('    ' + report['proton_launch'])
@@ -2633,7 +2590,7 @@ class SetupWindow:
         self.write(tr.get(key, *args))
 
     def tool_rows(self, report: dict) -> list[tuple[str, str, str, str]]:
-        """Python, venv, tkinter, modules, ffmpeg, the native library, RAD, ModLoader, free space"""
+        """Python, venv, tkinter, modules, ffmpeg, the native library, ModLoader, free space"""
         tr = self.tr
         env = report['environment']
         ready, missing = tr.get('State.ready'), tr.get('State.missing')
@@ -2655,10 +2612,6 @@ class SetupWindow:
             none_tag = 'warn' if 'numpy' in setup else 'bad'       # numpy missing: the launcher sets it up
             rows.append((tr.get('Gui.Tool.Conversion'), S.native_text(state, tr), state['path'] if state['native'] else state['reason'] or '',
                          {'native': 'ok', 'numpy': 'warn'}.get(state['runs'], none_tag)))
-        rad = env.get('rad')
-        if rad:
-            rows.append((tr.get('Tool.RadVideo'), ready if rad['usable'] else missing, rad['path'] or rad['reason'] or '',
-                         'ok' if rad['usable'] else 'warn'))
         if report['game'] and S.tru_find.is_game(report['game']):
             have, code = S.tru_find.modloader_state(report['game'])
             rows.append((tr.get('Tool.ModLoader'), ready if have else missing, tr.get('Setup.ModLoader.' + code),
@@ -2751,7 +2704,7 @@ class SetupWindow:
         base += self.credit_flags() + self.speech_flags() + self.loader_flags() + self.tool_flags('') + self.library_flags()
         base += ['--xbox-tu', self.tu.get()] if self.tu.get() else []
         for key, flag, _kind in TOOL_PATHS:
-            if self.prefs[key] and key != 'gui_rad':
+            if self.prefs[key]:
                 base += [flag, self.prefs[key]]
         base += ['--jobs', str(self.prefs['gui_jobs'])] if self.prefs['gui_jobs'] else []
         if self.restored() and not self.prefs['gui_reinstall']:
@@ -2764,13 +2717,8 @@ class SetupWindow:
         return base
 
     def credit_flags(self) -> list[str]:
-        """--credits --rad <path> when ticked and RAD Video Tools are there (--redo-credits over credits in the game
-        folder of this PC; a build for a device starts in an empty folder)"""
-        state = self.credits_state()
-        rad = ((self.report or {}).get('environment', {}).get('rad') or {})
-        if not self.credits.get() or state not in CREDITS_BUILD or not rad.get('usable'):
-            return []
-        return ['--credits', '--rad', rad['path']] + (['--redo-credits'] if state == 'present' else [])
+        """--no-credits without the tick: every install makes the missing movies by itself"""
+        return [] if self.credits.get() else ['--no-credits']
 
     def loader_flags(self) -> list[str]:
         """--modloader: the install adds ModLoader where it is missing (a download: not when the settings forbid it)"""
@@ -2872,7 +2820,7 @@ class SetupWindow:
 
     def left_out_steps(self) -> tuple[str, ...]:
         """the steps of a build the ticks leave out: the end credits"""
-        return () if self.credit_flags() else ('credits1', 'credits2')
+        return () if self.makes_credits() else ('credits',)
 
     def start_install(self, work: Callable[[], Callable[[], str]], what: str, steps: 'R.RunSteps') -> None:
         """run an install with its step list (the list and the status are there before its first line)"""
@@ -2911,7 +2859,7 @@ class SetupWindow:
         if target is None:
             return
         hw, inputs = self.hw, way_inputs(self.dlc.get(), self.prefs['gui_device_dlc'])
-        end_credits = self.copy_credits()
+        end_credits = self.makes_credits()
         work, device_game = self.device_work(target), self.prefs['gui_device_game'] or None
 
         def run() -> Callable[[], str]:
@@ -2940,9 +2888,9 @@ class SetupWindow:
 
     def remote_args(self) -> list[str]:
         """install_dlc.py options for a build on the device: the choices of the window, no folders and no tool paths
-        of this PC (the device finds its own), no credits (they need RAD Video Tools on Windows)"""
+        of this PC (the device finds its own)"""
         defaults = {r['id'] for r in S.extras_report(None, True)['available'] if r['default'] == 'on'}
-        base = self.extra_flags(defaults) + (['--no-exe'] if self.no_exe.get() else []) + self.speech_flags()
+        base = self.extra_flags(defaults) + (['--no-exe'] if self.no_exe.get() else []) + self.credit_flags() + self.speech_flags()
         base += self.loader_flags() + self.tool_flags('device') + self.library_flags()
         base += [flag for key, flag in EXPERT_FLAGS if self.prefs[key] and key != 'gui_timing']
         if self.allow_cheats() and '--allow-cheats' not in base:
@@ -3453,7 +3401,7 @@ class SettingsDialog:
     def tab_tools(self, frame: 'ttk.Frame') -> None:
         """tool paths (empty = the installer searches) and "ask before every download\""""
         env = (self.window.report or {}).get('environment') or {}
-        found = {'gui_ffmpeg': (env.get('ffmpeg') or {}).get('path'), 'gui_rad': (env.get('rad') or {}).get('path')}
+        found = {'gui_ffmpeg': (env.get('ffmpeg') or {}).get('path')}
         for row, (key, _flag, kind) in enumerate(TOOL_PATHS):
             line = ttk.Frame(frame)
             ttk.Entry(line, textvariable=self.vars[key], width=46).pack(side='left', fill='x', expand=True)
@@ -3603,7 +3551,6 @@ def sample_report(base: dict, kind: str = 'ready') -> dict:
                   notes=[], ready=True, launcher_sets_up=[], build_ready=True, no_exe=False)
     files = {name: dict(path=name, size=size, md5=md5, state='ok') for name, (size, md5) in S.DLC_REFERENCE.items()}
     report['dlc'] = dict(folder=SAMPLE_DLC, layout='folder', required_ok=True, files=files, packed=[])
-    report['environment']['rad'] = dict(path='radvideo64.exe', found=True, usable=True, reason=None)
     report['environment']['native'].update(runs='native', native=True)
     if kind == 'no_way':
         report['stages']['exe'].update(md5='b36da327a320eab8b5c8464b27685840', kind='steam_original')
@@ -3753,7 +3700,7 @@ def selftest(args: argparse.Namespace) -> int:
 def _check_apart_checks(c: Checks, folder: Path) -> None:
     """the check in its own process says the same as in this one; without an answer there is a ValueError"""
     options = dict(game=None, dlc=None, kit=str(folder / 'kit'), allow_cheats=False, no_exe=False, tu=None, ffmpeg_path=None,
-                   rad=None, discover=False, more=[])
+                   discover=False, more=[])
 
     def steady(found: tuple) -> str:
         """without what changes from one moment to the next (time, free space and memory, running processes)"""
@@ -3817,10 +3764,8 @@ BUILD_LINES = (
     (130, '    50/574 files  69% of the work  1 min 58 s, about 0 min 53 s left  | running: b.drm (1 min 02 s)'),
     (230, '    500/574 files  92% of the work  3 min 38 s, about 0 min 19 s left  | running: c.drm (0 min 12 s)'))
 CREDITS_LINES = (
-    (280, '  > credits DLC1 (5-20 min, ~1.5 GB free space needed)'),
-    (350, '  23:40:46   RAD progress: DLC1 Binkc 52% frame 208/300 rest 12 s'),
-    (420, '  > credits DLC2 (5-20 min, ~1.5 GB free space needed)'),
-    (540, '  23:43:56   RAD progress: DLC2 BinkMix 40% frame 120/300 rest 3 s'))
+    (280, '  End credits: making 2 movie(s) from your Xbox files ...'),
+    (320, '  End credits of DLC 1: 12271 frames, 146 MB'), (330, '  End credits: 49 s'))
 FINAL_LINE = (560, '  Installed: 494 files (0 DLC2 files skipped).')
 SAMPLE_RUNS = {
     'this': (('check', 0), ('prepare', 8)) + BUILD_LINES + CREDITS_LINES + (FINAL_LINE, ('verify', 565)),
@@ -3830,7 +3775,8 @@ SAMPLE_RUNS = {
     'device': ((0, '[1/5] device state deck@<device address> ...'), (10, 'the Xbox files of this PC -> ~/trudlc_xbox'),
                (60, '  sent 500 MB of 1000 MB, 10.0 MB/s'), (110, 'device: the installer (12 files) -> ~/trudlc_build'),
                (140, 'device: install.sh --game <folder>')) +
-    tuple((150 + at, 'device: ' + line) for at, line in BUILD_LINES) + ((600, 'device:   Installed: 494 files.'),
+    tuple((150 + at, 'device: ' + line) for at, line in BUILD_LINES) + ((560, 'device: End credits: making 2 movie(s) from your Xbox files ...'),
+                                                                        (600, 'device:   Installed: 494 files.'),
                                                                         (610, 'device: setup check')),
 }
 
@@ -3882,11 +3828,9 @@ def _steps_checks(c: Checks) -> None:
                 abs(sum(row['seconds'] for row in rows) - end) < 1, '%s: at the end all done, their times add up to the '
                 'whole run %s: %s' % (kind, R.clock(end), [(r['code'], r['seconds']) for r in rows]))
     steps, clock, _percents = played('pc_copy', until=350)
-    c.check(steps.running() == 'credits1' and steps.part == dict(
-        kind='credits', dlc=1, tool='Binkc', percent=52, frame=208, frames=300, rest=12, share=0.95 * 0.52),
-        'RAD line: the step and its frame: %s %s' % (steps.running(), steps.part))
+    c.check(steps.running() == 'credits' and steps.part == {}, 'end credits: one step: %s %s' % (steps.running(), steps.part))
     left = steps.left()
-    c.check(left is not None and 500 < left < 700, 'time left of the whole run, copy and end credits in it: %s' % left)
+    c.check(left is not None and 300 < left < 450, 'time left of the whole run, the copy in it: %s' % left)
     steps, clock, _percents = played('pc_copy', until=730)
     c.check(steps.part.get('done') == 1377 and abs(steps.part['share'] - 0.5) < 0.01 and 200 < steps.left() < 240,
             'copy line: half of it, the time left from its own speed: %s %s' % (steps.part, steps.left()))
@@ -3897,11 +3841,11 @@ def _steps_checks(c: Checks) -> None:
     states = {row['code']: row['state'] for row in steps.rows()}
     c.check(states['copy'] == R.FAILED and states['export'] == R.DONE and states['finish'] == R.OPEN and
             steps.percent() < 100 and steps.left() is None, 'a run that stops: the running step failed, the rest open: %s' % states)
-    steps, clock, _percents = played('this', until=420)
-    steps.feed('  Credits DLC1 FAILED: no output')
-    c.check(steps.failed_credits() == [1] and steps.running() == 'credits2',
+    steps, clock, _percents = played('this', until=330)
+    steps.feed('NOTE: credits_DLC1.bik is missing (the movie could not be made): the game stays on a black screen after the final cutscene')
+    c.check(steps.failed_credits() == [1] and steps.running() == 'credits' and steps.begin('final'),
             'end credits that fail do not stop the run: %s' % steps.failed_credits())
-    steps, clock, _percents = played('this', leave_out=('credits1', 'credits2'))
+    steps, clock, _percents = played('this', leave_out=('credits',))
     c.check(len(steps.steps) == 5 and steps.running() == 'verify', 'without the credits tick: no steps for them')
     c.check(not steps.begin('files') and not steps.feed('  something else'), 'never back, other lines change nothing')
     for code, line in (('kit', '  No manifest.json in <folder>'), ('ffmpeg', '  this step needs ffmpeg'),
@@ -3977,8 +3921,7 @@ def _window_checks(window: SetupWindow, base: dict, c: Checks) -> None:
             c.check(window.widgets['status'].cget('text') == tr.get('Gui.Status.ready'), '%s/%s: READY' % (code, theme))
             c.check(bool(window.tool_rows(ready) and window.stage_rows(ready)), '%s/%s: detail rows' % (code, theme))
             window.open_settings(show=False).top.destroy()
-            for state in ('found', 'missing', 'not_windows', 'no_wmv', 'present', 'present_norad', 'device_builds',
-                          'present_device', 'present_device_norad', 'found_device'):
+            for state in ('make', 'no_wmv', 'present'):
                 window.credits_text(state)
             for level in ('checking', 'unchecked', 'after_setup'):
                 tr.get('Gui.Status.' + level)
@@ -4029,14 +3972,12 @@ def _run_window_checks(window: SetupWindow, base: dict, c: Checks) -> None:
         rows = [str(window.widgets['step_%d' % index].cget('text')) for index in range(len(R.KINDS['this']))]
         c.check(visible(window.widgets['steps']) and visible(window.widgets['step_%d' % (len(rows) - 1)]) and
                 rows[0] == '✓ %s · 00:08' % tr.get('Gui.Step.check') and
-                rows[3] == '▶ %s · 01:10' % tr.get('Gui.Step.credits1') and rows[-1] == '○ ' + tr.get('Gui.Step.verify'),
+                rows[3] == '▶ %s · 00:50' % tr.get('Gui.Step.credits') and rows[-1] == '○ ' + tr.get('Gui.Step.verify'),
                 '%s: the step list: done with its time, running, open: %s' % (code, rows))
-        c.check(tr.get('Gui.Steps.SoFar', '05:50') in str(window.widgets['step_total'].cget('text')) and
+        c.check(tr.get('Gui.Steps.SoFar', '05:30') in str(window.widgets['step_total'].cget('text')) and
                 '01:0' in window.activity_text()[0], '%s: whole time and the line above the buttons as mm:ss: %s | %s' % (
                     code, window.widgets['step_total'].cget('text'), window.activity_text()[0]))
         detail = str(window.widgets['progress_detail'].cget('text'))
-        c.check(tr.get('Gui.ProgressCredits', 1, 52, 208, 300) in detail and tr.get('Gui.ProgressRest', '00:12') in detail,
-                '%s: the end credits with percent, frame and rest: %s' % (code, detail))
         c.check(window.widgets['status'].cget('text') == tr.get('Gui.Status.installing'), '%s: status while it runs' % code)
         window.steps, clock, _percents = played('pc_copy', until=730)
         window.refresh_steps()
@@ -4317,7 +4258,7 @@ def _space_checks(window: SetupWindow, base: dict, c: Checks) -> None:
         window.quick = dict(sample_quick(), game_free_mb=4000, free_mb=4000)
         show(window, sample_report(base))
         text = window.widgets['dev_space'].cget('text')
-        need = P.EXPORT_CREDITS_MB if window.credits.get() else P.BUILD_MB
+        need = P.EXPORT_CREDITS_MB if window.makes_credits() else P.BUILD_MB
         c.check(tr.get('Gui.Dev.SpaceWhere.both') in text and window.size(need * P.FREE_MARGIN + need) in text,
                 '%s: the same drive: both needs together: %s' % (code, text))
         beside = dict(path=window.quick['game_dir'], upload_beside=True)
@@ -4649,7 +4590,7 @@ def _device_install_checks(window: SetupWindow, base: dict, c: Checks) -> None:
         window.root.update()
         name, args, kw = calls[-1] if calls else ('', (), {})
         more = args[5] if len(args) > 5 else ['?']
-        c.check(name == 'device' and not any(a in more for a in ('--game', '--dlc', '--kit', '--ffmpeg', '--credits')),
+        c.check(name == 'device' and not any(a in more for a in ('--game', '--dlc', '--kit', '--ffmpeg', '--no-credits')),
                 'Install over ssh, the device builds: no paths of this PC in its options (%s)' % more)
     finally:
         T.pc_copy_run, T.device_run, messagebox.askyesno = saved
@@ -4751,65 +4692,45 @@ def _lang_file_checks(c: Checks) -> None:
 
 
 def _credits_checks(window: SetupWindow, base: dict, c: Checks) -> None:
-    """credits: RAD found -> ticked, green; missing -> warning colour, not ticked; not Windows; already in the game"""
+    """credits: ticked on every system and way, no flag; the tick off: --no-credits; no Xbox movies: the warning colour; movies
+    already there: nothing to make"""
     ready = sample_report(base)
+    box, tick, line = (window.widgets['credits_' + name] for name in ('box', 'tick', 'text'))
+
+    def state() -> tuple:
+        """(state, ticked, can be clicked, style of the section, flags for this PC, flags for the device)"""
+        return (window.credits_state(), bool(window.credits.get()), not tick.instate(['disabled']), str(box.cget('style')),
+                [a for a in window.install_args() if 'credits' in a], [a for a in window.remote_args() if 'credits' in a])
+    for system in ('nt', 'posix'):
+        window.os_name = system
+        show(window, ready)
+        c.check(state() == ('make', True, True, 'TLabelframe', [], []) and window.makes_credits() and line.cget('style') == 'Ok.TLabel',
+                'credits on %s: ticked, no flag needed: %s' % (system, state()))
     window.os_name = 'nt'
-    show(window, ready)
-    c.check(window.credits.get() and window.widgets['credits_box'].cget('style') == 'TLabelframe'
-            and window.widgets['credits_text'].cget('style') == 'Ok.TLabel', 'credits with RAD: ticked, green line')
-    c.check(window.credit_flags() == ['--credits', '--rad', 'radvideo64.exe'], 'credits flags %s' % window.credit_flags())
-    missing = sample_report(base)
-    missing['environment']['rad'] = dict(path=None, found=False, usable=False, reason='radvideo64.exe not found')
-    show(window, missing)
-    text = window.widgets['credits_text'].cget('text')
-    c.check(not window.credits.get() and window.widgets['credits_box'].cget('style') == 'Warn.TLabelframe'
-            and window.widgets['credits_tick'].instate(['disabled']), 'credits without RAD: warning colour, not ticked')
-    opened: list[str] = []
-    page, browser = window.widgets['credits_page'], webbrowser.open
-    webbrowser.open = opened.append
-    try:
-        page.invoke()
-    finally:
-        webbrowser.open = browser
-    c.check(visible(page) and opened == [S.tru_find.RAD_URL] and 'could' in text and 'not checked' in text,
-            'credits without RAD: the button opens the page of the vendor, careful text: %s' % text)
-    c.check(window.credit_flags() == [] and '--credits' not in window.install_args(), 'no --credits without RAD')
-    window.os_name = 'posix'
-    show(window, ready)
-    c.check(window.widgets['credits_box'].cget('style') == 'Warn.TLabelframe' and not window.credits.get()
-            and window.widgets['credits_text'].cget('text') == window.tr.get('Gui.Credits.not_windows'),
-            'credits on Linux / SteamOS: build on a Windows PC and copy')
-    window.os_name = 'nt'
-    show(window, ready, credits_in_game=True)
-    c.check(window.credits.get() and window.widgets['credits_box'].cget('style') == 'TLabelframe' and
-            window.credit_flags()[-1] == '--redo-credits' and not visible(page),
-            'credits already in the game, RAD here: green, ticked (built again: --redo-credits)')
     window.credits.set(False)
     window.refresh()
-    c.check(not window.credits.get() and window.credit_flags() == [], 'the player takes the tick off: it stays off')
-    show(window, missing, credits_in_game=True)
-    c.check(not window.credits.get() and window.widgets['credits_tick'].instate(['disabled']) and
-            window.widgets['credits_box'].cget('style') == 'TLabelframe' and window.credits_state() == 'present_norad',
-            'credits in the game, no RAD: green, not ticked, they stay')
-    window.prefs = dict(gui_values({}), **SAMPLE_DEVICE)
-    window.way.set('device')
+    c.check(state() == ('make', False, True, 'TLabelframe', ['--no-credits'], ['--no-credits']) and window.left_out_steps() == ('credits',),
+            'credits: the tick off: %s' % (state(),))
+    without = sample_report(base)
+    for name in CREDIT_SOURCES:
+        without['dlc']['files'][name] = dict(path=None, size=None, md5=None, state='missing')
+    show(window, without)
+    c.check(state()[:4] == ('no_wmv', True, True, 'Warn.TLabelframe') and not window.makes_credits() and
+            line.cget('text') == window.tr.get('Gui.Credits.no_wmv'), 'credits without the Xbox movies: %s' % (state(),))
     show(window, ready, credits_in_game=True)
-    c.check(window.credits_state() == 'device_builds' and not window.credits.get() and
-            window.widgets['credits_box'].cget('style') == 'Warn.TLabelframe' and
-            window.tr.get('Gui.Where.pc_copy') in window.widgets['credits_text'].cget('text'),
-            'device builds itself: no credits there, the way that builds them named (PC game folder does not count)')
-    window.way.set('pc_copy')
-    c.check(window.credits_state() == 'found_device' and window.credits.get() and
-            window.credit_flags() == ['--credits', '--rad', 'radvideo64.exe'],
-            'way "this PC builds": ticked at once, --credits without --redo-credits (%s)' % window.credit_flags())
+    c.check(state()[:4] == ('present', True, False, 'TLabelframe') and not window.makes_credits(), 'credits already in the game: they stay: %s' % (state(),))
+    window.prefs = dict(gui_values({}), **SAMPLE_DEVICE)
+    for way in ('device', 'pc_copy'):
+        window.way.set(way)
+        show(window, ready, credits_in_game=True)
+        c.check(state()[:3] == ('make', True, True), 'credits for a device, %s: made (the game folder of this PC does not count): %s' % (way, state()))
     window.quick = dict(sample_quick(), game_credits=True)
     window.refresh()
-    c.check(window.credits_state() == 'present_device' and window.credits.get() and '--redo-credits' not in
-            window.credit_flags(), 'credits on the device (QuickCheck), RAD here: ticked, built again for the copy')
+    c.check(window.credits_state() == 'present', 'credits already on the device (QuickCheck)')
     window.prefs, window.quick = gui_values({}), None
     window.way.set('')
     show(window, None)
-    c.check(window.credits_state() == 'unknown' and not visible(window.widgets['credits_text']), 'credits before the check')
+    c.check(window.credits_state() == 'unknown' and not visible(line), 'credits before the check')
 
 
 def _status_checks(window: SetupWindow, base: dict, c: Checks) -> None:
@@ -5319,15 +5240,12 @@ def _shots(window: SetupWindow, base: dict, folder: Path, c: Checks) -> None:
             dialog.top.destroy()
     switch(window, 'de', 'dark')
     missing = sample_report(base)
-    missing['environment']['rad'] = dict(path=None, found=False, usable=False, reason='radvideo64.exe not found')
+    for name in CREDIT_SOURCES:
+        missing['dlc']['files'][name] = dict(path=None, size=None, md5=None, state='missing')
     show(window, missing)
-    _shot(window.root, folder / 'de_dark_credits_norad.png', c)
+    _shot(window.root, folder / 'de_dark_credits_no_wmv.png', c)
     show(window, dict(ready, fetch=[tru_tools.tool_row(tru_tools.FFMPEG_WINDOWS), tru_tools.tool_row(tru_tools.STEAMLESS_WINDOWS)]))
     _shot(window.root, folder / 'de_dark_status_fetch.png', c)
-    window.os_name = 'posix'
-    show(window, ready)
-    _shot(window.root, folder / 'de_dark_credits_linux.png', c)
-    window.os_name = 'nt'
     show(window, ready, credits_in_game=True)
     _shot(window.root, folder / 'de_dark_credits_present.png', c)
     window.tu.set('<downloads>/Title Update/TitleUpdate.000')   # a found title update under the DLC line

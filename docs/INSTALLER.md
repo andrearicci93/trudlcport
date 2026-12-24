@@ -1,8 +1,8 @@
-# Installer: one Python installer, thin launchers (proposal)
+# Installer: one Python installer, thin launchers
 
-Status: **proposal for the discussion with #141**, not the player guide yet (that stays `docs/INSTALL.md` until we
-decide). Every install step lives in Python, so Windows, Linux and the Steam Deck run the same code; the launchers only
-get a Python with the pinned modules and start it.
+How the installer works, for contributors and for players who want every option. The player guide is
+[INSTALL.md](INSTALL.md). Every install step lives in Python, so Windows, Linux and the Steam Deck run the same code; the
+launchers only get a Python with the pinned modules and start it.
 
 ## Layout
 
@@ -36,8 +36,8 @@ another machine; anything else goes to `install_dlc.py` as before.
 ## Build plan instead of a kit (`docs/data/install_plan/`)
 
 When the repository has a build plan, the installer needs no kit: without `--kit` it uses the plan. Without a plan nothing changes, the
-kit is used as before. The plan belongs to one build and is made from the kit of that build with one script; none is in the
-repository yet.
+kit is used as before. The plan belongs to one build and is made from the kit of that build with one script; the one in
+the repository is of `B333_startscene` with exe stage 57 (id `8026b299`).
 
 | Part | What an entry means |
 |---|---|
@@ -297,7 +297,6 @@ window. `--offline` / "never download" wins over it.
 | Steamless | 3.1.0.5, 0.6 MB | github.com/atom0s/Steamless | Windows |
 | ModLoader | v1.2, 1.3 MB (`scripts/tru_modloader.py`, `--modloader`) | github.com/TombRaiderModding/ModLoader | everywhere |
 | `trufast`, the native library | the release `docs/data/native_library.json` names, 0.2 MB (section "Native library"); none yet | this repository | Windows, Linux x86_64 |
-| RAD Video Tools | never downloaded (their licence): the window has a button to the page of the vendor | radgametools.com | Windows |
 
 The SHA-256 values are the ones GitHub shows for the files; for Steamless and ModLoader, where it shows none, the ones of
 the tested files. BtbN deletes its daily builds after 14 days and keeps the last one of a month for two years: this is one
@@ -330,6 +329,25 @@ Tests never reach the network: `tru_find.test_lock()` (the self-tests of the ins
 inside it) sets `TRU_TEST_LOCK`, with which each download function and everything that writes a real registry refuses, and
 `TRU_TOOLS_DIR`, an empty folder in place of `build/tools`; child processes inherit both.
 
+## End credits (`scripts/credits_convert.py`, `scripts/bink_write.py`)
+
+Every install ends with the two credits movies, unless they are there already (`--redo-credits` makes them again,
+`--no-credits` leaves them out). On an installed build the installer makes only them. `bink_write.py` is our own Bink 1 writer
+(Python and numpy): ffmpeg decodes the `.wmv`, unchanged 8 x 8 blocks are skipped, one-colour blocks filled, all others stored
+as they are. Credits are still text on black, so this is enough; no motion search, no DCT. RAD Video Tools are not needed.
+
+| What | Result |
+|---|---|
+| Picture against the `.wmv` | 67 dB (12 s part) |
+| Sound against the `.wmv` | 27 dB (12 s part) |
+| `binkw32.dll` of the game (called by a test program) | all 12 271 and 12 181 frames decoded, 11 ms at most for one; sound of a 12 s part equal to ffmpeg's within 1 of 32 768 |
+| Size | 146 and 159 MB |
+| Time | 155 s for both on a 6-core laptop with the game open; one alone 78 s |
+
+Level: offline. Without a `.wmv` the main game's `movies/credits.bik` is copied under the missing name; the `.wmv` replaces the
+copy later. `--restore` renames the movies the installer made. Self-test with a made-up movie:
+`python -I scripts/credits_convert.py --selftest`.
+
 ## Guided mode
 
 `install.bat` / `./install.sh` without arguments (or `python -I scripts/install_dlc.py --wizard`):
@@ -338,16 +356,17 @@ inside it) sets `TRU_TEST_LOCK`, with which each download function and everythin
 2. The game: Steam libraries (`libraryfolders.vdf`; Windows registry and default folder; Linux `~/.local/share/Steam`,
    `~/.steam`, Flatpak, Snap; SD card libraries are in the same file), GOG (Windows registry; Linux Heroic and
    `~/Games`). On Linux the Proton prefix (`steamapps/compatdata/<appid>/pfx`) is shown with the game.
-3. What to do: install, check only, verify, add / remove extras, restore (default: verify when a build is installed).
+3. What to do: install, check only, verify, restore (default: verify when a build is installed); add / remove extras when
+   the release offers some or one is installed.
 4. The Xbox DLC folder (searched below it for `pack10.000`, `pack11.000`, `pack1.000`, `pack2.000`, `credits_DLC*.wmv`)
    and the kit folder.
 5. Checks: ModLoader, the `tru.exe` (Steam original / GOG / Steamless output / port build), free space, ffmpeg with the
-   XMA decoders (required when the kit converts audio), RAD Video Tools for `--credits`, the way to the kit's
+   XMA decoders (required when the kit converts audio), the way to the kit's
    `tru.exe` (`install_dlc.exe_way()`, only planned: no way stops here before any `install_dlc.py` run, unless the
    wizard was started with `--no-exe`). Missing tools a download can bring stand in one table with one question before
    them (section "Missing tools"); every other problem comes with how to fix it on this OS (`tru_find.hint()`).
-6. Extras: title, description, category, authors, release state; the default ones ticked (60 fps limiter), cheats
-   hidden unless `--allow-cheats`.
+6. Extras, only when the release offers some (`OFFERED` in `scripts/tru_extras.py`; RC1: none): title, description,
+   category, authors, release state; the default ones ticked, cheats hidden unless `--allow-cheats`.
 7. `install_dlc.py --check`, a last question, the install, `install_dlc.py --verify`; how to undo. When the kit's
    build is installed already, the wizard verifies it first: intact -> it asks whether to install it again (default
    no: "nothing to do"); a changed file -> it installs again.
@@ -367,7 +386,7 @@ id at the next start of the installer. With another kit only the files that diff
 `mods/` (`--rebuild-all` builds every file). The setup check has the answer as `stages.kit.installed`. Self-test:
 `tools/release/test_build_id.py`.
 
-Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `--no-extra`, `--jobs`, `--credits`,
+Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `--no-extra`, `--jobs`, `--no-credits`,
 `--ffmpeg` ...) and `--yes` takes the default answers, so the same wizard runs unattended.
 
 ## Window (`scripts/tru_setup_gui.py`)
@@ -386,7 +405,7 @@ builds):
   found or a folder dialog.
 - Xbox 360 DLC: the folder and one line for DLC 1 / DLC 2 / title update / costumes.
 - Install on: this device with the time `tru_platform.build_estimate()` gives for the conversion (native library or numpy) and processes chosen
-  (plus the end credits when they are ticked, 04:42 measured), and what "automatic" picked (native C before numpy,
+  (plus the end credits when they are made, 00:49 measured), and what "automatic" picked (native C before numpy,
   processes from cores + memory). With a device over ssh (Settings → Devices): the device, a warning when ssh is not allowed (then the installer does nothing there and the
   log shows the manual way), the game there and whether the DLC is installed (from the last install of the session, else
   the QuickCheck; before both "not read yet"), the button "QuickCheck" with its line (time, copy MB/s), after it a
@@ -400,14 +419,10 @@ builds):
   at and the problems there. MB/s have a decimal comma in German and Italian. Every time in the window is `mm:ss`, from
   an hour on `h:mm:ss` (`tru_run_steps.clock`). Beside a running copy stands its speed now; when files are already
    right on the device, a line says how many are not sent again.
-- Credits: RAD Video Tools found (Windows) ticks "Build the end credits" (`--credits`, with `--rad` when set) and
-  shows a green line; not found shows a warning, the button "Open page" (the vendor's download page) and no tick; Linux / SteamOS
-  says to build the credits on a Windows PC and copy `Movies/credits_DLC1.bik` / `credits_DLC2.bik`. Without the
-  credits the game could get stuck at the end of the DLC or crash (not checked yet). Credits already in the game
-  folder: the box is on when RAD Video Tools are there (`--redo-credits`), else they stay as they are. RAD runs hidden
-  while the credits are built; its percent, frame and time left show under the steps ("End credits DLC1: 52 % · frame
-  208 / 300 · 00:12 left").
-- Extras (optional).
+- Credits: the tick is on, on every system and for both ways to a device; every install makes the missing movies. Without the tick
+  `--no-credits`. No `credits_DLC*.wmv` among the Xbox files: the section in the warning colour, the credits of the main game stand
+  in. Both movies already there: the tick is grey, they stay.
+- Extras (optional), only when the release offers some (`OFFERED` in `scripts/tru_extras.py`).
 - Status: INSTALLED (every recorded file right, or an install of this session: how long it took, how to start the game),
   INSTALLING, NOT INSTALLED (the step the last install stopped in and why; until another target or folder is chosen or
   the check is asked for), else READY / READY AFTER SETUP / NOT READY from `tru_setup.verdict()` with one reason line.
@@ -420,8 +435,8 @@ builds):
   run (build, end credits, copy and the end on the device, weighted by their expected seconds), the running step and how
   far it is, the time so far and about how much is left; at the end the total. Read by `scripts/tru_run_steps.py` from
   the lines `install_dlc.py`, `tru_remote.py` and `credits_convert.py` print. This device: check, prepare, DLC files
-  (the language files among them), end credits DLC1 / DLC2, final check, verify. "This PC builds": read the device, the same build steps, pack,
-  copy, install and check there. "The device builds": read it, Xbox files, installer and kit, build, final check, check.
+  (the language files among them), end credits, final check, verify. "This PC builds": read the device, the same build steps, pack,
+  copy, install and check there. "The device builds": read it, Xbox files, installer and kit, build, end credits, final check, check.
   Steps the ticks leave out are not listed.
 
 The window keeps its size (it opens 760 px wide and at most 980 px high, less on a small screen) and can be pulled larger or
@@ -456,7 +471,7 @@ folder there (empty = the one its check finds) and the Xbox files there (empty =
 build" (as proposed after the QuickCheck / the device / this PC), the note that "Both build a part" is not built yet,
 and "Check connection" (one ssh round trip with the fields as they are, before OK); the conversion (automatic / numpy: numpy sets `TRU_NO_NATIVE=1` for the
 install process only) and the processes (automatic / a number = `--jobs`), the paths of ffmpeg, clang, the Steamless
-output and RAD Video Tools (empty = the installer searches) and "ask before every download" (section "Missing tools"), the
+output (empty = the installer searches) and "ask before every download" (section "Missing tools"), the
 locations (settings file, logs, venv, work folder, backups, install record; display only) and the expert flags
 `--reinstall`, `--rebuild-all`, `--offline`, `--timing`, `--allow-cheats`, `--dlc1-only`, `--no-exe-migrate`,
 `--kit`. The device keys: `gui_target` (this / ssh), `gui_ssh_host`, `gui_ssh_user`, `gui_ssh_key`,
@@ -515,8 +530,7 @@ every state with `--shots <folder> --close-after <s>`.
   saves / settings over is a later step.
 - Steam as a Flatpak sees an SD card or another drive only with a permission: the check names the command
   (`flatpak override --user --filesystem=<card> com.valvesoftware.Steam`, note `flatpak_cards`) and runs nothing.
-- Steamless (Steam exe) and RAD Video Tools (end credits) are Windows programs: run them on a Windows PC once; the GOG
-  exe needs no Steamless.
+- Steamless (Steam exe) is a Windows program: run it on a Windows PC once; the GOG exe needs no Steamless.
 - ffmpeg: `--fetch-tools` (section "Missing tools"), the distribution's package, or the static build ffmpeg.org links
   (https://github.com/BtbN/FFmpeg-Builds/releases, `ffmpeg-master-latest-linux64-gpl.tar.xz`) unpacked in the home
   folder and `--ffmpeg <path>/bin/ffmpeg`.
@@ -715,8 +729,8 @@ device may go on. The window and `logged_main` write one log file per run with b
     python -I scripts/tru_proton_reg.py --selftest a made-up prefix, Proton and runtime: one import, read back, nothing else
                                                    changed, every failure ends with the old user.reg; an extra with it
     python -I scripts/tru_extras.py --selftest     extras backend: choose / fetch / SHA-256 / gate / install / verify / remove, data kit
-    python -I scripts/tru_find.py --selftest       Steam (two libraries, Proton prefix), Heroic GOG, DLC search, Deck, ffmpeg XMA,
-                                                   RAD Video Tools (Windows only)
+    python -I scripts/tru_find.py --selftest       Steam (two libraries, Proton prefix), Heroic GOG, DLC search, Deck, ffmpeg XMA
+    python -I scripts/credits_convert.py --selftest   end credits: a made-up movie written and read back, the stand-in
     python -I scripts/tru_wizard.py --selftest     end to end: a changed pack stops before writing; install core + default
                                                    extra; verify sees a changed file; extras off / on; restore gives the folder back
     python -I scripts/tru_setup.py --selftest      Windows / Linux / Flatpak / SD card / Heroic layouts, Xenia and plain DLC,

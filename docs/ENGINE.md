@@ -154,7 +154,9 @@ Nothing in this section was tried in game.
 | Fixed pools | object tracker `0xdb7400`, 204 x 0x24 ("Out of objecttracker space!"); buffered intros 0x800 (table `0xc57258`); saved unit state arena 0x140000 | offline (code) |
 | Main game heap | manager `[0xcd9cac]`, `+0x4c` = the main heap (`OSHeapWithSmallPoolAllocator`, vtable `0x851a0c`; alloc slot `+0x34` `0x597430`, aligned `+0x60` `0x5997b0`). Its state reserves **one region of 0x10000000 bytes (256 MB)** (`VirtualAlloc` MEM_RESERVE at `0x59a092`; failure: "Unable to reserve %dMB of address space.") and commits on demand. A failed allocation gives "ERROR: Out of memory requesting %d bytes ... (%d total free ...)", where "total free" also counts the uncommitted reserve and every fragment | offline (code) |
 | Out of memory in DLC 2 | two crash dumps after many unit changes in one session: the request was a `PCRenderTerrain` buffer (ctor `0x511240`, resolver `0x551f30` type 24) for the whole terrain section of a stream group: section 26684 (`dlc2_machine_room_machine_room_all`, 18 576 752 bytes) and 25113 (`dlc2_goo_room_goo_room_all`, 18 239 056 bytes; the Xbox section has the same size). Free 30.5 / 45.4 MB in 202 / 171 blocks, the largest 11.9 MB: fragmentation of the fixed 256 MB heap, not a full address space. Other DLC 2 terrain sections are at most 11.45 MB, DLC 1 / base at most 5.9 MB | offline (2 dumps, fork build) |
-| Leak or fragmentation | whether the heap grows per unit change or only fragments was not measured in game | hypothesis |
+| Heap over a session | DLC 2 on 2026-12-22 (fork plugins, Proton): the largest block the heap could still give was 88.2 MB at `dlc_level2_start`, 79.5, 72.5, 72.5 (halls 1, 2, end), 41.7 (ceremony room), 33.6 (hall to the goo room), 16.2 MB (goo room), with 168 -> 213 MB in use; the machine room then asked for 18 576 752 bytes. 1.16 GB of address space were free | in game (one session, log) |
+| Fix | exe chain stage 53 `heap512` (`ours.heap512`, B323 provisional, on stage 52): both constants of the constructor `0x59a050` (`0x59a093` reserve, `0x59a0a5` state `+0x438`) 0x10000000 -> 0x20000000. All readers of the size go through `+0x438`: growth limit `0x597fae`, text of a failed reserve `0x59a0bf`, getter `0x5972c0` ("total free", budget of the small heap). Commit stays on demand (`0x597ffe`) | offline (static, unicorn); not played |
+| Leak or fragmentation | the session above shows both more memory in use and free pieces that are too small; whether a part of the growth is a leak is not known | open |
 
 ### 4.6 Coordinates and scale
 
@@ -197,6 +199,21 @@ Nothing in this section was tried in game.
 | Taken from the reader | the sub `0x32` id word is the u32 of the Xbox word, although its key (1, 2, 3, 0) is a u16 pair on the base (no base record of sub `0x32` holds an id; one anim word, value 0). A class rule alone turns such an id into its swapped halves (`0x688c` -> `0x688c0000`). The kind-0 section id of 8-word records (key (0, 8, 4, 1)) has no class (the PC renumbers base ids): only a u16 pair of an id <= `0xffff` is set to the u32. A word whose key allows two classes that give different bytes for it is left | offline |
 | DLC data | B281: object lists 0 words - the six sub `0x32` id words (`doppelganger_casual` DTP 20172 `+0xc58` / `+0xc68`, the four DLC 2 thralls `+0x39c`) already hold the u32. Anim lists 2 words in `doppelganger_casual`: DTP 22271 `+0x1c` (kind 2, event type 14: Xbox `000e0009`, PC `000e0900`) and DTP 24382 `+0x12c` (type 13: Xbox `000d0008`, PC `08000d00`); base class u16 pair (242 / 241 base words). `fix` sets a word only when its PC bytes are another order of the wanted bytes | offline |
 | Effect | the u16-halves form of a sub `0x32` id faulted in `0x54df80` in an older build of ours; what the two kind-2 events of type 13 / 14 do, and whether their wrong order shows in game, was not checked | in game (the fault, our build) / hypothesis (the two events) |
+
+### 5.2.1 Records of known kinds, reached another way
+
+`tools/record_words_fix.py` names a word by its record kind and its place in the record and takes the byte order from every
+base-game record of that kind (`proof`: 1.6 million judged base words, 0 against). Words that were wrong in B289 + the later
+data steps, without the sound leaves (18.1):
+
+| Record | Where | Words | What the PC read | Level |
+|---|---|---|---|---|
+| Record lists of a level unit: root `+0x6c` (0x60 bytes), `+0x1a4` (0x100), `+0x1e4` (0x70), `+0x11c` -> `+0x50` (0x60), `+0x124` -> `+0x64` (0x50) | 10 units; `dlc_level2_start` 7, `dlc2_hall_ceremony_goo` and `dlc_yggdrasil_end` 4 each | 28 | elements of a direction matrix as huge numbers (`dlc_level2_start` `+0x5d4` 3.4e34 instead of -0.002, `+0x604` -7.6e20 instead of -5861), three colours `ff000000` turned round, fourth values of a row that are noise on both sides. What the lists behind `+0x11c`, `+0x124` and `+0x1e4` are is not known | offline |
+| Camera shake table: 0x3e0 bytes, seven curves of 128 single bytes, each with three f32 behind it | `dlc2_goo_room` 24307, `dlc2_machine_room` 26736 / 26840, `dlc_yggdrasil_hall02` 26008 | 18 | four steps of a curve in another order: a jerk in the shake | offline |
+| Curves of 256 single bytes (table of 0x31c0 bytes) | DTP 26697 of `dlc2_uo_capsuleadren_switch` and `dlc2_uo_punch_switch` | 4 | as above; what uses them is not known | offline |
+| Melee records behind a named one (13.5), record `+0x5c` of a tune (13.1), event lists behind a section number | the four DLC 2 thralls | 17 + 2 + 6 | the melee records are named by nothing, so they have no effect; the others: not known | offline |
+| Intro blocks by their first word, sound tree node of type 0 | `dlc2_hall_ceremony_goo`, `dlc_dungeon`; `dlc1_uo_raft_bridge_spawned` 21223 | 2 + 1 | 2.0 as nearly 0; a flag byte as 0; {0, 3} instead of {3, 0} | offline |
+| Table 25114 `+0x100` .. `+0x1ff`, single bytes | `doppelganger_casual` and the four thralls | 300 | 240 of the bytes are the curve of the base table PC 836. The Xbox bytes of these files are an even curve (41, 42) | offline; effect not known |
 
 ### 5.3 Record lists `+0x34` / `+0x38` (record length 0x24 -> 0x28)
 
@@ -891,6 +908,16 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | In game | rings drawn flat yellow before the rule; with the rule the DLC 1 grapple rings look like the base game's rings (tested in game 2026-10-30, our build) | in game |
 | Not covered | the switch rings of `dlc1_uo_bend_switches` (pillory) are other materials and not part of this rule | offline |
 
+### 17.5 Does a DLC material draw the Xbox picture?
+
+| Item | Fact | Level |
+|---|---|---|
+| Values in the wrong places | `dlc1_uo_sluice_gate` 21084 (PC shader 1068) and 23198 (PC 356), `dlc1_health_pack` 21016 (PC 1038): the shaders are exact PC twins, but 13, 13 and 6 MaterialParams stand in the wrong lane (mean colour distance to the Xbox 0.28 / 0.07 / 0.02). Each of these shaders has one base material only, with several equal values (1.0), and the learned lane map took the first equal one. `tools/material_lane_fix.py` measures the lanes in both shaders: all values equal, then one raised on each side, equal answers = the same value. Then every slot, without a light and with each of the seven PC lights, equals the Xbox (0.000 -> 1.000). The measured lanes applied to the base materials 14898, 4602 and 14821 give the PC game's own values (32 of 34, 35 of 37, 39 of 41 lanes answer) | offline |
+| Stand-in of outfit J | `dlc_costume_j` 24275 (Xbox pixel shader 2097) draws with PC 712 and leaves four textures out. `tools/stand_in_shader_fix.py` puts the Xbox shading into the PC light code of the stand-in (library 3659): 1.000 over 8 slots, no light and each light. The difference in the picture is small | offline |
+| Visibility accumulators | some Xbox light blocks also add up the bare visibility of the lights (no colour): 2097 multiplies the reflection with it. On the PC the factor in front of the light colour is that visibility (sun without shadow = 1) | offline |
+| Lights on both sides | PC pixel shader: ShadowLights[3] c178 (5 registers each, bools b0 - b2), NonShadowLights[3] c193 (b3 - b5), SunLight c208 (b6, direction c209, colour c212); s11 - s13 light pictures, s14 shadow map. Xbox: `p_Lights` 13 registers per light, 0 - 5 point / spot, 6 = sun (only [79] direction and [81] colour) | offline |
+| Still open | `tools/shader_role_check.py` on B289 + the later data steps: 157 material copies (67 materials, 46 files) use their textures in another way than the Xbox shader: a texture only one side reads, a missing fade slot, five times a mask read as a picture. Most are the four thralls and the doppelganger (Xbox 2250 on PC 655, 2375 on 163) and the terrain on PC 2783. How visible each one is was not checked | offline |
+
 ## 18. Sound
 
 ### 18.1 SoundPlex Wave leaves
@@ -902,6 +929,7 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | Proof | base game DTP pairs (same size, same internal relocations): 750 pairs, 4 718 leaves, `+0` = mapped id in all (4 655 changed, 62 identity), `+4` u8u8u16 in all, 0 against; the same rule on the 4 leaves of trees embedded in anim event lists (`tools/soundplex_wave_id_fix.py proof [--embedded]`) | offline |
 | DLC data | the learned type-7 table gave the wave id word the DTP-id class or no class: in B281 215 wave ids in 22 DLC 2 DRMs are wrong (156 converted as DTP ids, 59 not mapped). `fix` rewrites only these words; `scan` then exit 0 (1 930 leaf words ok) | offline |
 | Effect | those leaves play no sound (doppelganger, goo rooms, machines, bridges); not yet confirmed in game | hypothesis |
+| Leaves inside other tables | a level unit or a moving object can hold sound trees in the middle of its table; each node there is {type, pointer, number of the own table, 0}. The tools above walk trees from `+0` or from an event list only. B289: 54 such leaves in eight DLC 2 DRMs hold the PC number of a data table: `dlc2_hall_ceremony_goo` (21), `dlc2_hall_goo_machine` (12), `dlc2_machine_room` (5), `dlc_yggdrasil_hall01` (4), `dlc_yggdrasil_hall02` (6), the three `dlc2_uo_treadmill_block_spawned` files (2 each). The Wave sections they mean stand in the same files (an energy hum). `tools/record_words_fix.py` (rule waves): 214 such leaves in the base game, 0 against | offline; that they are silent: hypothesis |
 
 ### 18.2 SoundPlex Sequence repeat word (`data+0xc`)
 

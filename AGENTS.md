@@ -57,6 +57,10 @@ memory, not the processor: the same job took 62 s on a free PC and 224 s next to
 - Run only what the change can affect: the changed DRM files and the gates that read them while you work, then the full set of gates
   once on the final tree. A partial run is never reported as a full pass.
 - Do not edit scripts that a running job is using; work in another worktree. After an error, find the cause before starting again.
+- Look at the free disk space before a job that writes a lot, and leave some gigabytes free: a full disk makes the writes of every
+  session fail. Remove your own temporary copies when the job is done; a tool with a cache limits its size.
+- Check that a queued job really runs (its log grows, its process uses the processor): one that waits for input blocks the queue.
+  In Git Bash, `cmd.exe /c` must be written `cmd.exe //c`; otherwise it opens a prompt and never ends.
 - Stop only processes you started, and check their parents first.
 
 **Writing tools**

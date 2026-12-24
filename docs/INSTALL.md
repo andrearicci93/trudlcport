@@ -1,122 +1,136 @@
-# Install the DLC on your PC (players)
+# Install guide
 
-This turns your **Steam PC copy of Tomb Raider: Underworld** into the build the author plays (latest build **B289**, test pre-release), using **your own** Xbox 360 DLC files.
-
-The installer works only from files you own and checks every one of them:
-
-- it decompresses the DLC files and converts their Xbox textures on your PC;
-- it applies binary patches, then recompresses the files;
-- it checks every source, every intermediate result and every written file against `manifest.json`.
-
-If it says "Installed" and "Final check ... OK", your files match the author's.
-
-Time: about 15 minutes, plus 5-20 minutes per credits movie. Disk: about 4 GB free: the new `mods\` (2 GB), the backup of your previous one and the unzipped kit (0.9 GB). The credits need about 1.5 GB of temporary space. The `--check` run takes several minutes, because it converts the textures too.
-
----
+The installer builds both Xbox 360 DLCs of *Tomb Raider: Underworld* for the PC game, on your PC and from your own files.
+It checks every file before it changes anything, keeps your old files and can undo the install.
 
 ## 1. What you need
 
-| # | What | Where it comes from | Check |
-|---|---|---|---|
-| 1 | **Tomb Raider: Underworld, Steam, PC** (exe v1.1), or the **GOG** version | Steam / GOG | `tru.exe` MD5 `b36da327a320eab8b5c8464b27685840` (Steam) or `76b4da2fd9178299065bb83412f324ef` (GOG) |
-| 2 | [**Steamless**](https://github.com/atom0s/Steamless/releases) (tested: the March 2024 release, v3.1.0.x, default options) | GitHub | Steam only: run it once on your `tru.exe`. It writes `tru.exe.unpacked.exe` (MD5 `2d3d469ffad728a7e03efe0c33f2c274`; with "Realign sections" / `--realign`: `56d1ce2dffa62f16354063da2df44d5a`). The installer in this repository takes both, the `install_dlc.py` of the B289 release only the second. GOG: not needed |
-| 3 | **Beneath the Ashes**: `pack10.000` (+ `credits_DLC1.wmv`) | your Xbox 360 content folder `Content/<profile>/534307EC/00000002/9CA70CF0EDA43654D158C2E37470D301DFA850E753/` | checked by the installer |
-| 4 | **Lara's Shadow**: `pack11.000` (+ `credits_DLC2.wmv`) | same, folder `600A12643FCDAC84003E6E0DBD0A1A8F7DAE9DD153/` | required, also for the patched `tru.exe` (it takes a few values from it). `--dlc1-only` (untested) without it works only with a kit that carries an exe patch, or with `--no-exe` |
-| 4b | *Optional*: `pack1.000` / `pack2.000` (same content folder, `E5AFB2B959A72C52120D73678AED11BD8752686753/`, `9FDDD06617D1016DE468ACF53AC663E8BA2AD41853/`) | your Xbox 360 files | not needed. Without them the installer uses the port's own version of a small part: text 5211 stays as in pack11 (no DLC script shows it) |
-| 4c | The Xbox **title update** archive `TitleUpdate.000`: in the `--dlc` folder, or named with `--xbox-tu` | your Xbox 360 files | without a kit (the installer uses the build plan of this repository): **required**, parts of `generalbank.drm` (loading screen, hint box, HUD) and of `globalsoundinfo.drm` are made from it. The installer says so before it builds anything. With the B289 kit the installer also works without it: the DLC 1 adrenaline-bridge rumble then uses the base game's bridge-collapse rumble |
-| 5 | **ModLoader** (`ModLoader.asi` + its `binkw32.dll` proxy) | <https://github.com/TombRaiderModding/ModLoader/releases> | makes the game read the `mods` folder |
-| 6 | **Python 3.9+** with `bsdiff4` and `numpy` | <https://www.python.org/>, then `python -m pip install bsdiff4 numpy` | `python --version` |
-| 7 | **ffmpeg** (with the XMA decoder; the gyan.dev and BtbN builds have it) and, for the credits (Windows only), **RAD Video Tools** | <https://www.gyan.dev/ffmpeg/builds/>, <https://www.radgametools.com/bnkdown.htm> | converter kits: the DLC audio is decoded from your Xbox files and encoded on your PC (`--ffmpeg` if it is not on PATH); the credits are needed to finish each DLC (see step 4) |
-| 8 | The **kit**: `trudlcport-kit-B289.zip`, `install_dlc.py`, `tex_convert.py`, `credits_convert.py` | this repository's **Releases** page | the kit's MD5 is in the release notes |
+**The games**
 
-Other versions of the game (retail DVD, other exe) are **not supported**. The installer refuses them instead of producing a broken build.
+| What | Details |
+|---|---|
+| **Tomb Raider: Underworld for PC**, Steam (exe v1.1) or GOG | `tru.exe` with MD5 `b36da327a320eab8b5c8464b27685840` (Steam) or `76b4da2fd9178299065bb83412f324ef` (GOG). The retail DVD version and changed exes are not supported |
+| **Beneath the Ashes** (Xbox 360) | `pack10.000`, `credits_DLC1.wmv` |
+| **Lara's Shadow** (Xbox 360) | `pack11.000`, `credits_DLC2.wmv`. Needed even if you only want to play Beneath the Ashes |
+| **Title update** (Xbox 360) | `TitleUpdate.000` |
 
-**GOG:** the installer takes the GOG `tru.exe` as it is. It differs from the Steamless output only in the DOS-stub area (`0x40..0xFF`) and in 16 padding bytes at the end of `.text`; the installer zeroes both, checks that the result is the Steamless exe (MD5 above), then makes the patched exe from it like on Steam. GOG builds differ here: a newer GOG build ships the Ultimate ASI Loader as `binkw32.dll` (`5afebc08…`, then add only `ModLoader.asi`), an older one (offline installer 1.1, 2021) has the original RAD Bink `binkw32.dll` (~350 KB, `2f912c88…`): then install ModLoader's `binkw32.dll` proxy as on Steam (the installer warns about it). Tested on GOG by a contributor (offline installer 1.1): install, `--verify` and `--restore` OK, DLC 1 played.
+Put the Xbox files anywhere below one folder; the installer searches it. In a Xenia content folder the DLCs are here:
 
-**Saves:** the DLC writes its progress into the game's single `Autosave.TRUSave`. Back up the save folder before you play the DLC.
+    Content/<profile>/534307EC/00000002/9CA70CF0EDA43654D158C2E37470D301DFA850E753/   Beneath the Ashes
+    Content/<profile>/534307EC/00000002/600A12643FCDAC84003E6E0DBD0A1A8F7DAE9DD153/   Lara's Shadow
 
-## 2. Install ModLoader and unpack the exe
+You do not need the Xbox 360 disc of the game.
 
-1. Copy the ModLoader files (`ModLoader.asi` and the `binkw32.dll` proxy) into the game folder, usually `C:\Program Files (x86)\Steam\steamapps\common\Tomb Raider Underworld`.
-2. Steam only: run Steamless on `tru.exe` in that folder, with its default options (B289 release: with "Realign sections"). Keep the `tru.exe.unpacked.exe` it writes. The installer makes the patched exe on your PC from it and leaves your Steam `tru.exe` as a backup ([how](INSTALLER.md#where-truexe-comes-from)). GOG: nothing to do.
+**The tools**
 
-## 3. Run the installer
+| What | Details |
+|---|---|
+| [ModLoader](https://github.com/TombRaiderModding/ModLoader/releases) | lets the game read the `mods` folder |
+| [Steamless](https://github.com/atom0s/Steamless/releases) | Steam version only |
+| [ffmpeg](https://ffmpeg.org/download.html) with the XMA decoder | Windows: `winget install Gyan.FFmpeg` |
+| [RAD Video Tools](https://www.radgametools.com/bnkdown.htm) | for the end credits, Windows only |
 
-1. Put `install_dlc.py`, `tex_convert.py`, `credits_convert.py` and the unzipped `kit` folder in one folder.
-2. Close the game. Open PowerShell in that folder.
-3. Do a dry run first. It only reads:
-   ```
-   python install_dlc.py --game "C:\Program Files (x86)\Steam\steamapps\common\Tomb Raider Underworld" --dlc "D:\xbox\Content" --kit .\kit --check
-   ```
-   `--dlc` can be any folder with `pack10.000`, `pack11.000` and the `.wmv` files somewhere below it.
-4. If it prints **All inputs OK**, run the same command without `--check`. To build the credits movies in the same run, add:
-   ```
-   --credits --rad "C:\Tools\RADVideo\radvideo64.exe" --ffmpeg "C:\Tools\ffmpeg\bin\ffmpeg.exe"
-   ```
-   If the credits fail (RAD sometimes needs a second try), run the same command again with `--credits`. When this build is already installed and intact, only the credits are built and nothing else is touched (`--reinstall` forces a full install).
+Python is not on the list: the installer uses yours or sets up a private one.
 
-What the installer writes (nothing is deleted):
+**Space:** 6 GB free on the drive of the game. The credits need another 1.5 GB while they are made.
 
-| In the game folder | Content | What it keeps |
+## 2. Prepare the game
+
+1. Copy the files of ModLoader (`ModLoader.asi` and `binkw32.dll`) into the game folder. On Steam this is usually
+   `C:\Program Files (x86)\Steam\steamapps\common\Tomb Raider Underworld`.
+2. Steam only: open `tru.exe` in Steamless and unpack it with the default options. Leave the new file
+   `tru.exe.unpacked.exe` in the game folder.
+
+On GOG there is nothing to unpack. If your game folder already has the Ultimate ASI Loader as `binkw32.dll`, copy only
+`ModLoader.asi`; the installer tells you when the wrong `binkw32.dll` is there.
+
+## 3. Install
+
+1. Download **Source code (zip)** of the newest [release](https://github.com/andrearicci93/trudlcport/releases) and unzip it.
+2. Close the game.
+3. Open a command prompt in the unzipped folder and start the installer **with the credits**:
+
+       install.bat --wizard --credits
+
+   Without the credits, a double click on `install.bat` is enough. On Linux and the Steam Deck run `./install.sh`.
+4. Answer the questions: the game folder and the folder with your Xbox files.
+5. The installer offers to download a small native library. Say yes: the result is the same, and the install takes minutes
+   instead of up to half an hour.
+
+It then checks your files, asks once more, installs and checks the result.
+
+### The end credits
+
+**Without its credits movie the game stays on a black screen after the final cutscene of each chapter.** Each movie takes
+5 to 20 minutes. If you installed without them, make them later. Nothing else is touched then:
+
+    install.bat --game "<game folder>" --dlc "<folder with the Xbox files>" --credits
+
+RAD Video Tools runs on Windows only. For Linux and the Steam Deck, make the two movies on a Windows PC and copy
+`credits_DLC1.bik` and `credits_DLC2.bik` into the `movies` folder of the game.
+
+### What changes in the game folder
+
+| New | Content | What is kept |
 |---|---|---|
-| `mods\` | about 480 files: levels, objects, audio, menu and texts of both DLCs | your previous `mods\`, as `mods_backup_<date>` |
-| `tru.exe` | patched exe (title-update code for DLC2, crash guards, large-address-aware) | the previous exe, as `tru.exe.before_trudlcport_<date>` (and `tru.exe.steam_original`) |
-| `movies\credits_DLC1.bik`, `credits_DLC2.bik` | end credits, made on your PC (only with `--credits`) | — |
-| `trudlcport_install.json` | install record: MD5 of every installed file and the backup names | — |
-
-- `--no-exe` keeps your exe. DLC2 will not work properly without the patched one.
-- If files are reported as *content-identical, only packed differently*, that is fine. The installer packs faster than the author did; the decompressed content matches the author's byte for byte.
-
-### Updating from B270
-
-Run the installer again with the new kit. It finds the `tru.exe.unpacked.exe` (or `tru.exe.steam_original`) left by the
-previous install; your current `mods\` is kept as `mods_backup_<date>` and the patched exe as `tru.exe.before_trudlcport_<date>`.
-
-### Updating from B132/B138
-
-Your `tru.exe` is the one patched by the old build, and the Steam exe is in `tru.exe.steam_original`.
-
-1. Run Steamless (default options) on `tru.exe.steam_original`. It writes `tru.exe.steam_original.unpacked.exe`, which the installer finds by itself.
-2. Run the installer as above. Your old `mods\` is kept as `mods_backup_<date>`.
+| `mods\` | both DLCs | an existing `mods\`, as `mods_backup_<date>` |
+| `tru.exe` | made from your own exe | the old one, as `tru.exe.before_trudlcport_<date>` |
+| `movies\credits_DLC1.bik`, `credits_DLC2.bik` | end credits | |
+| `trudlcport_install.json` | a list of every installed file | |
 
 ## 4. Play
 
-Start the game from Steam: main menu → **Downloadable Content** → **Beneath the Ashes** or **Lara's Shadow** → **Play mission**.
+Start the game as usual: main menu → **Downloadable Content** → **Beneath the Ashes** or **Lara's Shadow**.
 
-- Start a **new** DLC game.
-- **Lock the game to 60 fps** ([TROUBLESHOOTING.md](TROUBLESHOOTING.md)).
-- The end credits movie is **required to finish** each DLC. Without it the game stays on a black screen after the final cutscene.
+- Start a **new** game in the chapter.
+- **Keep the game at 60 fps** ([how](TROUBLESHOOTING.md#lock-the-game-to-60-fps)).
+- The game has one autosave for everything. Copy your save folder first if you want to keep your progress in the main game:
+  `Documents\Eidos\Tomb Raider - Underworld`.
 
-## 5. Check, update, uninstall
+## 5. Check, repair, undo
+
+Start the installer again and choose, or use a command:
 
 | Goal | Command |
 |---|---|
-| Check that nothing changed since the install | `python install_dlc.py --game "<game folder>" --verify` |
-| Update to a newer build | run the installer again with the new kit. The current `mods\` is kept as a backup |
-| Uninstall / go back | `python install_dlc.py --game "<game folder>" --restore`. It puts back the previous `mods\` and `tru.exe`, and renames the credits movies with a date suffix |
+| Check the installed files | `install.bat --game "<game folder>" --verify` |
+| Install again | `install.bat --game "<game folder>" --dlc "<Xbox files>" --reinstall` |
+| Undo the install | `install.bat --game "<game folder>" --restore` |
+
+The undo puts back the old `mods\` and `tru.exe` and renames the credits movies. It deletes nothing.
 
 ## 6. If something goes wrong
 
-| Message / symptom | Meaning / fix |
+**In the installer**
+
+| Message | What to do |
 |---|---|
-| `tru.exe: need the Steamless-unpacked v1.1 exe` | run Steamless on the Steam `tru.exe` (the message names the file), or pass `--exe-source <file>` |
-| `tru.exe: tru.exe.unpacked.exe is there, but it is not what Steamless makes ...` | the file is damaged, changed or from another exe: delete it and run Steamless on `tru.exe` again |
-| `tru.exe: your tru.exe is ..., not the GOG original` | the GOG `tru.exe` was changed: let GOG Galaxy repair the game, then start again (no Steamless) |
-| `tru.exe: pack11.000 (Lara's Shadow) not found` | the patched exe needs `pack11.000`, also for DLC 1 alone: put it into the `--dlc` folder, or use `--no-exe` |
-| `tru.exe: this installer does not know the exe of this kit` | the kit is newer than the installer: use the installer that came with the kit |
-| `source ... has a different MD5` | your DLC or game file is a different version or is damaged |
-| `converted source differs from the kit` | your `numpy`/Python converts the textures differently. Please report it with your Python and numpy versions |
-| `pack11.000 ... not found` | point `--dlc` at the folder that contains it. It is needed for DLC 1 alone too: the port's `tru.exe` takes a few values from it |
-| `TitleUpdate.000 (the Xbox 360 title update of the game) not found` | an install without a kit needs it: put the file into the `--dlc` folder, or name it with `--xbox-tu` (row 4c of step 1) |
-| Black screen after a final cutscene | credits movie missing: `--credits` |
-| Game crashes immediately at start, sometimes | known FMOD (audio) start-up failure. Start it again |
-| The DLC entry is missing from the menu | ModLoader is not installed |
-| The DLC no longer loads after moving the game to another Steam library or after "Verify integrity of game files" | Steam put back its own `tru.exe` and `binkw32.dll` (measured for the move; very likely the same for the verify). Run the installer again (`--reinstall`); `mods\` stays |
-| Linux / Steam Deck: after moving the game to another Steam library the DirectX setup appears, the saves are gone and the language is English | Steam started the game with a new, empty Proton prefix (measured; the installer's check finds both prefixes and names them). Click the DirectX setup through (accept the licence, Next, Finish: Steam's own step, the installer cannot do it). Saves and settings are still in the moved prefix (`steamapps/compatdata/8140` next to the game): with the game closed, copy `pfx/drive_c/users/steamuser/Documents/Eidos/Tomb Raider - Underworld` into the new prefix, then set the language again |
-| "A problem has occurred with your display driver" | see [TROUBLESHOOTING.md](TROUBLESHOOTING.md): native test v3, DXVK |
+| `need the Steamless-unpacked v1.1 exe` | run Steamless on the Steam `tru.exe` (step 2) |
+| `tru.exe.unpacked.exe is there, but it is not what Steamless makes` | delete that file and run Steamless again |
+| `your tru.exe is ..., not the GOG original` | repair the game in GOG Galaxy, then start again |
+| `pack11.000 (Lara's Shadow) not found` | put `pack11.000` below the folder with the Xbox files |
+| `TitleUpdate.000 ... not found` | put it below the same folder, or name it with `--xbox-tu <file>` |
+| `source ... has a different MD5` | the file is another version or damaged. On Steam use "Verify integrity of game files" |
+| `converted source differs` | please report it with the log file |
 
-## Using a coding agent
+**In the game**
 
-Open this repository in your agent (Claude Code, Codex, …) and say:
+| What you see | What to do |
+|---|---|
+| The DLC is not in the menu | ModLoader is missing (step 2) |
+| Black screen after a final cutscene | the credits movie is missing (step 3) |
+| Crash right at the start, now and then | the sound system of the game failed to start. Start it again |
+| Boxes, ragdolls or the camera behave strangely | keep the game at 60 fps |
+| "A problem has occurred with your display driver" | use DXVK, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
+| The DLC stopped loading after Steam verified or moved the game | Steam put back its own files: install again |
+| Steam Deck / Linux: saves and language are gone after moving the game | Steam made a new Proton prefix. With the game closed, copy `pfx/drive_c/users/steamuser/Documents/Eidos/Tomb Raider - Underworld` from the old `steamapps/compatdata/8140` into the new one, then set the language again |
 
-> Install the Tomb Raider: Underworld DLC port for me. Follow `docs/INSTALL.md`. My game is in `<folder>` and my Xbox DLC files are somewhere under `<folder>`. Download the latest release kit, run the installer with `--check` first, show me the result, and only then install. Do not delete anything.
+More: [TROUBLESHOOTING.md](TROUBLESHOOTING.md). All options of the installer: [INSTALLER.md](INSTALLER.md).
+
+## With a coding agent
+
+Open this repository in your agent (Claude Code, Codex, ...) and say:
+
+> Install the Tomb Raider: Underworld DLC port for me. Follow `docs/INSTALL.md`. My game is in `<folder>` and my Xbox files
+> are below `<folder>`. Run the installer with `--check` first, show me the result, and only then install. Do not delete
+> anything.

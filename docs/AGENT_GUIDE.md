@@ -3,10 +3,10 @@
 You are helping a user who owns *Tomb Raider: Underworld* (PC, Steam) and the Xbox 360 files of its DLC. Goal: reproduce, verify, or improve the PC port in this repository. Read `README.md`, `docs/STATUS.md` and `docs/PIPELINE.md` first.
 
 ## Task 0 — the user only wants to play
-Follow `docs/INSTALL.md`: get the latest release (`gh release download -R andrearicci93/trudlcport` or the Releases page), unzip the
-kit to `kit/`, `python -m pip install bsdiff4`, run `python install_dlc.py --game <game> --dlc <xbox files> --kit kit --check`, show the
-user the output, then run it without `--check` only after the user agrees. Make sure ModLoader is in the game folder. Never delete
-the user's files: the installer keeps `mods_backup_*` and `tru.exe.steam_original`.
+Follow `docs/INSTALL.md`: get the newest release (Source code zip) or a checkout of `main`, make sure ModLoader and, on Steam,
+`tru.exe.unpacked.exe` are in the game folder, then run `install.bat --game <game> --dlc <xbox files> --check`
+(Linux: `./install.sh`). Show the user the output and run it without `--check` only after the user agrees. Add `--credits` for
+the end credits (Windows, RAD Video Tools). Never delete the user's files: the installer keeps the old `mods` and `tru.exe`.
 
 ## Ground rules
 1. **Never commit game data to git** (DRM/CDRM, bigfiles, exe, converted mods, Xbox files, decompiler output). `.gitignore` already blocks the common extensions; keep it that way. The binary-patch kit is published only as a release asset, by the owner's decision.

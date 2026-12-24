@@ -23,7 +23,7 @@ OUT_NAME = 'credits_DLC1.bik'
 EXPECT = dict(container='asf', vcodec='wmv3', w=1280, h=720, fps=30.0, acodec='wmav2', frames=12271, dur=409.5)
 RAD_VIDEO_ARGS = ['/V100', '/F30', '/D200000', '/O']   # Bink 1, 30 fps, data rate 200000 B/s, overwrite
 RAD_AUDIO_LEVEL = '5'                                   # /L5 ~ 12.5-13 KB/s, as the base credits.bik
-URL_RAD = 'https://www.radgametools.com/bnkdown.htm (RAD Video Tools, encrypted 7z, password: RAD)'
+URL_RAD = 'https://www.radgametools.com/bnkdown.htm (RAD Video Tools)'
 URL_FFMPEG = 'https://www.gyan.dev/ffmpeg/builds/ (Windows) / https://evermeet.cx/ffmpeg/ (macOS) / the ffmpeg package of your distro'
 
 LOG = None

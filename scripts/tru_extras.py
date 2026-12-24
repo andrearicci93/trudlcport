@@ -24,6 +24,9 @@ REPO = os.path.dirname(HERE)
 EXTRAS = os.path.join(REPO, 'extras')
 CACHE = os.path.join(REPO, 'build', 'extras_cache')
 CATALOG = os.path.join(REPO, 'docs', 'data', 'exe_patches.json')
+# The extras of extras/ this release offers to the player (guided mode, --list-extras, setup check, defaults). Empty: the
+# release is the DLC alone. An extra that is not offered can still be installed by name (--extra <id>), for testing.
+OFFERED = ()
 GROUPS = ('parity', 'qol', 'enhancement', 'cheat')         # display order; cheats last, in a group of their own
 
 
@@ -60,6 +63,13 @@ def md5_file(p):
 def load(folder=EXTRAS, cache=CACHE, fetch=False, fetcher=None):
     """every manifest, validated by extras_check (sites_path lists from the cache, downloaded first with fetch=True)"""
     return _ec().load_extras(folder, cache, fetch, fetcher)
+
+
+def offered(extras, folder=None, keep=()):
+    """the extras to show and to install by default: all of a folder given by hand (--extras-manifests), of the repository's
+    own only the ids in OFFERED and in keep (installed or asked for by name)"""
+    if folder and os.path.abspath(folder) != os.path.abspath(EXTRAS): return list(extras)
+    return [e for e in extras if e['id'] in OFFERED or e['id'] in keep]
 
 
 def default_on(e): return str(e.get('default', 'off')).lower() in ('on', 'true', '1', 'yes')
@@ -442,6 +452,10 @@ def selftest():
     with zipfile.ZipFile(zipb, 'w') as z:
         z.writestr('TruRel/TruRel.asi', b'ASI-REL'); z.writestr('TruRel/TruRel.ini', b'[x]\n'); z.writestr('README.txt', b'r')
     zipb = zipb.getvalue()
+    three = [{'id': 'one'}, {'id': 'two'}, {'id': '-'}]
+    if [e['id'] for e in offered(three, None, {'two'})] != [i for i in ('one', 'two') if i in OFFERED + ('two',)] \
+            or offered(three, EXTRAS) != [e for e in three if e['id'] in OFFERED] or offered(three, os.path.join(EXTRAS, 'x')) != three:
+        fails.append('offered: of the repository\'s own extras only OFFERED and the kept ones, all of another folder')
     with tempfile.TemporaryDirectory() as tmp:
         folder, cache, local, g = (os.path.join(tmp, n) for n in ('extras', 'cache', 'local', 'game'))
         ms = [_manifest('lim', default='on', sites=s_b),                                   # default on, local build

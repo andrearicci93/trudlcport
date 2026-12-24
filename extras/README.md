@@ -99,6 +99,10 @@ inline list). Without `--fetch` and without a cached copy the extra fails as `un
 
 ## Installer
 
+**Which extras a release offers** is set by `OFFERED` in `scripts/tru_extras.py`. RC1 is the DLC alone, so it is empty: the
+player sees no extras and none is installed by default. For a test, `--extra <id>` installs one by name. To offer an extra,
+add its id there.
+
 `scripts/install_dlc.py` installs the extras with the core (backend: `scripts/tru_extras.py`; the guided mode
 `--wizard` and the launchers `install.bat` / `install.sh` use the same options, see `docs/INSTALLER.md`).
 
@@ -107,7 +111,7 @@ inline list). Without `--fetch` and without a cached copy the extra fails as `un
     python -I scripts/install_dlc.py --game G --dlc D --kit K [--extra ID ...] [--no-extra ID ...]
     python -I scripts/install_dlc.py --game G --extras-only --extra ID | --no-extra ID          on an installed build
 
-- **Which**: the extras with `"default": "on"` (the 60 fps limiter), plus every `--extra <id>`, minus every
+- **Which**: the offered extras with `"default": "on"`, plus every `--extra <id>`, minus every
   `--no-extra <id>`; `--no-extras` installs none. Cheats need `--allow-cheats` (and are hidden from the list without
   it). Two extras that clash (`tools/extras_check.py`) are refused together. The player sees `title` and
   `description`; the `id` is only for flags and logs.

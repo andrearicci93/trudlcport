@@ -2377,6 +2377,8 @@ def plan_extras(a, exe_bytes, defaults=True):
         why = 'extras not available here (%s)' % e
         return None, [], ([] if a.extra else [why]), ([why] if a.extra else [])
     try:
+        ids = {e['id'] for e in X.offered(ex, a.extras_manifests)}
+        ex = [e if e['id'] in ids else dict(e, default='off') for e in ex]
         chosen = X.choose(ex, a.extra, a.no_extra, a.allow_cheats, defaults)
         ready, notes, bad = X.prepare(chosen, set(a.extra), exe_bytes, a.extras_dir, download=not a.offline, dlc=a.dlc)
     except X.Problem as e:
@@ -2393,6 +2395,8 @@ def list_extras(a):
         p = os.path.join(a.game, 'tru.exe')
         exe = open(p, 'rb').read() if os.path.isfile(p) else None; rec = load_record(a.game)
         print('Gate against %s (md5 %s)' % (p, md5(exe)) if exe else 'No tru.exe in %s: no gate' % a.game)
+    ex = X.offered(ex, a.extras_manifests, set((rec or {}).get('extras', {})) | set(a.extra))
+    if not ex: print('This release has no extras.')
     for ln in X.format_rows(X.rows(ex, rec, exe, a.extras_dir), a.allow_cheats): print(ln)
 
 

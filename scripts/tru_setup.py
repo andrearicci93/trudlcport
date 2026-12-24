@@ -1172,16 +1172,20 @@ def environment(ffmpeg_path: str | None = None, rad_path: str | None = None) -> 
 
 
 def extras_report(record: dict | None, allow_cheats: bool = False, folder: Path = REPO / 'extras') -> dict:
-    """available extras (extras/*/extra.json) with category and default; installed ones from the record"""
+    """available extras (extras/*/extra.json, of the repository's own only those this release offers) with category and
+    default; installed ones from the record"""
+    import tru_extras
     installed = set((record or {}).get('extras') or [])
     rows: list[dict] = []
     for manifest in sorted(folder.glob('*/extra.json')):
         try:
             data = json.loads(manifest.read_text(encoding='utf-8'))
         except (OSError, ValueError):
+            if not tru_extras.offered([dict(id=manifest.parent.name)], str(folder), installed): continue
             rows.append(dict(id=manifest.parent.name, title=manifest.parent.name, category='?', default='?',
                              installed=False, error='manifest unreadable'))
             continue
+        if not tru_extras.offered([dict(id=data.get('id', manifest.parent.name))], str(folder), installed): continue
         default = str(data.get('default', 'off')).lower() in ('on', 'true', '1', 'yes')
         rows.append(dict(id=data.get('id', manifest.parent.name), title=data.get('title', manifest.parent.name),
                          category=data.get('category', '?'), default='on' if default else 'off',
@@ -1470,7 +1474,8 @@ def render(report: dict, tr: Texts) -> list[str]:
     out += _render_running(report, tr)
     out += _render_dlc(report.get('dlc'), tr)
     ext = report['extras']
-    out.append(tr.get('Setup.Extras', len(ext['available']), len(ext['installed'])))
+    if ext['available'] or ext['cheats_hidden']:
+        out.append(tr.get('Setup.Extras', len(ext['available']), len(ext['installed'])))
     for row in ext['available']:
         out.append('  [%s] %s (%s, %s %s)' % ('x' if row['installed'] else ' ', row['title'],
                                             category_text(row['category'], tr), tr.get('Setup.Default'),

@@ -1,8 +1,8 @@
-# Installer: one Python installer, thin launchers (proposal)
+# Installer: one Python installer, thin launchers
 
-Status: **proposal for the discussion with #141**, not the player guide yet (that stays `docs/INSTALL.md` until we
-decide). Every install step lives in Python, so Windows, Linux and the Steam Deck run the same code; the launchers only
-get a Python with the pinned modules and start it.
+How the installer works, for contributors and for players who want every option. The player guide is
+[INSTALL.md](INSTALL.md). Every install step lives in Python, so Windows, Linux and the Steam Deck run the same code; the
+launchers only get a Python with the pinned modules and start it.
 
 ## Layout
 
@@ -273,7 +273,8 @@ as before. Self-test without game data: `python -I tools/release/test_shdr_pools
 2. The game: Steam libraries (`libraryfolders.vdf`; Windows registry and default folder; Linux `~/.local/share/Steam`,
    `~/.steam`, Flatpak, Snap; SD card libraries are in the same file), GOG (Windows registry; Linux Heroic and
    `~/Games`). On Linux the Proton prefix (`steamapps/compatdata/<appid>/pfx`) is shown with the game.
-3. What to do: install, check only, verify, add / remove extras, restore (default: verify when a build is installed).
+3. What to do: install, check only, verify, restore (default: verify when a build is installed); add / remove extras when
+   the release offers some or one is installed.
 4. The Xbox DLC folder (searched below it for `pack10.000`, `pack11.000`, `pack1.000`, `pack2.000`, `credits_DLC*.wmv`)
    and the kit folder.
 5. Checks: ModLoader, the `tru.exe` (Steam original / GOG / Steamless output / port build), free space, ffmpeg with the
@@ -281,8 +282,8 @@ as before. Self-test without game data: `python -I tools/release/test_shdr_pools
    `tru.exe` (`install_dlc.exe_way()`, only planned: no way stops here before any `install_dlc.py` run, unless the
    wizard was started with `--no-exe`). Each problem comes with how to fix it on this OS (`tru_find.hint()`); nothing
    is downloaded or installed for the player, except the native library after a yes (next section).
-6. Extras: title, description, category, authors, release state; the default ones ticked (60 fps limiter), cheats
-   hidden unless `--allow-cheats`.
+6. Extras, only when the release offers some (`OFFERED` in `scripts/tru_extras.py`; RC1: none): title, description,
+   category, authors, release state; the default ones ticked, cheats hidden unless `--allow-cheats`.
 7. `install_dlc.py --check`, a last question, the install, `install_dlc.py --verify`; how to undo. When the kit's
    build is installed already, the wizard verifies it first: intact -> it asks whether to install it again (default
    no: "nothing to do"); a changed file -> it installs again.

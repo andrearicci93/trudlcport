@@ -75,6 +75,8 @@ slightly darker (compressed shadows, near-linear highlights).
 
 ## Build / install
 
+- Release asset `TruXboxGamma-0.2.1.zip` (tag `v0.2.1`, name and SHA-256 in `extra.json`) contains
+  `TruXboxGamma.asi` and `TruXboxGamma.ini` at the zip root.
 - `src\build.bat` (MSVC 2022 Build Tools, x86 target, `/W4 /WX /std:c++17`) builds `src\TruXboxGamma.asi`.
 - Copy `TruXboxGamma.asi` and `TruXboxGamma.ini` next to `tru.exe`; the ASI loader next to ModLoader loads it.
 - Uninstall: delete both files. No registry value, exe or data file is changed.
@@ -88,11 +90,16 @@ slightly darker (compressed shadows, near-linear highlights).
 - `src\build.bat`: builds clean with `/W4 /WX` (32-bit PE).
 - These checks cover the v0.2 source (no-hotkey default, `options` in `extra.json`, foreground re-apply,
   `SetGammaRamp` override); the v0.2 in-game results are below.
-- v0.2.1: `extras_check.py <exe>` `xboxgamma` OK and `--selftest` PASS, `build.bat` clean (`/W4 /WX`), ASI md5
-  `42fa49672deaafe86f8db07961983aa8`. The 5-byte `Direct3DCreate9` export detour of v0.2 is removed: it crashed
-  with dxwrapper as `d3d9.dll` (copied bytes not whole instructions) and with the system `d3d9.dll` plus Steam
-  overlay on the owner's PC (crash inside the trampoline). The plugin now replaces the exe's `GetProcAddress`
-  import slot (`0x83e08c`) instead and never writes to the export.
+- v0.2.1: `extras_check.py <exe>` `xboxgamma` OK and `--selftest` PASS, `build.bat` clean (`/W4 /WX`). The
+  2026-12-18 test build was ASI md5 `42fa49672deaafe86f8db07961983aa8`. Release asset `TruXboxGamma-0.2.1.zip`
+  (75,208 B, SHA-256 `3f513612f18f5bb0535f0d363fa6c668ca4204c98d72c10f61bf4f6c47b157a7`) holds a fresh build of
+  the pinned source: `TruXboxGamma.asi` 128,000 B, md5 `48be58254c14b9a227e03badc9ab1fef`, SHA-256
+  `b96e8d628939cd1eee9a92eeac2d5c8c8ecf89488bee96284c7c76229371e22d`; `TruXboxGamma.ini` 883 B, SHA-256
+  `398337c6a84e9f97abba17414a1c0428f08d85123e89528201f1eeb75fd60cca`. Two rebuilds differ only in the PE
+  timestamps. The 5-byte `Direct3DCreate9` export detour of v0.2 is removed: it crashed with dxwrapper as
+  `d3d9.dll` (copied bytes not whole instructions) and with the system `d3d9.dll` plus Steam overlay on the owner's
+  PC (crash inside the trampoline). The plugin now replaces the exe's `GetProcAddress` import slot (`0x83e08c`)
+  instead and never writes to the export.
 
 ### In game (v0.2.1, Steam 1.1, stage-52 core exe `c2b13f5f`, 2026-12-18, joeyxo-rgb)
 

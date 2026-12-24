@@ -28,10 +28,14 @@
  "license": "MIT",
  "source": {
   "repo": "https://github.com/joeyxo-rgb/trudlcport",
-  "commit": "5a57c0ff8fec013caf0c98c0168e9e8100c7cfb6",
+  "commit": "dc4af77f6fb3efba9617200fdbae9f8841045611",
+  "tag": "v0.2.1",
   "path": "extras/xboxgamma/src",
-  "asset": null,
-  "note": "author's repository (branch extras-xboxgamma); the same source is under extras/xboxgamma/src in this PR. Trace evidence: issue #154 comment 7766384993"
+  "asset": {
+   "name": "TruXboxGamma-0.2.1.zip",
+   "sha256": "3f513612f18f5bb0535f0d363fa6c668ca4204c98d72c10f61bf4f6c47b157a7"
+  },
+  "note": "author's repository (branch extras-xboxgamma); source at the pinned commit, release asset holds TruXboxGamma.asi and TruXboxGamma.ini. Trace evidence: issue #154 comment 7766384993"
  },
  "exe": "stage-52 core exe c2b13f5f (Steam 1.1); guard strings not checked on the stock Steamless 56d1ce2d or GOG exe",
  "tested": [
@@ -45,7 +49,7 @@
    "build": "steam",
    "core": "exe chain stage 52 (c2b13f5f)",
    "level": "offline",
-   "note": "v0.2: tools/extras_check.py: xboxgamma OK (2 guard sites match, no core-patch overlap); tools/extras_check.py --selftest PASS; src/build.bat MSVC x86 /W4 /WX /std:c++17 clean (incl. foreground re-apply, per-CreateDevice vtable hooks and SetGammaRamp override). v0.2.1: the same checks pass; the Direct3DCreate9 export detour is removed and the exe's GetProcAddress IAT slot 0x83e08c is replaced in memory instead; ASI md5 42fa49672deaafe86f8db07961983aa8"
+   "note": "v0.2: tools/extras_check.py: xboxgamma OK (2 guard sites match, no core-patch overlap); tools/extras_check.py --selftest PASS; src/build.bat MSVC x86 /W4 /WX /std:c++17 clean (incl. foreground re-apply, per-CreateDevice vtable hooks and SetGammaRamp override). v0.2.1: the same checks pass; the Direct3DCreate9 export detour is removed and the exe's GetProcAddress IAT slot 0x83e08c is replaced in memory instead; 2026-12-18 test build ASI md5 42fa49672deaafe86f8db07961983aa8. Release asset TruXboxGamma-0.2.1.zip (75,208 B SHA-256 3f513612f18f5bb0535f0d363fa6c668ca4204c98d72c10f61bf4f6c47b157a7) holds a fresh build of the pinned source: TruXboxGamma.asi 128,000 B md5 48be58254c14b9a227e03badc9ab1fef SHA-256 b96e8d628939cd1eee9a92eeac2d5c8c8ecf89488bee96284c7c76229371e22d, TruXboxGamma.ini 883 B SHA-256 398337c6a84e9f97abba17414a1c0428f08d85123e89528201f1eeb75fd60cca; extras_check.py on the release manifest OK"
   }
  ],
  "files": [

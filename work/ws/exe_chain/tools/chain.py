@@ -58,4 +58,6 @@ CHAIN = [
  ('threadcap', '6751d4f8532d387b5da06d10d5912eea', 'ws/stage_threadcap/51_threadcap.exe', 'work/ws/stage_threadcap/patch_threadcap.py', []),
  ('veincam',  'c2b13f5faef10b10eae89ae202085c47', 'ws/stage_veincam/52_veincam.exe', 'work/ws/stage_veincam/patch_veincam.py', []),
  ('heap512',  '7f81a6290b3a95c52a8390261ccac922', 'ws/stage_heap512/53_heap512.exe', 'work/ws/stage_heap512/patch_heap512.py', []),
+ ('animcap',  '6d3a3a2a4997ba9f9a5d59c005d6ca5e', 'ws/stage_animcap/54_animcap.exe', 'work/ws/stage_animcap/patch_animcap.py', []),
+ ('releasewalk', 'd65cfb6295763611d09e2ce53b6b0797', 'ws/stage_releasewalk/55_releasewalk.exe', 'work/ws/stage_releasewalk/patch_releasewalk.py', []),
 ]

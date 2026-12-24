@@ -913,7 +913,7 @@ def test_installer_parts(tmp: Path, c: Checks, target: T.Target) -> None:
     """install_on_device with a stand-in install.sh (copies the kit into the game folder): the installer files and a named
     kit reach the device, install.sh gets --game / --dlc / --kit, its output is in the log, the setup check after it; without
     a kit, or with the build plan, none is sent;
-    copy_folder only=; json_at; installer_files leaves Windows binaries out"""
+    copy_folder only=; json_at; installer_files leaves Windows binaries and scripts out"""
     tree = tmp / 'tree'
     for rel in T.DEVICE_BUNDLE:
         if (HERE.parent / rel).is_file():
@@ -921,9 +921,10 @@ def test_installer_parts(tmp: Path, c: Checks, target: T.Target) -> None:
     write_files(tree, {'install.sh': b'while [ $# -gt 0 ]; do case "$1" in --game) G="$2"; shift;; --kit) K="$2"; '
                                      b'shift;; esac; shift; done\necho "stand-in install into $G"\n'
                                      b'if [ -n "$K" ]; then cp -R "$K"/. "$G"/; fi\necho "stand-in install done"\n',
-                       'LICENSE': b'x', 'tools/big.dll': b'MZ', 'tools/keep.py': b'# x', 'extras/a/extra.json': b'{}'})
+                       'LICENSE': b'x', 'tools/big.dll': b'MZ', 'tools/pc.ps1': b'# x', 'tools/keep.py': b'# x', 'extras/a/extra.json': b'{}'})
     files = T.installer_files(tree)
     c.ok('install.sh' in files and 'tools/keep.py' in files and 'tools/big.dll' not in files and
+         'tools/pc.ps1' not in files and
          'scripts/tru_setup.py' in files, 'installer files: no Windows binaries (%d files)' % len(files))
     sent = {rel.split('/')[-1] for rel in T.installer_files()}
     needed = {'audio_fill.py', 'lang_variants_build.py', 'trufast.py', 'run_cache.py', 'typed_swap.py', 'mus_convert.py', 'shaderlib.py',

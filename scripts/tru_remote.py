@@ -652,7 +652,8 @@ WATCH_S = 30                                   # a line in the log after this lo
 # what the device needs to build the DLC itself (install.sh there): the installer folders, no Windows binaries.
 # work/ws/shader4 and work/ws/xenos: the shader translator (install_dlc.shader_tools), needed for the kits' 'shd' / 'shdr'
 INSTALLER_PARTS = ('install.sh', 'LICENSE', 'scripts', 'tools', 'extras', 'docs/data', 'work/ws/shader4', 'work/ws/xenos')
-INSTALLER_SKIP = ('.dll', '.exe', '.pyc', '.log', '.pdb', '.lib', '.obj')
+INSTALLER_SKIP = ('.dll', '.exe', '.pyc', '.log', '.pdb', '.lib', '.obj', '.ps1', '.cmd', '.bat')   # Windows only; a virus scanner may
+                                                # hold a script back while it is read, and the whole copy breaks off
 INSTALLER_MAX_MB = 50                          # a bigger single file in those folders is a local leftover, not sent
 
 

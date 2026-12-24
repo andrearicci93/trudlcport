@@ -642,7 +642,8 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   sound sizes, PC copies in their place, numbers a rule gives: ENGINE 2.4). The patch only corrects single values.
 * Three optional tables for what the rules do not know, each made from a finished build by a script and without a value of
   the game: `section_orders.json` (kind of byte order per run of words), `section_numbers.json` (Xbox number -> PC number as
-  runs), `section_fixes.json` (words the port changed, by place and kind). They belong to one build, so none is in the
+  runs), `section_fixes.json` (words the port changed, by place and kind;
+  a word that stands elsewhere in the Xbox section only as that place). They belong to one build, so none is in the
   repository yet; `tools/release/section_<name>_build.py` makes them. Without them the rules work alone.
 * Measured on the build of the fork (494 files), correction bytes in the patches: 1 374 630 (kit before) -> 1 126 430
   (`musconv`, `fieldtyp`) -> 271 640 with the orders table and `layout` -> 11 891 with all three tables. Same 574 files.

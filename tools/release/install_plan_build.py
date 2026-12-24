@@ -5,7 +5,8 @@ Everything the manifest of the kit says is taken over (places, md5, numbers, rec
 patches are not: every file is made once as the installer makes it, and what a patch still corrects is written down word by word as one of
   taken   the word stands in a file of the player, so only its place goes into the plan: at the same place of the PC game's section with
           that number, at the same place of the Xbox section in another byte order, or (a word that is no small number) anywhere in the
-          Xbox or PC sections with that number or, with its neighbours, in the file or in the title update's file of that name
+          Xbox or PC sections with that number or, with its neighbours, in the file or in the title update's file of that name, or at the
+          same place of a PC section with another number that is nearly the same (a material the port made from one of the PC game)
   own     what is left: numbers, sizes, places and values the port worked out itself. Pointer tables and the section table are always
           own: they say where things are, not what they are
 Then the plan is applied and must give the md5 of the finished file. What looks like a decimal number or a text among the own words is
@@ -38,6 +39,8 @@ TYPES = {0: 'general', 2: 'animation', 5: 'texture', 6: 'Wave', 7: 'data table',
          12: 'mesh', 13: 'collision mesh'}
 UNNUMBERED = (0, 13)                          # sections whose number is always 0: another one at the same place says nothing
 SMALL = 1 << 16                               # a word below this is not looked for elsewhere
+TWINS = (7, 8, 10)                            # data table, script, material: sections that may be made from a PC section with another number
+TWIN = 0.75                                   # part of the words such a section has in common with it
 RUN = 3                                       # words in a row that must agree when they are looked for in a whole file
 UPDATE = 'TitleUpdate.000'
 DROPPED = ('patch', 'shdr_stats', 'loc_exact', *P.PACKED)
@@ -106,6 +109,17 @@ class Sources:
             out[place[6]] = self.kept[place[6]], place
         return list(out.values())
 
+    def twins(self, part, data):
+        """[(bytes, place)] of the PC sections with the type and size of a finished part and most of its words, the nearest first"""
+        if part.table or part.typ not in TWINS or len(data) % 4: return []
+        words = np.frombuffer(data, '<u4'); found = {}
+        for place in self.index.size('d', part.typ, len(data)):
+            if place[6] in found: continue
+            raw = I.LazyCdrm(self.arcs[place[0]].read_hash(*place[1:3], lazy=True)); there = raw[slice(*I.drm_part_spans(raw)[1][place[4]][1])]
+            found[place[6]] = int((np.frombuffer(there, '<u4') == words).sum()), there, place
+        near = sorted((q for q in found.values() if q[0] >= TWIN * len(words)), key=lambda q: (-q[0], q[2]))
+        return [(there, place) for _, there, place in near]
+
     def pc_source(self, data, place):
         """(source, where it begins) of a PC section: in old already, else it is read for the corrections"""
         at = self.bytes['old'].find(data)
@@ -163,6 +177,10 @@ def takes(part, data, wrong, src):
     for o in left():                                       # with its neighbours in a whole file
         found = src.run(data, o) if u32(data, o) >= SMALL else None
         if found: out[o] = found
+    big = [o for o in left() if u32(data, o) >= SMALL]
+    for there, place in src.twins(part, data) if big else ():      # at this place of a PC section that is nearly the same
+        hits = [o for o in big if o not in out and word(there, o) == word(data, o)]
+        if hits: source, at = src.pc_source(there, place); out.update({o: (source, at + o, 0) for o in hits})
     return out
 
 

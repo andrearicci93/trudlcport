@@ -76,6 +76,8 @@ def reading(tmp):
           'pcsec' not in two, 'every part comes back to its file')
     check(one['fieldtyp'] == dict(orders='1' * 32) and one['layout'] == dict(take=[[1, -1]], numbers='2' * 32), 'the tables are named for the files made with them')
     check(bytes_of(a) == bytes_of(b), 'the same plan has the same bytes')
+    data = os.path.join(tmp, 'data'); put(os.path.join(data, 'section_orders.json'), b'{}')
+    check(P.missing_tables(m, data) == ['section_numbers.json'], 'a table the plan needs and that was not committed with it is named')
     text = bytes_of(a)[P.FIXES].decode(); check(text.count('\n  [') == 2, 'one line per corrected section')
     put(os.path.join(a, P.FIXES), text.replace('\n', '\r\n').encode()); check(P.load(a) == m, 'other line ends (git on Windows) are no damage')
     for name, change in ((P.FIXES, lambda b: b.replace(b'[0,5]', b'[0,6]')), (P.PACKED['pcsec'], lambda b: b[:-9]), (P.FILES, lambda b: b[:40])):

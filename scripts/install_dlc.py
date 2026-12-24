@@ -1474,7 +1474,10 @@ def recipe_head(folder):
 
 def read_plan(folder):
     """the build plan as a manifest; a clear stop (exit 1) when it is not complete"""
-    try: return repo_tool('install_plan').load(folder)
+    try:
+        P = repo_tool('install_plan'); plan = P.load(folder); missing = P.missing_tables(plan)
+        if missing: raise ValueError(P.MISSING % ('docs/data/%s missing' % ', docs/data/'.join(missing)))
+        return plan
     except (ValueError, KeyError, RuntimeError) as e: sys.exit('%s; nothing was built, the game folder was not changed.' % e)
 
 

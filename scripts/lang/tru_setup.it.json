@@ -460,6 +460,8 @@
   "Setup.CheatsHidden": "{0} extra di tipo trucco nascosti (--allow-cheats li mostra)",
   "Setup.CloseAsk": "Il gioco è in esecuzione dalla cartella del gioco. Chiuderlo ora (come farebbe la sua finestra)?",
   "Setup.Default": "predefinito",
+  "Setup.Default.on": "attivo",
+  "Setup.Default.off": "spento",
   "Setup.Dlc": "DLC Xbox 360: {0} ({1})",
   "Setup.DlcLayout.folder": "cartella semplice",
   "Setup.DlcLayout.xenia": "struttura Xenia 534307EC/00000002",

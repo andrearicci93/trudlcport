@@ -1,0 +1,79 @@
+{
+ "id": "xboxgamma",
+ "name": "TruXboxGamma",
+ "title": "Xbox 360 colour profile",
+ "description": "Applies the Xbox 360 gamma ramp captured from a gameplay GPU trace: slightly darker image, deeper shadows. Off by default; set the Enabled option in the installer or Enabled=1 in TruXboxGamma.ini. No hotkey by default.",
+ "options": [
+  {
+   "id": "enabled",
+   "title": "Xbox 360 colour",
+   "type": "bool",
+   "default": false,
+   "ini": {
+    "file": "TruXboxGamma.ini",
+    "section": "Gamma",
+    "key": "Enabled"
+   }
+  }
+ ],
+ "version": "0.2.1",
+ "category": "parity",
+ "authors": [
+  {
+   "name": "joeyxo-rgb",
+   "github": "joeyxo-rgb",
+   "role": "plugin, Xenia trace capture and in-game test"
+  }
+ ],
+ "license": "MIT",
+ "source": {
+  "repo": "https://github.com/joeyxo-rgb/trudlcport",
+  "commit": "dc4af77f6fb3efba9617200fdbae9f8841045611",
+  "tag": "v0.2.1",
+  "path": "extras/xboxgamma/src",
+  "asset": {
+   "name": "TruXboxGamma-0.2.1.zip",
+   "sha256": "3f513612f18f5bb0535f0d363fa6c668ca4204c98d72c10f61bf4f6c47b157a7"
+  },
+  "note": "author's repository (branch extras-xboxgamma); source at the pinned commit, release asset holds TruXboxGamma.asi and TruXboxGamma.ini. Trace evidence: issue #154 comment 7766384993"
+ },
+ "exe": "stage-52 core exe c2b13f5f (Steam 1.1); guard strings not checked on the stock Steamless 56d1ce2d or GOG exe",
+ "tested": [
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f)",
+   "level": "in game",
+   "note": "0.1 by joeyxo-rgb (in game, Steam 1.1 stage-52, 2026-12-16): Enabled=0 start; Insert toggles the ramp (D3D9 GetGammaRamp read-back captured ramp / identity); Insert in another application ignored; focus restore (new CreateDevice) applies the captured ramp; Enabled=1 start and ToggleKey=0x91 remap also verified. Visual (same ramp, earlier Scroll Lock build): the captured ramp is slightly darker than the linear PC one. 0.2 by joeyxo-rgb (in game, 2026-12-17, final code): Enabled=1, ToggleKey=0 default -> init log Enabled=1 ToggleKey=off (no hotkey), Insert did nothing; dark Xbox gamma from the start and after 3 Win-key out/back cycles; log after every CreateDevice: HookDevice, hooks re-installed on Reset/SetGammaRamp, ApplyRamp(on) read-back 0,12428,29661,47534,65535, then twice SetGammaRamp overridden (external flags=0x0 -> captured ramp). Without the SetGammaRamp override the game's own ramp after each CreateDevice (0,15563,32001,48787,65535) left the PC image until toggled. Optional ToggleKey=0x2D -> Insert toggled disabled (identity 0,16448,32896,49344,65535) / enabled (captured ramp) repeatedly (checked before the override was added). 0.2.1 by joeyxo-rgb (in game, Steam 1.1 stage-52, 2026-12-18, system d3d9.dll): Enabled=1, ToggleKey=0 -> init log 0.2.1, Exe guard ok, Hooked GetProcAddress IAT slot 0083E08C orig=76ECF7F0, GetProcAddress(\"Direct3DCreate9\") -> hook real=742C4B20, Direct3DCreate9 called sdk=0x20 / returned 0130BCE0, Hooked IDirect3D9::CreateDevice; CreateDevice hr=0, HookDevice, Reset/SetGammaRamp hooked, ApplyRamp(on) read-back 0,12428,29661,47534,65535, twice SetGammaRamp overridden; dark Xbox gamma visible at the menu from startup. v0.2's 5-byte export detour was replaced because it crashed on the owner's PC (dxwrapper as d3d9.dll: copied bytes not whole instructions; system d3d9.dll + Steam overlay: crash inside the trampoline)."
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 52 (c2b13f5f)",
+   "level": "offline",
+   "note": "v0.2: tools/extras_check.py: xboxgamma OK (2 guard sites match, no core-patch overlap); tools/extras_check.py --selftest PASS; src/build.bat MSVC x86 /W4 /WX /std:c++17 clean (incl. foreground re-apply, per-CreateDevice vtable hooks and SetGammaRamp override). v0.2.1: the same checks pass; the Direct3DCreate9 export detour is removed and the exe's GetProcAddress IAT slot 0x83e08c is replaced in memory instead; 2026-12-18 test build ASI md5 42fa49672deaafe86f8db07961983aa8. Release asset TruXboxGamma-0.2.1.zip (75,208 B SHA-256 3f513612f18f5bb0535f0d363fa6c668ca4204c98d72c10f61bf4f6c47b157a7) holds a fresh build of the pinned source: TruXboxGamma.asi 128,000 B md5 48be58254c14b9a227e03badc9ab1fef SHA-256 b96e8d628939cd1eee9a92eeac2d5c8c8ecf89488bee96284c7c76229371e22d, TruXboxGamma.ini 883 B SHA-256 398337c6a84e9f97abba17414a1c0428f08d85123e89528201f1eeb75fd60cca; extras_check.py on the release manifest OK"
+  }
+ ],
+ "files": [
+  "TruXboxGamma.asi",
+  "TruXboxGamma.ini"
+ ],
+ "registry": [],
+ "profile": "TruXboxGamma.ini [Gamma]: Enabled=0 (off by default; 1 = captured ramp from device creation), ToggleKey=0 (no hotkey by default; optional comparison key 1..0xFE, e.g. 0x2D = Insert or 0x91 = Scroll Lock). No exe byte is written: the plugin replaces the exe's in-memory GetProcAddress IAT slot 0x83e08c (so GetProcAddress(\"Direct3DCreate9\") returns its hook) and D3D9 object vtable slots; no byte of tru.exe code or d3d9.dll is modified, after comparing the two guard strings listed in sites",
+ "sites": [
+  {
+   "va": "0x84b600",
+   "len": 16,
+   "orig": "44697265637433444372656174653900",
+   "writes": false,
+   "when": "always",
+   "what": "\"Direct3DCreate9\" name string in .rdata; the exe resolves this d3d9.dll export by name (call 0x5239e1) through its GetProcAddress import slot 0x83e08c, which the plugin replaces - guard: plugin refuses to hook when it differs"
+  },
+  {
+   "va": "0x84b610",
+   "len": 9,
+   "orig": "643364392e646c6c00",
+   "writes": false,
+   "when": "always",
+   "what": "\"d3d9.dll\" library name string in .rdata; the exe loads the DLL lazily (call 0x5239d0) - guard: plugin refuses to hook when it differs"
+  }
+ ]
+}

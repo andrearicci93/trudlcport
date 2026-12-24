@@ -11,7 +11,7 @@
   "ExtraCategory.parity": "as on Xbox",
   "ExtraCategory.qol": "comfort",
   "GameNone": "no Steam or GOG install found - choose the folder",
-  "Platform.Action.credits": "End credits: build them on Windows (install_dlc.py --credits, RAD Video Tools) or copy Movies/credits_DLC1.bik and credits_DLC2.bik from a Windows PC (tru_platform.py build export / build import). Without them the screen could stay black after the finale (not checked).",
+  "Platform.Action.credits": "End credits: run the installer again, it makes only the missing movies (credits_DLC1.bik, credits_DLC2.bik). Without them the screen could stay black after the finale.",
   "Platform.Action.modloader": "ModLoader: put ModLoader.asi and its binkw32.dll proxy into the game folder (docs/INSTALL.md), or the DLC does not appear in the game.",
   "Platform.Action.prefix": "The Proton prefix {0} is incomplete (no pad, saving fails). Vendor way first, with TRU closed: Proton's own verb {1} (not tested live; it removes only the files Proton tracks). If that does not help: rename the folder {0} (do not delete it), start TRU through Steam - Proton builds a new prefix - and set language and gamepad again (settings import). This tool changes nothing here.",
   "Platform.Action.start": "Start TRU once through Steam, let the settings window and the DirectX step run, play until the first autosave and quit. Then check again: nothing is built or copied before that.",

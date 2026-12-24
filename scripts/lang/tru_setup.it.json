@@ -12,7 +12,7 @@
   "ExtraCategory.parity": "come Xbox",
   "ExtraCategory.qol": "comodità",
   "GameNone": "nessuna installazione Steam o GOG trovata - scegli la cartella",
-  "Platform.Action.credits": "Titoli di coda: creali su Windows (install_dlc.py --credits, RAD Video Tools) oppure copia Movies/credits_DLC1.bik e credits_DLC2.bik da un PC Windows (tru_platform.py build export / build import). Senza di essi lo schermo potrebbe restare nero dopo il finale (non verificato).",
+  "Platform.Action.credits": "Titoli di coda: avvia di nuovo l'installer, crea solo i filmati mancanti (credits_DLC1.bik, credits_DLC2.bik). Senza di essi lo schermo potrebbe restare nero dopo il finale.",
   "Platform.Action.modloader": "ModLoader: metti ModLoader.asi e il suo proxy binkw32.dll nella cartella del gioco (docs/INSTALL.md), altrimenti il DLC non compare nel gioco.",
   "Platform.Action.prefix": "Il prefisso Proton {0} è incompleto (nessun controller, il salvataggio fallisce). Prima la via del produttore, con TRU chiuso: il comando di Proton {1} (non provato dal vivo; rimuove solo i file di cui Proton tiene traccia). Se non basta: rinomina la cartella {0} (non cancellarla), avvia TRU da Steam - Proton crea un nuovo prefisso - e imposta di nuovo lingua e controller (settings import). Questo strumento qui non cambia nulla.",
   "Platform.Action.start": "Avvia TRU una volta da Steam, lascia eseguire la finestra delle impostazioni e il passo DirectX, gioca fino al primo salvataggio automatico ed esci. Poi controlla di nuovo: prima non si costruisce né si copia nulla.",

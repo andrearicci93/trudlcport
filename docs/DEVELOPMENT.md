@@ -66,7 +66,7 @@ patches natively, with the bytes of the `bsdiff4` package; without the library i
 
 To **install** the DLC, open this repo in your agent and say:
 
-> Install the Tomb Raider: Underworld DLC port for me following `docs/INSTALL.md`. My game is in `<path>`, my Xbox DLC files are under `<path>`. Download the latest release kit, run the installer with `--check` first and show me the result before installing. Do not delete anything.
+> Install the Tomb Raider: Underworld DLC port for me following `docs/INSTALL.md`. My game is in `<path>`, my Xbox DLC files are under `<path>`. Run the installer with `--check` first and show me the result before installing. Do not delete anything.
 
 To **continue the development**, say for example:
 

@@ -1,8 +1,8 @@
-# Installer: one Python installer, thin launchers (proposal)
+# Installer: one Python installer, thin launchers
 
-Status: **proposal for the discussion with #141**, not the player guide yet (that stays `docs/INSTALL.md` until we
-decide). Every install step lives in Python, so Windows, Linux and the Steam Deck run the same code; the launchers only
-get a Python with the pinned modules and start it.
+How the installer works, for contributors and for players who want every option. The player guide is
+[INSTALL.md](INSTALL.md). Every install step lives in Python, so Windows, Linux and the Steam Deck run the same code; the
+launchers only get a Python with the pinned modules and start it.
 
 ## Layout
 
@@ -35,8 +35,8 @@ another machine; anything else goes to `install_dlc.py` as before.
 ## Build plan instead of a kit (`docs/data/install_plan/`)
 
 When the repository has a build plan, the installer needs no kit: without `--kit` it uses the plan. Without a plan nothing changes, the
-kit is used as before. The plan belongs to one build and is made from the kit of that build with one script; none is in the
-repository yet.
+kit is used as before. The plan belongs to one build and is made from the kit of that build with one script; the one in
+the repository is of `B333_startscene` with exe stage 57 (id `8026b299`).
 
 | Part | What an entry means |
 |---|---|
@@ -295,7 +295,6 @@ player allows it: `--fetch-tools` (`install_dlc.py`, the wizard, `build-copy ...
 | Steamless | 3.1.0.5, 0.6 MB | github.com/atom0s/Steamless | Windows |
 | ModLoader | v1.2, 1.3 MB (`scripts/tru_modloader.py`, `--modloader`) | github.com/TombRaiderModding/ModLoader | everywhere |
 | `trufast`, the native library | the release `docs/data/native_library.json` names, 0.2 MB (section "Native library"); none yet | this repository | Windows, Linux x86_64 |
-| RAD Video Tools | never downloaded (their licence) | radgametools.com | Windows |
 
 The SHA-256 values are the ones GitHub shows for the files; for Steamless and ModLoader, where it shows none, the ones of
 the tested files. BtbN deletes its daily builds after 14 days and keeps the last one of a month for two years: this is one
@@ -326,6 +325,25 @@ Tests never reach the network: `tru_find.test_lock()` (the self-tests of the ins
 inside it) sets `TRU_TEST_LOCK`, with which each download function refuses, and `TRU_TOOLS_DIR`, an empty folder in place of
 `build/tools`; child processes inherit both.
 
+## End credits (`scripts/credits_convert.py`, `scripts/bink_write.py`)
+
+Every install ends with the two credits movies, unless they are there already (`--redo-credits` makes them again,
+`--no-credits` leaves them out). On an installed build the installer makes only them. `bink_write.py` is our own Bink 1 writer
+(Python and numpy): ffmpeg decodes the `.wmv`, unchanged 8 x 8 blocks are skipped, one-colour blocks filled, all others stored
+as they are. Credits are still text on black, so this is enough; no motion search, no DCT. RAD Video Tools are not needed.
+
+| What | Result |
+|---|---|
+| Picture against the `.wmv` | 67 dB (12 s part) |
+| Sound against the `.wmv` | 27 dB (12 s part) |
+| `binkw32.dll` of the game (called by a test program) | all 12 271 and 12 181 frames decoded, 11 ms at most for one; sound of a 12 s part equal to ffmpeg's within 1 of 32 768 |
+| Size | 146 and 159 MB |
+| Time | 155 s for both on a 6-core laptop with the game open; one alone 78 s |
+
+Level: offline. Without a `.wmv` the main game's `movies/credits.bik` is copied under the missing name; the `.wmv` replaces the
+copy later. `--restore` renames the movies the installer made. Self-test with a made-up movie:
+`python -I scripts/credits_convert.py --selftest`.
+
 ## Guided mode
 
 `install.bat` / `./install.sh` without arguments (or `python -I scripts/install_dlc.py --wizard`):
@@ -334,16 +352,17 @@ inside it) sets `TRU_TEST_LOCK`, with which each download function refuses, and 
 2. The game: Steam libraries (`libraryfolders.vdf`; Windows registry and default folder; Linux `~/.local/share/Steam`,
    `~/.steam`, Flatpak, Snap; SD card libraries are in the same file), GOG (Windows registry; Linux Heroic and
    `~/Games`). On Linux the Proton prefix (`steamapps/compatdata/<appid>/pfx`) is shown with the game.
-3. What to do: install, check only, verify, add / remove extras, restore (default: verify when a build is installed).
+3. What to do: install, check only, verify, restore (default: verify when a build is installed); add / remove extras when
+   the release offers some or one is installed.
 4. The Xbox DLC folder (searched below it for `pack10.000`, `pack11.000`, `pack1.000`, `pack2.000`, `credits_DLC*.wmv`)
    and the kit folder.
 5. Checks: ModLoader, the `tru.exe` (Steam original / GOG / Steamless output / port build), free space, ffmpeg with the
-   XMA decoders (required when the kit converts audio), RAD Video Tools for `--credits`, the way to the kit's
+   XMA decoders (required when the kit converts audio), the way to the kit's
    `tru.exe` (`install_dlc.exe_way()`, only planned: no way stops here before any `install_dlc.py` run, unless the
    wizard was started with `--no-exe`). Missing tools a download can bring stand in one table with one question before
    them (section "Missing tools"); every other problem comes with how to fix it on this OS (`tru_find.hint()`).
-6. Extras: title, description, category, authors, release state; the default ones ticked (60 fps limiter), cheats
-   hidden unless `--allow-cheats`.
+6. Extras, only when the release offers some (`OFFERED` in `scripts/tru_extras.py`; RC1: none): title, description,
+   category, authors, release state; the default ones ticked, cheats hidden unless `--allow-cheats`.
 7. `install_dlc.py --check`, a last question, the install, `install_dlc.py --verify`; how to undo. When the kit's
    build is installed already, the wizard verifies it first: intact -> it asks whether to install it again (default
    no: "nothing to do"); a changed file -> it installs again.
@@ -363,7 +382,7 @@ id at the next start of the installer. With another kit only the files that diff
 `mods/` (`--rebuild-all` builds every file). The setup check has the answer as `stages.kit.installed`. Self-test:
 `tools/release/test_build_id.py`.
 
-Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `--no-extra`, `--jobs`, `--credits`,
+Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `--no-extra`, `--jobs`, `--no-credits`,
 `--ffmpeg` ...) and `--yes` takes the default answers, so the same wizard runs unattended.
 
 ## Linux and the Steam Deck
@@ -395,8 +414,7 @@ Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `-
   saves / settings over is a later step.
 - Steam as a Flatpak sees an SD card or another drive only with a permission: the check names the command
   (`flatpak override --user --filesystem=<card> com.valvesoftware.Steam`, note `flatpak_cards`) and runs nothing.
-- Steamless (Steam exe) and RAD Video Tools (end credits) are Windows programs: run them on a Windows PC once; the GOG
-  exe needs no Steamless.
+- Steamless (Steam exe) is a Windows program: run it on a Windows PC once; the GOG exe needs no Steamless.
 - ffmpeg: `--fetch-tools` (section "Missing tools"), the distribution's package, or the static build ffmpeg.org links
   (https://github.com/BtbN/FFmpeg-Builds/releases, `ffmpeg-master-latest-linux64-gpl.tar.xz`) unpacked in the home
   folder and `--ffmpeg <path>/bin/ffmpeg`.
@@ -594,8 +612,8 @@ device may go on. `logged_main` writes one log file per run with both sides' lin
     python -I scripts/tru_proton_reg.py --selftest a made-up prefix, Proton and runtime: one import, read back, nothing else
                                                    changed, every failure ends with the old user.reg; an extra with it
     python -I scripts/tru_extras.py --selftest     extras backend: choose / fetch / SHA-256 / gate / install / verify / remove, data kit
-    python -I scripts/tru_find.py --selftest       Steam (two libraries, Proton prefix), Heroic GOG, DLC search, Deck, ffmpeg XMA,
-                                                   RAD Video Tools (Windows only)
+    python -I scripts/tru_find.py --selftest       Steam (two libraries, Proton prefix), Heroic GOG, DLC search, Deck, ffmpeg XMA
+    python -I scripts/credits_convert.py --selftest   end credits: a made-up movie written and read back, the stand-in
     python -I scripts/tru_wizard.py --selftest     end to end: a changed pack stops before writing; install core + default
                                                    extra; verify sees a changed file; extras off / on; restore gives the folder back
     python -I scripts/tru_setup.py --selftest      Windows / Linux / Flatpak / SD card / Heroic layouts, Xenia and plain DLC,

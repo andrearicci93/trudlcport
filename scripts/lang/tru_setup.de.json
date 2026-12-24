@@ -12,7 +12,7 @@
   "ExtraCategory.parity": "wie Xbox",
   "ExtraCategory.qol": "Komfort",
   "GameNone": "kein Steam- oder GOG-Spiel gefunden - Ordner auswählen",
-  "Platform.Action.credits": "Abspann: unter Windows bauen (install_dlc.py --credits, RAD Video Tools) oder Movies/credits_DLC1.bik und credits_DLC2.bik von einem Windows-PC kopieren (tru_platform.py build export / build import). Ohne sie könnte das Bild nach dem Finale schwarz bleiben (nicht geprüft).",
+  "Platform.Action.credits": "Abspann: den Installer noch einmal starten, er baut nur die fehlenden Filme (credits_DLC1.bik, credits_DLC2.bik). Ohne sie könnte das Bild nach dem Finale schwarz bleiben.",
   "Platform.Action.modloader": "ModLoader: ModLoader.asi und seinen binkw32.dll-Proxy in den Spielordner legen (docs/INSTALL.md), sonst erscheint das DLC im Spiel nicht.",
   "Platform.Action.prefix": "Das Proton-Präfix {0} ist unvollständig (kein Pad, Speichern scheitert). Zuerst der Herstellerweg, TRU geschlossen: Protons eigenes Verb {1} (nicht live getestet; entfernt nur die Dateien, die Proton verfolgt). Hilft das nicht: Ordner {0} umbenennen (nicht löschen), TRU über Steam starten - Proton legt ein neues Präfix an - und Sprache und Gamepad neu setzen (settings import). Dieses Werkzeug ändert hier nichts.",
   "Platform.Action.start": "TRU einmal über Steam starten, Einstellungsfenster und DirectX-Schritt durchlaufen lassen, bis zum ersten Autosave spielen und beenden. Dann erneut prüfen: vorher wird nichts gebaut oder kopiert.",

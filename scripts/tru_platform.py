@@ -134,11 +134,11 @@ BUILD_PHASES = {'native': dict(parallel=86.4, serial=7.9, basis='measured whole 
                 'numpy': dict(parallel=1345.1, serial=7.4, basis='measured whole (22.12.2026)')}
 BUILD_REF_WORKERS = 18
 BACKEND_NAMES = {'native': 'native (C library, same bytes)', 'numpy': 'numpy (no C library, same bytes)'}
-BUILD_MB = 2683             # a build export without end credits (mods/ + exe + ModLoader + record): the 2 754 MB below
-                            # minus the two .bik of that run (71 MB); 20.12.2026 (T5) it was 2 547 MB
+BUILD_MB = 2453             # a build export without end credits (mods/ + exe + ModLoader + record): 572 files, 24.12.2026
+CREDITS_MB = 306            # both end credits of bink_write.py
+EXPORT_CREDITS_MB = BUILD_MB + CREDITS_MB
+CREDITS_S = 49              # both end credits on the i9-9980XE (credits_convert.py, 24.12.2026); Steam Machine 35 s
 # measured in the player's run 21.12.2026 ("this PC builds, then copies" to the Steam Machine, i9-9980XE, 942 s in all):
-EXPORT_CREDITS_MB = 2754    # the export copied with both end credits (+ exe, ModLoader, record): 581 files, 2 754 MB
-CREDITS_S = 282             # both end credits on the PC with RAD Video Tools (DLC1 23:39:38 - DLC2 23:44:20)
 PC_COPY_REST_S = 105        # the rest of that run: device state, export, md5 before / after the copy, import + md5 and
                             # the check on the device (942 s - 564 s build-copy - 273 s copy round)
 XBOX_INPUT_MB = 2255        # pack10.000 + pack11.000 + both credits WMV + the title update (DLC_REFERENCE sizes)
@@ -1091,7 +1091,7 @@ def hardware(core_speed: float | None = None, name: str | None = None, os_name: 
                 cpu=cpu, physical_cores=physical_cores(os_name, cpuinfo),
                 logical_cpus=os.cpu_count(), ram_total_mb=total, ram_avail_mb=avail, steamos=steamos,
                 device_kind=kind, device=DEVICE_LABELS[kind], dmi=dmi_info(os_name, dmi_folder),
-                steam_deck=kind.startswith('steam_deck'), steam_machine=kind == 'steam_machine', rad=os_name == 'nt',
+                steam_deck=kind.startswith('steam_deck'), steam_machine=kind == 'steam_machine',
                 encoder=expected_backend(), core_speed=core_speed or 1.0,
                 core_speed_source='given' if core_speed else 'assumed (i9-9980XE = 1.0)')
 
@@ -1160,11 +1160,11 @@ def build_estimate(hw: dict, backend: str | None = None) -> dict:
 
 
 def plan(here: dict, other: dict | None = None) -> dict:
-    """estimates for one or two devices and the advice: where to build, where the end credits come from"""
+    """estimates for one or two devices and the advice where to build"""
     devices = [here] + ([other] if other else [])
-    rows = [dict(name=d.get('name'), system=d.get('system'), rad=bool(d.get('rad')), build=build_estimate(d),
+    rows = [dict(name=d.get('name'), system=d.get('system'), build=build_estimate(d),
                  ks=estimate(d, 'ks'), fx=estimate(d, 'fx')) for d in devices]
-    advice = [_where_to_build(rows), _where_credits(rows)]
+    advice = [_where_to_build(rows)]
     return dict(schema='tru_platform_plan/1', devices=rows, advice=advice)
 
 
@@ -1201,17 +1201,16 @@ def place(device: dict, pc: dict | None = None, copy_mb_s: float | None = None, 
     """where to build the DLC for device: on the device, on this PC + copy, or mixed (rule: PC ahead -> the PC
     builds; the device ahead -> the device builds; each better at a part -> mixed). Only a proposal with the reasons
     and estimated minutes; the player chooses. Copy options need a measured copy speed (copy_mb_s, MB/s).
-    credits: "this PC builds" builds the end credits too (CREDITS_S more, the export is EXPORT_CREDITS_MB instead of
+    credits: with the end credits (credits_seconds() more where it is built, the export is EXPORT_CREDITS_MB instead of
     build_mb); rest_s: the steps around the copy on the device (PC_COPY_REST_S measured), as a part of their own.
-    The proposal compares without both ("extra_s"): the device builds no credits and its own rest is not measured, so
-    the tick of the credits never changes which way is proposed"""
+    The proposal compares without both ("extra_s"): the rest of the device's own way is not measured"""
     if inputs not in INPUT_PLACES:
         raise ValueError('inputs must be one of %s' % ', '.join(INPUT_PLACES))
     dev_est = build_estimate(device)
     pc_est = build_estimate(pc) if pc else None
     copy_mb = EXPORT_CREDITS_MB if credits else build_mb
-    options = [_option_device(dev_est, copy_mb_s, inputs, input_mb),
-               _option_pc_copy(pc_est, copy_mb_s, inputs, copy_mb, CREDITS_S if credits else 0, rest_s)]
+    options = [_option_device(dev_est, copy_mb_s, inputs, input_mb, credits_seconds(dev_est) if credits else 0),
+               _option_pc_copy(pc_est, copy_mb_s, inputs, copy_mb, credits_seconds(pc_est) if credits else 0, rest_s)]
     if credits and copy_mb_s:                          # the credits' share of the copy
         options[1]['extra_s'] += round((copy_mb - build_mb) / copy_mb_s)
     ready = [o for o in options if o['available']]
@@ -1247,14 +1246,24 @@ def _copy_part(what: str, mb: float, copy_mb_s: float) -> dict:
                 source='measured copy speed')
 
 
-def _option_device(est: dict, copy_mb_s: float | None, inputs: str, input_mb: float) -> dict:
-    """the device builds itself; Xbox files only on the PC are copied over first"""
-    parts = [_build_part('the device', est)]
-    if inputs != 'pc':
-        return _option('device', parts)
-    if not copy_mb_s:
-        return _option('device', parts, False, 'xbox_not_on_device')
-    return _option('device', [_copy_part('the Xbox files to the device', input_mb, copy_mb_s)] + parts)
+def credits_seconds(est: dict | None) -> int:
+    """both end credits on the device of a build estimate: one movie is one process most of the time"""
+    return round(CREDITS_S / est['single']) if est else 0
+
+
+def _credits_part(where: str, seconds: float) -> dict:
+    """the step of the end credits"""
+    return dict(what='end credits on %s' % where, seconds=seconds, source='measured 24.12.2026 on the i9-9980XE, scaled')
+
+
+def _option_device(est: dict, copy_mb_s: float | None, inputs: str, input_mb: float, credits_s: float = 0) -> dict:
+    """the device builds itself (with the end credits when credits_s); Xbox files only on the PC are copied over first"""
+    parts = [_build_part('the device', est)] + ([_credits_part('the device', credits_s)] if credits_s else [])
+    if inputs == 'pc' and copy_mb_s:
+        parts.insert(0, _copy_part('the Xbox files to the device', input_mb, copy_mb_s))
+    option = _option('device', parts, inputs != 'pc' or bool(copy_mb_s), None if inputs != 'pc' or copy_mb_s else 'xbox_not_on_device')
+    option['extra_s'] = credits_s
+    return option
 
 
 def _option_pc_copy(est: dict | None, copy_mb_s: float | None, inputs: str, build_mb: float, credits_s: float = 0,
@@ -1273,8 +1282,7 @@ def _pc_copy_option(est: dict | None, copy_mb_s: float | None, inputs: str, buil
         return _option('pc_copy', [], False, 'no_pc')
     parts = [_build_part('this PC', est)]
     if credits_s:
-        parts.append(dict(what='end credits on this PC (RAD Video Tools)', seconds=credits_s,
-                          source='measured 21.12.2026 (player run, both credits)'))
+        parts.append(_credits_part('this PC', credits_s))
     if inputs == 'device':
         return _option('pc_copy', parts, False, 'xbox_not_on_pc')
     if not copy_mb_s:
@@ -1326,25 +1334,10 @@ def render_place(result: dict) -> list[str]:
     return out
 
 
-def _where_credits(rows: list[dict]) -> dict:
-    """the end credits need RAD Video Tools (Windows only)"""
-    windows = [r['name'] for r in rows if r['rad']]
-    if not windows:
-        return dict(code='credits_none', args=[])
-    if rows[0]['rad']:
-        return dict(code='credits_here', args=[rows[0]['name']])
-    return dict(code='credits_other', args=[windows[0]])
-
-
 ADVICE = {
     'build_here': 'Build on this device ({0}): ~{1} min with the {2} encoder.',
     'build_other': 'Build on {0} (~{1} min instead of ~{2} min here) with tru_setup.py build-copy there, then '
                    '"build export" there and "build import" here.',
-    'credits_here': 'End credits: RAD Video Tools runs here ({0}, Windows): install_dlc.py --credits.',
-    'credits_other': 'End credits: RAD Video Tools runs only on Windows - build them on {0} and copy them over '
-                     '(build export / build import).',
-    'credits_none': 'End credits: no Windows device - RAD Video Tools is Windows only; without credits_DLC*.bik the '
-                    'screen stays black after the finale.',
 }
 
 
@@ -1352,7 +1345,7 @@ def render_plan(result: dict) -> list[str]:
     """the plan as text"""
     out: list[str] = []
     for row in result['devices']:
-        out.append('%s (%s, RAD %s):' % (row['name'], row['system'], 'yes' if row['rad'] else 'no'))
+        out.append('%s (%s):' % (row['name'], row['system']))
         build = row['build']
         label = 'this tree, %s' % build['backend']
         out.append('  %-44s ~%.0f min  (%s)' % (label, build['minutes'], build['source']))

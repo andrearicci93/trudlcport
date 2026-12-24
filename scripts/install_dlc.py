@@ -2386,9 +2386,10 @@ def credits_numbers(a): return ('1',) if a.dlc1_only else ('1', '2')
 
 
 def credits_to_do(a, g):
-    """an end credits movie can be made now (or, without its .wmv, stood in for) that is not there"""
+    """an end credits movie can be made now (or, without its .wmv, stood in for) that is not there, or they lie in a second folder"""
+    if a.no_credits: return False
     C = credits_module()
-    return not a.no_credits and any(what in (C.MAKE, C.STAND_IN) for _, what, _ in C.plan(g, a.dlc, credits_numbers(a), a.redo_credits))
+    return bool(C.second_folders(g)) or any(what in (C.MAKE, C.STAND_IN) for _, what, _ in C.plan(g, a.dlc, credits_numbers(a), a.redo_credits))
 
 
 def credits_lines(a, g):
@@ -2398,15 +2399,22 @@ def credits_lines(a, g):
     text = {C.MAKE: 'made from your credits_DLC%s.wmv', C.KEEP: 'credits_DLC%s.bik is there already',
             C.STAND_IN: 'credits_DLC%s.wmv not found: the credits of the main game will play instead',
             C.MISSING: 'credits_DLC%s.wmv not found: the game will stay on a black screen after the final cutscene'}
-    return ['End credits of DLC %s: %s' % (n, text[what] % n) for n, what, _ in C.plan(g, a.dlc, credits_numbers(a), a.redo_credits)]
+    return ['End credits: a second folder %s is there, its credits movies move into %s' % (o, C.folder(g)) for o in C.second_folders(g)] + [
+            'End credits of DLC %s: %s' % (n, text[what] % n) for n, what, _ in C.plan(g, a.dlc, credits_numbers(a), a.redo_credits)]
 
 
 def run_credits(a, g, old, ffmpeg):
     """end credits (credits_convert.py). Returns the movies the installer made, those of the earlier record old that are
     still there included: --restore takes them out. Trouble here never stops an install"""
-    made = {rel for rel in (old or {}).get('credits', []) if os.path.isfile(os.path.join(g, rel))}
+    C = credits_module(); two = []
+    if not a.no_credits:
+        try: two = C.join_folders(g)
+        except OSError as e: two = ['the second movies folder stays: %s' % e]
+        for b in two: print('NOTE: ' + b)
+    own = {'%s/%s' % (C.folder(g), os.path.basename(rel)) for rel in (old or {}).get('credits', [])}      # by name: join_folders may have moved them
+    made = {rel for rel in own if os.path.isfile(os.path.join(g, rel))}
     if a.no_credits: return sorted(made)
-    C = credits_module(); ff = ffmpeg or a.ffmpeg or os.environ.get('TRU_FFMPEG') or shutil.which('ffmpeg')
+    ff = ffmpeg or a.ffmpeg or os.environ.get('TRU_FFMPEG') or shutil.which('ffmpeg')
     try:
         if not ff and any(what == C.MAKE for _, what, _ in C.plan(g, a.dlc, credits_numbers(a), a.redo_credits)):
             print('End credits: ffmpeg not found. %s' % vendor_way('ffmpeg')); return sorted(made)

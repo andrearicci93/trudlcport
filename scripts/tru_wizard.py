@@ -2,7 +2,8 @@
 """Guided install (install_dlc.py --wizard): the same steps on Windows, Linux and the Steam Deck.
 
   1. Python and the pinned modules      5. checks: game running (closed only after a question; --yes keeps it
-                                           running and stops), ModLoader, tru.exe, ffmpeg with XMA, free space, credits
+                                           running and stops), ModLoader, tru.exe, ffmpeg with XMA, free space, credits,
+                                           the native library (tru_native.py)
   2. the game (Steam / GOG libraries)  6. extras: what they do, defaults (60 fps limiter on), cheats only when asked
   3. what to do (install / verify /    7. install_dlc.py --check, then the install, then --verify; the install record
      extras / restore)                    is written by install_dlc.py, and --restore undoes it
@@ -13,8 +14,8 @@ and --yes takes the default answer, so the wizard also runs unattended (tests, S
 
   python -I scripts/install_dlc.py --wizard [--game G] [--dlc D] [--kit K] [--action install|check|verify|extras|restore]
          [--extra ID] [--no-extra ID] [--allow-cheats] [--extras-dir DIR] [--jobs N] [--credits] [--ffmpeg F] [--yes]
-         [--fetch-tools] [--offline]
-Missing tools (ffmpeg, Steamless, ModLoader): one table, one question; --yes downloads only together with --fetch-tools.
+         [--fetch-tools] [--offline] [--native-library ask|get|skip]
+Missing tools (ffmpeg, Steamless, ModLoader, the native library): one table, one question; --yes downloads only together with --fetch-tools.
   python -I scripts/tru_wizard.py --selftest      end to end on a synthetic game, DLC, kit and extra (no game data)
 """
 import argparse, json, os, subprocess, sys, textwrap
@@ -22,6 +23,7 @@ import argparse, json, os, subprocess, sys, textwrap
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import tru_find as F  # noqa: E402
+import tru_native  # noqa: E402
 
 INSTALLER = os.path.join(HERE, 'install_dlc.py')
 RECORD = 'trudlcport_install.json'
@@ -147,7 +149,8 @@ def stop_if_running(ui, g):
 
 def missing_rows(a, g, man=None, rec=None, pack11=None):
     """the downloads this run would need (tru_tools rows): ffmpeg when the install converts audio and none here fits, Steamless when
-    the game folder has only the Steam tru.exe, ModLoader when the game folder has none"""
+    the game folder has only the Steam tru.exe, ModLoader when the game folder has none, the
+    native library (tru_native.py) when none works here and a release has it"""
     import tru_modloader, tru_tools as T
     rows = []
     if builds_audio(man) and not a.ffmpeg and not F.ffmpeg()[2]:
@@ -158,7 +161,8 @@ def missing_rows(a, g, man=None, rec=None, pack11=None):
         way = unlock_plan(g, x, rec, pack11, True)
         if way and way['fetch']: rows.append(way['fetch'])
     if not F.modloader(g)[0] and not tru_modloader.cached(): rows.append(T.loader_row())
-    return rows
+    library = tru_native.row() if a.native_library != 'skip' else None
+    return rows + ([library] if library else [])
 
 
 def unlock_plan(g, x, rec, pack11, fetch):
@@ -358,6 +362,7 @@ def wizard(a, ui):
     ask_download(a, ui, missing_rows(a, g, man, rec, found.get('pack11.000')))
     if not checks(a, ui, g, man, writes=act != 'check'): raise Stop('Fix the problems above, then start again')
     if not exe_way_ok(a, ui, g, man, rec, found.get('pack11.000')): raise Stop('No way to the kit\'s tru.exe (above); nothing was built or changed')
+    if act == 'install' and a.native_library == 'get' and not a.fetch: tru_native.offer(ui, 'get', a.offline)
     ui.step('Extras')
     rows, on = choose_extras(a, ui)
     xo = []
@@ -397,6 +402,8 @@ def parser():
     ap.add_argument('--ffmpeg'); ap.add_argument('--dlc1-only', action='store_true')
     ap.add_argument('--no-exe', action='store_true', help='keep tru.exe as it is: only the DLC files are installed')
     ap.add_argument('--yes', action='store_true', help='take the default answer of every question (unattended)')
+    ap.add_argument('--native-library', choices=('ask', 'get', 'skip'), default='ask', help='the ready-made native library of the release '
+                    '(the install is many times faster with it): ask = with the other missing tools, get = without a question, skip = not in the question')
     ap.add_argument('--selftest', action='store_true')
     return ap
 
@@ -532,10 +539,11 @@ def _selftest_download(tmp):
     man = {'build': 'D', 'format': 3, 'exe': {'md5': 'f' * 32, 'source': {'md5': 'e' * 32}, 'patch': 'p'}, 'files': [{'aux': ['audio']}]}
     json.dump(man, open(os.path.join(kit, 'manifest.json'), 'w'))
     stand = [(T, 'STEAM_MD5', hashlib.md5(steam).hexdigest()), (T, 'tool_for', lambda name, *_a: T.TOOLS[(name, 'windows')]),
-             (F, 'platform_key', lambda *_a: 'windows'), (F, 'ffmpeg', lambda *_a: (None, '', False)), (tru_modloader, 'cached', lambda: False)]
+             (F, 'platform_key', lambda *_a: 'windows'), (F, 'ffmpeg', lambda *_a: (None, '', False)), (tru_modloader, 'cached', lambda: False),
+             (tru_native, 'row', lambda *_a: T.row('trufast', 'v1', 194000, 'github.com/made-up'))]
     kept = [(owner, name, getattr(owner, name)) for owner, name, _value in stand]
     for owner, name, value in stand: setattr(owner, name, value)
-    names = ['ffmpeg', 'Steamless', 'ModLoader']
+    names = ['ffmpeg', 'Steamless', 'ModLoader', 'trufast']
     try:
         for flags, answer, want in (([], 'y', True), ([], 'n', False), (['--yes'], None, False), (['--yes', '--fetch-tools'], None, True),
                                     (['--fetch-tools', '--offline'], None, False)):
@@ -547,6 +555,7 @@ def _selftest_download(tmp):
             if [r['name'] for r in rows] != names or a.fetch is not want or got != [want, want] or len(asked) != (answer is not None) \
                     or not all(any(n in ln and ' MB ' in ln for ln in said) for n in names):
                 fails.append('download question %s, answer %s: %s, %s, %s' % (flags, answer, a.fetch, got, said))
+            if [r['name'] for r in missing_rows(parser().parse_args(flags + ['--native-library', 'skip']), g, man)] != names[:3]: fails.append('--native-library skip must leave it out')
             if bool(unlock_plan(g, man['exe'], None, None, a.fetch)) is not want: fails.append('Steamless %s, answer %s' % (flags, answer))
     finally:
         for owner, name, value in kept: setattr(owner, name, value)

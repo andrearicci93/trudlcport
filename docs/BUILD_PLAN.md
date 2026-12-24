@@ -30,7 +30,7 @@ It takes about an hour, most of it for two kits. These kits are only a step in b
 
 ## Before the commit
 
-1. **Look at the words it lists at the end.** They look like a text or a decimal number. The plan must hold no text and no other part of the game.
+1. **Look at the words it lists at the end.** They look like a text or a decimal number. The plan must hold no text and no other part of the game. A value that the PC game or the Xbox file holds is not listed: the plan has its place.
 2. **Install it once** into a copy of the game, without a kit: `python scripts/install_dlc.py --game <copy> --dlc <Xbox files> --xbox-tu <TitleUpdate.000>`, then the same with `--verify`.
 3. **Start the game** from this copy.
 4. Commit `docs/data/install_plan/` and `docs/data/section_*.json` together. The kits, the work folder and the copy of the game never go into the repository.

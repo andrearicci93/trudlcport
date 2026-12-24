@@ -1499,7 +1499,10 @@ def recipe_head(folder):
 
 def read_plan(folder):
     """the build plan as a manifest; a clear stop (exit 1) when it is not complete"""
-    try: return repo_tool('install_plan').load(folder)
+    try:
+        P = repo_tool('install_plan'); plan = P.load(folder); missing = P.missing_tables(plan)
+        if missing: raise ValueError(P.MISSING % ('docs/data/%s missing' % ', docs/data/'.join(missing)))
+        return plan
     except (ValueError, KeyError, RuntimeError) as e: sys.exit('%s; nothing was built, the game folder was not changed.' % e)
 
 
@@ -2163,7 +2166,7 @@ def reuse_present(g, man, rec, stage, todo, packs, res):
         if not same_build and f.get('mode') != 'cdrm' and f.get('size') is not None and os.path.getsize(src) != f['size']: return None
         h = md5_file(src); known = recorded.get(rel) == h
         st = reusable_status(f, rec) if same_build and known and h != f['md5'] else installed_as(f, src, h, known and rel in audio)
-        if st is None or (st == 'fallback' and all(n in packs for n in f['fallback']['needs'])): return None
+        if st is None or (st == 'fallback' and all(n in packs for n in (f.get('fallback') or {}).get('needs', []))): return None
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         try: os.link(src, dst)                             # never written in place later: a link is enough
         except OSError: shutil.copy2(src, dst)
@@ -2188,6 +2191,19 @@ def reuse_languages(g, rec, man, langs):
 
 
 # ------------------------------------------------------------------ the player's files, checked before the build
+def packs_missing(packs, man, dlc1_only=False):
+    """(the DLC packages this install needs and that are not there, what to do about it), or None"""
+    names = {'pack10.000': 'Beneath the Ashes', 'pack11.000': "Lara's Shadow"}; exe = man.get('exe') or {}
+    from_pack11 = bool(exe) and not exe.get('patch')       # tru.exe made with the catalogue takes a few values from it
+    lost = [n for n in names if n not in packs and (n == 'pack10.000' or not dlc1_only)]
+    if not lost: return None
+    more = ''
+    if 'pack11.000' in lost:
+        more = '\nThe shared files of this build are made for both DLCs%s.' % (', and the port\'s tru.exe takes a few values from pack11.000, also for DLC 1 alone' if from_pack11 else
+                                                                               '; use --dlc1-only to install without it (UNTESTED)')
+    return ' and '.join('%s (%s)' % (n, names[n]) for n in lost), more
+
+
 def named_inputs(f):
     """the entries of the player's archives a file is made from, as far as the recipe names them one by one: [{archive, name, spec, md5}]"""
     rows = [f.get('source'), f.get('pc_also'), f.get('img'), f.get('mulconv'), f.get('xdrm'), (f.get('audio') or {}).get('xbox'), (f.get('fix') or {}).get('update')]
@@ -2489,7 +2505,7 @@ def main():
     ap.add_argument('--allow-cheats', action='store_true', help='allow extras of the cheat category')
     ap.add_argument('--modloader', nargs='?', const='', metavar='FILE', help='put ModLoader into the game folder when it is missing '
                     '(its release file: FILE, else downloaded from GitHub and checked against its SHA-256); the game\'s own binkw32.dll is kept')
-    ap.add_argument('--fetch-tools', action='store_true', help='download a missing ffmpeg (Windows, Linux x86_64) and Steamless (Windows, '
+    ap.add_argument('--fetch-tools', action='store_true', help='download a missing ffmpeg (Windows, Linux x86_64), the native library of a release and Steamless (Windows, '
                     'for the Steam tru.exe) as fixed releases, checked by SHA-256, into the installer\'s own folder build/tools '
                     '(also with --check: the inputs are checked with them); without it they are only named')
     ap.add_argument('--offline', action='store_true', help='never download, also not with --fetch-tools (extras only from --extras-dir or '
@@ -2536,6 +2552,7 @@ def main():
         # before audio_fill.py is imported (it needs numpy): one clear stop instead of "repository tools missing"
         sys.exit('Missing module numpy: the audio and texture encoders need it; the game '
                  'folder was not changed. ' + vendor_way('numpy'))
+    if a.fetch_tools: fetch_native(a)                      # before audio_fill.py: it looks for the library when it is imported
     if langs or any('audio' in f['aux'] for f in man['files']):   # the DLC audio is built on this PC (issue #106 step 2)
         try: AF = audio_tools()
         except (RuntimeError, ImportError) as e: sys.exit('The audio step needs the repository tools: %s' % e)
@@ -2578,10 +2595,8 @@ def main():
     for p in ('pack10.000', 'pack11.000'):
         q = find_file(a.dlc, p)
         if q: packs[p] = q; print('found', p, '->', q)
-    if 'pack10.000' not in packs: sys.exit('pack10.000 (Beneath the Ashes) not found under %s' % a.dlc)
-    if 'pack11.000' not in packs and not a.dlc1_only:
-        sys.exit('pack11.000 (Lara\'s Shadow) not found under %s.\nThe shared files of this build are made for both DLCs; '
-                 'use --dlc1-only to install without it (UNTESTED).' % a.dlc)
+    why = packs_missing(packs, man, a.dlc1_only)
+    if why: sys.exit('%s not found under %s.%s' % (why[0], a.dlc, why[1]))
     chosen = [f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')]
     updated = made_from_update(chosen) if plan else []
     for p in OPTIONAL_ARCHIVES:                            # optional: exact Xbox bytes of two small parts (fallback())
@@ -2667,7 +2682,7 @@ def main():
         len(order), ' (%d of them language files: %s)' % (nlang, ','.join(sorted(langs))) if nlang else '', jobs,
         '' if jobs == 1 else 'es', why, ', %d threads each' % threads if threads > 1 else '',
         '; %d of %d already done' % (total - len(order), total) if len(order) < total else '',
-        '' if native() else ' (no native library, tools/native: many times slower)'), flush=True)
+        '' if native() else ' (no native library: many times slower, see scripts/tru_native.py)'), flush=True)
     cache = None if a.check else stage + '.cache'
     if cache:
         if os.path.isdir(cache): shutil.rmtree(cache)      # of a stopped run
@@ -2819,6 +2834,12 @@ def main():
         print('WARNING: binkw32.dll is the original RAD Bink DLL, not an ASI loader: ModLoader will not load and the DLC will not '
               'appear. Install ModLoader\'s binkw32.dll proxy (see INSTALL).')
     print('Undo at any time with:  python install_dlc.py --game "%s" --restore' % os.path.normpath(g))   # no "...\" (it eats the quote)
+
+
+def fetch_native(a):
+    """--fetch-tools: the native library of a release when none works here (tru_native.py); never a reason to stop"""
+    import types, tru_native
+    tru_native.offer(types.SimpleNamespace(yes=True, say=lambda text: print(text, flush=True)), 'get', a.offline)
 
 
 def add_modloader(a, g):

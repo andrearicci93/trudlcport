@@ -104,6 +104,7 @@ Detail: `docs/ENGINE.md` 7.6; catalogue `docs/DATA_FIXES.md` D.symplace.
 * Language tracks: the Xbox DLC packages keep 16 `.mul` streams (7 cinematics, 5 DLC 1 radio lines, 4 doppelganger lines) once per speech language (specs `ffffffe1` EN, `ffffe002` FR, `ffffe004` DE, `ffffe008` IT, `ffffe010` ES; no other language). The PC ModLoader loads `<path>_%03d` of the mask `1 << language` before the plain name, so these are 80 files `<name>.mul_001 / _002 / _004 / _008 / _016`; without them every DLC cutscene plays in English. Dutch asks for `_2048` and falls back to the English file (no Dutch speech exists); `_032` is the Japanese slot. Built on the player's PC by `tools/lang_variants_build.py` (offline; German DLC 1 intro heard in game). Detail: `docs/ENGINE.md` 18.6.
 * SoundPlex Wave leaves (node type 2) name their wave by id at data `+0`; there is no relocation on that word, so a wrong id is a silent sound, not a crash. PC `+0` = the PC wave id of the Xbox id (base wave map; DLC-new waves keep their id), `+4` = {u8 priority, u8, u16}. Base game: 750 DTP pairs, 4 718 leaves, 0 against (offline, `tools/soundplex_wave_id_fix.py proof`). B281: 215 wave ids wrong in 22 DLC 2 DRMs (156 converted as DTP ids, 59 not mapped) - `fix` then `scan` exit 0 (offline). Detail: `docs/ENGINE.md` 18.1.
 * `dlc_doppel_costume_a.drm` has no Xbox DRM: it is `doppelganger_casual.drm` with the object id 857 -> 1031 (section id and object `+0x14`). Built before `wave_swap.py`, it keeps the 630 silence stubs (B281). Rebuilt after the swap with `tools/doppel_costume_clone.py`, it carries the real audio; B281 then has 0 silent wave sections in the 5 affected DRMs instead of 1 784 (offline). Detail: `docs/ENGINE.md` 19. Since B321_nodoppel the build leaves it out: the loading screen offers a DLC outfit only when its DRM exists, and the Xbox has none for this one (`docs/COSTUMES.md`).
+* In game (Dec 10, 2026, GOG exe, B270-based DLC 2 tree): after `wave_swap.py` (1 154 stubs -> real audio in `doppelganger_casual` 630, `lara_doppelganger` 489, `wp_dlc_handgun` 34, `player_tru_dlc2_extension` 1) and `soundplex_wave_id_fix.py` (215 words in 22 DLC 2 DRMs), the shadow-power swish plays on every press and the DLC handgun firing sound is audible. After #20 alone, both were still silent; adding #18 restored them. Before the data fixes, the game started both sounds (sound log: gunshot voices on group 62 with 3D volume 0.2–0.3, swish on group 78), but their waves were silence stubs. Steam, other restored sounds, and the alternate costume were not tested.
 * Physics records for custom-range grapple rings (tag `0x404`): the enable byte at `+4` must stay raw.
 * u16-swapped type words in PC SoundPlex nodes (e.g. `0xB0000`) fall to the walker's default case and return NULL harmlessly (costume DTPs, knight_thrall, adren_trap).
 
@@ -500,6 +501,27 @@ The crash seen twice in game (fork builds, DLC 1 water area). The 45 bytes of th
 * The Xbox release and the title update keep a chain instead of a list, nothing moves there. The PC resources have no field for
   that chain, so the stage is a protection of our own: the loop counts and looks up the list again every round.
 
+## Enemy pounce too fast above 30 fps (stage 56 `approach`, Dec 2026)
+Detail: `docs/ENGINE.md` 13.13.1, `docs/EXE_PATCHES.md` `ours.approach`, `work/ws/stage_approach/README.md`. Found by
+Sevastopol2269 (PR #163).
+* PC 1.1 limits the approach of a melee attack per picture, the title update per 1/30 s. At 60 fps the DLC 2 yeti therefore
+  pounces twice as fast as on the Xbox.
+* Measured in game at 60 fps (2026-12-24, Steam Machine, position read from memory): about 5660 units per second, calculated
+  5689. With the two bytes of the stage in memory about 2900, calculated 2845; the yeti still attacks. One long pounce on
+  each side. Other enemies and the stage 56 exe itself are not played.
+
+## Sticky grenade that stays in the air (stage 57 `grenade`, Dec 2026)
+Detail: `docs/ENGINE.md` 13.17, `docs/EXE_PATCHES.md` `ours.grenade`, `work/ws/stage_grenade/README_grenade.md`.
+The fault seen in game (fork build, DLC 1). The stage 57 exe was played on 2026-12-24: two throws, both
+14.2 m. Offline: static and unicorn gates.
+* With the golden shotgun on Lara's back a thrown grenade stays next to her hand and explodes there. With the normal
+  shotgun in its place the next throw flew.
+* The physics filter for projectiles drops a pair only when the partner is the grenade launcher. The other things Lara
+  wears can be touched, and a sticky grenade holds on to what it touches. The worn weapon has no body, so the grenade is
+  tied to the world: it hangs in the air.
+* The retail Xbox exe and the title update have the same filter, query and stick code. Stage 57 is a protection of our own:
+  a projectile does not touch its thrower or what the thrower carries.
+
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and
@@ -620,7 +642,8 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   sound sizes, PC copies in their place, numbers a rule gives: ENGINE 2.4). The patch only corrects single values.
 * Three optional tables for what the rules do not know, each made from a finished build by a script and without a value of
   the game: `section_orders.json` (kind of byte order per run of words), `section_numbers.json` (Xbox number -> PC number as
-  runs), `section_fixes.json` (words the port changed, by place and kind). They belong to one build, so none is in the
+  runs), `section_fixes.json` (words the port changed, by place and kind;
+  a word that stands elsewhere in the Xbox section only as that place). They belong to one build, so none is in the
   repository yet; `tools/release/section_<name>_build.py` makes them. Without them the rules work alone.
 * Measured on the build of the fork (494 files), correction bytes in the patches: 1 374 630 (kit before) -> 1 126 430
   (`musconv`, `fieldtyp`) -> 271 640 with the orders table and `layout` -> 11 891 with all three tables. Same 574 files.

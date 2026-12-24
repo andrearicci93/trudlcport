@@ -158,6 +158,8 @@ those broadcasts with three script workarounds (CINE_NOWAIT in 20068, the cine p
 big-endian, Xbox virtual numbering, 68 calls to the wrong native, wrong text ids) and it starts from the PC base generalbank
 (would drop #31 and other later fixes). Details: `work/ws/analysis_uiloading/REPORT.md`. A port that starts from a script 6
 built by another tool is open as #78 (draft; its `verify` has not been run on a real install).
+**Since:** B320 ports script 6. fix259 in 25699 is taken out again by B333 (`tools/start_scene_restore.py`): together with the message
+103 the game crashed in `dlc2_ceremony_room` (**in game**). CINE_NOWAIT (20068) and the cine part of dlc2_start_fix (20089) are still in.
 **Next:** decide whether to port it (fixed converter, built on the tree's generalbank, the two images, the three workarounds
 reverted in the same build) and test it in game on a base-game load, the DLC 1 start and the DLC 2 start.
 

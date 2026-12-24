@@ -24,6 +24,7 @@ HEAD, FILES, FIXES = 'plan.json', 'files.json', 'corrections.json'
 PACKED = {'pcsec': 'places.json.xz', 'audio': 'sounds.json.xz', 'shdr': 'shaders.json.xz'}
 FORMAT = 5
 TABLES = (('fieldtyp', 'orders'), ('layout', 'numbers'), ('layout', 'fixes'), ('conv', 'formats'), ('xdrm', 'numbers'))
+TABLE_FILES = dict(orders='section_orders.json', numbers='section_numbers.json', fixes='section_fixes.json', formats='vertex_formats.json')
 MISSING = 'the build plan docs/data/install_plan is not complete (%s): get the whole port again'
 
 
@@ -66,6 +67,12 @@ def load(folder=PATH):
         for key, table in TABLES:
             if key in e and [key, table] in e.get('tables', ()): e[key] = dict(e[key], **{table: head['tables'][table]})
     return dict({k: v for k, v in head.items() if k not in ('what', 'parts', 'tables')}, files=files)
+
+
+def missing_tables(plan, folder=os.path.dirname(PATH)):
+    """the tables of docs/data/ that files of the plan are made with and that are not there: they belong to the plan and are committed with it"""
+    used = {table for e in plan['files'] for _, table in e.get('tables', ())}
+    return sorted(TABLE_FILES[t] for t in used if not os.path.isfile(os.path.join(folder, TABLE_FILES[t])))
 
 
 # ------------------------------------------------------------------ corrections

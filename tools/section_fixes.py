@@ -7,6 +7,8 @@ the finished one). Made by tools/release/section_fixes_build.py.
           not hold the number, the installer makes it from the Xbox word. Kind = section type of the number (6 = a Wave, 7 = a data
           table ...), 'u' = a unit, 'o' = an object (both: the first u16), 0 = no number, the converted word stays, '=1' .. '=6' = the
           Xbox word in this byte order (tools/section_orders.py)
+  moved   [type, number, bytes, byte order, offset, place, offset, place ...]: words the Xbox section holds at another place (the shader of the PC
+          reads its parameters in another order); the table has only the place. Byte order as in tools/section_orders.py
   values  [type, number, bytes, meaning, offset, value, offset, value ...]: words with a value the port worked out itself (its own
           correction, a slot of a PC shader, a size on the PC)
 No value that stands in a file of the Xbox or PC game at this place. usage: python -I tools/section_fixes.py [type number]
@@ -23,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import typed_swap
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'data', 'section_fixes.json')
-KEYS = ('names', 'values')
+KEYS = ('names', 'moved', 'values')
 WHAT = 'words of Xbox DLC sections the port changed; what a row means: tools/section_fixes.py; no game data'
 
 
@@ -60,8 +62,9 @@ class Fixes:
         if not rows: return data
         out = bytearray(data)
         for what, kind, rest in rows:
-            for o, value in zip(rest[::2], rest[1::2]) if what == 'values' else ((o, None) for o in rest):
-                if value is None and isinstance(kind, str) and kind[0] == '=': value = ordered(kind, xbox, o)
+            for o, value in zip(rest[::2], rest[1::2]) if what != 'names' else ((o, None) for o in rest):
+                if what == 'moved': value = ordered('=%d' % kind, xbox, value)
+                elif value is None and isinstance(kind, str) and kind[0] == '=': value = ordered(kind, xbox, o)
                 elif value is None: value = named(kind, struct.unpack_from('<I', converted, o)[0], numbers)
                 struct.pack_into('<I', out, o, value)
         return bytes(out)
@@ -83,7 +86,7 @@ def main():
                 for what, kind, rest in rows: print('type %d number %d, %d bytes: %s %s %s' % (typ, number, size, what, kind, rest))
         return
     print('md5', fixes.md5, '-', os.path.getsize(PATH), 'bytes')
-    for k, step in (('names', 1), ('values', 2)):
+    for k, step in (('names', 1), ('moved', 2), ('values', 2)):
         count = {}
         for typ, number, size, kind, *rest in t[k]: count[str(kind)] = count.get(str(kind), 0) + len(rest) // step
         print('%-7s %4d rows, words' % (k, len(t[k])), count)

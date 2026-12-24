@@ -1,0 +1,7 @@
+{
+ "what": "ready-made native library of the installer (tools/native/trufast.c) in a release of the port: scripts/tru_native.py; written by its pin command",
+ "repo": "https://github.com/andrearicci93/trudlcport",
+ "tag": null,
+ "source_sha256": null,
+ "files": {}
+}

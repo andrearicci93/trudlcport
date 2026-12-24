@@ -76,6 +76,8 @@ def reading(tmp):
           'pcsec' not in two, 'every part comes back to its file')
     check(one['fieldtyp'] == dict(orders='1' * 32) and one['layout'] == dict(take=[[1, -1]], numbers='2' * 32), 'the tables are named for the files made with them')
     check(bytes_of(a) == bytes_of(b), 'the same plan has the same bytes')
+    data = os.path.join(tmp, 'data'); put(os.path.join(data, 'section_orders.json'), b'{}')
+    check(P.missing_tables(m, data) == ['section_numbers.json'], 'a table the plan needs and that was not committed with it is named')
     text = bytes_of(a)[P.FIXES].decode(); check(text.count('\n  [') == 2, 'one line per corrected section')
     put(os.path.join(a, P.FIXES), text.replace('\n', '\r\n').encode()); check(P.load(a) == m, 'other line ends (git on Windows) are no damage')
     for name, change in ((P.FIXES, lambda b: b.replace(b'[0,5]', b'[0,6]')), (P.PACKED['pcsec'], lambda b: b[:-9]), (P.FILES, lambda b: b[:40])):
@@ -93,6 +95,28 @@ def correcting():
     check(P.apply(old, dict(size=5), {}) == old[:5] and P.count(fix) == (2, 3) and P.count(dict(size=5)) == (0, 0), 'a file without corrections')
     check(refused(lambda: P.apply(old, dict(size=50), {})) and refused(lambda: P.apply(old, dict(size=4, sections=[['x', 0, [], [[0, 'pc', 8, 1, 0]]]]), dict(pc=pc))),
           'a place outside a source is an error')
+
+
+def twinned():
+    """a material the port made from one of the PC game with another number: its values are taken from there"""
+    base = [0x3f000000 + 977 * k for k in range(20)]; made = list(base); made[2], made[3], made[9] = 7, 0x40a00000, 0x41200000
+    parts = {1: struct.pack('<20I', *[0x3e000000 + k for k in range(20)]), 2: struct.pack('<20I', *base[:3], *made[3:]), 3: struct.pack('<20I', *base)}
+    places = [('bigfile.000', n, ANY, 'd', 0, 80, 'md5 %d' % n) for n in (1, 2, 3, 3)]
+
+    class Index:
+        def near(self, part, typ, sid): return []
+        def size(self, part, typ, size): return places if (part, typ, size) == ('d', 10, 80) else []
+
+    class Archive:
+        def read_hash(self, n, spec, lazy=False): return parts[n]
+    src = PB.Sources.__new__(PB.Sources); src.index, src.arcs, src.xbox, src.extra, src.update = Index(), {'bigfile.000': Archive()}, {}, [], None
+    src.bytes = dict(old=b'', file=b'', pc=b'', update=b''); data = struct.pack('<20I', *made); wrong = [0, 8, 12, 36]
+    with mock.patch.object(I, 'LazyCdrm', lambda b: b), mock.patch.object(I, 'drm_part_spans', lambda b: (0, [((0, 0), (0, len(b)))])):
+        got = PB.takes(PB.Part(0, 80, 'material 5', 10, 5, False), data, wrong, src); near = [place[1] for _, place in src.twins(PB.Part(0, 80, 'material 5', 10, 5, False), data)]
+        other = PB.takes(PB.Part(0, 80, 'texture 5', 5, 5, False), data, wrong, src); table = PB.takes(PB.Part(0, 80, 'material 5, pointers', 10, 5, True), data, wrong, src)
+    check(near == [2, 3], 'the PC sections with nearly the same words, the nearest first, each once: %s' % near)
+    check(got == {o: ('pc', o, 0) for o in (0, 12, 36)} and [q[0][1] for q in src.extra] == [2], 'its words are taken from this place, a small number stays an own word: %s' % got)
+    check(other == {} == table, 'not for a texture or a pointer table')
 
 
 def building(tmp):
@@ -201,6 +225,14 @@ def title_update(tmp):
     kept = rc == 1 and 'needs the Xbox title update' in text and 'is required' not in text; check(kept, 'a kit without it: as before%s' % ('' if kept else text[-600:]))
 
 
+def packages():
+    new, old = dict(exe=dict(md5='1')), dict(exe=dict(md5='1', patch='patches/exe')); one, both = {'pack10.000': ''}, {'pack10.000': '', 'pack11.000': ''}
+    M = I.packs_missing
+    check(M(both, new) is None and M(one, old, True) is None and M(one, new, True) is None, 'the packages are there, or this install needs only DLC 1')
+    check(M({}, new)[0].count('.000') == 2, 'both missing packages are named at once')
+    check('--dlc1-only' in M(one, old)[1] and '--dlc1-only' not in M(one, new)[1] and 'also for DLC 1 alone' in M(one, new)[1], 'DLC 1 alone is offered only where it works')
+
+
 def pc_archive(tmp):
     """a PC archive with other contents: fine as long as every part the plan names is the same"""
     path = os.path.join(tmp, 'pc'); os.makedirs(path); files = [dict(rel='x', pcsec=[dict(archive='bigfile.000', hash=I.crc('a'), spec=ANY, parts=[['s', 0, 4, md5(b'same')]])])]
@@ -230,7 +262,7 @@ def repository():
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
-        for part, name in ((reading, 'r'), (correcting, None), (building, 'b'), (kitting, 'k'), (installing, 'i'), (title_update, 't'), (pc_archive, 'p')):
+        for part, name in ((reading, 'r'), (correcting, None), (twinned, None), (building, 'b'), (kitting, 'k'), (installing, 'i'), (title_update, 't'), (packages, None), (pc_archive, 'p')):
             if name: os.makedirs(os.path.join(tmp, name)); part(os.path.join(tmp, name))
             else: part()
     repository(); print('%d checks failed' % len(FAILS) if FAILS else 'all checks passed')

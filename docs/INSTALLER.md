@@ -223,9 +223,11 @@ size and its SHA-256. While `tag` is `null` there is no such release: nothing is
 - A library that is here and loads (built on this PC) is never replaced.
 - By hand, with the Python of the installer: `python -I scripts/tru_native.py` (status), `get`, `get --from FILE`.
 
-For a release: build both files (`tools/native/build.cmd`; `python tools/native/build_docker.py`), then
+For a release: start the workflow `Native library` (`.github/workflows/native-library.yml`, by hand on the Actions page). It builds both
+files, runs the self test and shows the commit and the SHA-256. Or build them on a PC (`tools/native/build.cmd`;
+`python tools/native/build_docker.py`). Then
 
-    python -I scripts/tru_native.py pin --tag TAG win-amd64=tools/native/trufast.dll linux-x86_64=tools/native/trufast.so
+    python -I scripts/tru_native.py pin --tag TAG win-amd64=FILE linux-x86_64=FILE
 
 writes the pins and prints the names to upload the files under. The pins also hold a SHA-256 of the C source: the self test
 fails when the source was changed after the files were built. Commit the pins before the tag is set, and upload exactly

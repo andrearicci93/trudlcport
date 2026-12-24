@@ -127,6 +127,31 @@ def validate_source(extra):
     return problems
 
 
+def validate_compose(extra):
+    """`compose`: pictures built on the player's PC from the author's strips and a picture of the base game"""
+    compose = extra['compose']
+    try:
+        problems = [] if extra.get('kind', 'plugin') == 'plugin' else ['compose is for plugin extras']
+        plain = re.compile(r'^[\w.-]+$')
+        if not (plain.match(compose['recipe']) and compose['pictures'] and compose['stock']):
+            problems.append('compose needs recipe (a file name), stock and pictures')
+        for pic in compose['pictures']:
+            if not re.match(r'^(?:[\w-]+/)*[\w-]+\.png$', pic['out']):
+                problems.append('compose: out must be a relative .png path under the game folder, got %r' % pic['out'])
+            if not (plain.match(pic['strips']) and isinstance(pic['recipe'], str)) or pic['stock'] not in compose['stock']:
+                problems.append('compose: %s needs strips (a file name), recipe and a stock listed in compose.stock' % pic['out'])
+        for name, stock in compose['stock'].items():
+            width, height = stock['size']
+            if (stock['format'] not in ('bgra', 'texture') or not isinstance(stock['file'], str) or not 0 < width <= 8192
+                    or not 0 < height <= 8192 or not re.match(r'^[0-9a-f]{32}$', stock['md5'])
+                    or (stock['format'] == 'texture' and not isinstance(stock['id'], int))
+                    or not isinstance(stock.get('header', 0), int) or stock.get('header', 0) < 0):
+                problems.append('compose.stock.%s must be {file, format bgra (header) | texture (id), size, md5}' % name)
+        return problems
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        return ['compose is malformed (%s: %s)' % (type(exc).__name__, exc)]
+
+
 def validate(extra, folder):
     problems = []
     if extra.get('id') != folder:
@@ -173,6 +198,8 @@ def validate(extra, folder):
             problems.append('a data extra has no exe sites (sites must be [])')
         if not extra.get('files') or not isinstance(extra.get('inputs'), list) or not extra.get('inputs'):
             problems.append('a data extra needs files (what it writes) and inputs (the player files it is built from)')
+    if 'compose' in extra:
+        problems += validate_compose(extra)
     for key in ('runtime', 'bss', 'files', 'registry', 'tested'):
         if not isinstance(extra.get(key, []), list):
             problems.append('%s must be a list' % key)

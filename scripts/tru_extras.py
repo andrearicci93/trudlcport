@@ -4,7 +4,8 @@
 An extra is described by extras/<id>/extra.json (format: extras/README.md, gate: tools/extras_check.py). Two kinds:
   plugin  an ASI plugin (+ ini) copied next to tru.exe; it patches the exe in memory only. Before anything is written its
           site list is checked against the tru.exe the install leaves behind (the gate): every site 'match', no overlap
-          with a core patch, no clash with another chosen extra.
+          with a core patch, no clash with another chosen extra. Pictures that contain game art are not in the release:
+          the manifest's `compose` says how they are built from the player's own files (tru_art.py).
   data    game files rebuilt from the player's own files like the core files (a small kit: manifest.json + patches/,
           the release asset), written into mods/ (e.g. the costume packs).
 Where the files come from: source.asset (release file of the author at the pinned commit, checked against its SHA-256),
@@ -86,8 +87,24 @@ def _safe(name):
 
 
 def _wanted(e):
-    """names the payload must provide: plugin = the files copied next to tru.exe; data = a kit (manifest.json, patches)"""
-    return None if kind(e) == 'data' else [os.path.basename(f) for f in e.get('files', [])]
+    """names the payload must provide: plugin = the files copied next to tru.exe + the author's part of the pictures to
+    compose; data = a kit (manifest.json, patches)"""
+    if kind(e) == 'data': return None
+    return [os.path.basename(f) for f in e.get('files', [])] + (_art().names(e['compose']) if e.get('compose') else [])
+
+
+def _art():
+    if HERE not in sys.path: sys.path.insert(0, HERE)
+    import tru_art
+    return tru_art
+
+
+def _compose(e, files, game):
+    """{path under the game folder: bytes} of the pictures built from the player's own game files (nothing written)"""
+    if not game: raise Problem('%s: needs the game folder to build its pictures' % e['id'])
+    A = _art()
+    try: return {_safe(rel): data for rel, data in A.build(e['compose'], files, game).items()}
+    except (A.ArtError, OSError) as x: raise Problem('%s: %s' % (e['id'], x))
 
 
 def _unpack(e, name, data):
@@ -205,8 +222,9 @@ def _data_plan(e, files, dlc):
 
 
 def prepare(chosen, explicit, exe_bytes=None, extras_dir=None, cache=CACHE, download=False, downloader=None, dlc=None,
-            catalog=CATALOG, os_name=os.name):
-    """fetch and check every chosen extra before anything is written: (ready, notes, problems). An extra only chosen by
+            catalog=CATALOG, os_name=os.name, game=None):
+    """fetch and check every chosen extra before anything is written: (ready, notes, problems). `game` is
+    the folder whose files the pictures of an extra are built from. An extra only chosen by
     default that is not available is skipped with a note; one asked for by name that fails is a problem."""
     ready, notes, problems = [], [], []
     rows = gate(exe_bytes, chosen, catalog) if exe_bytes is not None else {}
@@ -224,6 +242,7 @@ def prepare(chosen, explicit, exe_bytes=None, extras_dir=None, cache=CACHE, down
             elif exe_bytes is None: raise Problem('%s: no tru.exe to check its sites against' % e['id'])
             elif not rows[e['id']]['ok']:
                 raise Problem('%s: its exe sites do not fit this tru.exe (%s): the plugin would refuse to patch' % (e['id'], gate_text(rows[e['id']])))
+            elif e.get('compose'): r['composed'] = _compose(e, files, game)
             ready.append(r)
         except Problem as x:
             why = str(x)
@@ -326,7 +345,9 @@ def install(g, rec, ready, ts, registry=None):
                     if x['err']: raise OSError(x['err'])
                     _put(g, 'mods/' + f['rel'], open(os.path.join(stage, f['rel']), 'rb').read(), entry, ts)
         else:
-            for name in sorted(r['files']): _put(g, name, r['files'][name], entry, ts)
+            own = {os.path.basename(f) for f in e.get('files', [])}
+            for name in sorted(own & set(r['files'])): _put(g, name, r['files'][name], entry, ts)
+            for rel in sorted(r.get('composed', {})): _put(g, rel, r['composed'][rel], entry, ts)
         reg = _registry(registry)
         for v in e.get('registry', []):
             entry['registry'].append(dict(key=v['key'], name=v['name'], type=v['type'], value=v['value'], old=reg.get(v['key'], v['name'])))
@@ -499,10 +520,38 @@ def selftest():
         lines = format_rows(rows(extras, rec, exe, local, cache))
         if not any('hidden' in ln for ln in lines) or any('cheaty' in ln for ln in lines): fails.append('cheats must be hidden in the list')
         if not any('cheaty' in ln for ln in format_rows(rows(extras, rec, exe, local, cache), True)): fails.append('--allow-cheats must list cheats')
-        fails += _selftest_data(tmp)
+        fails += _selftest_data(tmp) + _selftest_compose(tmp, exe)
     for f in fails: print('FAIL', f)
     print('tru_extras selftest', 'FAIL' if fails else 'pass')
     return 1 if fails else 0
+
+
+def _selftest_compose(tmp, exe):
+    """a plugin extra with a picture: built from the player's files, installed, verified, removed; refused before writing
+    when the game file is another one or the author's part is incomplete"""
+    fails = []; A = _art(); ec = _ec()
+    g, d = os.path.join(tmp, 'agame'), os.path.join(tmp, 'alocal'); os.makedirs(g); os.makedirs(os.path.join(d, 'art'))
+    compose, author, _ = A.demo(g)
+    e = _manifest('art', files=['TruArt.asi'], compose=compose, sites=[{'va': '0x401040', 'len': 2, 'orig': '7412', 'writes': True}])
+    if ec.validate(e, 'art'): fails.append('compose manifest must be valid: %s' % ec.validate(e, 'art'))
+    for part, bad in (('out', '../x.png'), ('out', 'C:/x.png'), ('out', 'tru.exe'), ('stock', 'nope')):
+        c = json.loads(json.dumps(compose)); c['pictures'][0][part] = bad
+        if not ec.validate(dict(e, compose=c), 'art'): fails.append('compose with %s = %s must be invalid' % (part, bad))
+    for n, b in dict(author, **{'TruArt.asi': b'ASI'}).items(): open(os.path.join(d, 'art', n), 'wb').write(b)
+    ready, _, probs = prepare([e], ['art'], exe, d, game=g)
+    if probs or len(ready) != 1: return fails + ['compose prepare: %s' % probs]
+    rec = {}; install(g, rec, ready, 'T')
+    have = sorted(rec['extras']['art']['files'])
+    if have != ['Demo/a.png', 'TruArt.asi'] or os.path.exists(os.path.join(g, 'a_strips.png')) or verify(g, rec): fails.append('compose install: %s' % have)
+    open(os.path.join(g, 'Demo', 'a.png'), 'ab').write(b'!')
+    if len(verify(g, rec)) != 1: fails.append('verify must see a changed picture')
+    remove(g, rec, ['art'], 'R')
+    if os.path.exists(os.path.join(g, 'Demo', 'a.png')) or os.path.exists(os.path.join(g, 'TruArt.asi')): fails.append('remove must take the picture out')
+    c = json.loads(json.dumps(compose)); c['stock']['s']['md5'] = '0' * 32
+    if not any('not the original' in p for p in prepare([dict(e, compose=c)], ['art'], exe, d, game=g)[2]): fails.append('another game file must be refused')
+    os.rename(os.path.join(d, 'art', 'a_strips.png'), os.path.join(d, 'art', 'gone.png'))
+    if not prepare([e], ['art'], exe, d, game=g)[2]: fails.append('missing strips must be refused')
+    return fails
 
 
 def _bigfile(path, entries, endian='>'):

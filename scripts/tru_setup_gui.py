@@ -9,7 +9,7 @@ credits of the main game stand in) . Extras (only when the release offers some) 
 of tru_setup.check with one reason; the build plan missing = NOT READY; without a way to the port's exe
 the button "Install DLC files only" = --no-exe) . what runs . Install, Show more / Show less, Close . Steps of an
 install (scripts/tru_run_steps.py: every step with its state and time, the bar over the whole run, the running step and
-how far it is). From the status down nothing scrolls. Every time is mm:ss, from an hour on h:mm:ss (tru_run_steps.clock).
+how far it is; folded only the bar, the running step and the time left). From the status down nothing scrolls. Every time is mm:ss, from an hour on h:mm:ss (tru_run_steps.clock).
 An install, verify, restore or extras run ends with a message window (class MessageWindow): how it ended, where, how
 long, what next - or the step it stopped in, the reason and the log.
 Show more: only the DLC files (--no-exe), language versions (--languages / --no-languages), title update
@@ -165,7 +165,7 @@ GUI_DEFAULTS = dict(gui_language='system', gui_theme='system', gui_conversion='a
 # a device ('' = as proposed), ticks. gui_credits auto = on whenever they can be built; gui_speech = the ticked speech
 # languages; gui_extras = the extras whose tick differs from its default, '+id' / '-id'
 WINDOW_DEFAULTS = dict(gui_game='', gui_dlc='', gui_way='', gui_no_exe=False, gui_credits='auto',
-                       gui_speech=','.join(SPEECH), gui_extras='', gui_more=False, gui_library=True)
+                       gui_speech=','.join(SPEECH), gui_extras='', gui_more=False, gui_library=True, gui_steps=True)
 STORED = dict(GUI_DEFAULTS, **WINDOW_DEFAULTS)
 GUI_CHOICES = dict(gui_language=('system',) + S.LANGUAGES, gui_theme=('system', 'dark', 'light'),
                    gui_conversion=('auto', 'numpy'),
@@ -1906,7 +1906,17 @@ class SetupWindow:
                                           ('progress_detail', 'Muted.TLabel', 1, 0)):
             self.widgets[name] = ttk.Label(row, text='', style=style)
             self.widgets[name].grid(row=line, column=column, sticky='w' if column == 0 else 'e')
-        self.widgets.update(steps=steps, progress_bar=bar)
+        self.widgets.update(steps=steps, step_lines=lines, progress_bar=bar)
+        fold = ttk.Button(row, command=self.toggle_steps, style='Link.TButton', cursor='hand2')
+        self.bind(fold, lambda: fold.configure(text=self.tr.get('Gui.Steps.Less' if self.prefs['gui_steps'] else 'Gui.Steps.More')))
+        fold.grid(row=1, column=1, sticky='e')
+        self.widgets['step_fold'] = fold
+
+    def toggle_steps(self) -> None:
+        """the list of the steps shown or hidden; the bar, the running step and the time left stay"""
+        self.remember(gui_steps=not self.prefs['gui_steps'])
+        self.widgets['step_fold'].configure(text=self.tr.get('Gui.Steps.Less' if self.prefs['gui_steps'] else 'Gui.Steps.More'))
+        self.refresh_steps()
 
     def planned_steps(self) -> 'R.RunSteps':
         """the steps Install would take now (none started), for the list before a run"""
@@ -1925,10 +1935,16 @@ class SetupWindow:
         self.arrange_steps(len(rows))
         self.set_text('step_total', self.steps_total() if self.steps else '')
         self.set_text('progress_phase', self.progress_phase() if self.steps else '')
-        self.set_text('progress_detail', self.part_text(steps.part) if self.steps and steps.ok is None else '')
+        self.set_text('progress_detail', self.part_text(steps.part) if self.steps and steps.ok is None and self.prefs['gui_steps'] else '')
         bar, percent = self.widgets['progress_bar'], steps.percent() if self.steps else 0
         if int(float(bar.cget('value'))) != percent:
             bar.configure(value=percent)
+        lines, whole = self.widgets['step_lines'], self.prefs['gui_steps'] or steps.ok is False     # a stopped run shows where
+        if whole != bool(lines.winfo_manager()):
+            lines.pack(fill='x', before=bar) if whole else lines.pack_forget()
+        status, room = self.widgets['sec_status'], whole or not self.steps or steps.ok is not None     # folded: the bar says enough
+        if room != bool(status.winfo_manager()):
+            status.grid() if room else status.grid_remove()
         holder = self.widgets['steps']
         if bool(self.steps) != bool(holder.winfo_manager()):
             holder.grid() if self.steps else holder.grid_remove()
@@ -4047,6 +4063,18 @@ def _run_window_checks(window: SetupWindow, base: dict, c: Checks) -> None:
                     code, copy, window.widgets['progress_detail'].cget('text')))
         window.steps, clock, _percents = played('this')
         clock.at = 573.0
+        shown = lambda: [visible(window.widgets[name]) for name in ('step_lines', 'sec_status', 'progress_bar', 'progress_phase', 'step_total')]     # noqa: E731
+        window.toggle_steps()
+        folded = shown()
+        window.steps.finish(False)
+        window.refresh_steps()
+        stopped = shown()
+        window.steps = played('this', until=350)[0]
+        window.toggle_steps()
+        c.check(folded == [False, False, True, True, True] and stopped == [True] * 5 == shown(), '%s: steps folded: the bar, the running step and '
+                'the time left stay; a stopped run shows every step (%s %s)' % (code, folded, stopped))
+        window.steps, clock, _percents = played('this')
+        clock.at = 573.0
         window.report = done                           # what the check after the install will say
         head, text = ended(window, 'install', 0, 573)
         c.check(window.box.shown and tr.get('Gui.Msg.install.ok') in head and SAMPLE_GAME in text and '09:33' in text and
@@ -4429,7 +4457,7 @@ def _login_checks(window: SetupWindow, path: Path, c: Checks) -> None:
     started: list[object] = []
     lines: list[str] = []
     ends = [dict(ok=False, reason='denied', error='Permission denied', key='', key_error=''),
-            dict(ok=True, reason='', error='', key='', key_error='no'), dict(ok=True, reason='', error='', key='/keys/own', key_error='')]
+            dict(ok=True, reason='', error='', key='', key_error='no'), dict(ok=True, reason='', error='', key='own_key', key_error='')]
     try:
         window.write = lines.append
         window.on_quickcheck = lambda: started.append(window.device_target())
@@ -4464,7 +4492,7 @@ def _login_checks(window: SetupWindow, path: Path, c: Checks) -> None:
         dialog.vars['password'].set('sEcret-1')
         dialog.log_in(target, True)
         dialog.finish(target, dialog.end)
-        c.check(len(started) == 2 and started[1].password is None and started[1].key == '/keys/own', 'logged in and the key set up: no password any more')
+        c.check(len(started) == 2 and started[1].password is None and started[1].key == 'own_key', 'logged in and the key set up: no password any more')
         c.check('sEcret-1' not in path.read_text(encoding='utf-8') + ''.join(lines), 'the password is not in the settings file and not in the log')
         window.to_this()
         c.check(window.prefs['gui_target'] == 'this' and window.prefs['gui_ssh_host'] == '<device address>', 'back to this PC: the device stays known')

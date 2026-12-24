@@ -224,6 +224,8 @@
   "Gui.Step.state": "Lettura del dispositivo",
   "Gui.Step.verify": "Verifica dell'installazione",
   "Gui.Step.xbox": "Invio dei file Xbox",
+  "Gui.Steps.Less": "Meno ▴",
+  "Gui.Steps.More": "Tutti i passi ▾",
   "Gui.Steps.SoFar": "Finora {0}",
   "Gui.Steps.Total": "Totale: {0}",
   "Gui.Place.BackupsIn": "nella cartella del gioco {0}: {1}",

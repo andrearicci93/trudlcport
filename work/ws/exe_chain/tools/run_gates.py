@@ -27,6 +27,7 @@ CONTINUE = WS + 'stage_continue/50_continue.exe'  # stage 50 on stage 49
 THREADCAP = WS + 'stage_threadcap/51_threadcap.exe'  # stage 51 on stage 50
 VEINCAM = WS + 'stage_veincam/52_veincam.exe'  # stage 52 on stage 51
 HEAP512 = WS + 'stage_heap512/53_heap512.exe'  # stage 53 on stage 52
+ANIMCAP = WS + 'stage_animcap/54_animcap.exe'  # stage 54 on stage 53
 LOGF = WS + 'b234/tru_s8n_logf_cs.exe'; ATT = WS + 'b236/tru_s8n_att_cs.exe'; G0 = WS + 'b236/tru_s8n_g0_cs.exe'; FX = WS + 'b236/tru_s8n_fx_cs.exe'
 FX2 = WS + 'b236/tru_s8n_fx2_cs.exe'; KEEP = WS + 'b236/tru_s8n_keep_cs.exe'; GP7 = WS + 'b245_fx/tru_s8n_gp7_cs.exe'; DMG = WS + 'b245_qe/tru_s8n_dmg_cs.exe'
 B245 = WS + 'b245_all/tru_s8n_b245_cs.exe'; FIN = WS + 'b245_fin/tru_s8n_fin_cs.exe'; DTPG = WS + 'b246_crash/tru_s8n_dtpg_cs.exe'
@@ -95,6 +96,11 @@ GATES = [
  ('heap512emu', 'stage_heap512/emu_heap512.py', VEINCAM, HEAP512, None, []),  # unicorn: heap constructor and growth on stage 52 and 53
  ('missionemu53', 'stage_combat/emu_mission.py', HIT, HEAP512, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 53
  ('veincamemu53', 'stage_veincam/emu_veincam.py', THREADCAP, HEAP512, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 53
+ ('animcap', 'stage_animcap/check_animcap.py', HEAP512, ANIMCAP, WS + 'stage_animcap/54_animcap.json', []),  # static (capstone); input = stage 53
+ ('animcapemu', 'stage_animcap/emu_animcap.py', HEAP512, ANIMCAP, None, []),  # unicorn: the game's animation table with 2660 / 3920 / 6000 entries
+ ('heap512emu54', 'stage_heap512/emu_heap512.py', VEINCAM, ANIMCAP, None, []),  # unicorn: the stage 53 heap still as stage 53 on stage 54
+ ('missionemu54', 'stage_combat/emu_mission.py', HIT, ANIMCAP, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 54
+ ('veincamemu54', 'stage_veincam/emu_veincam.py', THREADCAP, ANIMCAP, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 54
 ]
 SINGLE = [  # single-exe gates (patched exe)
  ('sap',  'b265_sap/emu_sapctor.py', SAP),
@@ -121,6 +127,8 @@ SINGLE = [  # single-exe gates (patched exe)
  ('fin1008emu52', 'b293_finisher/emu_fin1008.py', VEINCAM),  # unicorn: the stage 39 finisher handlers still run on stage 52
  ('k2fix53', 'stage_k2fix/check_k2fix.py', HEAP512),  # static (capstone), NEW only: the same on stage 53
  ('fin1008emu53', 'b293_finisher/emu_fin1008.py', HEAP512),  # unicorn: the stage 39 finisher handlers still run on stage 53
+ ('k2fix54', 'stage_k2fix/check_k2fix.py', ANIMCAP),  # static (capstone), NEW only: the same on stage 54
+ ('fin1008emu54', 'b293_finisher/emu_fin1008.py', ANIMCAP),  # unicorn: the stage 39 finisher handlers still run on stage 54
 ]
 
 

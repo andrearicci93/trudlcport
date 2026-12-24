@@ -71,8 +71,8 @@ class Tool:
 
 # Size and SHA-256 = the asset digests GitHub shows (read 2026-12-22 over its API). The ffmpeg zip and the Steamless zip are
 # the files this project tested with (installer/windows/Invoke-TruConverter.ps1 $TestedAssetSums, the same sums; Steamless:
-# GitHub shows no digest, the sum is the one of the tested file). The Linux build has not been run by the project yet: the
-# decoder check after unpacking decides
+# GitHub shows no digest, the sum is the one of the tested file). The Linux build ran in a Debian
+# container, not on SteamOS yet: the decoder check after unpacking decides
 FFMPEG_WINDOWS = Tool(
     FFMPEG, '9.0.2', 'ffmpeg-9.0.2-essentials_build.zip', 114768076,
     '60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba',

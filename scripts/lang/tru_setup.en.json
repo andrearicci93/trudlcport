@@ -65,6 +65,8 @@
   "Setup.CheatsHidden": "{0} cheat extra(s) hidden (--allow-cheats shows them)",
   "Setup.CloseAsk": "The game is running from the game folder. Close it now (as its window would)?",
   "Setup.Default": "default",
+  "Setup.Default.on": "on",
+  "Setup.Default.off": "off",
   "Setup.Dlc": "Xbox 360 DLC: {0} ({1})",
   "Setup.DlcLayout.folder": "plain folder",
   "Setup.DlcLayout.xenia": "Xenia layout 534307EC/00000002",

@@ -66,6 +66,8 @@
   "Setup.CheatsHidden": "{0} Cheat-Extra(s) ausgeblendet (--allow-cheats zeigt sie)",
   "Setup.CloseAsk": "Das Spiel läuft aus dem Spielordner. Jetzt schließen (wie über sein Fenster)?",
   "Setup.Default": "Vorgabe",
+  "Setup.Default.on": "an",
+  "Setup.Default.off": "aus",
   "Setup.Dlc": "Xbox-360-DLC: {0} ({1})",
   "Setup.DlcLayout.folder": "einfacher Ordner",
   "Setup.DlcLayout.xenia": "Xenia-Aufbau 534307EC/00000002",

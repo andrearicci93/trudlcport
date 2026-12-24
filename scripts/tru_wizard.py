@@ -5,7 +5,7 @@
                                            running and stops), ModLoader, tru.exe, ffmpeg with XMA, free space,
                                            the native library (tru_native.py)
   2. the game (Steam / GOG libraries)  6. extras, when the release offers some: what they do, defaults, cheats only when asked
-  3. what to do (install / verify /    7. install_dlc.py --check, then the install, then --verify; the install record
+  3. what to do (install / verify /    7. install_dlc.py --check-inputs, the install, --verify; the install record
      extras / restore)                    is written by install_dlc.py, and --restore undoes it
   4. the Xbox DLC folder and the kit
 Every step runs install_dlc.py as a process with the options a player could type, so the wizard holds no install logic
@@ -411,7 +411,9 @@ def wizard(a, ui):
         if not same_build_again(ui, g, install_dlc.build_text(rec)):
             return 0 if a.no_credits or not credits_missing(g, dlc, a.dlc1_only) else run(base, ui, 'End credits')
         base.append('--reinstall')
-    if run(base + ['--check'], ui, 'Check (nothing written)'): raise Stop('The check found problems (listed above); nothing was changed')
+    # before an install only the inputs: the build is made beside mods/ and goes live only when every file is right, so a full
+    # --check would build everything twice
+    if run(base + ['--check' if act == 'check' else '--check-inputs'], ui, 'Check (nothing written)'): raise Stop('The check found problems (listed above); nothing was changed')
     if act == 'check': return 0
     if not ui.yesno('Install into %s now (the old mods/ and tru.exe are kept)?' % g, True): return 0
     if run(base, ui, 'Install'): raise Stop('The install failed (see above)')
@@ -513,6 +515,8 @@ def selftest():
                 or md5(open(os.path.join(g, 'tru.exe'), 'rb').read()) != md5(exe_b):
             fails.append('install (core + default extra): rc %s, record %s' % (rc, {k: rec.get(k) for k in ('files', 'extras')}))
         if not any('extra "Demo demo"' in ln and 'installed' in ln for ln in lines): fails.append('the extra install line is missing')
+        if sum('Processing' in ln for ln in lines) != 1 or not any('Inputs OK' in ln and 'extras ready: demo' in ln for ln in lines):
+            fails.append('an install checks the inputs and builds every file once: %s' % [ln for ln in lines if 'Processing' in ln or 'Inputs' in ln])
         if not any('Game running: no' in ln for ln in lines): fails.append('the checks step must say whether the game runs')
         if list(rec.get('extras', {}).get('demo', {}).get('backups', {})) != ['TruDemo.ini']:
             fails.append('the player ini must be kept as a backup')

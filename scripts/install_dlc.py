@@ -32,7 +32,8 @@ the old mods/ and tru.exe are kept, and --restore puts them back.
 Requirements: Python 3.9+,   python -m pip install bsdiff4 numpy,   and ffmpeg (https://ffmpeg.org) for the audio;
   tools/native/trufast.dll (.so, .dylib) is optional: the same files, many times faster
 Usage:
-  python install_dlc.py --game "<game folder>" --dlc "<folder with the Xbox DLC files>" --check   verify only
+  python install_dlc.py --game "<game folder>" --dlc "<folder with the Xbox DLC files>" --check   verify only (builds all, writes nothing)
+  python install_dlc.py --game ... --dlc ... --check-inputs                  only the checks before a build: seconds
   python install_dlc.py --game ... --dlc ...                                 install (DLC1 + DLC2); the same build already
                                                        installed and intact: "nothing to do" (--reinstall installs it again)
                                                        the end credits are made too when they are not there (--no-credits:
@@ -2493,7 +2494,9 @@ def main():
                     'from it and stops without it; with a kit it is optional: the exact DLC 1 rumble entry, without it the port\'s own entry is used')
     ap.add_argument('--kit', help='kit: folder with manifest.json and patches/; without it the build plan of this repository is used '
                     '(docs/data/install_plan), or the folder kit next to this file when there is no plan')
-    ap.add_argument('--check', action='store_true', help='verify all inputs, write nothing')
+    ap.add_argument('--check', action='store_true', help='build every file once and compare it, write nothing (as long as an install)')
+    ap.add_argument('--check-inputs', action='store_true', help='only what is checked before the build: the Xbox files, the game archives, the way to '
+                    'tru.exe, the tools, the extras; takes seconds, writes nothing')
     ap.add_argument('--no-exe', action='store_true', help='do not patch tru.exe')
     ap.add_argument('--exe-source', help='Steamless output of your tru.exe (default: <game>/tru.exe.unpacked.exe or an already unpacked tru.exe)')
     ap.add_argument('--dlc1-only', action='store_true', help='UNTESTED: skip the Lara\'s Shadow files; without pack11.000 '
@@ -2540,6 +2543,7 @@ def main():
     ap.add_argument('--timing', metavar='FILE', help='write the seconds per file and phase as JSON lines to FILE (the summary '
                     'is in the log of every run)')
     a = ap.parse_args()
+    if a.check_inputs: a.check = True                      # writes nothing, like --check
     wall = Clock()                                         # wall clock per install phase (timing lines at the end)
     g = a.game
     if a.list_extras: return list_extras(a)
@@ -2672,6 +2676,14 @@ def main():
         sys.exit(1)
     add_modloader(a, g)                                    # after every check, before the long work: a failed download stops here
     skip = len(man['files']) - len(todo)
+    if a.check_inputs:                                     # the build itself only goes live when every file of it is right
+        X, xready, xnotes, bad = plan_extras(a, exe_new or open(os.path.join(g, 'tru.exe'), 'rb').read())
+        for n in xnotes: print('note:', n)
+        if X and not bad: bad = X.check_data(xready, g)
+        if bad: print('\nPROBLEMS (nothing has been changed in the game folder):'); [print('  ' + b) for b in bad]; sys.exit(1)
+        for ln in credits_lines(a, g): print(ln)
+        print('\nInputs OK, nothing was built or changed (%d files to build%s).' % (
+            len(todo) + len(lang_files), '; extras ready: %s' % ', '.join(r['extra']['id'] for r in xready) if xready else '')); return
     if a.check: lang_files = []                            # their records are there: nothing more to check
     present = {} if a.check or a.rebuild_all else reuse_present(g, man, rec, stage, todo, packs, res)
     if present:

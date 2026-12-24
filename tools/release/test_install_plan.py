@@ -97,6 +97,28 @@ def correcting():
           'a place outside a source is an error')
 
 
+def twinned():
+    """a material the port made from one of the PC game with another number: its values are taken from there"""
+    base = [0x3f000000 + 977 * k for k in range(20)]; made = list(base); made[2], made[3], made[9] = 7, 0x40a00000, 0x41200000
+    parts = {1: struct.pack('<20I', *[0x3e000000 + k for k in range(20)]), 2: struct.pack('<20I', *base[:3], *made[3:]), 3: struct.pack('<20I', *base)}
+    places = [('bigfile.000', n, ANY, 'd', 0, 80, 'md5 %d' % n) for n in (1, 2, 3, 3)]
+
+    class Index:
+        def near(self, part, typ, sid): return []
+        def size(self, part, typ, size): return places if (part, typ, size) == ('d', 10, 80) else []
+
+    class Archive:
+        def read_hash(self, n, spec, lazy=False): return parts[n]
+    src = PB.Sources.__new__(PB.Sources); src.index, src.arcs, src.xbox, src.extra, src.update = Index(), {'bigfile.000': Archive()}, {}, [], None
+    src.bytes = dict(old=b'', file=b'', pc=b'', update=b''); data = struct.pack('<20I', *made); wrong = [0, 8, 12, 36]
+    with mock.patch.object(I, 'LazyCdrm', lambda b: b), mock.patch.object(I, 'drm_part_spans', lambda b: (0, [((0, 0), (0, len(b)))])):
+        got = PB.takes(PB.Part(0, 80, 'material 5', 10, 5, False), data, wrong, src); near = [place[1] for _, place in src.twins(PB.Part(0, 80, 'material 5', 10, 5, False), data)]
+        other = PB.takes(PB.Part(0, 80, 'texture 5', 5, 5, False), data, wrong, src); table = PB.takes(PB.Part(0, 80, 'material 5, pointers', 10, 5, True), data, wrong, src)
+    check(near == [2, 3], 'the PC sections with nearly the same words, the nearest first, each once: %s' % near)
+    check(got == {o: ('pc', o, 0) for o in (0, 12, 36)} and [q[0][1] for q in src.extra] == [2], 'its words are taken from this place, a small number stays an own word: %s' % got)
+    check(other == {} == table, 'not for a texture or a pointer table')
+
+
 def building(tmp):
     r = random.Random(5); old = bytes(r.randrange(256) for _ in range(6000)); new = bytearray(old[1000:3000] + old[:900] + bytes(300) + old[4000:])
     new[50:54] = b'\1\2\3\4'; path = os.path.join(tmp, 'p.bsdiff'); put(path, bsdiff4.diff(old, bytes(new))); got, pieces = PB.patched(old, path)
@@ -240,7 +262,7 @@ def repository():
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
-        for part, name in ((reading, 'r'), (correcting, None), (building, 'b'), (kitting, 'k'), (installing, 'i'), (title_update, 't'), (packages, None), (pc_archive, 'p')):
+        for part, name in ((reading, 'r'), (correcting, None), (twinned, None), (building, 'b'), (kitting, 'k'), (installing, 'i'), (title_update, 't'), (packages, None), (pc_archive, 'p')):
             if name: os.makedirs(os.path.join(tmp, name)); part(os.path.join(tmp, name))
             else: part()
     repository(); print('%d checks failed' % len(FAILS) if FAILS else 'all checks passed')

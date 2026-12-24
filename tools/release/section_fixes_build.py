@@ -2,8 +2,8 @@
 
 Every DRM of the kit with an Xbox source is laid out by the installer's own functions (rules, byte orders, numbers, the PC sections
 the kit names), without this table and without a patch, and compared with the build word by word. A word that is wrong goes into the
-table when most files with the section want the same: as the kind of number it holds, as another byte order of the Xbox word, or as a
-value with what it is. Left out and only counted: a word a file with the same section has right or wants otherwise, a word the PC
+table when most files with the section want the same: as the kind of number it holds, as another byte order of the Xbox word, as the
+place where the Xbox section holds it, or as a value with what it is. Left out and only counted: a word a file with the same section has right or wants otherwise, a word the PC
 game holds at the same place of the section with that number or (many words) of one with that size, a section of another size.
 Run it after section_orders_build.py and section_numbers_build.py. Reads build, Xbox files, PC archives and kit, writes the table.
 usage: python -I section_fixes_build.py --baseline BUILD --pc PC_FOLDER --dlc XBOX_FOLDER --index FOLDER --kit KIT [--jobs N]
@@ -87,6 +87,13 @@ def kind_of(xbox, word, want, o, numbers):
     return 'values', want
 
 
+def elsewhere(xbox, word, near):
+    """the place of a word (u32) in the Xbox section, the one nearest to near; None: not there, or a small number that says nothing"""
+    if word < MAX_NUMBER: return None
+    places = np.flatnonzero(np.frombuffer(xbox, '>u4', len(xbox) // 4) == word)
+    return int(4 * places[np.abs(4 * places - near).argmin()]) if len(places) else None
+
+
 def meaning(typ, x, o, want, here):
     """what a changed value is, by the place of the word (docs/ENGINE.md 17.1); here: numbers of the finished file's data tables and Waves"""
     if typ == 7 and want > MIN_NAMED and want in here: return 'number of a data table or a Wave of the file'
@@ -119,13 +126,15 @@ def one(job):
         held = pc.hold(b[0], b[1], b[3], [o for o, q in found.items() if q[0] == 'values']); left['in the PC game, same place'] += len(held)
         for o, (what, kind) in found.items():
             if o in held: continue
-            rows.setdefault(o, collections.Counter())[what, kind, '' if what == 'names' else meaning(x[0], x, o, kind, here)] += 1
+            place = elsewhere(x[3], kind, o) if what == 'values' else None
+            if place is not None: what, kind = 'moved', place
+            rows.setdefault(o, collections.Counter())[what, kind, meaning(x[0], x, o, kind, here) if what == 'values' else ''] += 1
     return e['rel'], out, left
 
 
 def make(total, left, show=False):
     """the table from the votes of all files"""
-    names, values = [], []
+    out = dict(names=[], moved=[], values=[])
     for (typ, number, size), (times, rows) in sorted(total.items()):
         kinds = collections.defaultdict(list)
         for o, votes in sorted(rows.items()):
@@ -134,9 +143,9 @@ def make(total, left, show=False):
                 left['other files want something else'] += sum(votes.values())
                 if show: print('left: type %d number %d, %d bytes, +%#x: %d of %d' % (typ, number, size, o, n, times))
             elif what == 'names': kinds['names', kind].append(o)
-            else: kinds['values', means] += (o, kind)
-        for (what, kind), rest in kinds.items(): (names if what == 'names' else values).append([typ, number, size, kind, *rest])
-    return dict(names=names, values=values)
+            else: kinds[what, means if what == 'values' else typed_swap.S32] += (o, kind)
+        for (what, kind), rest in kinds.items(): out[what].append([typ, number, size, kind, *rest])
+    return out
 
 
 def main():

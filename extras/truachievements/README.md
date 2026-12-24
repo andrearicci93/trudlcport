@@ -81,7 +81,7 @@ The installer copies the ASI and ini but does not turn the extra on (manifest op
   `input block: panel open, zeroing game input values` / `released after all held keys/buttons came up` around pad
   panel open/close; exact record/latch behavior is offline-tested.
 
-## Earlier fixes carried in 0.8.36 (0.8.19-0.8.22)
+## Earlier fixes carried in 0.8.37 (0.8.19-0.8.22)
 
 - **Croft Manor expedition (42) and Prologue (1) context (0.8.19):** the poller fallback tracks a prologue context,
   so `l3_bedroom_hall`/`l3_main_bedroom`/`l3_main_hall` count as the Prologue only while the main game has not
@@ -107,8 +107,9 @@ Words as in `AGENTS.md`: **in game** = seen in the running game, **offline** = p
 2026-12-23 for the Swan Diver verified-spot proxy and crash fix, v0.8.32 on 2026-12-23 for the footer input
 prompts, menu-font glyph fix, panel open/close/tab navigation and input-block log, v0.8.33 on 2026-12-24 for
 the toast chime and panel polish, and v0.8.34/35 on 2026-12-24 for the player-supplied toast WAV and prompt
-treasure/relic counting with timely achievement toasts. v0.8.36 (Master Survivalist poller cleanup) is
-**offline** only so far; its live hardest-run check is pending. The rest of v0.8.23-v0.8.31 is still **offline-only**
+treasure/relic counting with timely achievement toasts, and v0.8.36 on 2026-12-24 for the Master Survivalist
+endgame on a fresh hard run. v0.8.37 (script scanner latency / stale snapshot / redundant rescan fix) is
+**offline** only so far; its live retest is pending. The rest of v0.8.23-v0.8.31 is still **offline-only**
 (review fixes below); live tests remain pending for a run with TruShadowHD 0.19e, foreground gating, Title Update
 text rendering and the exact input-record/latch cases.
 
@@ -116,18 +117,18 @@ text rendering and the exact input-record/latch cases.
 |---|---|---|---|
 | 4, 11, 12, 13 | base treasures 10; relics 1/3/6 | read-only progress poll (`progress+0x3ee90` cells / bitset); load baselines are silent | **in game** (relics 11/12/13 thresholds; 4 baseline; 5/9/10 below; prompt count/toast timing fixed in 0.8.35) |
 | 5, 9, 10 | base treasures 50/100/179 | same read-only path as 4 | **offline** only (test save was at 43/179 base treasures; thresholds 1/10 and 179 have the same counter path, not reached live) |
-| 1, 40-46 | Prologue + chapters | `progress+0x10` ASCII level-name transitions (`l1_*`..`l7_*`), live changes only; loads/baselines are silent. Since 0.8.19, in-memory `corebase.f16` guard un-gate of the real Xbox award script functions calls `achievement(index)` at chapter finish; Prologue context fixed for Croft Manor (42) | 40, 41, 43, 44, 45 **in game** (v0.8.17 path); 42 same path, 46 backfilled; 1 logic wired, **not observed live after the fix**; 0.8.19-0.8.22 chapter changes **in game** state includes 40-42, native-call timing 0.8.19+ **offline** detail |
-| 2 | Master Survivalist | Arctic Sea finale script 18497: the chapter scanner un-gates only its outer `corebase.f16` guard in memory and leaves the inner `stickybool 0x12c` check live, so native achievement index 8 awards id 2 only while the game's own hardest-difficulty flag is set (set for a HARD new game, cleared by the game's tailoring handlers when settings are not all hard). Since 0.8.36 the progress poller no longer awards or rejects id 2 on `l7_yggdrasil_end -> l1_*`; the legacy difficulty float `0x8ab648` (always 1.0 on PC) is logged read-only, and the poller keeps only the idempotent id 46 fallback | **offline** (script 18497 guard/award path, `stickybool 0x12c`, persistent flag and tailoring clear logic, 0.8.36 tests); not yet observed live on a hardest run |
+| 1, 40-46 | Prologue + chapters | `progress+0x10` ASCII level-name transitions (`l1_*`..`l7_*`), live changes only; loads/baselines are silent. Since 0.8.19, in-memory `corebase.f16` guard un-gate of the real Xbox award script functions calls `achievement(index)` at chapter finish; Prologue context fixed for Croft Manor (42) | 40, 41, 43, 44, 45 **in game** (v0.8.17 path); 42 same path, 46 backfilled; 1 logic wired, **not observed live after the fix**; 0.8.19-0.8.22 chapter changes **in game** state includes 40-42, native-call timing 0.8.19+ **offline** detail; **in game** v0.8.36 awarded Arctic Sea 46 via native-call-chapter (chapters 43/44/45 fell back to state-chapter in that run because of the v0.8.35 scanner delay; v0.8.37 scanner fix **offline**) |
+| 2 | Master Survivalist | Arctic Sea finale script 18497: the chapter scanner un-gates only its outer `corebase.f16` guard in memory and leaves the inner `stickybool 0x12c` check live, so native achievement index 8 awards id 2 only while the game's own hardest-difficulty flag is set (set for a HARD new game, cleared by the game's tailoring handlers when settings are not all hard). Since 0.8.36 the progress poller no longer awards or rejects id 2 on `l7_yggdrasil_end -> l1_*`; the legacy difficulty float `0x8ab648` (always 1.0 on PC) is logged read-only, and the poller keeps only the idempotent id 46 fallback | **in game** (v0.8.36, 2026-12-24, Steam 1.1 stage-52 core `c2b13f5f`, fresh HARD run: the live log shows Arctic Sea finale script 18497 guard patched `0x6400002d -> 0x64000000` and native achievement index 8 awarding id 2 via native-call-chapter; state records 46 and 2 at 18:59:43; the poller logs no rejection). Script 18497 guard/award path, `stickybool 0x12c`, persistent flag and tailoring clear logic **offline** |
 | 47, 48, 49 | DLC1: mission, Collector, Master Collector | progress cells/bitset for 28 treasures + hidden relic; DLC1 completion via `binkw32!_BinkOpen@8` seeing `credits_DLC1` | **in game** verified 2026-12-20 (49 then 48 then 47) |
 | 50, 51, 53, 54 | DLC2: treasures, relic, both, mission | progress cells + bitset (20 treasures, relic 235); DLC2 completion via BinkOpen seeing `credits_DLC2` | **in game** verified 2026-12-21 |
 | 57 | Shadow Combat Master | VM op65 hook on script 23101 `hint_11` (Xbox site); optional PC-only `Dlc2HintProxy=1` also awards on `hint_12` (the last lock-on hint the PC tutorial shows before it stalls) | **in game** with `Dlc2HintProxy=1` (PC never reached `hint_11`); `Dlc2HintProxy=0` **offline only** |
 | 55, 56 | DLC2 Refinery Speed Run, Right of Passage | scan loaded private heaps for the script copies, un-gate their in-memory `f16` branch (original clock/timer still runs), observe the finish print call via op66 hook | **in game** verified 2026-12-21 (modes 2, v0.8.17) |
-| 23, 24, 25, 27 | base Speed Demons | same in-memory `f16` un-gate for the seven start/finish script functions + native-call register hook; master 27 when all three are earned | 23, 24, 25, 27 **in game** (v0.8.17; 27 via earned-state/speed-demon-master path) |
+| 23, 24, 25, 27 | base Speed Demons | same in-memory `f16` un-gate for the seven start/finish script functions + native-call register hook; master 27 when all three are earned | 23, 24, 25, 27 **in game** (v0.8.17; 27 via earned-state/speed-demon-master path); the v0.8.36 log missed Valgrind/Valhalla because of the v0.8.35 scanner delay; v0.8.37 scanner fix **offline**, live retest pending |
 | 14, 17, 18 | Swan Diver I/II/Master | in-memory `f16` un-gate + optional PC-only `SwanDiverProxy=1`; the script's own diving check (op0c) or sticky setter must be reached (0.8.20 false-positive fix); verified distinct-spot count persisted as `swan2 <mask>` in the `.swan` sidecar awards 14/17/18; script native swan calls are logged only while the proxy is live (0.8.22 double-award/crash fix) | **in game** verified 2026-12-21 (v0.8.17) and 2026-12-23 (v0.8.21/22: real Kraken dive -> 14, real Ship dive -> 17 via `state-swan-verified-count`, native 18 suppressed, no crash); full 3-spot completion and Cliff live re-test **offline / pending** |
 | 28, 29, 30, 31, 37, 38 | Roadkiller/Master, Grenadier/Master, Weapons Expert/Master | hooks at `0x63aaa0` / `0x63ab6b`; kill gate `state+0x2c64 > 0 -> <= 0`; rules mirror Xbox TU tracker `0x822f6a50`; counters persist in sidecar | **in game** all six verified 2026-12-21 (mode 2, v0.8.17) |
 | 21, 22 | Climber / Master Climber | hooks on the PC counterparts of Xbox context-0x395 wall-kick handler (`0x75e350` entry, `0x75e37f` count increment, `0x75e390` reset); thresholds read from `[[0xe7f094]+0x50]+0x844/+0x845` (2/4) | **in game** verified 2026-12-21 (v0.8.17; 2 kicks -> 21, 4 -> 22, resets observed) |
 
-Review fixes in v0.8.23-v0.8.36 (v0.8.32-v0.8.35 partly in game, the rest **offline**; logic/harness tests, 1080p
+Review fixes in v0.8.23-v0.8.37 (v0.8.32-v0.8.36 partly in game, the rest **offline**; logic/harness tests, 1080p
 overlay captures and real-TU parse):
 
 | Version | Change | Evidence |
@@ -144,8 +145,9 @@ overlay captures and real-TU parse):
 | 0.8.32 | Footer prompts follow a connected/last-used pad: pad connection, buttons, triggers and all stick axes count as pad activity; passive mouse movement no longer flips to keyboard; keys/mouse buttons/wheel do; last-pad disconnect falls back to keyboard. TRU menu-font glyph quads are inset by half a texel in U/V so linear filtering stops sampling the neighbouring edge-to-edge glyph column (stray bars) | **in game** (2026-12-23, Steam 1.1 stage-52 core `c2b13f5f`: user confirmed the footer controller prompts and menu-font glyphs; live log shows `prompt device pad` on startup and pad/keyboard switches). Font fix also checked offline in 1080p captures |
 | 0.8.33 | Unlock toast chime decoded at runtime from the player's own DRM files (wave 4545 for base/DLC1, wave 926 for DLC2; no audio shipped); `[Overlay] ToastSound` mutes it; panel footer/rows polish (no "Toast notifications" footer text, locked rows show only the description; live treasure/relic counts stay on the CURRENT SAVE line) | **in game** (2026-12-24, Steam 1.1 stage-52 core `c2b13f5f`: user confirmed the toast chime and panel changes; live log shows `TruAchievements 0.8.33 init`, `overlay config: ... ToastSound=1 ...`, `toast sound: wave 4545 loaded from mods\dlc2_checkpoint.drm`). DLC2 wave 926 selection and `ToastSound=0` mute stay **offline** |
 | 0.8.34 | Optional `[Overlay] ToastSoundFile=` plays the player's own WAV file for every live unlock toast instead of the game chime: PCM 8/16/24/32-bit integer or 32-bit IEEE float, mono or stereo, 8-192 kHz, up to 30 s and 32 MiB, plain or `WAVE_FORMAT_EXTENSIBLE`, converted in-process to 16-bit PCM and played through the same WinMM `waveOut` worker (channels kept, no resampling); relative paths resolve from the ASI folder; missing/invalid files log an error and fall back to the game chime; `ToastSound=0` still mutes all; nothing bundled | **in game** (2026-12-24 on v0.8.35, which carries the 0.8.34 sound code: user confirmed the custom `ding.wav` toast sound; live log shows `overlay config: ... ToastSound=1 ToastSoundFile=C:\Windows\Media\ding.wav ...` and `toast sound: custom file loaded from C:\Windows\Media\ding.wav (rate=44100, channels=2, frames=17504, 396 ms)`). Fallback/missing-file paths **offline** |
-| 0.8.35 | Whole-process script memory scans (hint/speed-run/speed-demon/Swan/chapter signature search) moved off the 250 ms progress poller onto a below-normal-priority worker thread fed with the latest snapshot's progress object and level name; the poller only takes snapshots and announces changes, so treasure/relic pickups and threshold achievements are no longer delayed by tens-of-second scans | **in game** (2026-12-24, Steam 1.1 stage-52 core `c2b13f5f`: user confirmed treasure/relic counts and achievement toasts update right away; live log shows `poller: starting (250 ms, read-only); script scans on worker thread`, `chapter: target scripts in l3_main_hall: foundMask=0x9 (attempt=2; f16 guards un-gated in memory)` on the worker, and threshold toasts in the same second as the popcount lines: `Rookie Adventurer ... treasures 10/179` at `14:25:14` with `collectible bitset popcount 14 -> 15`, `Rookie Seeker ... relics 1/6` at `14:25:59` with `popcount 16 -> 17`; earlier v0.8.33 log showed an inline chapter scan holding the poller ~48-62 s) |
-| 0.8.36 | Master Survivalist (id 2) cleanup: removed the PC-dead end-game poller branch that compared the legacy difficulty float `0x8ab648` (always 1.0 on PC) with the hardest constant `0x84289c` and logged a false "not earned" line; the poller keeps only the idempotent Arctic Sea id 46 fallback. Id 2 is awarded only by the game's own Arctic Sea finale script 18497 (native achievement index 8) after the chapter scanner un-gates its outer `f16` guard, with the inner `stickybool 0x12c` check live; the legacy floats are logged read-only (`legacyDifficulty`, `hardestConstant`) | **offline** (v0.8.36 source invariants: no `cur.difficulty == cur.hardDifficulty` or poller id 2 announce; functional test: `l7_yggdrasil_end -> l1_seatop` awards id 46 only even when both floats are 2.0; native index 8 awards id 2; script 18497 / `stickybool 0x12c` and tailoring clear logic inspected offline). Live hardest-run check pending |
+| 0.8.35 | Whole-process script memory scans (hint/speed-run/speed-demon/Swan/chapter signature search) moved off the 250 ms progress poller onto a below-normal-priority worker thread fed with the latest snapshot's progress object and level name; the poller only takes snapshots and announces changes, so treasure/relic pickups and threshold achievements are no longer delayed by tens-of-second scans | **in game** (2026-12-24, Steam 1.1 stage-52 core `c2b13f5f`: user confirmed treasure/relic counts and achievement toasts update right away; live log shows `poller: starting (250 ms, read-only); script scans on worker thread`, `chapter: target scripts in l3_main_hall: foundMask=0x9 (attempt=2; f16 guards un-gated in memory)` on the worker, and threshold toasts in the same second as the popcount lines: `Rookie Adventurer ... treasures 10/179` at `14:25:14` with `collectible bitset popcount 14 -> 15`, `Rookie Seeker ... relics 1/6` at `14:25:59` with `popcount 16 -> 17`; earlier v0.8.33 log showed an inline chapter scan holding the poller ~48-62 s); the v0.8.36 live log later showed whole-memory passes taking ~100 s on the worker with stale level snapshots (chapters 43/44/45 falling back to `state-chapter` at transitions, Valgrind/Valhalla speed-demon scripts missed before leaving the level), addressed in 0.8.37 |
+| 0.8.36 | Master Survivalist (id 2) cleanup: removed the PC-dead end-game poller branch that compared the legacy difficulty float `0x8ab648` (always 1.0 on PC) with the hardest constant `0x84289c` and logged a false "not earned" line; the poller keeps only the idempotent Arctic Sea id 46 fallback. Id 2 is awarded only by the game's own Arctic Sea finale script 18497 (native achievement index 8) after the chapter scanner un-gates its outer `f16` guard, with the inner `stickybool 0x12c` check live; the legacy floats are logged read-only (`legacyDifficulty`, `hardestConstant`) | **in game** (v0.8.36, 2026-12-24, Steam 1.1 stage-52 core `c2b13f5f`, fresh HARD run: Arctic Sea finale script 18497 guard patched and native index 8 awarded id 2 via native-call-chapter; state records 46 and 2 at the same second; the poller logs no rejection). Payload/clear logic **offline** (`l7_yggdrasil_end -> l1_seatop` awards id 46 only even when both floats are 2.0; native index 8 awards id 2; script 18497 / `stickybool 0x12c` and tailoring clear logic inspected offline) |
+| 0.8.37 | Script scanner latency / stale snapshot / redundant rescan fix: one unified pass over private writable committed memory for all enabled families (1 hint + 5 speed-run + 7 speed-demon + 4 Swan + 9 chapter = 26 patterns), each signature prefiltered by one DWORD anchor (per-pass 128-bit bloom + 64-bucket list) and then verified with its full masked words/opcodes; the worker runs one combined pass per cycle while direct `Update*` calls still scan their own family. The published object/level snapshot carries a generation counter: a pass that finishes after an object/level change is discarded without patching, its scan state is restored and the worker retries immediately with the fresh snapshot. Per-family masks stop rescanning once expected targets are ready; chapter and Swan retries run at 2 s for the first 15 attempts then 5 s, speed-demon retries stop after 15 attempts, and chapter scans stop once the level's expected finale signature(s) are found | **offline** (v0.8.37 source invariants and oracle tests: 26 anchors/positives, corrupted-word and bad-metadata negatives, 8 MiB noise single pass under 2 s, snapshot generation publish/stale mid-scan discard/no patch/no partial state, combined SD+CH worker pass with patches and no redundant rescan, obj-change catch of a late-loaded copy, chapter 2 s retry/missing/found/stop; 344/344 tests, 345/345 with the real-TU probe). The v0.8.35 scanner latency that motivated it was recorded in the v0.8.36 live log; v0.8.37 live retest pending |
 
 Not claimed: anything not listed above, online/Xbox/Steam achievement sync, and `ChapterAdvance=1` (experimental,
 never state-verified; leave off).
@@ -155,7 +157,7 @@ never state-verified; leave off).
 | Key | Default | Meaning |
 |---|---|---|
 | `[Achievements] Enabled` | **0** | Master switch. Off writes nothing (not even a log). |
-| `Poll` | 1 | Read-only progress poll every 250 ms; whole-process script scans run on a separate worker thread (0.8.35), so pickups and threshold toasts are not delayed by slow scans. |
+| `Poll` | 1 | Read-only progress poll every 250 ms; whole-process script scans run on a separate worker thread (0.8.35) as one unified anchor-prefiltered pass per cycle (0.8.37), so pickups and threshold toasts are not delayed by slow scans. |
 | `Persist` | 1 | Keep earned IDs in `TruAchievements.state` next to the ASI; delete it to reset. |
 | `Chapters` | 1 | Announce Prologue/chapters on live sequential level transitions and in-memory chapter finale un-gate. |
 | `ChapterAdvance` | 0 | Experimental level-word heuristic, **not** state-verified. |
@@ -195,7 +197,8 @@ bytes). All these are listed in `extra.json` (`sites` = file-backed guards/write
   start/finish functions for `Dlc2SpeedRun` / `BaseSpeedDemon` / `SwanDiver` in loaded private heaps are patched in
   memory only (`f16` guard argument -> 0; the original timed/guard code still runs). Arctic Sea finale script
   18497 keeps its inner `stickybool 0x12c` check live, so id 2 is awarded only while the game's own
-  hardest-difficulty flag is set. No DRM/script file is written to disk.
+  hardest-difficulty flag is set. Since 0.8.37 the unified scanner patches in one pass and discards a pass whose
+  object/level snapshot generation changed mid-scan. No DRM/script file is written to disk.
 - Runtime structures: `PCCombinationInputDevice` combined poll buffer (`0x483db0`, 16-byte records; only `+0xc`
   value zeroed), D3D9 device vtable slots (`CreateDevice` vt[16], `EndScene` vt[42], `Reset` vt[16]) and the
   private-heap script copies above.
@@ -231,7 +234,7 @@ checkout with MSVC 2022 Build Tools x86 (`/W4 /WX`):
     extras\truachievements\src\build.bat
     extras\truachievements\test\test.cmd
 
-The release asset `TruAchievements-0.8.36.zip` (name and SHA-256 in `extra.json`) contains
+The release asset `TruAchievements-0.8.37.zip` (name and SHA-256 in `extra.json`) contains
 `TruAchievements.asi` and `TruAchievements.ini`. In this repository,
 `python -I tools\extras_check.py "<core exe>"` verifies every `sites` entry against the stage-52 core exe
 (`c2b13f5f`) and checks overlap/clashes with the core patches and other extras.
@@ -269,20 +272,34 @@ The release asset `TruAchievements-0.8.36.zip` (name and SHA-256 in `extra.json`
   `ACHIEVEMENT #2: Rookie Seeker ... via state-relic - relics 1/6` at `14:25:59` in the same second as `collectible
   bitset popcount 16 -> 17`. In the earlier v0.8.33 log the inline chapter scan held the poller for ~48-62 s before
   the popcount change was logged.
-- **Offline (v0.8.36, plus v0.8.23-v0.8.35):** MSVC x86 release build clean (`/W4 /WX`), built `TruAchievements.asi`
-  655,360 bytes SHA-256 `87843CB1B578DE1E92B44FFB7E5F5E0DDBFF84943B6B4FDB00432F8E9C169E0A` (staged repo `build.bat` clean); source tests 312/312 pass (313/313 with the
-  real-TU probe argument; staged repo `test.cmd` 312/312), including v0.8.23-v0.8.36 invariants, v0.8.36
-  poller-cleanup source/functional tests (endgame transition awards id 46 only, native index 8 awards id 2),
-  v0.8.34 WAV decode/rejection/custom-vs-fallback/mute tests, v0.8.35 scanner worker wiring and snapshot handoff
-  tests, record/latch tests, a naked-hook asm harness, and synthetic DRM/FSB4 IMA ADPCM decode/rejection cases;
-  1080p overlay captures with built-in labels and with a real TU (v0.8.32: stray glyph bars gone); a real TU probe
+- **Steam 1.1 stage-52 core `c2b13f5f` - in game (v0.8.36, 2026-12-24):** Master Survivalist (id 2) confirmed in game
+  on a fresh hard run. Live log shows `TruAchievements 0.8.36 init`, Arctic Sea finale script 18497 found and guard
+  patched (`0x6400002d -> 0x64000000`), `NATIVE-CALL ... index=8 id=2 Hardened Veteran` via `native-call-chapter`,
+  and the state records id 46 (Arctic Sea) and id 2 at `18:59:43`; the poller's endgame transition no longer logs a
+  false "not earned" line for id 2. The same run also exposed the v0.8.35 scanner latency: whole-memory passes took
+  about 100 s on the worker with stale level snapshots, chapters 43/44/45 fell back to `state-chapter` at
+  transitions, and the Valgrind/Valhalla speed-demon scripts were not patched before leaving the level (23/24/25/27
+  not awarded in that run).
+- **Offline (v0.8.37, plus v0.8.23-v0.8.36):** MSVC x86 release build clean (`/W4 /WX`), built `TruAchievements.asi`
+  661,504 bytes SHA-256 `84131382D2D037D3DFA2932F8FEA1D3DCEF901B7458BE826588A2EB3E4C66D4A` (staged repo `build.bat` clean); source tests 344/344 pass (345/345 with
+  the real-TU probe argument; staged repo `test.cmd` 344/344), including v0.8.37 unified scanner/snapshot tests
+  (26 pattern anchors and positives, corrupted-word and bad-metadata negatives, 8 MiB noise single pass under 2 s,
+  snapshot generation publish/stale mid-scan discard/no patch/no partial state, combined speed-demon + chapter
+  worker pass with patches and no redundant rescan, object-change catch of a late-loaded copy, chapter 2 s
+  retry/missing/found/stop), v0.8.36 poller-cleanup source/functional tests (`l7_yggdrasil_end -> l1_seatop`
+  awards id 46 only even when both floats are 2.0; native index 8 awards id 2), v0.8.34 WAV
+  decode/rejection/custom-vs-fallback/mute tests, v0.8.35 scanner worker wiring and snapshot handoff tests,
+  record/latch tests, a naked-hook asm harness, and synthetic DRM/FSB4 IMA ADPCM decode/rejection cases; 1080p
+  overlay captures with built-in labels and with a real TU (v0.8.32: stray glyph bars gone); a real TU probe
   matched all 41 parsed records; the same harness logs confirm the input-block hook refuses a foreign exe (prologue
-  mismatch) and applies only on the matching `tru.exe`; `extras_check.py --selftest` and the site check on
-  `c2b13f5f` pass. Release zip `TruAchievements-0.8.36.zip` (349,683 bytes, SHA-256 `1eb2ce71f58bff0602d994932d698a4aa966545948dbcd9e20c2027cf317dd0e`) contains
-  `TruAchievements.asi` (same hash) and `TruAchievements.ini` 4,428 bytes SHA-256 `18562f1fd79fa1836e8cb5da45c30641f701d444ac161a462e44869de2162318` (ships `Enabled=0`,
-  empty `ToastSoundFile=`). v0.8.36's live hardest-run check is still pending (offline tests only).
-- **Not tested:** GOG exe / stock Steamless exe (sites are written against the stage-52 core exe); Master
-  Survivalist 2 on a hardest run (v0.8.36 is offline-tested only so far; its live hardest-run check is pending); base treasure 50/100/179 thresholds live; Prologue 1 live after the fix; v0.8.23
+  mismatch) and applies only on the matching `tru.exe`; `extras_check.py --selftest`, `tru_extras.py --selftest`,
+  the site check on `c2b13f5f` (all 13 sites match, no overlap/clash), `import_audit.py` and `path_audit.py check`
+  pass. Release zip `TruAchievements-0.8.37.zip` (352,199 bytes, SHA-256 `4d921dbde1838491add79ef03c6e914bf32e68493fd05c7689c411e0b0367e87`) contains
+  `TruAchievements.asi` (same hash) and `TruAchievements.ini` 4,428 bytes SHA-256 `18562F1FD79FA1836E8CB5DA45C30641F701D444AC161A462E44869DE2162318` (ships
+  `Enabled=0`, empty `ToastSoundFile=`). v0.8.37's live retest is still pending (offline tests only).
+- **Not tested:** GOG exe / stock Steamless exe (sites are written against the stage-52 core exe); v0.8.37 live
+  scanner retest (speed-demon/chapter transitions and other scanner-dependent awards after the v0.8.35 latency
+  regression); base treasure 50/100/179 thresholds live; Prologue 1 live after the fix; v0.8.23
   (X1) with TruShadowHD 0.19e (plugin absent on this machine); most of v0.8.25-v0.8.31 in game (foreground gating,
   Title Update text rendering, exact S3 latch/axis cases); DLC2 wave 926 chime selection, the base wave 4545 -> 926
   fallback path and the `ToastSound=0` mute in a live unlock (offline/unit-tested); custom `ToastSoundFile`

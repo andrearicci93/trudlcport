@@ -14,7 +14,8 @@ and --yes takes the default answer, so the wizard also runs unattended (tests, S
 
   python -I scripts/install_dlc.py --wizard [--game G] [--dlc D] [--kit K] [--action install|check|verify|extras|restore]
          [--extra ID] [--no-extra ID] [--allow-cheats] [--extras-dir DIR] [--jobs N] [--no-credits] [--ffmpeg F] [--yes]
-         [--native-library ask|get|skip]
+         [--fetch-tools] [--offline] [--native-library ask|get|skip]
+Missing tools (ffmpeg, Steamless, ModLoader, the native library): one table, one question; --yes downloads only together with --fetch-tools.
   python -I scripts/tru_wizard.py --selftest      end to end on a synthetic game, DLC, kit and extra (no game data)
 """
 import argparse, json, os, subprocess, sys, textwrap
@@ -123,6 +124,11 @@ def choose_dlc(a, ui):
         ui.say(why + '. Try again.')
 
 
+def builds_audio(man):
+    """the install converts sounds: ffmpeg with the XMA decoder is needed"""
+    return any('audio' in f.get('aux', ()) for f in (man or {}).get('files', ()))
+
+
 def running_game(ui, g):
     """the 'game running' line (process list of tru_setup.py); True when tru.exe runs from the game folder g"""
     try:
@@ -162,7 +168,47 @@ def stop_if_running(ui, g):
         raise Stop('The game is running from %s: close it, then start again (nothing was changed)' % g)
 
 
-def checks(a, ui, g, kit, writes=True):
+def missing_rows(a, g, man=None, rec=None, pack11=None):
+    """the downloads this run would need (tru_tools rows): ffmpeg when the install converts audio and none here fits, Steamless when
+    the game folder has only the Steam tru.exe, ModLoader when the game folder has none, the
+    native library (tru_native.py) when none works here and a release has it"""
+    import tru_modloader, tru_tools as T
+    rows = []
+    if builds_audio(man) and not a.ffmpeg and not F.ffmpeg()[2]:
+        tool = T.tool_for(T.FFMPEG)
+        if tool: rows.append(T.tool_row(tool))
+    x = (man or {}).get('exe')
+    if x and not a.no_exe:
+        way = unlock_plan(g, x, rec, pack11, True)
+        if way and way['fetch']: rows.append(way['fetch'])
+    if not F.modloader(g)[0] and not tru_modloader.cached(): rows.append(T.loader_row())
+    library = tru_native.row() if a.native_library != 'skip' else None
+    return rows + ([library] if library else [])
+
+
+def unlock_plan(g, x, rec, pack11, fetch):
+    """tru_tools.unlock_way when only Steamless opens the way to the kit exe x (install_dlc.unlocked_way), else None"""
+    import install_dlc, tru_tools as T
+    if install_dlc.exe_way(g, x, rec, run=False, say=lambda s: None, pack11=pack11)['kind']: return None
+    if install_dlc.exe_plan(x, pack11)['code'] or T.steam_original(g) is None: return None
+    return T.unlock_way(fetch)
+
+
+def ask_download(a, ui, rows):
+    """one question for all missing tools: a.fetch = they may be downloaded. --offline: never; --fetch-tools: yes; --yes alone
+    does not download"""
+    import tru_tools as T
+    a.fetch = False
+    if not rows: return
+    ui.say('Missing here, a download can bring it (fixed releases, checked by SHA-256):')
+    for ln in T.table(rows): ui.out('   ' + ln)
+    if a.offline: ui.say('-> --offline: not downloaded')
+    elif a.fetch_tools: a.fetch = True; ui.say('-> --fetch-tools: downloaded by the install')
+    elif ui.yes: ui.say('-> not downloaded: --yes alone does not download, add --fetch-tools')
+    else: a.fetch = ui.yesno('Download them?', True)
+
+
+def checks(a, ui, g, man, writes=True):
     """environment checks before the install; returns False when something blocks (a running game only when the
     step writes)"""
     ok = True
@@ -170,21 +216,20 @@ def checks(a, ui, g, kit, writes=True):
         ui.say('-> close the game, then start again'); ok = False
     have, why = F.modloader(g)
     ui.say('ModLoader: %s' % why)
-    if not have: ui.say('-> ' + F.hint('modloader'))
+    if not have: ui.say('-> ' + ('the install adds it' if '--modloader' in common(a) else F.hint('modloader')))
     h, state = F.exe_state(g)
     ui.say('tru.exe: %s (md5 %s)' % (state, h))
-    if state.startswith('Steam original') and not os.path.isfile(os.path.join(g, 'tru.exe.unpacked.exe')):
-        ui.say('-> ' + F.hint('steamless'))
     free = F.free_gb(g)
     if free is not None:
         ui.say('Free space on the game drive: %.1f GB%s' % (free, '' if free >= FREE_GB else '  (LOW: about %d GB are needed)' % FREE_GB))
-    aux = {k for f in kit_manifest(kit).get('files', ()) for k in f.get('aux', ())}
     ff, ver, xma = F.ffmpeg(a.ffmpeg)
-    need = 'audio' in aux
+    need = builds_audio(man)
     ui.say('ffmpeg: %s%s' % ('%s (%s), XMA decoder %s' % (ff, ver.split(' Copyright')[0], 'yes' if xma else 'NO') if ff else 'not found',
-                             '' if need else '  (not needed by this kit)'))
+                             '' if need else '  (not needed here)'))
     if need and not xma:
-        ui.say('-> ' + F.hint('ffmpeg')); ok = False
+        import tru_tools
+        if a.fetch and not a.ffmpeg and tru_tools.tool_for(tru_tools.FFMPEG): ui.say('-> downloaded by the install')
+        else: ui.say('-> ' + F.hint('ffmpeg')); ok = False
     return ok
 
 
@@ -212,6 +257,8 @@ def exe_way_ok(a, ui, g, man, rec, pack11=None):
     if a.no_exe:
         ui.say('Way to the kit exe: none here; --no-exe: tru.exe stays as it is, only the DLC files are installed')
         return True
+    if unlock_plan(g, x, rec, pack11, a.fetch):
+        ui.say('Way to the kit exe: the install unlocks a copy of the Steam tru.exe with Steamless'); return True
     ui.say('Way to the kit exe: none here.\n-> %s\n-> Or start again with --no-exe: only the DLC files are installed, tru.exe '
            'stays as it is.' % way['problem'])
     return False
@@ -266,8 +313,11 @@ def common(a):
     for k in ('extras_dir', 'extras_manifests'):
         if getattr(a, k): o += ['--' + k.replace('_', '-'), getattr(a, k)]
     if a.allow_cheats: o.append('--allow-cheats')
-    if a.offline: o.append('--offline')
-    return o
+    if a.offline: return o + ['--offline']
+    import tru_modloader
+    if a.fetch or tru_modloader.cached(): o.append('--modloader')      # ModLoader comes along where it is missing
+    if a.native_library != 'ask': o += ['--native-library', a.native_library]
+    return o + (['--fetch-tools'] if a.fetch else [])
 
 
 def same_build_again(ui, g, build):
@@ -331,16 +381,17 @@ def wizard(a, ui):
         args = sum((['--extra', i] for i in sorted(on - installed)), []) + sum((['--no-extra', i] for i in sorted(installed - on)), [])
         if not args: ui.say('Nothing to change.'); return 0
         stop_if_running(ui, g)
+        ask_download(a, ui, missing_rows(a, g) if on - installed else [])
         return run(['--game', g, '--extras-only'] + args + common(a) + (['--dlc', a.dlc] if a.dlc else []), ui, 'Extras')
-    ui.step('Xbox 360 DLC files and kit')
+    ui.step('Xbox 360 DLC files')
     dlc, found = choose_dlc(a, ui)
     kit = choose_kit(a, ui)
     man = kit_manifest(kit)
     ui.say('kit: %s (build %s, %d files)' % (kit, man.get('build'), len(man.get('files', []))))
     ui.step('Checks')
-    if not checks(a, ui, g, kit, writes=act != 'check'): raise Stop('Fix the problems above, then start again')
+    ask_download(a, ui, missing_rows(a, g, man, rec, found.get('pack11.000')))
+    if not checks(a, ui, g, man, writes=act != 'check'): raise Stop('Fix the problems above, then start again')
     if not exe_way_ok(a, ui, g, man, rec, found.get('pack11.000')): raise Stop('No way to the kit\'s tru.exe (above); nothing was built or changed')
-    if act == 'install': tru_native.offer(ui, a.native_library, a.offline)
     rows, on = [], set()
     if has_extras(a):
         ui.step('Extras')
@@ -375,7 +426,9 @@ def parser():
     ap.add_argument('--game'); ap.add_argument('--dlc'); ap.add_argument('--kit')
     ap.add_argument('--action', choices=('install', 'check', 'verify', 'extras', 'restore', 'quit'))
     ap.add_argument('--extra', action='append', default=[]); ap.add_argument('--no-extra', action='append', default=[])
-    ap.add_argument('--allow-cheats', action='store_true'); ap.add_argument('--extras-dir'); ap.add_argument('--offline', action='store_true')
+    ap.add_argument('--allow-cheats', action='store_true'); ap.add_argument('--extras-dir'); ap.add_argument('--offline', action='store_true', help='never download')
+    ap.add_argument('--fetch-tools', action='store_true', help='download missing tools (ffmpeg, Steamless, ModLoader) without the question; '
+                    'with --yes nothing is downloaded without it')
     ap.add_argument('--extras-manifests', help=argparse.SUPPRESS)
     ap.add_argument('--jobs', type=int, default=0); ap.add_argument('--no-credits', action='store_true')
     ap.add_argument('--credits', action='store_true', help=argparse.SUPPRESS)   # what every install does
@@ -383,7 +436,7 @@ def parser():
     ap.add_argument('--no-exe', action='store_true', help='keep tru.exe as it is: only the DLC files are installed')
     ap.add_argument('--yes', action='store_true', help='take the default answer of every question (unattended)')
     ap.add_argument('--native-library', choices=('ask', 'get', 'skip'), default='ask', help='the ready-made native library of the release '
-                    '(the install is many times faster with it): get = download without a question, skip = go on without; with --yes, ask means skip')
+                    '(the install is many times faster with it): ask = with the other missing tools, get = without a question, skip = not in the question')
     ap.add_argument('--selftest', action='store_true')
     return ap
 
@@ -401,6 +454,7 @@ def main(argv=None):
 
 
 # ------------------------------------------------------------------ self test (end to end, synthetic data)
+@F.locked_test
 def selftest():
     import hashlib, shutil, struct, tempfile, time
     import bsdiff4, tru_extras as X
@@ -451,6 +505,7 @@ def selftest():
         open(os.path.join(dlc, 'Content', '534307EC', '00000002', 'A', 'pack11.000'), 'wb').write(good)
         fails += _selftest_no_exe_way(wiz, lines, g, dlc, kit)
         fails += _selftest_choose_dlc(tmp, dlc, kit)
+        fails += _selftest_download(tmp)
         lines.clear()
         rc = wiz('--game', g, '--dlc', dlc, '--kit', kit, '--jobs', '1')
         rec = json.load(open(os.path.join(g, RECORD))) if os.path.isfile(os.path.join(g, RECORD)) else {}
@@ -506,6 +561,39 @@ def _selftest_no_exe_way(wiz, lines, g, dlc, kit):
     finally:
         os.rename(away, unpacked)
     return []
+
+
+def _selftest_download(tmp):
+    """the question before a download (nothing is downloaded here): one table with every missing tool; yes, no, --yes alone,
+    --yes with --fetch-tools, --offline; what install_dlc.py gets from it"""
+    import hashlib, tru_modloader, tru_tools as T
+    g, kit, steam, fails = os.path.join(tmp, 'dl_game'), os.path.join(tmp, 'dl_kit'), b'made-up Steam exe', []
+    for d in (g, kit): os.makedirs(d)
+    open(os.path.join(g, 'tru.exe'), 'wb').write(steam)
+    man = {'build': 'D', 'format': 3, 'exe': {'md5': 'f' * 32, 'source': {'md5': 'e' * 32}, 'patch': 'p'}, 'files': [{'aux': ['audio']}]}
+    json.dump(man, open(os.path.join(kit, 'manifest.json'), 'w'))
+    stand = [(T, 'STEAM_MD5', hashlib.md5(steam).hexdigest()), (T, 'tool_for', lambda name, *_a: T.TOOLS[(name, 'windows')]),
+             (F, 'platform_key', lambda *_a: 'windows'), (F, 'ffmpeg', lambda *_a: (None, '', False)), (tru_modloader, 'cached', lambda: False),
+             (tru_native, 'row', lambda *_a: T.row('trufast', 'v1', 194000, 'github.com/made-up'))]
+    kept = [(owner, name, getattr(owner, name)) for owner, name, _value in stand]
+    for owner, name, value in stand: setattr(owner, name, value)
+    names = ['ffmpeg', 'Steamless', 'ModLoader', 'trufast']
+    try:
+        for flags, answer, want in (([], 'y', True), ([], 'n', False), (['--yes'], None, False), (['--yes', '--fetch-tools'], None, True),
+                                    (['--fetch-tools', '--offline'], None, False)):
+            a, said, asked = parser().parse_args(flags), [], []
+            ui = Ui(a.yes, out=said.append, inp=lambda text: (asked.append(text), answer)[1])
+            rows = missing_rows(a, g, man)
+            ask_download(a, ui, rows)
+            got = [flag in common(a) for flag in ('--fetch-tools', '--modloader')]
+            if [r['name'] for r in rows] != names or a.fetch is not want or got != [want, want] or len(asked) != (answer is not None) \
+                    or not all(any(n in ln and ' MB ' in ln for ln in said) for n in names):
+                fails.append('download question %s, answer %s: %s, %s, %s' % (flags, answer, a.fetch, got, said))
+            if [r['name'] for r in missing_rows(parser().parse_args(flags + ['--native-library', 'skip']), g, man)] != names[:3]: fails.append('--native-library skip must leave it out')
+            if bool(unlock_plan(g, man['exe'], None, None, a.fetch)) is not want: fails.append('Steamless %s, answer %s' % (flags, answer))
+    finally:
+        for owner, name, value in kept: setattr(owner, name, value)
+    return fails
 
 
 def _selftest_same_build(wiz, lines, folders):

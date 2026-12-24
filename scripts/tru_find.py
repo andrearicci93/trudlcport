@@ -14,7 +14,8 @@ Read only: nothing here writes.
   python -I scripts/tru_find.py                 print what it finds on this PC
   python -I scripts/tru_find.py --selftest      synthetic Steam / GOG / Heroic folders, no game data
 """
-import hashlib, json, os, re, shutil, subprocess, sys
+import contextlib, functools, glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -229,9 +230,92 @@ def dlc_files(folder):
 XMA_DECODERS = ('xma1',)
 
 
+# ------------------------------------------------------------------ the installer's own tools, the lock of the self-tests
+TOOLS_ENV = 'TRU_TOOLS_DIR'                            # another folder than build/tools (self-tests)
+LOCK_ENV = 'TRU_TEST_LOCK'                             # set: no download function runs, no registry is written, no Steamless of
+                                                       # this PC is found
+
+
+class DownloadBlocked(OSError):
+    """a download was asked for while LOCK_ENV is set"""
+
+
+def guard_download(url):
+    """the first line of every download function: refuses while the lock is set"""
+    if os.environ.get(LOCK_ENV): raise DownloadBlocked('download blocked (%s is set): %s' % (LOCK_ENV, url))
+
+
+def guard_registry():
+    """the first line of whatever writes a real registry (Windows, a Proton prefix): refuses while the lock is set"""
+    if os.environ.get(LOCK_ENV): raise PermissionError('registry blocked (%s is set)' % LOCK_ENV)
+
+
+@contextlib.contextmanager
+def test_lock(folder):
+    """a self-test, and every process it starts: no download, no real registry written, the tools folder is folder (not the
+    real one)"""
+    want = {LOCK_ENV: '1', TOOLS_ENV: str(folder)}
+    kept = {k: os.environ.get(k) for k in want}
+    os.environ.update(want)
+    try: yield
+    finally:
+        for k, v in kept.items():
+            if v is None: os.environ.pop(k, None)
+            else: os.environ[k] = v
+
+
+def locked_test(run):
+    """decorator of a self-test: runs it with test_lock and an empty tools folder of its own"""
+    @functools.wraps(run)
+    def locked(*args, **kw):
+        with tempfile.TemporaryDirectory(prefix='trudlc_lock_') as folder, test_lock(folder): return run(*args, **kw)
+    return locked
+
+
+def tools_dir(env=None):
+    """where tru_tools.py puts what it fetches"""
+    return Path((os.environ if env is None else env).get(TOOLS_ENV) or os.path.join(REPO, 'build', 'tools'))
+
+
+def _winget_packages(pattern, env):
+    """programs of a winget package of this user (found also when PATH does not have them yet)"""
+    base = env.get('LOCALAPPDATA')
+    return sorted(glob.glob(os.path.join(base, 'Microsoft', 'WinGet', 'Packages', pattern))) if base else []
+
+
+def ffmpeg_places(env=os.environ):
+    """the ffmpeg programs here in the order they are tried: PATH, winget, the installer's own folder"""
+    name = 'ffmpeg.exe' if os.name == 'nt' else 'ffmpeg'
+    found = [shutil.which('ffmpeg')] + _winget_packages(os.path.join('Gyan.FFmpeg*', 'ffmpeg-*', 'bin', name), env)
+    return [p for p in found if p] + sorted(glob.glob(os.path.join(str(tools_dir(env)), 'ffmpeg-[0-9]*', name)))
+
+
+def steamless(env=None):
+    """Steamless.CLI.exe: PATH and winget (the program itself, a link does not find its DLLs), the installer's own folder;
+    None without one"""
+    env = os.environ if env is None else env
+    found = sorted(glob.glob(os.path.join(str(tools_dir(env)), 'steamless-[0-9]*', 'Steamless.CLI.exe')))
+    if not env.get(LOCK_ENV):
+        on_path = shutil.which('Steamless.CLI.exe')
+        found = ([os.path.realpath(on_path)] if on_path else []) + _winget_packages(
+            os.path.join('atom0s.Steamless*', '**', 'Steamless.CLI.exe'), env) + found
+    return next((p for p in found if os.path.isfile(p)), None)
+
+
 def ffmpeg(explicit=None, env=os.environ):
-    """(path or None, version line, has the XMA decoder the build needs: XMA_DECODERS)"""
-    p = explicit or env.get('TRU_FFMPEG') or shutil.which('ffmpeg')
+    """(path or None, version line, has the XMA decoder the build needs: XMA_DECODERS): the given one (or TRU_FFMPEG), else
+    the first of ffmpeg_places that has the decoder, else the first one there"""
+    given = explicit or env.get('TRU_FFMPEG')
+    if given: return _ffmpeg_state(given)
+    states = []
+    for p in ffmpeg_places(env):
+        states.append(_ffmpeg_state(p))
+        if states[-1][2]: return states[-1]
+    return next((s for s in states if s[0]), (None, '', False))
+
+
+def _ffmpeg_state(p):
+    """ffmpeg() of one program"""
     if not p or not os.path.isfile(p): return None, '', False
     try:
         v = subprocess.run([p, '-hide_banner', '-version'], capture_output=True, text=True, timeout=30).stdout.splitlines()
@@ -251,7 +335,8 @@ def platform_key(os_name=os.name, deck=None, sys_platform=sys.platform):
 
 # Where a missing ffmpeg comes from: the builds https://ffmpeg.org/download.html itself links (checked 2026-12-21:
 # Windows gyan.dev + BtbN, Linux packages Debian / Ubuntu / RPM Fusion + BtbN static builds, macOS evermeet.cx; the
-# winget id Gyan.FFmpeg is in microsoft/winget-pkgs manifests/g/Gyan/FFmpeg). Nothing here downloads.
+# winget id Gyan.FFmpeg is in microsoft/winget-pkgs manifests/g/Gyan/FFmpeg). Nothing here downloads: tru_tools.py does,
+# when the player allows it (--fetch-tools).
 FFMPEG_WAY = {
     'windows': 'Get a full build: "winget install Gyan.FFmpeg" in a terminal, or the zip from https://www.gyan.dev/ffmpeg/builds/ '
                '(then --ffmpeg <path to ffmpeg.exe>).',
@@ -272,12 +357,15 @@ NUMPY_WAY = ('numpy and bsdiff4 are not shipped with the port. The launcher (ins
 
 def hint(tool, os_name=os.name, deck=None, sys_platform=sys.platform):
     if tool == 'ffmpeg':
-        return ('ffmpeg is not shipped with the port. %s Its XMA1 decoder (xma1) reads the Xbox audio: check that '
-                '"ffmpeg -decoders" lists it.' % FFMPEG_WAY[platform_key(os_name, deck, sys_platform)])
+        key = platform_key(os_name, deck, sys_platform)
+        return ('ffmpeg is not shipped with the port. %s%s Its XMA1 decoder (xma1) reads the Xbox audio: check that '
+                '"ffmpeg -decoders" lists it.' % ('' if key == 'macos' else 'With --fetch-tools the installer downloads a tested or '
+                                                  'fixed release into its own folder. ', FFMPEG_WAY[key]))
     if tool == 'numpy':
         return NUMPY_WAY
     if tool == 'steamless':
-        return ('The Steam tru.exe is wrapped by SteamStub. Run Steamless (https://github.com/atom0s/Steamless, default options) on '
+        return ('The Steam tru.exe is wrapped by SteamStub. On Windows the installer unlocks it itself when Steamless is there or '
+                'may be downloaded (--fetch-tools). By hand: run Steamless (https://github.com/atom0s/Steamless, default options) on '
                 'tru.exe: it writes tru.exe.unpacked.exe next to it, which the installer uses. On Linux run Steamless.CLI.exe '
                 'under Wine or Mono, or unpack it once on a Windows PC. The GOG exe needs nothing.')
     if tool == 'modloader':
@@ -287,6 +375,7 @@ def hint(tool, os_name=os.name, deck=None, sys_platform=sys.platform):
 
 
 # ModLoader states (code: English text); tru_setup.py check shows them translated (Setup.ModLoader.<code>)
+MODLOADER_URL = 'https://github.com/TombRaiderModding/ModLoader/releases'
 MODLOADER_TEXTS = {
     'no_bink': 'binkw32.dll missing',
     'rad_bink': 'binkw32.dll is the original RAD DLL, not the ASI loader',

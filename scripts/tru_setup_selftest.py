@@ -698,6 +698,10 @@ def test_exe_way(tmp: Path, c: Checks) -> None:
     c.ok(rc == 0 and (game / 'tru.exe').read_bytes() == exe_b, 'with a way: the kit exe is written (rc %s, %s)' % (
         rc, text[-300:]))
     c.ok(S.exe_way_report(game, kit)['kind'] == 'same', 'tru.exe is the kit exe: way "same"')
+    record = (game / S.RECORD).read_bytes()
+    rc, text, _secs = run_installer('--game', str(game), '--extras-only', '--extra', 'x', '--no-extras')
+    c.ok(rc == 1 and 'do not go together' in text and 'Traceback' not in text and (game / S.RECORD).read_bytes() == record,
+         '--extras-only with --no-extras: a message, nothing changed (rc %s, %s)' % (rc, text[-300:]))
     test_kit_manifest(tmp, c, game, dlc)
     test_exe_message_language(tmp, c, kit)
     test_steam_original_staged(tmp, c, kit, exe_a)
@@ -1229,6 +1233,7 @@ def test_steam_restored(tmp: Path, c: Checks) -> None:
         c.ok('tru.exe' in text and not text.startswith('Setup.'), '%s: steam_restored text: %s' % (code, text))
 
 
+@S.tru_find.locked_test
 def run() -> int:
     """all tests; exit code 1 on a failure"""
     c = Checks()

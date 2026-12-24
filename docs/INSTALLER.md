@@ -17,6 +17,9 @@ launchers only get a Python with the pinned modules and start it.
 | `scripts/tru_setup.py` | setup check, read only: game (incl. SD cards), exe stage, install record, running game, DLC, extras; text or JSON |
 | `scripts/lang/tru_setup.<code>.json` | its texts, one file per language (English is the reference) |
 | `scripts/tru_extras.py` | extras backend (`extras/README.md`, section Installer) |
+| `scripts/tru_modloader.py` | `--modloader`: ModLoader v1.2 into a game folder that has none (given file, cache or download, SHA-256 checked; the game's own `binkw32.dll` is renamed, not lost) |
+| `scripts/tru_tools.py` | `--fetch-tools`: a missing ffmpeg / Steamless as a fixed release, SHA-256 checked, into `build/tools`; unlocks a copy of the Steam `tru.exe` (section "Missing tools") |
+| `scripts/tru_update.py` | is there a newer installer or extra? Reads the feed named in `docs/data/installer_version.json` (empty = no check) and compares it with `docs/data/extras_manifest.json` (written by `tools/extras_manifest.py`); installs nothing |
 | `scripts/tru_native.py` | the ready-made native library of a release: status, download, pins (section Native library) |
 | `docs/data/native_library.json` | its pins: release, file per platform, size, SHA-256 |
 | `scripts/requirements-installer.txt` | the modules, pinned by version and SHA-256 (`tools/installer_pins.py` writes it) |
@@ -113,7 +116,8 @@ size and profile (a stage of the exe chain, e.g. `b328`).
    `<name>.unpacked.exe` next to a Steam original with another name, then every other `tru.exe.*` in the folder. An
    original comes before any port exe, so an update over an older build starts from it.
 3. An exe of an older build, no original left: the migration steps (`tools/exe_migrate.py`; some need clang).
-4. None of these: the message what is missing, exit 1, the game folder unchanged.
+4. Only the Steam original (Windows): Steamless unlocks a copy of it (`unlocked_way()`, section "Missing tools").
+5. None of these: the message what is missing, exit 1, the game folder unchanged.
 
 From an original, `tools/exe_from_catalogue.py` (`ExeBook`) builds the exe in memory (0.04 s) and gives it back only when
 its md5 is the one the kit names; it replaces `tru.exe` at the end of the install, the old one is kept. The log says
@@ -216,8 +220,9 @@ built library is not in the repository, and a player may not be able to build it
 can carry it. `docs/data/native_library.json` names the release, the file per platform (`win-amd64`, `linux-x86_64`), its
 size and its SHA-256. While `tag` is `null` there is no such release: nothing is offered.
 
-- The guided mode asks once before an install when no library is here. `--native-library get` takes it without a question,
-  `skip` goes on without. With `--yes` alone and with `--offline` nothing is downloaded.
+- When no library is here, it stands in the one table of missing tools the guided mode asks about (section "Missing tools").
+  `--fetch-tools` takes it too. `--native-library get` takes only this one without a question, `skip` leaves it out, also
+  with `--fetch-tools`. With `--yes` alone and with `--offline` nothing is downloaded.
 - A file with another size or SHA-256 is not written. The new library must pass `tools/trufast.py --selftest`, else it is
   renamed to `trufast.dll.not_used_<time>` (`.so` on Linux) and the install goes on without it.
 - A library that is here and loads (built on this PC) is never replaced.
@@ -265,6 +270,49 @@ A file with translated vertex shaders has `xvs` in its patch sources. An `instal
 writes anything: "This kit needs a newer install_dlc.py (unknown patch sources: xvs)". Older kits (without `xvs`) install
 as before. Self-test without game data: `python -I tools/release/test_shdr_pools.py`.
 
+## Missing tools (`scripts/tru_tools.py`)
+
+A tool that is there is used (PATH, the winget packages of the user, `--ffmpeg`). A missing one is downloaded only when the
+player allows it: `--fetch-tools` (`install_dlc.py`, the wizard, `build-copy ... -- --fetch-tools`) or the question of the wizard.
+`--offline` wins over it.
+
+| Tool | Release (fixed in the code: address, size, SHA-256) | Where from | Where |
+|---|---|---|---|
+| ffmpeg | 9.0.2 essentials, 114.8 MB | github.com/GyanD/codexffmpeg (gyan.dev) | Windows x86_64 |
+| ffmpeg | n9.1-7 linux64-gpl, 64.5 MB, tag `autobuild-2026-11-30-12-45` | github.com/BtbN/FFmpeg-Builds | Linux / SteamOS x86_64 |
+| Steamless | 3.1.0.5, 0.6 MB | github.com/atom0s/Steamless | Windows |
+| ModLoader | v1.2, 1.3 MB (`scripts/tru_modloader.py`, `--modloader`) | github.com/TombRaiderModding/ModLoader | everywhere |
+| `trufast`, the native library | the release `docs/data/native_library.json` names, 0.2 MB (section "Native library"); none yet | this repository | Windows, Linux x86_64 |
+
+The SHA-256 values are the ones GitHub shows for the files; for Steamless and ModLoader, where it shows none, the ones of
+the tested files. BtbN deletes its daily builds after 14 days and keeps the last one of a month for two years: this is one
+of those (until the end of November 2028), so a newer release has to replace it before. The decoder check below decides on
+the player's device. macOS: only explained.
+
+What happens: download into `build/tools`, SHA-256, unpack only what is needed (`ffmpeg`, `ffprobe`; Steamless whole), try
+it (ffmpeg must have the decoder `xma1`), then the folder gets its name (`ffmpeg-9.0.2`). A wrong checksum, a broken
+download or a program that does not work leaves nothing behind. An archive the player puts into `build/tools` himself is
+taken without a download, also with `--offline`. With `--check` the tools are downloaded too (the inputs are checked with
+them); the game folder is not touched.
+
+`python -I scripts/tru_tools.py` shows what is there and what would be downloaded, with `--fetch` it does that now.
+
+**Taking ModLoader out again** is done by hand, `--restore` leaves it: move `ModLoader.asi` and `binkw32.dll` out of the game
+folder and give `binkw32.dll.before_trudlcport_<time>` its old name `binkw32.dll`.
+
+**Steam's `tru.exe`** (Windows): when only it is there, the installer runs Steamless itself (`--quiet --realign`) on a copy
+in `build/tools/unlocked`. Only a result with the md5 `56d1ce2d...` is used and kept there for the next time; the game
+folder is only read. The Steamless of the PC is tried first, the fixed release when that one does not give this md5. On
+Linux it stays by hand: Steamless is a .NET Framework program and has not been tested under Wine.
+
+The question before a download is one for everything that is missing: name, version, size, source. The wizard asks once;
+`--yes` alone downloads nothing, `--yes --fetch-tools` does. The setup check gets `--fetch-tools` too: a tool the install
+downloads is a note (`fetch_tool`) and stands in `fetch[]`, not a problem.
+
+Tests never reach the network: `tru_find.test_lock()` (the self-tests of the installer scripts that download or install run
+inside it) sets `TRU_TEST_LOCK`, with which each download function refuses, and `TRU_TOOLS_DIR`, an empty folder in place of
+`build/tools`; child processes inherit both.
+
 ## End credits (`scripts/credits_convert.py`, `scripts/bink_write.py`)
 
 Every install ends with the two credits movies, unless they are there already (`--redo-credits` makes them again,
@@ -299,8 +347,8 @@ copy later. `--restore` renames the movies the installer made. Self-test with a 
 5. Checks: ModLoader, the `tru.exe` (Steam original / GOG / Steamless output / port build), free space, ffmpeg with the
    XMA decoders (required when the kit converts audio), the way to the kit's
    `tru.exe` (`install_dlc.exe_way()`, only planned: no way stops here before any `install_dlc.py` run, unless the
-   wizard was started with `--no-exe`). Each problem comes with how to fix it on this OS (`tru_find.hint()`); nothing
-   is downloaded or installed for the player, except the native library after a yes (next section).
+   wizard was started with `--no-exe`). Missing tools a download can bring stand in one table with one question before
+   them (section "Missing tools"); every other problem comes with how to fix it on this OS (`tru_find.hint()`).
 6. Extras, only when the release offers some (`OFFERED` in `scripts/tru_extras.py`; RC1: none): title, description,
    category, authors, release state; the default ones ticked, cheats hidden unless `--allow-cheats`.
 7. `install_dlc.py --check`, a last question, the install, `install_dlc.py --verify`; how to undo. When the kit's
@@ -356,7 +404,7 @@ Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `-
   (`flatpak override --user --filesystem=<card> com.valvesoftware.Steam`, note `flatpak_cards`) and runs nothing.
 - Steamless (Steam exe) is a Windows program: run it under Wine / Mono or on a Windows PC once; the GOG exe needs no
   Steamless.
-- ffmpeg: the distribution's package, or on SteamOS (read-only system) the static build ffmpeg.org links
+- ffmpeg: `--fetch-tools` (section "Missing tools"), the distribution's package, or on SteamOS (read-only system) the static build ffmpeg.org links
   (https://github.com/BtbN/FFmpeg-Builds/releases, `ffmpeg-master-latest-linux64-gpl.tar.xz`) unpacked in the home
   folder; pass `--ffmpeg <path>/bin/ffmpeg`.
 - Extras that set registry values (TruDoF) are refused on Linux for now (the Proton prefix registry is not written).
@@ -371,6 +419,10 @@ Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `-
 
 ## Tests
 
+    python -I scripts/tru_modloader.py --selftest  ModLoader step: made-up release file, no network
+    python -I scripts/tru_tools.py --selftest      the download lock, ffmpeg / Steamless from made-up archives, unlocking on a
+                                                   copy, the exe way and the check with them; no network, no real program
+    python -I scripts/tru_update.py --selftest     made-up feeds, no network
     python -I scripts/tru_extras.py --selftest     extras backend: choose / fetch / SHA-256 / gate / install / verify / remove, data kit
     python -I scripts/tru_find.py --selftest       Steam (two libraries, Proton prefix), Heroic GOG, DLC search, Deck, ffmpeg XMA
     python -I scripts/credits_convert.py --selftest   end credits: a made-up movie written and read back, the stand-in

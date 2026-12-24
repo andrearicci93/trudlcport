@@ -1537,8 +1537,20 @@ def _copy_rows(folder: Path, game: Path, rows: list[dict], lines: list[str], mov
     if bad:
         return 1, lines + ['md5 differs after copying: %s' % ', '.join(bad)]
     lines.append('md5 of every file checked in the game folder: ok')
+    lines += join_movies(game)
     code, told = settle_registry(game, before)
     return code, lines + told
+
+
+def join_movies(game: Path) -> list[str]:
+    """a second movies folder joined into the game's own one (credits_convert.join_folders); trouble there is a line, no failure"""
+    import credits_convert
+    told: list[str] = []
+    try:
+        notes = credits_convert.join_folders(str(game), told.append)
+        return told + ['NOTE: ' + note for note in notes]
+    except OSError as exc:
+        return told + ['NOTE: the second movies folder stays: %s' % exc]
 
 
 def registry_problem(folder: Path, game: Path) -> str:

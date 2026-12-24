@@ -644,7 +644,7 @@ def render_quickcheck(result: dict) -> list[str]:
 # finds a kit there)
 DEVICE_BUNDLE = ('scripts/tru_recv.py', 'scripts/tru_setup.py', 'scripts/tru_find.py', 'scripts/tru_platform.py',
                  'scripts/tru_tools.py', 'scripts/tru_awake.py', 'scripts/run_log.py', 'scripts/install_dlc.py',
-                 'scripts/tru_extras.py', 'scripts/tru_proton_reg.py', 'tools/exe_migrate.py',
+                 'scripts/tru_extras.py', 'scripts/tru_proton_reg.py', 'scripts/credits_convert.py', 'tools/exe_migrate.py',
                  'tools/exe_from_catalogue.py', 'tools/exe_patches.py', 'tools/exe_range_recipe.py',
                  'docs/data/exe_patches.json', 'docs/data/exe_range_recipe.json', 'scripts/lang/tru_setup.en.json',
                  'scripts/lang/tru_setup.de.json', 'scripts/lang/tru_setup.it.json', 'docs/data/exe_hash_list.tsv',

@@ -95,7 +95,8 @@ def patched(root):
     source, target = b'steamless stand-in ' * 80, b'steamless stand-in ' * 70 + b'port code ' * 30
     exe, unpacked = put(os.path.join(root, 'new.exe'), target), put(os.path.join(root, 'unpacked.exe'), source)
     md5 = hashlib.md5(target).hexdigest()
-    check('no exe named: says what to pass, no path that is not there', stops(['--exe-md5', 'b318 c2b13f5f', '--exe FILE']))
+    name, profile = list(I.exe_book()[1].recipe['profiles'].items())[-1]
+    check('no exe named: says what to pass, no path that is not there', stops(['--exe-md5', '%s %s' % (name, profile['md5'][:8]), '--exe FILE']))
     check('unknown md5 without files: names the catalogue and the way out', stops(['no profile', 'exe_patches.json', '--exe-source'], exe_md5=md5))
     check('--exe that is not there', stops(['no such file'], exe=os.path.join(root, 'gone.exe')))
     check('--exe with another md5 than --exe-md5', stops([md5, PORT], exe=exe, exe_md5=PORT))

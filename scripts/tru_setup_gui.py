@@ -2042,8 +2042,7 @@ class SetupWindow:
         if not found.get('installer') and not found.get('extras'):
             link.pack_forget()
             return
-        text = self.tr.get('Gui.Update.Link') + (' ' + self.tr.get('Gui.Update.Sample') if found['example'] else '')
-        link.configure(text=text)
+        link.configure(text=self.tr.get('Gui.Update.Link'))
         link.pack(side='right', padx=(0, 8))
 
     def update_text(self) -> str:
@@ -2056,8 +2055,8 @@ class SetupWindow:
     def on_update(self) -> None:
         """the click on the link: what is newer; with a real release page the offer to open it in the browser"""
         tr, found = self.tr, self.update
-        if found['example'] or not found['page']:
-            messagebox.showinfo(tr.get('Gui.Title'), self.update_text() + '\n\n' + tr.get('Gui.Update.SampleNote'), parent=self.root)
+        if not found['page']:
+            messagebox.showinfo(tr.get('Gui.Title'), self.update_text(), parent=self.root)
         elif messagebox.askyesno(tr.get('Gui.Title'), self.update_text() + '\n\n' + tr.get('Gui.Update.Open'), parent=self.root):
             webbrowser.open(found['page'])
 
@@ -4444,23 +4443,23 @@ def _loader_checks(window: SetupWindow, base: dict, code: str, c: Checks) -> Non
 
 
 def _update_checks(window: SetupWindow, code: str, c: Checks) -> None:
-    """the update link: not there without news, marked as sample data, what the click says; the ModLoader download is named
+    """the update link: not there without news, what the click says with and without a release page; the ModLoader download is named
     with its size before an install, not when the file is there already"""
     tr, link = window.tr, window.widgets['update']
     saved = messagebox.showinfo, messagebox.askyesno, webbrowser.open, L.cached
     said: list[str] = []
     news = dict(installer='0.9.1', have='0.9.0', extras=[dict(id='x', title='Extra X', have='1.0', new='1.1')], page=U.HOST + 'a/b',
-                example=True)
+                asked=True)
     try:
         messagebox.showinfo = lambda _title, text, **_kw: said.append(text)
         messagebox.askyesno = lambda _title, text, **_kw: said.append(text) or True
         webbrowser.open = lambda url: said.append(url)
-        window.show_update(dict(news, installer='', extras=[]))
+        window.show_update(U.check() if not U.load(U.DATA / 'installer_version.json')['feed'] else dict(news, installer='', extras=[]))
         none = link.winfo_manager()
-        window.show_update(news)
-        sample = str(link.cget('text')), link.winfo_manager()
+        window.show_update(dict(news, page=''))
+        shown = str(link.cget('text')), link.winfo_manager()
         window.on_update()
-        window.show_update(dict(news, example=False))
+        window.show_update(news)
         window.on_update()
         L.cached = lambda: False
         asks = window.fetch_question(window.loader_rows())
@@ -4469,9 +4468,9 @@ def _update_checks(window: SetupWindow, code: str, c: Checks) -> None:
     finally:
         messagebox.showinfo, messagebox.askyesno, webbrowser.open, L.cached = saved
         window.show_update(None)
-    c.check(none == '' and sample[1] == 'pack' and tr.get('Gui.Update.Sample') in sample[0] and link.winfo_manager() == '',
-            '%s: update link only with news, sample data marked (%s)' % (code, sample))
-    c.check(len(said) == 3 and '0.9.1' in said[0] and 'Extra X' in said[0] and tr.get('Gui.Update.SampleNote') in said[0] and
+    c.check(none == '' and shown == (tr.get('Gui.Update.Link'), 'pack') and link.winfo_manager() == '',
+            '%s: update link only with news (%s)' % (code, shown))
+    c.check(len(said) == 3 and '0.9.1' in said[0] and 'Extra X' in said[0] and
             said[2] == news['page'], '%s: what is newer; the page opens only for a real release (%s)' % (code, said))
     c.check('ModLoader 1.2' in asks and window.number(1.3) in asks and silent == '', '%s: the ModLoader download is named before the '
             'install (%s)' % (code, asks.strip()))

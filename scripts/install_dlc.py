@@ -2638,7 +2638,6 @@ def main():
     if updated and TITLE_UPDATE not in packs: sys.exit(update_missing(a, updated))
     opt = sorted({n for f in man['files'] for n in (f.get('fallback') or {}).get('needs', [])} - set(packs))
     if opt: print('Not found (optional): %s. The port\'s own version is used for the parts that need them.' % ', '.join(opt))
-    add_modloader(a, g)                                    # before the long work: a failed download stops here
     ts = time.strftime('%Y%m%d_%H%M%S'); stage = os.path.join(g, 'mods.new_' + ts)
     ok = skip = 0; bad = []; equiv = []; res = {}
     if not a.check:                                        # an install that was stopped: go on with its finished files
@@ -2684,6 +2683,7 @@ def main():
         print('\nPROBLEMS before the build (nothing was built, nothing has been changed in the game folder):')
         for b in bad: print('  ' + b)
         sys.exit(1)
+    add_modloader(a, g)                                    # after every check, before the long work: a failed download stops here
     skip = len(man['files']) - len(todo)
     if a.check: lang_files = []                            # their records are there: nothing more to check
     present = {} if a.check or a.rebuild_all else reuse_present(g, man, rec, stage, todo, packs, res)

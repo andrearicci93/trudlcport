@@ -38,6 +38,34 @@ def movie(game, n): return os.path.join(game, folder(game), 'credits_DLC%s.bik' 
 def base(game): return os.path.join(game, folder(game), 'credits.bik')
 
 
+def second_folders(game):
+    """other movies folders beside folder(game) (Linux: movies next to Movies). A link to the same folder is none"""
+    main = os.path.join(game, folder(game))
+    if not os.path.isdir(main): return []
+    return [n for n in sorted(os.listdir(game)) if n.lower() == 'movies' and os.path.isdir(os.path.join(game, n))
+            and not os.path.islink(os.path.join(game, n)) and not os.path.samefile(os.path.join(game, n), main)]
+
+
+def join_folders(game, say=print):
+    """moves our credits files out of a second movies folder into the game's own one; the second folder goes only when nothing is left in
+    it. A different finished movie with the same name is kept beside the other. Returns [problems]"""
+    main = folder(game); bad = []
+    for other in second_folders(game):
+        for name in sorted(os.listdir(os.path.join(game, other))):
+            src, n = os.path.join(game, other, name), name[11:12]
+            if not name.lower().startswith(('credits_dlc1.bik', 'credits_dlc2.bik')) or not os.path.isfile(src) or os.path.islink(src): continue
+            dst = os.path.join(game, main, 'credits_DLC' + n + name[12:].lower() if len(name) == 16 else name)
+            if os.path.isfile(dst) and filecmp.cmp(src, dst, False):
+                os.remove(src); say('%s/%s: the same file is in %s, removed' % (other, name, main)); continue
+            if os.path.exists(dst) and (len(name) != 16 or whole(dst) and not is_stand_in(game, n)): dst += '.from_%s_%s' % (other, time.strftime('%Y%m%d_%H%M%S'))
+            os.replace(src, dst); say('%s/%s moved to %s/%s' % (other, name, main, os.path.basename(dst)))
+        left = sorted(os.listdir(os.path.join(game, other)))
+        if not left: os.rmdir(os.path.join(game, other)); say('empty folder %s removed' % other); continue
+        bad.append('there are two folders, %s and %s. The game finds only the files in one of them. Move what is left in %s into %s, then remove %s: %s%s'
+                   % (main, other, other, main, other, ', '.join(left[:5]), ' and %d more' % (len(left) - 5) if len(left) > 5 else ''))
+    return bad
+
+
 def is_stand_in(game, n):
     """the movie is a copy of the main game's credits"""
     a, b = movie(game, n), base(game)
@@ -154,8 +182,25 @@ def selftest(ffmpeg):
         two = os.path.join(tmp, 'two'); os.makedirs(os.path.join(two, 'Movies')); open(os.path.join(two, 'Movies', 'credits.bik'), 'wb').close()
         os.makedirs(os.path.join(two, 'movies'), exist_ok=True)      # a second folder only where upper and lower case differ
         if folder(two) != 'Movies' or folder(tmp) != 'Movies': fails.append('folder: %s, %s' % (folder(two), folder(tmp)))
+        fails += selftest_join(two)
     for f in fails: print('FAIL', f)
     print('credits_convert selftest', 'FAIL' if fails else 'pass'); return 1 if fails else 0
+
+
+def selftest_join(game):
+    """two movies folders become one, nothing that is not ours is touched (only where upper and lower case differ)"""
+    if len(os.listdir(game)) < 2: return [] if not second_folders(game) and not join_folders(game, str) else ['one folder was taken for two']
+    put = lambda rel, data: open(os.path.join(game, rel), 'wb').write(data)
+    has = lambda: {os.path.join(r, f)[len(game) + 1:].replace(os.sep, '/'): open(os.path.join(r, f), 'rb').read() for r, _, fs in os.walk(game) for f in fs}
+    fails = []; put('Movies/credits.bik', b'own'); put('Movies/credits_DLC2.bik', b'own')          # DLC 2: a stand-in
+    put('movies/credits_DLC1.bik', b'one'); put('movies/credits_DLC2.bik', b'two'); put('movies/credits_DLC1.bik.removed_1', b'old')
+    want = {'Movies/credits.bik': b'own', 'Movies/credits_DLC1.bik': b'one', 'Movies/credits_DLC2.bik': b'two', 'Movies/credits_DLC1.bik.removed_1': b'old'}
+    if join_folders(game, str) or has() != want or os.path.exists(os.path.join(game, 'movies')): fails.append('join: %s' % has())
+    os.makedirs(os.path.join(game, 'movies')); put('movies/credits_DLC1.bik', b'one'); put('movies/mine.bik', b'mine')
+    if len(join_folders(game, str)) != 1 or has() != dict(want, **{'movies/mine.bik': b'mine'}): fails.append('join, a file that is not ours: %s' % has())
+    os.remove(os.path.join(game, 'movies', 'mine.bik')); os.rmdir(os.path.join(game, 'movies')); os.symlink('Movies', os.path.join(game, 'movies'))
+    if join_folders(game, str) or has() != want: fails.append('join, a link to the same folder: %s' % has())
+    return fails
 
 
 def main():
@@ -170,12 +215,12 @@ def main():
     if not a.game or not a.dlc_folder: ap.error('the folder with the Xbox files and --game are needed')
     if not os.path.isfile(os.path.join(a.game, 'tru.exe')): sys.exit('Not a TRU game folder (no tru.exe): %s' % a.game)
     if not os.path.exists(a.dlc_folder): sys.exit('Folder not found: %s' % a.dlc_folder)
-    numbers = (a.dlc,) if a.dlc else ('1', '2')
+    numbers = (a.dlc,) if a.dlc else ('1', '2'); two = join_folders(a.game)
     for n, what, _ in plan(a.game, a.dlc_folder, numbers, a.redo):
         if what == KEEP: print('credits_DLC%s.bik is there already (--redo makes it again)' % n)
     written, bad = make(a.game, a.dlc_folder, ff, numbers, a.redo, a.jobs)
-    for b in bad: print('PROBLEM:', b)
-    return 1 if bad else 0
+    for b in two + bad: print('PROBLEM:', b)
+    return 1 if two + bad else 0
 
 
 if __name__ == '__main__':

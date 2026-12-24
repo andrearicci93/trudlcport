@@ -512,7 +512,7 @@ Sevastopol2269 (PR #163).
 ## Sticky grenade that stays in the air (stage 57 `grenade`, Dec 2026)
 Detail: `docs/ENGINE.md` 13.17, `docs/EXE_PATCHES.md` `ours.grenade`, `work/ws/stage_grenade/README_grenade.md`.
 The fault seen in game (fork build, DLC 1). The stage 57 exe was played on 2026-12-24: two throws, both
-13.8 m. Offline: static and unicorn gates.
+14.2 m. Offline: static and unicorn gates.
 * With the golden shotgun on Lara's back a thrown grenade stays next to her hand and explodes there. With the normal
   shotgun in its place the next throw flew.
 * The physics filter for projectiles drops a pair only when the partner is the grenade launcher. The other things Lara

@@ -57,8 +57,8 @@ filter's own `return 0`, so there is no contact at all.
 
 ## Played (2026-12-24, Proton)
 
-This exe, DLC 1 `dlc_caverns`, golden shotgun on the back: two throws, both grenades landed 13.8 m away. The count
-`0x1243fe8` went 0 -> 4 -> 8, the last partner `0x1243fec` was the golden shotgun.
+This exe, DLC 1 `dlc_caverns`, golden shotgun on the back: two throws, both grenades landed 14.2 m away. The count
+`0x1243fe8` went 0 -> 9 -> 18, the last partner `0x1243fec` was the golden shotgun.
 
 ## Played on another exe (2026-12-23, Proton)
 

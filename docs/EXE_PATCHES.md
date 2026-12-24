@@ -85,7 +85,7 @@ fixes); the origin (TU, conversion, upstream) is a separate column.
 | B328 | `6d3a3a2a4997ba9f9a5d59c005d6ca5e` | B323 + `ours.animcap`: chain stage 54 `animcap` (`work/ws/stage_animcap/patch_animcap.py`; number provisional); not played | `b328` |
 | B330 | `d65cfb6295763611d09e2ce53b6b0797` | B328 + `ours.releasewalk`: chain stage 55 `releasewalk` (`work/ws/stage_releasewalk/patch_releasewalk.py`; number provisional); this exe not played, its 45 bytes played on another one | `b330` |
 | B331 | `b1b592f5603fd872095443edb3bd6e66` | B330 + `ours.approach`: chain stage 56 `approach` (`work/ws/stage_approach/patch_approach.py`; number provisional); this exe not played, its two bytes played in memory of another one | `b331` |
-| B332 | `c1f8684555ab4ed9efdf9a43d92fb500` | B331 + `ours.grenade`: chain stage 57 `grenade` (`work/ws/stage_grenade/patch_grenade.py`; number provisional); played 2026-12-24 (Proton, DLC 1, two throws with the golden shotgun on the back: both 13.8 m away) | `b332` |
+| B332 | `c1f8684555ab4ed9efdf9a43d92fb500` | B331 + `ours.grenade`: chain stage 57 `grenade` (`work/ws/stage_grenade/patch_grenade.py`; number provisional); played 2026-12-24 (Proton, DLC 1, two throws with the golden shotgun on the back: both 14.2 m away) | `b332` |
 
 Every profile was rebuilt in our fork on 2026-12-01 from the Steamless output and the catalogue sites, byte for byte
 (md5 MATCH: `build_exe_sh` `f47814ff`, `b138` `5560abac`, `b270` `2b7ee74c`, `b274` `eee91f78`, `ours` `6f795ed4`,

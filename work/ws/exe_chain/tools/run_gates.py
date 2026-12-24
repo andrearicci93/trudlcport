@@ -20,6 +20,17 @@ K2FIX = WS + 'stage_k2fix/43_k2fix.exe'  # stage 43 on stage 42
 DEATH = WS + 'stage_combat/44_death.exe'  # stage 44 on stage 43
 MELEE = WS + 'stage_combat/45_melee.exe'  # stage 45 on stage 44
 CLIMB = WS + 'stage_climb/46_climb.exe'  # stage 46 on stage 45
+PADSHADOW = WS + 'stage_padshadow/47_padshadow.exe'  # stage 47 on stage 46
+HIT = WS + 'stage_combat/48_hit.exe'  # stage 48 on stage 47
+MISSION = WS + 'stage_combat/49_mission.exe'  # stage 49 on stage 48
+CONTINUE = WS + 'stage_continue/50_continue.exe'  # stage 50 on stage 49
+THREADCAP = WS + 'stage_threadcap/51_threadcap.exe'  # stage 51 on stage 50
+VEINCAM = WS + 'stage_veincam/52_veincam.exe'  # stage 52 on stage 51
+HEAP512 = WS + 'stage_heap512/53_heap512.exe'  # stage 53 on stage 52
+ANIMCAP = WS + 'stage_animcap/54_animcap.exe'  # stage 54 on stage 53
+RELEASEWALK = WS + 'stage_releasewalk/55_releasewalk.exe'  # stage 55 on stage 54
+APPROACH = WS + 'stage_approach/56_approach.exe'  # stage 56 on stage 55
+GRENADE = WS + 'stage_grenade/57_grenade.exe'  # stage 57 on stage 56
 LOGF = WS + 'b234/tru_s8n_logf_cs.exe'; ATT = WS + 'b236/tru_s8n_att_cs.exe'; G0 = WS + 'b236/tru_s8n_g0_cs.exe'; FX = WS + 'b236/tru_s8n_fx_cs.exe'
 FX2 = WS + 'b236/tru_s8n_fx2_cs.exe'; KEEP = WS + 'b236/tru_s8n_keep_cs.exe'; GP7 = WS + 'b245_fx/tru_s8n_gp7_cs.exe'; DMG = WS + 'b245_qe/tru_s8n_dmg_cs.exe'
 B245 = WS + 'b245_all/tru_s8n_b245_cs.exe'; FIN = WS + 'b245_fin/tru_s8n_fin_cs.exe'; DTPG = WS + 'b246_crash/tru_s8n_dtpg_cs.exe'
@@ -59,6 +70,61 @@ GATES = [
  ('climb', 'stage_climb/check_climb.py', MELEE, CLIMB, WS + 'stage_climb/46_climb.json', []),  # static (capstone); input = stage 45
  ('climbemu', 'stage_climb/emu_climb.py', MELEE, CLIMB, None, []),  # unicorn: the six sites on stage 45 and 46, bits 0..3 on / off
  ('meleeemu46', 'stage_combat/emu_melee.py', DEATH, CLIMB, None, []),  # unicorn: the stage 45 sites still as stage 45 on stage 46
+ ('padshadow', 'stage_padshadow/check_padshadow.py', CLIMB, PADSHADOW, WS + 'stage_padshadow/47_padshadow.json', []),  # static (capstone); input = stage 46, own block only
+ ('padshadowemu', 'stage_padshadow/emu_padshadow.py', CLIMB, PADSHADOW, None, []),  # unicorn: the call 0x123df5c on stage 46 and 47, pad / Shift / focus / input cases
+ ('climbemu47', 'stage_climb/emu_climb.py', MELEE, PADSHADOW, None, []),  # unicorn: the stage 46 sites still as stage 46 on stage 47
+ ('meleeemu47', 'stage_combat/emu_melee.py', DEATH, PADSHADOW, None, []),  # unicorn: the stage 45 sites still as stage 45 on stage 47
+ ('deathemu47', 'stage_combat/emu_death.py', K2FIX, PADSHADOW, None, []),  # unicorn: the stage 44 sites still as stage 44 on stage 47
+ ('hit', 'stage_combat/check_hit.py', PADSHADOW, HIT, WS + 'stage_combat/48_hit.json', []),  # static (capstone); input = stage 47
+ ('hitemu', 'stage_combat/emu_hit.py', PADSHADOW, HIT, None, []),  # unicorn: the 6 places on stage 47 and 48, bits 16 / 17 / 18 on / off
+ ('climbemu48', 'stage_climb/emu_climb.py', MELEE, HIT, None, []),  # unicorn: the stage 46 sites still as stage 46 on stage 48
+ ('meleeemu48', 'stage_combat/emu_melee.py', DEATH, HIT, None, []),  # unicorn: the stage 45 sites still as stage 45 on stage 48
+ ('deathemu48', 'stage_combat/emu_death.py', K2FIX, HIT, None, []),  # unicorn: the stage 44 sites still as stage 44 on stage 48
+ ('mission', 'stage_combat/check_mission.py', HIT, MISSION, WS + 'stage_combat/49_mission.json', []),  # static (capstone); input = stage 48
+ ('missionemu', 'stage_combat/emu_mission.py', HIT, MISSION, None, []),  # unicorn: case 8 and its tail on stage 48 and 49, bits 19 / 20 and stage 42's bit 7 on / off
+ ('hitemu49', 'stage_combat/emu_hit.py', PADSHADOW, MISSION, None, []),  # unicorn: the stage 48 places still as stage 48 on stage 49
+ ('climbemu49', 'stage_climb/emu_climb.py', MELEE, MISSION, None, []),  # unicorn: the stage 46 sites still as stage 46 on stage 49
+ ('meleeemu49', 'stage_combat/emu_melee.py', DEATH, MISSION, None, []),  # unicorn: the stage 45 sites still as stage 45 on stage 49
+ ('deathemu49', 'stage_combat/emu_death.py', K2FIX, MISSION, None, []),  # unicorn: the stage 44 sites still as stage 44 on stage 49
+ ('continue', 'stage_continue/check_continue.py', MISSION, CONTINUE, WS + 'stage_continue/50_continue.json', []),  # static (capstone); input = stage 49
+ ('continueemu', 'stage_continue/emu_continue.py', MISSION, CONTINUE, None, []),  # unicorn: the end of the checkpoint handler on stage 49 and 50, bits 21 / 22 on / off, 18 records
+ ('missionemu50', 'stage_combat/emu_mission.py', HIT, CONTINUE, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 50
+ ('threadcap', 'stage_threadcap/check_threadcap.py', CONTINUE, THREADCAP, WS + 'stage_threadcap/51_threadcap.json', []),  # static (capstone); input = stage 50
+ ('threadcapemu', 'stage_threadcap/emu_threadcap.py', CONTINUE, THREADCAP, None, []),  # unicorn: the affinity call and the whole CPU count on stage 50 and 51, bit 23 on / off, 17 mask cases
+ ('missionemu51', 'stage_combat/emu_mission.py', HIT, THREADCAP, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 51
+ ('veincam', 'stage_veincam/check_veincam.py', THREADCAP, VEINCAM, WS + 'stage_veincam/52_veincam.json', []),  # static (capstone); input = stage 51
+ ('veincamemu', 'stage_veincam/emu_veincam.py', THREADCAP, VEINCAM, None, []),  # unicorn: the 34 settings fallbacks and the vein class tail on stage 51 and 52, bits 24 / 25 on / off, tracker / table states
+ ('missionemu52', 'stage_combat/emu_mission.py', HIT, VEINCAM, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 52
+ ('heap512', 'stage_heap512/check_heap512.py', VEINCAM, HEAP512, WS + 'stage_heap512/53_heap512.json', []),  # static (capstone); input = stage 52
+ ('heap512emu', 'stage_heap512/emu_heap512.py', VEINCAM, HEAP512, None, []),  # unicorn: heap constructor and growth on stage 52 and 53
+ ('missionemu53', 'stage_combat/emu_mission.py', HIT, HEAP512, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 53
+ ('veincamemu53', 'stage_veincam/emu_veincam.py', THREADCAP, HEAP512, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 53
+ ('animcap', 'stage_animcap/check_animcap.py', HEAP512, ANIMCAP, WS + 'stage_animcap/54_animcap.json', []),  # static (capstone); input = stage 53
+ ('animcapemu', 'stage_animcap/emu_animcap.py', HEAP512, ANIMCAP, None, []),  # unicorn: the game's animation table with 2660 / 3920 / 6000 entries
+ ('heap512emu54', 'stage_heap512/emu_heap512.py', VEINCAM, ANIMCAP, None, []),  # unicorn: the stage 53 heap still as stage 53 on stage 54
+ ('missionemu54', 'stage_combat/emu_mission.py', HIT, ANIMCAP, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 54
+ ('veincamemu54', 'stage_veincam/emu_veincam.py', THREADCAP, ANIMCAP, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 54
+ ('releasewalk', 'stage_releasewalk/check_releasewalk.py', ANIMCAP, RELEASEWALK, WS + 'stage_releasewalk/55_releasewalk.json', []),  # static (capstone); input = stage 54
+ ('releasewalkemu', 'stage_releasewalk/emu_releasewalk.py', ANIMCAP, RELEASEWALK, None, []),  # unicorn: the release list on stage 54 and 55, every size and growth, the crash of the dumps
+ ('animcapemu55', 'stage_animcap/emu_animcap.py', HEAP512, RELEASEWALK, None, []),  # unicorn: the animation table still as stage 54 on stage 55
+ ('heap512emu55', 'stage_heap512/emu_heap512.py', VEINCAM, RELEASEWALK, None, []),  # unicorn: the stage 53 heap still as stage 53 on stage 55
+ ('missionemu55', 'stage_combat/emu_mission.py', HIT, RELEASEWALK, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 55
+ ('veincamemu55', 'stage_veincam/emu_veincam.py', THREADCAP, RELEASEWALK, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 55
+ ('approach', 'stage_approach/check_approach.py', RELEASEWALK, APPROACH, WS + 'stage_approach/56_approach.json', []),  # static (capstone); input = stage 55
+ ('approachemu', 'stage_approach/emu_approach.py', RELEASEWALK, APPROACH, None, []),  # unicorn: the melee approach of stage 55 and 56 at 30 to 165 fps
+ ('releasewalkemu56', 'stage_releasewalk/emu_releasewalk.py', ANIMCAP, APPROACH, None, []),  # unicorn: the release list still as stage 55 on stage 56
+ ('animcapemu56', 'stage_animcap/emu_animcap.py', HEAP512, APPROACH, None, []),  # unicorn: the animation table still as stage 54 on stage 56
+ ('heap512emu56', 'stage_heap512/emu_heap512.py', VEINCAM, APPROACH, None, []),  # unicorn: the stage 53 heap still as stage 53 on stage 56
+ ('missionemu56', 'stage_combat/emu_mission.py', HIT, APPROACH, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 56
+ ('veincamemu56', 'stage_veincam/emu_veincam.py', THREADCAP, APPROACH, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 56
+ ('grenade', 'stage_grenade/check_grenade.py', APPROACH, GRENADE, WS + 'stage_grenade/57_grenade.json', []),  # static (capstone); input = stage 56
+ ('grenadeemu', 'stage_grenade/emu_grenade.py', APPROACH, GRENADE, None, []),  # unicorn: the projectile filter 0x48d170 on stage 56 and 57, bit 26 on / off, thrower / launcher / partner cases, the stick path
+ ('approachemu57', 'stage_approach/emu_approach.py', RELEASEWALK, GRENADE, None, []),  # unicorn: the melee approach still as stage 56 on stage 57
+ ('releasewalkemu57', 'stage_releasewalk/emu_releasewalk.py', ANIMCAP, GRENADE, None, []),  # unicorn: the release list still as stage 55 on stage 57
+ ('animcapemu57', 'stage_animcap/emu_animcap.py', HEAP512, GRENADE, None, []),  # unicorn: the animation table still as stage 54 on stage 57
+ ('heap512emu57', 'stage_heap512/emu_heap512.py', VEINCAM, GRENADE, None, []),  # unicorn: the stage 53 heap still as stage 53 on stage 57
+ ('missionemu57', 'stage_combat/emu_mission.py', HIT, GRENADE, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 57
+ ('veincamemu57', 'stage_veincam/emu_veincam.py', THREADCAP, GRENADE, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 57
 ]
 SINGLE = [  # single-exe gates (patched exe)
  ('sap',  'b265_sap/emu_sapctor.py', SAP),
@@ -68,6 +134,31 @@ SINGLE = [  # single-exe gates (patched exe)
  ('k2fix44', 'stage_k2fix/check_k2fix.py', DEATH),  # static (capstone), NEW only: K2 still 474.075 with its one consumer on stage 44
  ('k2fix45', 'stage_k2fix/check_k2fix.py', MELEE),  # static (capstone), NEW only: the same on stage 45
  ('k2fix46', 'stage_k2fix/check_k2fix.py', CLIMB),  # static (capstone), NEW only: K2 still 474.075 with its one consumer on stage 46
+ ('k2fix47', 'stage_k2fix/check_k2fix.py', PADSHADOW),  # static (capstone), NEW only: K2 still 474.075 with its one consumer on stage 47
+ ('fin1008emu47', 'b293_finisher/emu_fin1008.py', PADSHADOW),  # unicorn: the stage 39 finisher handlers still run on stage 47 (code next to ps_held in .tufin)
+ ('fin1008s47', 'b293_finisher/check_fin1008.py', PADSHADOW),  # static: the stage 39 bytes still match on stage 47
+ ('k2fix48', 'stage_k2fix/check_k2fix.py', HIT),  # static (capstone), NEW only: the same on stage 48
+ ('fin1008emu48', 'b293_finisher/emu_fin1008.py', HIT),  # unicorn: the stage 39 finisher handlers still run on stage 48
+ ('fin1008s48', 'b293_finisher/check_fin1008.py', HIT),  # static: the stage 39 bytes still match on stage 48
+ ('k2fix49', 'stage_k2fix/check_k2fix.py', MISSION),  # static (capstone), NEW only: the same on stage 49
+ ('fin1008emu49', 'b293_finisher/emu_fin1008.py', MISSION),  # unicorn: the stage 39 finisher handlers still run on stage 49
+ ('fin1008s49', 'b293_finisher/check_fin1008.py', MISSION),  # static: the stage 39 bytes still match on stage 49
+ ('k2fix50', 'stage_k2fix/check_k2fix.py', CONTINUE),  # static (capstone), NEW only: the same on stage 50
+ ('fin1008emu50', 'b293_finisher/emu_fin1008.py', CONTINUE),  # unicorn: the stage 39 finisher handlers still run on stage 50
+ ('k2fix51', 'stage_k2fix/check_k2fix.py', THREADCAP),  # static (capstone), NEW only: the same on stage 51
+ ('fin1008emu51', 'b293_finisher/emu_fin1008.py', THREADCAP),  # unicorn: the stage 39 finisher handlers still run on stage 51
+ ('k2fix52', 'stage_k2fix/check_k2fix.py', VEINCAM),  # static (capstone), NEW only: the same on stage 52
+ ('fin1008emu52', 'b293_finisher/emu_fin1008.py', VEINCAM),  # unicorn: the stage 39 finisher handlers still run on stage 52
+ ('k2fix53', 'stage_k2fix/check_k2fix.py', HEAP512),  # static (capstone), NEW only: the same on stage 53
+ ('fin1008emu53', 'b293_finisher/emu_fin1008.py', HEAP512),  # unicorn: the stage 39 finisher handlers still run on stage 53
+ ('k2fix54', 'stage_k2fix/check_k2fix.py', ANIMCAP),  # static (capstone), NEW only: the same on stage 54
+ ('fin1008emu54', 'b293_finisher/emu_fin1008.py', ANIMCAP),  # unicorn: the stage 39 finisher handlers still run on stage 54
+ ('k2fix55', 'stage_k2fix/check_k2fix.py', RELEASEWALK),  # static (capstone), NEW only: the same on stage 55
+ ('fin1008emu55', 'b293_finisher/emu_fin1008.py', RELEASEWALK),  # unicorn: the stage 39 finisher handlers still run on stage 55
+ ('k2fix56', 'stage_k2fix/check_k2fix.py', APPROACH),  # static (capstone), NEW only: the same on stage 56
+ ('fin1008emu56', 'b293_finisher/emu_fin1008.py', APPROACH),  # unicorn: the stage 39 finisher handlers still run on stage 56
+ ('k2fix57', 'stage_k2fix/check_k2fix.py', GRENADE),  # static (capstone), NEW only: the same on stage 57
+ ('fin1008emu57', 'b293_finisher/emu_fin1008.py', GRENADE),  # unicorn: the stage 39 finisher handlers still run on stage 57
 ]
 
 

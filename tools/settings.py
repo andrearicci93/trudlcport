@@ -43,10 +43,12 @@ ENV_FILE = 'TRUDLC_SETTINGS'
 KEYS = {
     'game_dir': dict(required=True, default=None, created=False,
                      what='PC game folder (Steam or GOG) with bigfile.000 and patch.000; read only',
-                     used_by='tools/globalsoundinfo_build.py, tools/kit_rebuild.py'),
+                     used_by='tools/globalsoundinfo_build.py, tools/kit_rebuild.py, tools/mesh_tables_build.py, '
+                             'tools/lang_variants_build.py check'),
     'out_dir': dict(required=False, default='out', created=True,
                     what='folder for the output of the tools (each tool writes into its own subfolder)',
-                    used_by='tools/globalsoundinfo_build.py, tools/kit_rebuild.py, tools/kit_dependency.py'),
+                    used_by='tools/globalsoundinfo_build.py, tools/kit_rebuild.py, tools/kit_dependency.py, '
+                            'tools/lang_variants_build.py'),
     'python': dict(required=False, default=None, created=False,
                    what='the Python for scripts that start a tool; default: the Python that runs the tool (the venv '
                         'of AGENTS.md is recommended: tools/kit_inspect.py and tools/kit_rebuild.py need numpy)',
@@ -60,11 +62,12 @@ KEYS = {
     'xbox_dlc_dir': dict(required=False, default=None, created=False,
                          what='your copy of the Xbox 360 DLC packages (Content/534307EC/00000002, with the two '
                               'package folders that hold pack10.000 and pack11.000); read only',
-                         used_by='tools/kit_rebuild.py (format 2 kits)'),
+                         used_by='tools/kit_rebuild.py (format 2 kits), tools/mul_audio_batch.py, '
+                                 'tools/lang_variants_build.py'),
     'xbox_game_dir': dict(required=False, default=None, created=False,
                           what='your copy of the Xbox 360 game files (layer1.000, layer2.000, TitleUpdate.000); '
                                'developers only',
-                          used_by='tools/globalsoundinfo_build.py learn'),
+                          used_by='tools/globalsoundinfo_build.py learn, tools/mesh_tables_build.py learn'),
 }
 
 

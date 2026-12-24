@@ -1,0 +1,9 @@
+{
+  "parent": "B277_lukas",
+  "files": 6,
+  "what": "6 DLC 2 FX record tables, stride 0x24 -> 0x28",
+  "run": [
+    ["work/ws/b278_relayout/b278_fix.py", "--src", "{parent}", "--out", "{o}"]
+  ],
+  "table": "DLC 2 FX record tables, stride 0x24 -> 0x28 (`work/ws/b278_relayout/b278_fix.py`)"
+}

@@ -1,0 +1,9 @@
+{
+  "parent": "B289_uidebug",
+  "files": 1,
+  "what": "object texture list group count left in Xbox byte order (pack11 copy of B288): crash 0x52b4a0",
+  "run": [
+    ["tools/texlist_count_fix.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/texlist_count_fix.py fix`: 1 texture-list group count (`dlc_fx_cine_thrall_death`)"
+}

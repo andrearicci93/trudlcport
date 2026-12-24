@@ -1,9 +1,11 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 46 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 57 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
-`CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`.
+`CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`. The MD5 of every exe the chain
+produced over the git history (stage branches and mask variants included) is in `docs/data/exe_hash_list.tsv`, made by
+`tools/build_variants.py` (how to check an exe: `docs/EXE_HASHES.md`).
 
 | Output | MD5 | Stage |
 |---|---|---|
@@ -19,7 +21,18 @@ reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain
 | stage 43 (build, not played as a chain exe): type-22 attach drop K2 `.tuext` 0x123d9b4 = 474.075 as the TU (#77), one word | `3c500b5fc9c73f88fb74c979f57bd7a5` | 43 `k2fix` |
 | B301 (not played): the TU's death chain of the DLC 2 thralls (notifications 33 / 34 / 38, regeneration list, Land, T5) in `.tucmb` | `2b8fe4493979c6b4d555f164d9a28eb7` | 44 `death` |
 | B302 (not played): the TU's three changes to the enemy state MeleeAttack (T-M1 / T-M2 / T-M3) in `.tucmb` | `9b92cf01635594c5a9c91c39fd57b61b` | 45 `melee` |
-| current (B304, not played): the TU's three published climbing fixes (ledge corner, jump targets on vertical segments, edge probe) in `.tuclb` | `ff579bbe84db3413b6e8e6a8b2b8bb48` | 46 `climb` |
+| B304 (not played): the TU's three published climbing fixes (ledge corner, jump targets on vertical segments, edge probe) in `.tuclb` | `ff579bbe84db3413b6e8e6a8b2b8bb48` | 46 `climb` |
+| B308 (not played): the DLC 2 shadow power also held with the pad (RB / LB) as the TU, Left Shift unchanged; code in `.tufin` 0x1242f80 | `7c2b414cb52a98e2d877d8efebc1b4e0` | 47 `padshadow` |
+| B309 (the same code played 2026-12-12 on stage 46, this exe not played): the TU's hit structures (K-1) and knockback force from the companion hit records of the DLC 2 thralls in `.tucmb` | `dbea1eb7016484c6507cd391919dd7e1` | 48 `hit` |
+| B310 (played 2026-12-12): the rest of the TU's dialog accept case 8 (DLC 2 from the game without the outfit selection, new-game block, render-hold clear) in `.tucmb` | `817b2ddc362bb9adc85177b892589704` | 49 `mission` |
+| B313 (number provisional, not played): "Continue" after the DLC credits - the checkpoint of an end scene (DLC 2 `dlc2_treasure_room_cine`, DLC 1 record 9459) does not become the save snapshot, in `.tucmb` | `31e73fc7ce89edb1233c24658ef6aa69` | 50 `continue` |
+| B317 (number provisional, not played): the game starts on PCs with more than 31 logical CPUs - the CPU count sees at most 8 CPUs there (GetProcessAffinityMask at 0x4a2238), in `.tucmb` | `6751d4f8532d387b5da06d10d5912eea` | 51 `threadcap` |
+| B318 (number provisional, played): the title update's camera on the DLC 2 rock veins - type 22 -> camera mode 61 and, while the doppelganger plays, the camera settings DTP 21237 / 21238 when loaded (needs the generalbank DTPs of the data step; without them = stage 51), in `.tucmb` | `c2b13f5faef10b10eae89ae202085c47` | 52 `veincam` |
+| B323 (number provisional, not played): main game heap 512 MB instead of 256 MB, against "Out of memory requesting" in DLC 2 after several unit changes, two constants in `.text` | `7f81a6290b3a95c52a8390261ccac922` | 53 `heap512` |
+| B328 (number provisional, not played): room for 6000 loaded animations instead of 3000, against the crash when a save of the other DLC is loaded from the game, in the new section `.tuanm` | `6d3a3a2a4997ba9f9a5d59c005d6ca5e` | 54 `animcap` |
+| B330 (number provisional, this exe not played): the render device deletes its released resources by index, against the crash at `0x47abb7` while the area loads again after a death, 45 bytes in `.text` | `d65cfb6295763611d09e2ce53b6b0797` | 55 `releasewalk` |
+| B331 (number provisional, this exe not played): the melee approach of enemies limits its move per 1/30 s as the title update, so the yeti pounce is no longer twice as fast at 60 fps, two bytes in `.text` | `b1b592f5603fd872095443edb3bd6e66` | 56 `approach` |
+| current (B332, number provisional, played 2026-12-24): a grenade or spear no longer touches the equipment its own thrower carries (sticky grenade that stayed in the air next to Lara with the golden shotgun on her back), in `.tucmb` | `c1f8684555ab4ed9efdf9a43d92fb500` | 57 `grenade` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -75,6 +88,61 @@ Stage 46 `climb` has a static gate `check_climb.py IN45.exe NEW.exe [NEW.json]` 
 NEW.exe` (GATES `climb` / `climbemu`; `meleeemu46` runs the stage 45 unicorn gate on the stage 46 output, the single-exe
 gate `k2fix46` runs `check_k2fix.py NEW.exe`; detail: `work/ws/stage_climb/README_climb.md`). Its script assembles with
 clang (`asmx.py`).
+Stage 47 `padshadow` has a static gate `check_padshadow.py IN46.exe NEW.exe [NEW.json]` and a unicorn gate
+`emu_padshadow.py IN46.exe NEW.exe` (GATES `padshadow` / `padshadowemu`; `climbemu47` / `meleeemu47` / `deathemu47` run
+the stage 46 / 45 / 44 unicorn gates on the stage 47 output, the single-exe gates `k2fix47` / `fin1008emu47` /
+`fin1008s47` the stage 43 / 39 gates; `inputmap_evidence.py` reads the TU / PC input maps). Its script assembles with clang
+(`asmx.py`); it checks free space only for its own block (0x1242f80 + 67 B).
+Stage 48 `hit` has a static gate `check_hit.py IN47.exe NEW.exe` and a unicorn gate `emu_hit.py IN47.exe NEW.exe` (GATES
+`hit` / `hitemu`; `climbemu48` / `meleeemu48` / `deathemu48` run the stage 46 / 45 / 44 unicorn gates on the stage 48
+output, the single-exe gates `k2fix48` / `fin1008emu48` / `fin1008s48` the stage 43 / 39 gates; `emu_padshadow.py` is not
+listed for stage 48: its pad / Shift cases pass there, but two of its checks compare the whole file with its own patch;
+detail: `work/ws/stage_combat/README_hit.md`). Its script assembles with clang (`asmx.py`).
+Stage 49 `mission` has a static gate `check_mission.py IN48.exe NEW.exe` and a unicorn gate `emu_mission.py IN48.exe
+NEW.exe` (GATES `mission` / `missionemu`; `hitemu49` / `climbemu49` / `meleeemu49` / `deathemu49` run the stage 48 / 46 /
+45 / 44 unicorn gates on the stage 49 output, the single-exe gates `k2fix49` / `fin1008emu49` / `fin1008s49` the stage
+43 / 39 gates; detail: `work/ws/stage_combat/README_mission.md`). `emu_difmedium.py` stops at 0x77e8cd, inside the site
+stage 49 replaces, so it does not run on stage 49; `emu_mission.py` part 3 checks the stage 42 fields there. Its script
+assembles with clang (`asmx.py`).
+Stage 50 `continue` has a static gate `check_continue.py IN49.exe NEW.exe NEW.json` and a unicorn gate `emu_continue.py
+IN49.exe NEW.exe` (GATES `continue` / `continueemu`; `missionemu50` runs the stage 49 unicorn gate on the stage 50
+output, the single-exe gates `k2fix50` / `fin1008emu50` the stage 43 / 39 gates; detail:
+`work/ws/stage_continue/README_continue.md`). Its script assembles with clang (`asmx.py`).
+Stage 51 `threadcap` has a static gate `check_threadcap.py IN50.exe NEW.exe NEW.json` and a unicorn gate
+`emu_threadcap.py IN50.exe NEW.exe` (the affinity call and the whole CPU count 0x4a21d0 with made-up masks; GATES
+`threadcap` / `threadcapemu`; `missionemu51` runs the stage 49 unicorn gate on the stage 51 output, the single-exe gates
+`k2fix51` / `fin1008emu51` the stage 43 / 39 gates; `emu_continue.py` passes on the stage 51 output except its check of
+the mask default 0x7ffffc, so it is not listed for stage 51; detail: `work/ws/stage_threadcap/README_threadcap.md`). Its
+script assembles with clang (`asmx.py`).
+Stage 52 `veincam` has a static gate `check_veincam.py IN51.exe NEW.exe NEW.json` and a unicorn gate
+`emu_veincam.py IN51.exe NEW.exe` (the 34 camera settings fallbacks and the class tail 0x5e7e4a with made-up section
+table, GlobalInfo and tracker; GATES `veincam` / `veincamemu`; `missionemu52` runs the stage 49 unicorn gate on the stage
+52 output, the single-exe gates `k2fix52` / `fin1008emu52` the stage 43 / 39 gates; `emu_threadcap.py` and
+`emu_continue.py` pass on the stage 52 output except their own check of the mask default, so they are not listed for
+stage 52; detail: `work/ws/stage_veincam/README_veincam.md`). Its script assembles with clang (`asmx.py`).
+Stage 53 `heap512` has a static gate `check_heap512.py IN52.exe NEW.exe NEW.json` and a unicorn gate
+`emu_heap512.py IN52.exe NEW.exe` (heap constructor and growth up to the limit; GATES `heap512` / `heap512emu`;
+`missionemu53` / `veincamemu53` run the stage 49 / 52 unicorn gates on the stage 53 output, the single-exe gates
+`k2fix53` / `fin1008emu53` the stage 43 / 39 gates; detail: `work/ws/stage_heap512/README_heap512.md`).
+Stage 54 `animcap` has a static gate `check_animcap.py IN53.exe NEW.exe NEW.json` and a unicorn gate
+`emu_animcap.py IN53.exe NEW.exe` (the game's own insert, lookup, copy and release with 2660, 3920 and 6000 animations;
+GATES `animcap` / `animcapemu`; `heap512emu54` / `missionemu54` / `veincamemu54` and the single-exe gates `k2fix54` /
+`fin1008emu54` run the earlier gates on the stage 54 output; detail: `work/ws/stage_animcap/README_animcap.md`).
+Stage 55 `releasewalk` has a static gate `check_releasewalk.py IN54.exe NEW.exe NEW.json` and a unicorn gate
+`emu_releasewalk.py IN54.exe NEW.exe` (the game's release loop, append and growth code, lists of 0 to 1025 entries, the crash
+of the two dumps; GATES `releasewalk` / `releasewalkemu`; `animcapemu55` / `heap512emu55` / `missionemu55` / `veincamemu55`
+and the single-exe gates `k2fix55` / `fin1008emu55` run the earlier gates on the stage 55 output; detail:
+`work/ws/stage_releasewalk/README_releasewalk.md`).
+Stage 56 `approach` has a static gate `check_approach.py IN55.exe NEW.exe NEW.json` and a unicorn gate
+`emu_approach.py IN55.exe NEW.exe` (the game's approach function at 30 to 165 fps; GATES `approach` / `approachemu`;
+`releasewalkemu56` / `animcapemu56` / `heap512emu56` / `missionemu56` / `veincamemu56` and the single-exe gates `k2fix56` /
+`fin1008emu56` run the earlier gates on the stage 56 output; detail: `work/ws/stage_approach/README.md`).
+Stage 57 `grenade` has a static gate `check_grenade.py IN56.exe NEW.exe NEW.json` and a unicorn gate
+`emu_grenade.py IN56.exe NEW.exe` (the whole projectile filter 0x48d170 with the game's query and handle functions, the
+launch and the stick path; GATES `grenade` / `grenadeemu`; `releasewalkemu57` / `animcapemu57` / `heap512emu57` /
+`missionemu57` / `veincamemu57` and the single-exe gates `k2fix57` / `fin1008emu57` run the earlier gates on the stage 57
+output; `emu_threadcap.py` and `emu_continue.py` pass on it except their own check of the mask default; detail:
+`work/ws/stage_grenade/README_grenade.md`). Its script assembles with clang (`asmx.py`).
 
 ## Stage scripts
 

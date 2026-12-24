@@ -38,7 +38,8 @@ SEM_IDX, SEM_W = 0x5156D8D3, 0x48E691C0
 
 _DECL = None
 def pc_decl_hash(elems):
-    """elems: [(sem, off, pctype)]. Known table from base pairs; unknown -> deterministic synthetic hash."""
+    """elems: [(sem, off, pctype)]. Known table from base pairs (work/render/pc_vdecl_hash.pkl, written by
+    tools/mesh_tables_build.py); unknown -> deterministic synthetic hash."""
     global _DECL
     if _DECL is None:
         p = os.path.join(W, 'pc_vdecl_hash.pkl')
@@ -49,8 +50,8 @@ def pc_decl_hash(elems):
 
 _DEC3N_LUT = None
 def dec3n_lut():
-    """10-bit two's complement -> PC byte. Learnt from 8.2M base-pair components (work/render/dec3n_lut.pkl);
-    fallback formula trunc(127.5 + s/4) (89% agreement)."""
+    """10-bit two's complement -> PC byte. Learnt from 8.2M base-pair components (work/render/dec3n_lut.pkl, written by
+    tools/mesh_tables_build.py); fallback formula trunc(127.5 + s/4) (89% agreement)."""
     global _DEC3N_LUT
     if _DEC3N_LUT is None:
         p = os.path.join(W, 'dec3n_lut.pkl')

@@ -1,0 +1,32 @@
+{
+ "id": "flashshadow",
+ "name": "TruFlashShadow",
+ "title": "Flashlight shadows (Xbox 360)",
+ "description": "Objects and walls lit by Lara's flashlight cast shadows as on the Xbox 360. Off by default; in-game tests so far on GOG and on Steam (short runs).",
+ "version": "0.7.4 (sites; the in-game parity test used 0.7.1, not published)",
+ "category": "parity",
+ "authors": [{"name": "Sevastopol2269", "github": "Sevastopol2269", "role": "plugin and findings (PR #9 / #45)"}],
+ "license": "MIT",
+ "source": {"repo": "https://github.com/Sevastopol2269/trudefinitiveedition", "commit": "8f8ce6c1776a60d4038e205e5646fa337e2360ce", "path": "plugins/TruFlashShadow", "asset": null, "note": "no release yet; 0.7.1 (the in-game parity test) is not published - sites stay inline until the author ships a site list"},
+ "exe": "steamless-56d1ce2d (written against GOG 1.1, which normalises to it)",
+ "tested": [
+  {"build": "gog", "core": "B270_acqua kit + stock-chain exe of that kit", "level": "in game", "note": "0.7.1 with profiles/Xbox.ini (owner, #45)"},
+  {"build": "steam", "core": "B28x kit", "level": "in game", "note": "0.5, short runs (Lukas, #9 comment 2026-11-29)"}
+ ],
+ "files": ["TruFlashShadow.asi", "TruFlashShadow.ini"],
+ "registry": [],
+ "profile": "profiles/Xbox.ini: AddToShadowList=1 TerrainCast=1 StaticAllCast=0 AllZones=0 Diagnostics=0 -> sites 1-4 only",
+ "sites": [
+  {"va": "0x509756", "len": 5, "orig": "e865b9ffff", "writes": true, "when": "always", "what": "call 0x5050c0 (RenderShadowMaps) in the frame function -> stub", "calls": ["0x5050c0"]},
+  {"va": "0x8495e0", "len": 4, "orig": "a0a35000", "writes": false, "when": "always", "what": "PCRenderLight vtable 0x849594 +0x4c = 0x50a3a0 (guard)"},
+  {"va": "0x5076c2", "len": 5, "orig": "e869deffff", "writes": true, "when": "AddToShadowList=1", "what": "call 0x505530 (scene SetLights) in device SetLights -> stub", "calls": ["0x505530"]},
+  {"va": "0x8499c8", "len": 4, "orig": "b0285100", "writes": true, "when": "TerrainCast=1", "what": "PCRenderTerrain vtable slot = 0x5128b0 (draw) -> stub", "calls": ["0x5128b0"]},
+  {"va": "0x504ee0", "len": 6, "orig": "8b8140120000", "writes": true, "when": "StaticAllCast/Diagnostics/ExcludeNearRadius/CasterDiag", "what": "mov eax,[ecx+1240h] at static caster registration -> jmp stub", "calls": ["0x504ee6"]},
+  {"va": "0x50fc32", "len": 2, "orig": "7412", "writes": true, "when": "StaticAllCast>=1", "what": "je (batch cast flag bit 2) -> nop nop"},
+  {"va": "0x50fd10", "len": 2, "orig": "742d", "writes": true, "when": "StaticAllCast>=1", "what": "je (batch cast flag bit 2) -> nop nop"},
+  {"va": "0x50fe2f", "len": 2, "orig": "741a", "writes": true, "when": "StaticAllCast>=1", "what": "je (batch cast flag bit 2) -> nop nop"},
+  {"va": "0x6b17ef", "len": 6, "orig": "803daa00ed00", "writes": false, "when": "AllZones=2", "what": "cmp byte [0xed00aa],imm8 before the zone je (guard)"},
+  {"va": "0x6b17f6", "len": 2, "orig": "740c", "writes": true, "when": "AllZones=2", "what": "je 0x6b1804 (mode 1 in bright zones) -> nop nop"},
+  {"va": "0x6b1620", "len": 5, "orig": "a178fcec00", "writes": false, "when": "AllZones=2 + ZoneReattach=1", "what": "mov eax,[0xecfc78] in the flashlight mode setter (guard)"}
+ ]
+}

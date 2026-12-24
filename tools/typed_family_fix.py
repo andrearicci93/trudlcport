@@ -184,10 +184,13 @@ def base_pairs7():
     return _ST['p7']
 
 
+_UNITS = {}
+UNITS_KEPT = 4             # whole DRMs: all of them together are 6 GB
+
+
 def base_unit(name):
-    """(Xbox Drm, PC Drm) of a base unit (Xbox layer1 / layer2, PC bigfile.000) or (None, None)"""
-    k = ('unit', name)
-    if k not in _ST:
+    """(Xbox Drm, PC Drm) of a base unit (Xbox layer1 / layer2, PC bigfile.000) or (None, None); the last few are kept"""
+    if name not in _UNITS:
         from archive import Archive
         from names import crc
         xlayers, pcbig = archive_paths()
@@ -199,8 +202,9 @@ def base_unit(name):
         A = Archive(pcbig, 'le')
         r = [q for q in A.find(crc('pc-w\\' + name + '.drm')) if q['spec'] == 0xffffffff]
         if r: P = DW.read(A.read(r[0]), 'le')
-        _ST[k] = (X, P)
-    return _ST[k]
+        while len(_UNITS) >= UNITS_KEPT: del _UNITS[next(iter(_UNITS))]
+        _UNITS[name] = (X, P)
+    return _UNITS[name]
 
 
 def pairs(XD, PD):
@@ -491,9 +495,15 @@ def root_twin_words(XD, ux, px, pp, w):
 def xperm(w, c): return bytes(w[i] for i in XPERMS[c])
 
 
+_FITS, _SAME = {}, {}     # millions of samples, a few thousand word pairs, a few dozen sets: each kept once
+
+
 def fits(x, p):
     """the byte orders of XPERMS that turn the Xbox word x into the PC word p (empty = 'other')"""
-    return frozenset(c for c in XPERMS if xperm(x, c) == p)
+    k = x + p; f = _FITS.get(k)
+    if f is None:
+        f = frozenset(c for c in XPERMS if xperm(x, c) == p); f = _FITS[k] = _SAME.setdefault(f, f)
+    return f
 
 
 def objlist(n):
@@ -652,7 +662,7 @@ def table_samples():
     the same intro object names on both sides; region pairs = same label + size; pointer words skipped"""
     if 'ts' in _ST: return _ST['ts']
     xn, pn = objlist(XBOX_BASE_LIST), objlist('pc_objectlist.txt')
-    out = []
+    out, words = [], {}
     for name, ux, px, IX, up, pp, IP in table_units():
         if len(IX) != len(IP) or any(xn.get(a[1]) != pn.get(b[1]) for a, b in zip(IX, IP)): continue
         xd, pd = bytes(ux.data), bytes(up.data)
@@ -664,7 +674,7 @@ def table_samples():
             if zx != zp or lab == ('unreached',): continue
             for w in range(0, zp - 3, 4):
                 if tx + w in px or tp + w in pp: continue
-                xw = xd[tx + w:tx + w + 4]
+                xw = xd[tx + w:tx + w + 4]; xw = words.setdefault(xw, xw)
                 out.append((name, lab, zp, w, xw, fits(xw, pd[tp + w:tp + w + 4])))
     _ST['ts'] = out
     return out

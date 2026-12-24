@@ -1,0 +1,9 @@
+{
+  "parent": "B288_pack11",
+  "files": 24,
+  "what": "uidebugtext init words: golden shotgun unlock screen, title-update error countdown (PR #48)",
+  "run": [
+    ["tools/uidebugtext_fix.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/uidebugtext_fix.py fix`: 415 uidebugtext init words (#48)"
+}

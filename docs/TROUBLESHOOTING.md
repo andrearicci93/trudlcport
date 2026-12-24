@@ -15,8 +15,27 @@ boxes, ragdolls and physics puzzles can break, in the base game and even more in
 - Start it from the game folder (shortcut, Steam / GOG Galaxy or Explorer). Started with another working directory it
   looks for `BIGFILE.000` there and loops without a window.
 - On CPUs with more than 31 threads the original game crashes in its CPU detection at start (a write past the end of
-  the stack at `0x4a235d`). Start it with fewer threads: `start "" /affinity FFFF tru.exe` from the game folder.
+  the stack at `0x4a235d`). Exe chain stage 51 `threadcap` (B317) fixes this in the exe: the count then sees 8 threads
+  on such a PC. With an older exe, start it with fewer threads: `start "" /affinity FFFF tru.exe` from the game folder.
   (Seen on a 36-thread CPU, Dec 2026.)
+
+## "ERROR: Out of memory requesting ... bytes"
+
+Seen in DLC 2 after a long session, at the door to the machine room or goo room. The game manages its memory in one block
+of 256 MB, and after many areas no free piece is large enough. More RAM does not help. Exe chain stage 53 `heap512` (B323)
+raises the block to 512 MB (checked offline, not played yet). With an older exe: save, restart the game and load the save.
+
+## Crash when a save of the other DLC is loaded from the game
+
+Seen with a DLC 2 save loaded while DLC 1 was played: both players are loaded at once and the game has too little room for
+their animations. Exe chain stage 54 `animcap` (B328) doubles the room (checked offline, not played yet). With an older exe:
+go back to the main menu first, or restart the game, and load the save there (not tested).
+
+## The game closes while it loads after Lara's death
+
+Seen twice in the water area of DLC 1 (`0x47abb7` in a crash report). It is a fault of the PC game that needs an exact number
+of loaded things, so the same death mostly works. Exe chain stage 55 `releasewalk` (B330) fixes it (the change was played on
+another exe, this exe is checked offline). With an older exe: start the game again and continue from the last checkpoint.
 
 ## "A problem has occurred with your display driver"
 

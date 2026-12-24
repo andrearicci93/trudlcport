@@ -7,7 +7,7 @@ Project: PC port of the Xbox 360 DLC of *Tomb Raider: Underworld* (DLC1 "Beneath
 2. `docs/STATUS.md`: what works, what is open, where we stopped. Check it before starting: your topic may already be partly done or a known dead end.
 3. `docs/AGENT_GUIDE.md`: full agent brief (ground rules, tasks A–E, entry-point scripts).
 4. `docs/DEVELOPMENT.md`, `docs/PIPELINE.md`, `docs/FINDINGS.md`, `docs/INVESTIGATION.md`: repository map, build pipeline, verified engine/format knowledge, open questions.
-5. `CHANGELOG.md`: what each build changed. Add an entry for every change that ends up in a build.
+5. `CHANGELOG.md`: what each build changed. Add an entry for every change that ends up in a build, as a fragment in `changelog.d/` (see "Build chain and changelog").
 
 ## Hard rules
 - **Never commit game data**: no DRM/CDRM, bigfiles, `.exe`, `.mul`, Xbox files, converted `mods/` trees, decompiler output, dumps. `.gitignore` blocks the common extensions; do not work around it. Binary patch kits are published only as release assets by the owner.
@@ -37,6 +37,48 @@ Say exactly what was verified **in game**, what only **offline**, and what is a 
 4. Save findings next to the code: a short note in `docs/FINDINGS.md` (verified facts) or `docs/INVESTIGATION.md` (open questions), plus the script that reproduces them in `tools/` or `work/ws/`. Put raw outputs that are large or derived from game data outside the repo.
 5. Keep commits small and focused; do not reformat unrelated files.
 6. Before a PR that adds or changes Python tools, run `python -I tools/import_audit.py` on the checkout you push: every import, also inside functions, must resolve (exit 0). A test run that reuses cached inputs does not reach every import. A helper that comes with a later PR is loaded through `_require()` (clear message, listed as OPTIONAL).
+7. New tools read machine paths (game, Xbox files, kit, output) through `tools/settings.py`, never written into the source; `python -I tools/path_audit.py check` must stay at exit 0 (see `docs/DEVELOPMENT.md`, "Paths").
+
+### Build chain and changelog
+- Do not edit `CHANGELOG.md` or the table in `docs/BUILD_ORDER.md` directly; add `changelog.d/<build>.md` and `docs/data/chain/<build>.json` (the table is written by `tools/build_chain.py list --write-doc`, the fragments are folded by `tools/changelog_assemble.py`).
+- Name the parent step you built on; if it is not merged yet, write "after #n".
+- Exe stages: build on the newest stage, take the next free mask bit, write "after #n".
+
+## Speed and memory rules
+
+They come from measurements on the development PC (6 cores, 7 GB of RAM shared by several agent sessions). The limit there is
+memory, not the processor: the same job took 62 s on a free PC and 224 s next to other jobs, and one converter alone asked for 6.9 GB.
+
+**Running jobs**
+- One heavy job at a time (more than about 700 MB, or several processes). If the machine has a shared job queue, use it. Count the
+  memory of *all* the processes of a job, and tell subagents the same rule.
+- Do not poll with `sleep`: start the job in the background and wait for its notification. Do not scan whole disks with `find`, `du`
+  or `grep -r`; search the folder you need.
+- Run only what the change can affect: the changed DRM files and the gates that read them while you work, then the full set of gates
+  once on the final tree. A partial run is never reported as a full pass.
+- Do not edit scripts that a running job is using; work in another worktree. After an error, find the cause before starting again.
+- Look at the free disk space before a job that writes a lot, and leave some gigabytes free: a full disk makes the writes of every
+  session fail. Remove your own temporary copies when the job is done; a tool with a cache limits its size.
+- Check that a queued job really runs (its log grows, its process uses the processor): one that waits for input blocks the queue.
+  In Git Bash, `cmd.exe /c` must be written `cmd.exe //c`; otherwise it opens a prompt and never ends.
+- Stop only processes you started, and check their parents first.
+
+**Writing tools**
+- Process one DRM at a time and let it go before the next. Read large tables as a stream or from disk; do not load a big pickle whole
+  in every process.
+- What is proven on the base game does not change between builds: prove it once and keep the result. The key of a kept result is the
+  *content* of everything it depends on (input files, code, data tables), never only a name or a date. When in doubt, compute it again.
+- A gate judges each file from that file and the base game, keeps no state in module globals between files, and ends with exit code 0
+  only when it passes. If it has to compare files with each other, say so in its docstring.
+- Do a slow setup step (compiler environment, base tables) once per run, not once per file, and stop at once when it fails.
+- The base trees and the working trees share hard links. Never write in place, never change the attributes of such a file: write a
+  new file and replace the name.
+
+**Claiming a speedup**
+- Measure before and after on the same input, and report wall time, processor time and peak memory. Wall time alone depends on what
+  else is running. Say whether kept results were used (first run or repeated run).
+- Faster counts only with the same result: byte-identical output, or for a gate the same exit code and the same findings, also on a
+  tree that *has* findings. Then break an input on purpose and check that the gate still fails.
 
 ## Which project does a change belong to?
 
@@ -49,7 +91,8 @@ Ask in this order; the first "yes" decides:
 | 2 | Does the Xbox do it this way (retail or title update) and the PC does not? Xbox evidence required (capture, data or code comparison) | `parity` | this repository, optional; the maintainer decides |
 | 3 | Only for development or testing (debug menu, live link, tracing, data checks)? | `tools` | the tools fork |
 | 4 | Only changes how the PC game is operated, not content or picture? | `qol` | the tools fork (player-facing helpers may be offered here) |
-| 5 | Anything else (the Xbox does not do it) | `enhancement` | a separate branch or fork, opt-in, off by default |
+| 5 | Does it skip or change the game's progression or rules (unlocks, invulnerability, weapons)? | `cheat` | an optional extra (`extras/README.md`), opt-in, never on by default, shown apart in the installer |
+| 6 | Anything else (the Xbox does not do it) | `enhancement` | an optional extra (`extras/README.md`), opt-in, off by default |
 
 - Data fixes go here first ("upstream first"), even when they were found in a fork - and they apply to both DLCs
   (see Hard rules).
@@ -57,7 +100,7 @@ Ask in this order; the first "yes" decides:
   reproducible, so a plugin that patches `tru.exe` for the port (e.g. shadow power, doppelganger, rock veins) is
   contributed as a note: addresses, original and new bytes, rationale, and a check script that verifies the bytes.
 - Port plugins never depend on the tools (debug menu, live link). Everything that is not `port` is off by default.
-- Put the category in the commit subject (`[port]`, `[parity]`, `[tools]`, `[qol]`, `[enhancement]`) and in the PR.
+- Put the category in the commit subject (`[port]`, `[parity]`, `[tools]`, `[qol]`, `[cheat]`, `[enhancement]`) and in the PR.
 
 ### Knowledge and documentation
 

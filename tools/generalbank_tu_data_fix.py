@@ -1,11 +1,11 @@
-"""Generalbank title-update data: three additions of the Xbox title update (TU) to `generalbank.drm` that the PC
+"""Generalbank title-update data: four additions of the Xbox title update (TU) to `generalbank.drm` that the PC
 generalbank lacks. generalbank.drm is a base-game file, but the port rewrites it (the DLC needs TU content in it), so
 the TU values belong into the file the game loads. Every rule reads its values from the player's own Xbox archives
 at run time (TitleUpdate.000 minus the retail layer); nothing is typed in. Each rule is proven on the base game
 (`proof`, pinned counts) and every write is proven (only the planned section changes, only in the planned way,
 re-plan 0).
 
-Rules (applied in this order by `fix`, all only on generalbank.drm):
+Rules (applied in this order by `fix`, all only on generalbank.drm; without --rules the first three):
   inputmap    input action map (Xbox DTP 48, PC DTP 47): {u32 binding count, u32 -> bindings, u32 source count,
               u32 -> sources}; a binding is 4 bytes {action, set, source A, source B (0xff = none)}, a source a
               0x18-byte record {u8, u8, u16 code, 5 x u32}. The TU's DTP 48 = the retail DTP 48 + 6 bindings, all in
@@ -41,11 +41,24 @@ Rules (applied in this order by `fix`, all only on generalbank.drm):
               exactly print + five calls between op68 and op0e, the PC f9 has not exactly one op68 followed by a line
               marker and the level test, a target has no unique PC native, the member pair is not unique, or the PC
               script already holds part of it.
+  camera      (only with --rules camera; build step B319_camdtp) the TU's camera settings of the doppelganger: DTP 21237
+              (Lara camera, TU GlobalInfo +0x14c), 21238 (combat camera, +0x150) and 22194 (86 curve / position
+              records both reference by id). The TU picks 21237 / 21238 while the doppelganger flag is set, and only
+              21237 has per-mode values for the climbing modes 60..63 (mode 61 = hanging on a rock vein); the PC and
+              retail Xbox generalbank and every DLC pack lack all three, and no PC file uses these ids. The exe reads
+              them only with chain stage 52 `veincam`; without that stage the sections are loaded and unused. Fix: the
+              three converted sections appended at the end of the file (TU order), every other section byte-equal.
+              Word forms from the base pairs retail Xbox 21 / PC 20 and 22 / PC 21 (same size): a TU word aligned with
+              the retail twin (word LCS) takes the PC twin's bytes; single-byte words b000000 keep their bytes; the
+              rest swaps as u32; id references 31 / 21 / 22 -> 30 / 20 / 21, 22194 kept; 22194: per record u16 pair
+              (+0), 64-byte u8 LUT (+0x20, monotone), u8 (+0x68), the rest u32; relocations as the TU's, little
+              endian. Refused when one of the ids is already in the file with other bytes (or only some of them), when
+              DTP 20 / 21 / 30 is not the PC base one, or a word has no known form.
 
 Inputs (all produced by the repository's own tools):
   Xbox generalbank  tools/locals.py SRC 'tu' (TitleUpdate.000) and 'xbase' / 'xbase2' (retail), read with
                     chunkdoll_record_fix.load_named
-  PC base           SRC 'pcpatch' / 'pcbig' (only for `proof`)
+  PC base           SRC 'pcpatch' / 'pcbig' (for `proof`; rule camera also in `scan` / `fix`: the PC twins DTP 20 / 21)
   object lists      objlists.LISTS (xboxtu_objectlist.txt, pc_objectlist.txt) and the tree's tr8/pc-w/objectlist.txt
                     (a later tree wins; without one, the list objlists.merge() builds)
 
@@ -60,13 +73,14 @@ Modes (from the repository root; read-only except `fix`):
         then the written file is re-scanned; exit 1 when the re-scan still finds something or a proof failed
 Library: fix_drm(rule, raw, X, po) -> (new raw or None, info); xbox_inputs() -> X; proven(rule) -> (ok, lines).
 """
-import sys, os, struct, collections, json, io, contextlib, hashlib
+import sys, os, struct, collections, json, io, contextlib, hashlib, difflib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import drm_reloc as R, drm_write as DW
 import objlists as OL
 
-RULES = ('inputmap', 'playerlist', 'tailoring')
+RULES = ('inputmap', 'playerlist', 'tailoring', 'camera')
+DEFAULT_RULES = ('inputmap', 'playerlist', 'tailoring')   # without --rules; camera only by name (build step B319)
 GB = 'generalbank.drm'
 MAP_XBOX, MAP_PC = 48, 47                   # input action map DTP: Xbox / PC id
 GI = 0xf0                                   # GlobalInfo in DTP 2
@@ -92,6 +106,17 @@ PROOF_EXPECT = {
                   'retail script 134': 1, 'retail text prints': 0, 'retail native calls': 0,
                   'PC anchor (op68, marker, op0e)': 1, 'PC native calls': 0, 'PC text': 0, 'TU call scripts': 2,
                   'TU call scripts mapped': 2, 'member pairs': 1, 'TU stackSize > PC': 1},
+    # the three ids only in the TU; the twins of 21237 / 21238 (retail 21 / 22 = PC 20 / 21) have equal sizes; every
+    # word of the three has a known form: aligned twin words take the PC twin's bytes, single-byte words keep their
+    # bytes, the rest swaps as u32; 22194 = 86 records (u16 pair, 64-byte u8 LUT, u8 at +0x68, the rest u32), every LUT
+    # monotone; id references 31 / 21 / 22 -> 30 / 20 / 21, 22194 kept
+    'camera': {'contra': 0, 'TU has 21237': 1, 'retail has 21237': 0, 'PC base has 21237': 0, 'TU has 21238': 1,
+               'retail has 21238': 0, 'PC base has 21238': 0, 'TU has 22194': 1, 'retail has 22194': 0,
+               'PC base has 22194': 0, 'twin 21 / 20 same size': 1, 'twin 22 / 21 same size': 1, '21237 twin words': 978,
+               '21237 other words (u32)': 366, '21237 single-byte words': 3, '21237 id references': 51,
+               '21237 LUT tables': 0, '21238 twin words': 1117, '21238 other words (u32)': 71, '21238 id references': 60,
+               '21238 LUT tables': 0, '22194 u32 words': 780, '22194 u16 words': 86, '22194 u8 words': 1462,
+               '22194 LUT tables': 86},
 }
 
 
@@ -647,6 +672,181 @@ def prove_tailoring(raw, out, info, X):
     return len(bd) - len(ad)
 
 
+# ------------------------------------------------------------------------------------------------ camera
+CAM_IDS = (21237, 21238, 22194)             # TU order: Lara / combat camera settings (doppelganger), curve records
+CAM_TWINS = {21237: 21, 21238: 22}          # TU id -> retail Xbox twin (= PC DTP 20 / 21: Xbox id = PC id + 1 here)
+CAM_XBOX_TO_PC = {31: 30, 21: 20, 22: 21}   # DTP ids referenced / twins, Xbox -> PC (the base pairs' own references)
+CAM_KEEP = {22194}                          # added under its TU id
+CAM_REC0, CAM_RECSZ, CAM_NREC = 0x10, 0x6c, 86
+_PCB = {}
+
+
+def pc_base():
+    """decoded PC base generalbank (twin words of DTP 20 / 21), read once"""
+    if not _PCB:
+        P = load_generalbank('pc')
+        if P is None: raise OSError('PC base generalbank.drm not found (SRC pcpatch / pcbig)')
+        _PCB['P'] = P
+    return _PCB['P']
+
+
+def cam_put(out, o, a, f):
+    """write the Xbox word a at offset o in PC form f: u8 = bytes kept, u16 = two u16 swapped, u32 = swapped"""
+    b = struct.pack('>I', a)
+    if f == 'u8': out[o:o + 4] = b
+    elif f == 'u16': out[o:o + 4] = struct.pack('<HH', *struct.unpack('>HH', b))
+    else: out[o:o + 4] = struct.pack('<I', a)
+
+
+def cam_single_byte(a):
+    """b000000 with 0 < b < 0x20: as a float below 1e-29, as an int above 16 million - a byte field (base pairs 01000000)"""
+    return a & 0x00ffffff == 0 and 0 < (a >> 24) < 0x20
+
+
+def cam_plausible(w):
+    ex = (w >> 23) & 0xff
+    return w in (0, 0xbeebbeeb, 0xffffffff) or w < 0x10000 or 0x60 <= ex <= 0x9f or cam_single_byte(w)
+
+
+def cam_sec(D, ty, i):
+    return next((s for s in D.sections if s.type == ty and s.id == i), None)
+
+
+def cam_convert(tid, T, Rt, P, cnt):
+    """the PC section of TU DTP tid (21237 / 21238: word alignment with the retail twin, an aligned word takes the twin's
+    PC word; 22194: the record layout) -> DW.Section; counts the word forms into cnt; Refused on an unknown form"""
+    t = cam_sec(T, 7, tid)
+    rel = R.parse(bytes(t.reloc), 'be')
+    ptr = {o for o, _ in rel.internal}
+    ids = {o: ty for ty, o in rel.idref}
+    if rel.external or rel.idref_a or rel.unk3: raise Refused('%d: unexpected relocation kinds' % tid)
+    if len(t.data) % 4: raise Refused('%d: size not a multiple of 4' % tid)
+    n = len(t.data) // 4
+    tw = struct.unpack('>%dI' % n, bytes(t.data))
+    out = bytearray(len(t.data))
+    lut = []
+    if tid in CAM_TWINS:
+        xs, ps = cam_sec(Rt, 7, CAM_TWINS[tid]), cam_sec(P, 7, CAM_XBOX_TO_PC[CAM_TWINS[tid]])
+        if xs is None or ps is None or len(xs.data) != len(ps.data): raise Refused('%d: twin missing or sizes differ' % tid)
+        xw = struct.unpack('>%dI' % (len(xs.data) // 4), bytes(xs.data))
+        al = {}
+        for a, b, m in difflib.SequenceMatcher(None, tw, xw, autojunk=False).get_matching_blocks():
+            for k in range(m): al[a + k] = b + k
+        xids = {o for ty, o in R.parse(bytes(xs.reloc), 'be').idref}
+        unk = []
+        for k in range(n):
+            o = 4 * k
+            if o in ids: continue
+            if k in al and 4 * al[k] not in xids:
+                out[o:o + 4] = ps.data[4 * al[k]:4 * al[k] + 4]; cnt['%d twin words' % tid] += 1
+            elif cam_single_byte(tw[k]) and o not in ptr:
+                cam_put(out, o, tw[k], 'u8'); cnt['%d single-byte words' % tid] += 1
+            else:
+                cam_put(out, o, tw[k], 'u32'); cnt['%d other words (u32)' % tid] += 1
+                if o not in ptr and not cam_plausible(tw[k]): unk.append('+0x%x' % o)
+        if unk: raise Refused('%d: words of unknown form %s' % (tid, unk[:8]))
+    elif tid == 22194:
+        if tw[0] != CAM_NREC or 4 in ids: raise Refused('22194: unexpected head')
+        for k in range(n):
+            o = 4 * k
+            if o in ids: continue
+            f = 'u32'
+            if CAM_REC0 <= o < CAM_REC0 + CAM_NREC * CAM_RECSZ:
+                r = (o - CAM_REC0) % CAM_RECSZ
+                if r == 0x00: f = 'u16'
+                elif 0x20 <= r < 0x60: f = 'u8'; lut.append(o)
+                elif r == 0x68: f = 'u8'
+            cam_put(out, o, tw[k], f); cnt['22194 %s words' % f] += 1
+    for o, ty in ids.items():
+        v = tw[o // 4]
+        if ty != 7: raise Refused('%d: id reference of type %d' % (tid, ty))
+        pv = v if v in CAM_KEEP else CAM_XBOX_TO_PC.get(v)
+        if pv is None: raise Refused('%d +0x%x: no PC id for Xbox DTP %d' % (tid, o, v))
+        struct.pack_into('<I', out, o, pv); cnt['%d id references' % tid] += 1
+    tables, cur = [], []
+    for o in sorted(lut):
+        if cur and o == cur[-1] + 4: cur.append(o)
+        else:
+            if cur: tables.append(cur)
+            cur = [o]
+    if cur: tables.append(cur)
+    cnt['22194 LUT tables' if tid == 22194 else '%d LUT tables' % tid] += len(tables)
+    bad = [tb[0] for tb in tables if any(out[i] > out[i + 1] for i in range(tb[0], tb[-1] + 3))]
+    if bad: raise Refused('%d: LUT not monotone at %s' % (tid, ['+0x%x' % o for o in bad[:4]]))
+    return DW.Section(7, tid, bytes(out), R.write(rel, 'le'), t.flags, t.ver, t.spec, t.pad)
+
+
+def cam_sections(X, cnt=None):
+    """the three PC sections, converted once per process"""
+    if 'cam' not in X:
+        c = collections.Counter()
+        X['cam'] = [cam_convert(i, X['T'], X['Rt'], pc_base(), c) for i in CAM_IDS]
+        X['cam_counts'] = dict(c)
+    if cnt is not None: cnt.update(X['cam_counts'])
+    return X['cam']
+
+
+def plan_camera(D, X):
+    """todo: none of the three ids in the file (any section type) and DTP 20 / 21 / 30 as the PC base; done: all three
+    there with the converted bytes; Refused otherwise"""
+    want = cam_sections(X)
+    have = [s for s in D.sections if s.id in CAM_IDS]
+    P = pc_base()
+    if not have:
+        for i in (20, 21, 30):
+            a, b = cam_sec(D, 7, i), cam_sec(P, 7, i)
+            if a is None or b is None or (bytes(a.data), bytes(a.reloc)) != (bytes(b.data), bytes(b.reloc)):
+                raise Refused('DTP %d is not the PC base one (the TU words are mapped against it)' % i)
+        return dict(status='todo', added=list(CAM_IDS), secs=want,
+                    lines=['DTP %d (%d bytes) to add' % (s.id, len(s.data)) for s in want])
+    got = {(s.type, s.id): s for s in have}
+    for s in want:
+        g = got.get((7, s.id))
+        if g is None or len(have) != len(CAM_IDS) or (bytes(g.data), bytes(g.reloc)) != (s.data, s.reloc):
+            raise Refused('ids %s present, not as this rule writes them' % sorted(i for _, i in got))
+    return dict(status='done', added=[], secs=[], lines=['DTP 21237 / 21238 / 22194 present as converted'])
+
+
+def apply_camera(raw, info):
+    D = DW.read(raw, 'le')
+    D.sections = list(D.sections) + list(info['secs'])
+    out = D.write('le')
+    if raw[:4] == b'CDRM': out = DW.cdrm_encode(out, 'le')
+    return out
+
+
+def prove_camera(raw, out, info):
+    A, B = DW.read(raw, 'le'), DW.read(out, 'le')
+    assert A.names == B.names and A.pad == B.pad and len(B.sections) == len(A.sections) + len(CAM_IDS), 'file layout'
+    for j, (a, b) in enumerate(zip(A.sections, B.sections)):
+        assert (a.type, a.id, a.flags, a.ver, a.spec, a.pad, bytes(a.reloc), bytes(a.data)) == \
+               (b.type, b.id, b.flags, b.ver, b.spec, b.pad, bytes(b.reloc), bytes(b.data)), 'section %d changed' % j
+    new = B.sections[len(A.sections):]
+    assert [(s.type, s.id) for s in new] == [(7, i) for i in CAM_IDS], 'added ids'
+    for s, w in zip(new, info['secs']):
+        assert (bytes(s.data), bytes(s.reloc), s.flags, s.ver, s.spec) == (w.data, w.reloc, w.flags, w.ver, w.spec), 'bytes'
+    return sum(len(s.data) for s in new)
+
+
+def camera_counts(X, P, got):
+    """the three ids only in the TU (not retail, not PC base); twins of equal size in retail and PC; every word of the
+    three converted with a known form; the converted twin words on the base pairs: retail 21 / 22 -> PC 20 / 21"""
+    for i in CAM_IDS:
+        got['TU has %d' % i] = int(cam_sec(X['T'], 7, i) is not None)
+        got['retail has %d' % i] = int(any(s.id == i for s in X['Rt'].sections))
+        got['PC base has %d' % i] = int(any(s.id == i for s in P.sections))
+    got['contra'] += sum(1 - got['TU has %d' % i] + got['retail has %d' % i] + got['PC base has %d' % i] for i in CAM_IDS)
+    for x, p in ((21, 20), (22, 21)):
+        a, b = cam_sec(X['Rt'], 7, x), cam_sec(P, 7, p)
+        got['twin %d / %d same size' % (x, p)] = int(a is not None and b is not None and len(a.data) == len(b.data))
+        got['contra'] += 1 - got['twin %d / %d same size' % (x, p)]
+    try:
+        cam_sections(X, got)
+    except Refused:
+        got['contra'] += 1
+    return dict(got)
+
+
 # ------------------------------------------------------------------------------------------------ proof
 def proof_counts(rule):
     """base counts of one rule; 'contra' = base cases against the rule (must be 0)"""
@@ -697,6 +897,8 @@ def proof_counts(rule):
         return dict(got)
     if rule == 'tailoring':
         return tailoring_counts(X, P, got)
+    if rule == 'camera':
+        return camera_counts(X, P, got)
     raise SystemExit('rule? %s' % rule)
 
 
@@ -773,6 +975,7 @@ def plan(rule, D, X, po):
     if rule == 'inputmap': return plan_inputmap(D, X)
     if rule == 'playerlist': return plan_playerlist(D, X, po, objlist(TU_LIST))
     if rule == 'tailoring': return plan_tailoring(D, X)
+    if rule == 'camera': return plan_camera(D, X)
     raise SystemExit('rule? %s' % rule)
 
 
@@ -793,6 +996,9 @@ def fix_drm(rule, raw, X, po):
     elif rule == 'tailoring':
         out = apply_tailoring(raw, info)
         info['grow'] = prove_tailoring(raw, out, info, X)
+    elif rule == 'camera':
+        out = apply_camera(raw, info)
+        info['grow'] = prove_camera(raw, out, info)
     else:
         out, q2, old_word = apply(raw, info)
         info['diff'], info['grow'] = prove(raw, out, info, q2)
@@ -879,7 +1085,7 @@ def opt(a, key):
 
 def main(argv):
     a = list(argv)
-    rules = (opt(a, '--rules') or ','.join(RULES)).split(',')
+    rules = (opt(a, '--rules') or ','.join(DEFAULT_RULES)).split(',')
     rep = opt(a, '--report')
     if any(r not in RULES for r in rules): print(__doc__); return 2
     if a == ['proof']:

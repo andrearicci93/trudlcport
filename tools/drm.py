@@ -1,17 +1,36 @@
-import struct, zlib
+import struct, threading
+import zblocks
+
+_KEEP = 3              # decoded containers kept: the rules of a gate read the same file again and again
+_LAST = []             # [(container, endian, decoded)], newest last
+_LOCK = threading.Lock()
+
+
 def cdrm_decode(d, endian='be'):
     """Return raw DRM bytes from a CDRM container; pass through if not CDRM."""
     if d[:4] not in (b'CDRM', b'MRDC'): return d
+    if type(d) is bytes:
+        with _LOCK:
+            for k, (c, e, out) in enumerate(_LAST):
+                if e == endian and (c is d or c == d):
+                    _LAST.append(_LAST.pop(k)); return out
+    out = _decode(d, endian)
+    if type(d) is bytes:
+        with _LOCK:
+            _LAST.append((d, endian, out)); del _LAST[:-_KEEP]
+    return out
+
+
+def _decode(d, endian):
     e = '>' if endian == 'be' else '<'
     n, = struct.unpack(e + 'I', d[8:12])
     ents = [struct.unpack(e + 'II', d[16 + 8*i:24 + 8*i]) for i in range(n)]
     pos = (16 + 8*n + 15) & ~15
-    out = bytearray()
+    blocks = []
     for u, c in ents:
-        blk = d[pos:pos + c]
-        out += zlib.decompress(blk) if (u & 0xff) == 2 else blk
+        blocks.append((pos, c, u >> 8 if (u & 0xff) == 2 else None))
         pos = (pos + c + 15) & ~15
-    return bytes(out)
+    return zblocks.inflate_blocks(d, blocks)
 
 SECTION_TYPES = {0:'Data',2:'Animation',5:'Texture',6:'Wave',7:'DTPData',9:'Shader',1:'Empty',3:'Pushbuffer',4:'Dtp',8:'Material',10:'Material',11:'Object'}
 def parse_drm(d, endian):

@@ -25,7 +25,7 @@ EXE_NAMES = {'b36da327a320eab8b5c8464b27685840': 'Steam original (needs Steamles
 DLC_FILES = ('pack10.000', 'pack11.000', 'pack1.000', 'pack2.000', 'credits_DLC1.wmv', 'credits_DLC2.wmv')
 DLC_ROLE = {'pack10.000': 'Beneath the Ashes (DLC 1, required)', 'pack11.000': 'Lara\'s Shadow (DLC 2, required)',
             'pack1.000': 'Wetsuit Costume Pack (costume extra)', 'pack2.000': 'Classic Costumes (costume extra)',
-            'credits_DLC1.wmv': 'end credits DLC 1 (--credits)', 'credits_DLC2.wmv': 'end credits DLC 2 (--credits)'}
+            'credits_DLC1.wmv': 'end credits DLC 1', 'credits_DLC2.wmv': 'end credits DLC 2'}
 
 
 def md5_file(p):
@@ -275,10 +275,6 @@ def hint(tool, os_name=os.name, deck=None, sys_platform=sys.platform):
                 '"ffmpeg -decoders" lists it.' % FFMPEG_WAY[platform_key(os_name, deck, sys_platform)])
     if tool == 'numpy':
         return NUMPY_WAY
-    if tool == 'rad':
-        return ('The end credits are encoded with RAD Video Tools (Windows, free download from RAD Game Tools / Epic). On Linux and '
-                'the Steam Deck build them on a Windows PC and copy movies/credits_DLC1.bik and credits_DLC2.bik into the game folder; '
-                'without them the game stays on a black screen after the final cutscene.')
     if tool == 'steamless':
         return ('The Steam tru.exe is wrapped by SteamStub. Run Steamless (https://github.com/atom0s/Steamless, default options) on '
                 'tru.exe: it writes tru.exe.unpacked.exe next to it, which the installer uses. On Linux run Steamless.CLI.exe '
@@ -311,36 +307,6 @@ def modloader(game):
     """(ok, text)"""
     ok, code = modloader_state(game)
     return ok, MODLOADER_TEXTS[code]
-
-
-# ------------------------------------------------------------------ RAD Video Tools (end credits)
-RAD_URL = 'https://www.radgametools.com/bnkdown.htm'
-
-
-def _credits_module():
-    """scripts/credits_convert.py (its find_rad is the one search; loaded from this folder, not from sys.path)"""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('tru_find_credits_convert', os.path.join(HERE, 'credits_convert.py'))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def rad(explicit=None, os_name=os.name):
-    """RAD Video Tools for the end credits: dict(path, found, usable, reason). The search is credits_convert.find_rad
-    (explicit path, RAD_VIDEO_TOOLS, PATH, the usual install folders); usable only on Windows (the Bink compressor is a
-    Windows program: elsewhere the credits are built on a Windows PC and copied)"""
-    try:
-        module = _credits_module()
-    except (OSError, ImportError) as err:
-        return dict(path=None, found=False, usable=False, reason='credits_convert.py not loadable: %s' % err)
-    try:
-        path = module.find_rad(explicit)
-    except module.Fail as err:                         # an explicit path that does not exist
-        return dict(path=None, found=False, usable=False, reason=str(err).replace('ERROR: ', '', 1))
-    if os_name != 'nt':
-        return dict(path=path, found=bool(path), usable=False, reason='RAD Video Tools run on Windows only')
-    return dict(path=path, found=bool(path), usable=bool(path), reason=None if path else 'radvideo64.exe not found')
 
 
 def numpy_present():
@@ -425,15 +391,6 @@ def selftest():
                 open(fake, 'w').write('#!/bin/sh\ncase "$2" in -version) echo "ffmpeg version 9";; *) %s;; esac\n' % lines)
                 os.chmod(fake, 0o755)
             if ffmpeg(fake)[2] is not want: fails.append('ffmpeg with %s: XMA decoder the build needs %s' % (name, 'not seen' if want else 'seen'))
-        fake_rad = os.path.join(home, 'radvideo64.exe'); open(fake_rad, 'wb').write(b'x')
-        win, linux, gone = rad(fake_rad, 'nt'), rad(fake_rad, 'posix'), rad(os.path.join(home, 'no', 'radvideo64.exe'), 'nt')
-        if not (win['found'] and win['usable'] and win['path'] == fake_rad):
-            fails.append('rad: a given radvideo64.exe on Windows: %s' % win)
-        if not linux['found'] or linux['usable'] or 'Windows only' not in linux['reason']:
-            fails.append('rad: found on Linux is not usable: %s' % linux)
-        if gone['found'] or gone['usable'] or 'does not exist' not in gone['reason']:
-            fails.append('rad: a given path that does not exist: %s' % gone)
-        if RAD_URL not in _credits_module().URL_RAD: fails.append('rad: RAD_URL is the address credits_convert names')
     for f in fails: print('FAIL', f)
     print('tru_find selftest', 'FAIL' if fails else 'pass')
     return 1 if fails else 0

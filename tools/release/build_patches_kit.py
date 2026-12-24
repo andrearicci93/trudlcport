@@ -38,7 +38,7 @@
 #    player's own exe with docs/data/exe_patches.json + exe_range_recipe.json (tools/exe_from_catalogue.py ExeBook). Only an exe that
 #    is no profile there gets a bsdiff4 patch, against the Steamless output (md5 56d1ce2d...), never against the encrypted Steam exe
 #    (that patch would carry the code in clear). exe_plan() decides it before the long build.
-#  - niente .bik (i crediti li genera l'utente con credits_convert.py / RAD Video Tools).
+#  - no .bik (the installer makes the end credits: scripts/credits_convert.py).
 # Copia parametrizzata di ../../build_patches.py (l'originale non e' toccato). Le funzioni build_old/finish/pc_sections sono QUELLE dell'installatore.
 # uso: python -I build_patches_kit.py --baseline B269_nativo --exe-md5 MD5 [--exe EXE --exe-source STEAMLESS_EXE] [--only a,b] [--jobs 3]
 #      python -I build_patches_kit.py --exe-only --out KIT --exe-md5 MD5      only the exe entry of an existing kit, seconds, no baseline

@@ -8,7 +8,7 @@ tools/install_plan.py: places, numbers, checksums and the port's own corrections
     catalogue and recipe of this repository (docs/data/exe_patches.json, exe_range_recipe.json, tools/exe_from_catalogue.py)
     and a few values of your pack11.000; a kit's own exe patch is only used when its exe is not in the catalogue,
   * the Xbox 360 DLC packages: pack10.000 (Beneath the Ashes) and pack11.000 (Lara's Shadow),
-  * optionally credits_DLC1.wmv / credits_DLC2.wmv (end credits; converted locally with RAD Video Tools, --credits).
+  * credits_DLC1.wmv / credits_DLC2.wmv of the same packages (end credits, made into .bik movies here: credits_convert.py).
 How: each DRM is decompressed, its Xbox textures are converted on your PC (tex_convert.py), then the corrections of the plan (a
 kit: a binary patch, bsdiff4) turn that into the PC file, which is recompressed. DRM sections the port takes unchanged from the base game (animations,
 shader libraries, ...) are read from YOUR patch.000 / bigfile.000 (format 3, 'pcsec': only their location is in the kit).
@@ -35,8 +35,8 @@ Usage:
   python install_dlc.py --game "<game folder>" --dlc "<folder with the Xbox DLC files>" --check   verify only
   python install_dlc.py --game ... --dlc ...                                 install (DLC1 + DLC2); the same build already
                                                        installed and intact: "nothing to do" (--reinstall installs it again)
-  python install_dlc.py --game ... --dlc ... --credits --rad "<...\\radvideo64.exe>"   + end credits (Windows);
-                                                       if this build is already installed and intact, only the credits are built
+                                                       the end credits are made too when they are not there (--no-credits:
+                                                       not; --redo-credits: again)
   python install_dlc.py --game ... --verify                                  re-check the installed files against the record
   python install_dlc.py --game ... --restore                                 undo the last install (mods/, tru.exe, credits, extras)
   python install_dlc.py --wizard                                             guided mode: finds the game, asks, checks, installs
@@ -2346,24 +2346,53 @@ def restore(g, keep_exe=False):
     print('Restore done. Nothing was deleted: the removed files carry the suffix _%s.' % ts)
 
 
-def run_credits(a, g):
-    """End credits: credits_convert.py (ffmpeg + RAD Video Tools, Windows). The .bik is never shipped: it is made here."""
-    made = []
-    conv = os.path.join(HERE, 'credits_convert.py')
-    if not os.path.isfile(conv): print('credits_convert.py missing next to install_dlc.py: credits skipped'); return made
-    for n in ('1', '2'):
-        if n == '2' and a.dlc1_only: continue
-        out = os.path.join(g, 'movies', 'credits_DLC%s.bik' % n)
-        if os.path.isfile(out) and not a.redo_credits: print('movies/credits_DLC%s.bik already there (use --redo-credits to rebuild)' % n); continue
-        cmd = [sys.executable, conv, '--dlc', n, a.dlc, '-o', os.path.join(g, 'trudlcport_credits'), '--game-dir', g]
-        for k in ('rad', 'ffmpeg', 'ffprobe'):
-            if getattr(a, k): cmd += ['--' + k, getattr(a, k)]
-        print('\n> credits DLC%s (5-20 min, ~1.5 GB free space needed)' % n)
-        r = subprocess.call(cmd)
-        if r == 0 and os.path.isfile(out): made.append('movies/credits_DLC%s.bik' % n)
-        else: print('Credits DLC%s FAILED (see trudlcport_credits/credits_convert.log). The DLC still installs, but WITHOUT this movie the '
-                    'game hangs on a black screen after the final cutscene.' % n)
-    return made
+def credits_module():
+    sys.path.insert(0, HERE)
+    import credits_convert
+    return credits_convert
+
+
+def credits_numbers(a): return ('1',) if a.dlc1_only else ('1', '2')
+
+
+def credits_to_do(a, g):
+    """an end credits movie can be made now (or, without its .wmv, stood in for) that is not there, or they lie in a second folder"""
+    if a.no_credits: return False
+    C = credits_module()
+    return bool(C.second_folders(g)) or any(what in (C.MAKE, C.STAND_IN) for _, what, _ in C.plan(g, a.dlc, credits_numbers(a), a.redo_credits))
+
+
+def credits_lines(a, g):
+    """what an install would do for the end credits, in words"""
+    if a.no_credits: return ['End credits: not made (--no-credits)']
+    C = credits_module()
+    text = {C.MAKE: 'made from your credits_DLC%s.wmv', C.KEEP: 'credits_DLC%s.bik is there already',
+            C.STAND_IN: 'credits_DLC%s.wmv not found: the credits of the main game will play instead',
+            C.MISSING: 'credits_DLC%s.wmv not found: the game will stay on a black screen after the final cutscene'}
+    return ['End credits: a second folder %s is there, its credits movies move into %s' % (o, C.folder(g)) for o in C.second_folders(g)] + [
+            'End credits of DLC %s: %s' % (n, text[what] % n) for n, what, _ in C.plan(g, a.dlc, credits_numbers(a), a.redo_credits)]
+
+
+def run_credits(a, g, old, ffmpeg):
+    """end credits (credits_convert.py). Returns the movies the installer made, those of the earlier record old that are
+    still there included: --restore takes them out. Trouble here never stops an install"""
+    C = credits_module(); two = []
+    if not a.no_credits:
+        try: two = C.join_folders(g)
+        except OSError as e: two = ['the second movies folder stays: %s' % e]
+        for b in two: print('NOTE: ' + b)
+    own = {'%s/%s' % (C.folder(g), os.path.basename(rel)) for rel in (old or {}).get('credits', [])}      # by name: join_folders may have moved them
+    made = {rel for rel in own if os.path.isfile(os.path.join(g, rel))}
+    if a.no_credits: return sorted(made)
+    ff = ffmpeg or a.ffmpeg or os.environ.get('TRU_FFMPEG') or shutil.which('ffmpeg')
+    try:
+        if not ff and any(what == C.MAKE for _, what, _ in C.plan(g, a.dlc, credits_numbers(a), a.redo_credits)):
+            print('End credits: ffmpeg not found. %s' % vendor_way('ffmpeg')); return sorted(made)
+        written, bad = C.make(g, a.dlc, ff, credits_numbers(a), a.redo_credits, a.jobs)
+        made |= {'%s/credits_DLC%s.bik' % (C.folder(g), n) for n in written}
+        for b in bad: print('NOTE: ' + b)
+    except (OSError, ValueError, ImportError) as e: print('End credits not made: %s. The DLC is installed; start the installer again to try once more.' % e)
+    return sorted(made)
 
 
 def plan_extras(a, exe_bytes, defaults=True):
@@ -2377,6 +2406,8 @@ def plan_extras(a, exe_bytes, defaults=True):
         why = 'extras not available here (%s)' % e
         return None, [], ([] if a.extra else [why]), ([why] if a.extra else [])
     try:
+        ids = {e['id'] for e in X.offered(ex, a.extras_manifests)}
+        ex = [e if e['id'] in ids else dict(e, default='off') for e in ex]
         chosen = X.choose(ex, a.extra, a.no_extra, a.allow_cheats, defaults)
         ready, notes, bad = X.prepare(chosen, set(a.extra), exe_bytes, a.extras_dir, download=not a.offline, dlc=a.dlc)
     except X.Problem as e:
@@ -2393,6 +2424,8 @@ def list_extras(a):
         p = os.path.join(a.game, 'tru.exe')
         exe = open(p, 'rb').read() if os.path.isfile(p) else None; rec = load_record(a.game)
         print('Gate against %s (md5 %s)' % (p, md5(exe)) if exe else 'No tru.exe in %s: no gate' % a.game)
+    ex = X.offered(ex, a.extras_manifests, set((rec or {}).get('extras', {})) | set(a.extra))
+    if not ex: print('This release has no extras.')
     for ln in X.format_rows(X.rows(ex, rec, exe, a.extras_dir), a.allow_cheats): print(ln)
 
 
@@ -2439,8 +2472,9 @@ def main():
     ap.add_argument('--exe-source', help='Steamless output of your tru.exe (default: <game>/tru.exe.unpacked.exe or an already unpacked tru.exe)')
     ap.add_argument('--dlc1-only', action='store_true', help='UNTESTED: skip the Lara\'s Shadow files; without pack11.000 '
                     'only with --no-exe or a kit with an exe patch (the port\'s tru.exe takes a few values from it)')
-    ap.add_argument('--credits', action='store_true', help='also build movies/credits_DLC1.bik and credits_DLC2.bik (Windows, ffmpeg + RAD Video Tools)')
-    ap.add_argument('--redo-credits', action='store_true'); ap.add_argument('--rad'); ap.add_argument('--ffmpeg'); ap.add_argument('--ffprobe')
+    ap.add_argument('--no-credits', action='store_true', help='do not make the end credits (movies/credits_DLC1.bik, credits_DLC2.bik)')
+    ap.add_argument('--credits', action='store_true', help=argparse.SUPPRESS)   # what every install does
+    ap.add_argument('--redo-credits', action='store_true', help='make the end credits again, also when they are there'); ap.add_argument('--ffmpeg')
     ap.add_argument('--jobs', '-j', type=int, default=0, help='parallel worker processes (default: one per physical core; 1 = sequential). '
                     'The installer starts no more big files at a time than fit into the free RAM; the CPUs the processes leave free '
                     'encode the audio as threads')
@@ -2520,16 +2554,12 @@ def main():
     this = build_text(dict(build=man['build'], build_id=build_id(man))); print('Reference build:', this)
     rec = load_record(g)
     more = more_to_install(a, man, rec, g) if rec else ''
-    if a.credits and not a.check and not a.reinstall and not more and record_is_kit(g, rec, man):
-        bad = verify(g, rec)
-        if not bad:                                      # same build already installed and intact: only (re)build the credits
-            note_id(g, rec, man)
-            print('Build %s is already installed and intact: only the credits are built (use --reinstall to install again).' % this)
-            rec['credits'] = sorted(set(rec.get('credits', []) + run_credits(a, g)))
-            json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1); return
-        print('Installed files differ from the record (%d problems): installing again.' % len(bad))
-    if not a.check and not a.reinstall and not a.credits and same_install(a, man, rec, langs, g):
+    if not a.check and not a.reinstall and same_install(a, man, rec, langs, g):
         note_id(g, rec, man)
+        if credits_to_do(a, g):
+            print('Build %s is already installed, every file intact: only the end credits are made.' % this)
+            stop_if_running(g); rec['credits'] = run_credits(a, g, rec, ffmpeg); json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
+            return 0
         print('Build %s is already installed, same version, every file intact: nothing to do (exit 0).\n'
               '  --reinstall installs it again, --extras-only --extra / --no-extra changes the extras, --verify checks.' % this)
         for ln in leftovers(g): print(ln)
@@ -2705,6 +2735,7 @@ def main():
         if os.path.isdir(stage): shutil.rmtree(stage)
         sys.exit(1)
     if a.check:
+        for ln in credits_lines(a, g): print(ln)
         print('\nAll inputs OK (%d files verified, %d DLC2 files skipped%s). Run again without --check to install.' % (
             ok, skip, '; extras ready: %s' % ', '.join(r['extra']['id'] for r in xready) if xready else '')); return
     stop_if_running(g, stage)
@@ -2750,9 +2781,9 @@ def main():
             for ln in X.install(g, rec, xready, ts): print(ln)
         except OSError as e: print('EXTRAS FAILED: %s (the core install is complete; --restore takes everything out)' % e)
         json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
-    if a.credits:
-        rec['credits'] = run_credits(a, g)
-        json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
+    rec['credits'] = run_credits(a, g, old, ffmpeg)
+    json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
+    wall.mark('credits')
     if present: print('\n%d of the installed files were already there (md5 checked) and not built again; %d built.' % (
         len(present), ok - len(present)))
     print('\nInstalled: %d files (%d DLC2 files skipped).%s' % (ok, skip, (' %d DRM are content-identical, only '
@@ -2768,9 +2799,9 @@ def main():
     write_timing(a.timing, [], {}, jobs, dict(wall=wall.t))
     for n in ('1', '2'):
         if n == '2' and a.dlc1_only: continue
-        if not os.path.isfile(os.path.join(g, 'movies', 'credits_DLC%s.bik' % n)):
-            print('NOTE: movies/credits_DLC%s.bik is missing. It is REQUIRED to finish the DLC (without it the game stays on a black screen '
-                  'after the final cutscene). Build it with --credits (Windows, RAD Video Tools) - see README.' % n)
+        if not os.path.isfile(credits_module().movie(g, n)):
+            print('NOTE: movies/credits_DLC%s.bik is missing: the game stays on a black screen after the final cutscene. Put credits_DLC%s.wmv '
+                  'into the folder with your Xbox files and start the installer again.' % (n, n))
     for need in ('ModLoader.asi', 'binkw32.dll'):
         if not os.path.isfile(os.path.join(g, need)): print('WARNING: %s not found in the game folder: install ModLoader (see README).' % need)
     bk = os.path.join(g, 'binkw32.dll')

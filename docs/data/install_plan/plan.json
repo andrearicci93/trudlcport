@@ -1,0 +1,64 @@
+{
+ "what": "how the installer makes the DLC files from the files of the player; what the parts are: tools/install_plan.py",
+ "format": 5,
+ "build": "B333_startscene",
+ "exe": {
+  "rel": "tru.exe",
+  "md5": "c1f8684555ab4ed9efdf9a43d92fb500",
+  "size": 6483968,
+  "profile": "b332"
+ },
+ "pc_original": [
+  {
+   "rel": "l3_main_bedroom.drm",
+   "archive": "bigfile.000",
+   "name": "pc-w\\l3_main_bedroom.drm",
+   "spec": 4294967295,
+   "size": 27989262,
+   "md5": "38cc3138e3eb24fc2d370d1a9f3abeca",
+   "why": "a converted Xbox unit of the base game; no DLC unit refers to it (docs/FINDINGS.md, \"Files the release kit still ships\"); the PC original in bigfile.000 covers it"
+  }
+ ],
+ "lang_variants": {
+  "list": "docs/data/lang_variants_md5.tsv",
+  "md5": "e13abf3e4ee3985aa384427212730edb",
+  "rows": 80
+ },
+ "archives": {
+  "TitleUpdate.000": "c57ce0dbe7681aeb7583e0be36423f68",
+  "bigfile.000": "06508d70396581342781af4327ace6c9",
+  "pack1.000": "68ee8519ef42506f597b62565bde23da",
+  "pack10.000": "b1409033140d42e6a3007bea1cc104b3",
+  "pack11.000": "43b1149ff0363413636804695677a755",
+  "pack2.000": "2c8e7aff988a76656e1491b446b632f8",
+  "patch.000": "2396da38ac855eec0f8146d991085e52"
+ },
+ "tables": {
+  "orders": "7e2437e4a2a459f40e275b3ed5baea2b",
+  "numbers": "20088992c3204dd4ffa6dc0396bdc566",
+  "fixes": "20e4c5167cf02a40abb97cd6856d6433",
+  "formats": "731a3d8353f1cc84c27c4c6c680dd8c0"
+ },
+ "parts": {
+  "files.json": {
+   "md5": "f89bf8ed1f134d8346deac11c6498f1c",
+   "entries": 486
+  },
+  "corrections.json": {
+   "md5": "7218edc5cedf3ff9e79959a215d7f37c",
+   "entries": 486
+  },
+  "places.json.xz": {
+   "md5": "1a50ea5fe1dcc31f39abd8a51723d9e3",
+   "entries": 286
+  },
+  "sounds.json.xz": {
+   "md5": "2095ab0a62c966cdbf22293c878c4f19",
+   "entries": 221
+  },
+  "shaders.json.xz": {
+   "md5": "daa21bcdc911a23168e7018be36f359c",
+   "entries": 93
+  }
+ }
+}

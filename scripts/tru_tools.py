@@ -7,7 +7,6 @@ from its official source, used only with its SHA-256 and only after it did its j
              macOS: only explained
   Steamless  Windows: unlocks the player's own Steam tru.exe (unlocked): it runs on a copy, the result must have the md5 of
              docs/data/exe_hash_list.tsv. Elsewhere only explained (a .NET Framework program)
-  RAD Video Tools are never fetched (their licence): tru_find.RAD_URL is the page of the vendor
 
 Everything lands in the installer's own folder (build/tools, tru_find.tools_dir); the game folder is only read. An archive the
 player puts there himself (Tool.file) is taken without a download. Nothing here asks: the callers do (missing_rows -> table),

@@ -36,8 +36,7 @@ What it reports (text in English, German or Italian, or JSON with a stable schem
                                                 hash lists, install record, extras, a dummy process (no game data)
 
 JSON (check --json), schema "tru_setup/1": {schema, time, platform{system, machine, steam_deck}, environment{python,
-executable, venv, tkinter, modules{name: [have, pinned]}, ffmpeg{path, version, xma}, platform_key: windows|steamos|linux|macos, rad{path, found, usable,
-reason}}, games[{path, store, library,
+executable, venv, tkinter, modules{name: [have, pinned]}, ffmpeg{path, version, xma}, platform_key: windows|steamos|linux|macos}, games[{path, store, library,
 appid, proton_prefix, sd_card}], game (chosen path or null), stages{exe{name, md5, kind, stage, stage_no, label,
 status}, backups[exe...], record{build, time, files, ok, missing, changed, hashed, extras[]} or null, kit{path, build,
 exe_md5, exe_stage, relation} or null, exe_way{kind: same|source|gog|migrate|null, tru_exe, source, steps[], how:
@@ -1184,27 +1183,30 @@ def tk_state() -> str:
     return 'yes (Tk %s)' % tkinter.TkVersion
 
 
-def environment(ffmpeg_path: str | None = None, rad_path: str | None = None) -> dict:
-    """Python, venv, tkinter, installer modules, ffmpeg, RAD Video
-    Tools for the end credits (tru_find.rad: found, usable on Windows only)"""
+def environment(ffmpeg_path: str | None = None) -> dict:
+    """Python, venv, tkinter, installer modules, ffmpeg"""
     path, version, xma = tru_find.ffmpeg(ffmpeg_path)
     modules = {name: list(pair) for name, pair in tru_find.python_state()['modules'].items()}
     return dict(python=sys.version.split()[0], executable=sys.executable, venv=sys.prefix != sys.base_prefix,
                 tkinter=tk_state(), modules=modules, ffmpeg=dict(path=path, version=version, xma=xma),
-                platform_key=tru_find.platform_key(), rad=tru_find.rad(rad_path))
+                platform_key=tru_find.platform_key())
 
 
 def extras_report(record: dict | None, allow_cheats: bool = False, folder: Path = REPO / 'extras') -> dict:
-    """available extras (extras/*/extra.json) with category and default; installed ones from the record"""
+    """available extras (extras/*/extra.json, of the repository's own only those this release offers) with category and
+    default; installed ones from the record"""
+    import tru_extras
     installed = set((record or {}).get('extras') or [])
     rows: list[dict] = []
     for manifest in sorted(folder.glob('*/extra.json')):
         try:
             data = json.loads(manifest.read_text(encoding='utf-8'))
         except (OSError, ValueError):
+            if not tru_extras.offered([dict(id=manifest.parent.name)], str(folder), installed): continue
             rows.append(dict(id=manifest.parent.name, title=manifest.parent.name, category='?', default='?',
                              installed=False, error='manifest unreadable'))
             continue
+        if not tru_extras.offered([dict(id=data.get('id', manifest.parent.name))], str(folder), installed): continue
         default = str(data.get('default', 'off')).lower() in ('on', 'true', '1', 'yes')
         rows.append(dict(id=data.get('id', manifest.parent.name), title=data.get('title', manifest.parent.name),
                          category=data.get('category', '?'), default='on' if default else 'off',
@@ -1289,9 +1291,9 @@ def yes_no_text(value: str, tr: Texts) -> str:
 
 def check(game: str | None = None, dlc: str | None = None, kit: str | None = None, hashed: bool = True,
           allow_cheats: bool = False, ffmpeg_path: str | None = None, discover: bool = True,
-          tu: str | None = None, no_exe: bool = False, rad: str | None = None, more: Iterable[str] = ()) -> dict:
+          tu: str | None = None, no_exe: bool = False, more: Iterable[str] = ()) -> dict:
     """the full report (see the module docstring for the JSON schema); no_exe = the install runs with --no-exe (no
-    exe way needed: only the DLC files); rad = the path of radvideo64.exe when it is not found by the search; more =
+    exe way needed: only the DLC files); more =
     the install_dlc.py options the install will get, as far as they decide the exe way (exe_way_report)"""
     more = list(more)
     mounts = sd_mounts() if os.name != 'nt' else []
@@ -1336,7 +1338,7 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
         notes.append(_finding('proton_launch', launch))
     if os.name != 'nt' and flatpak_steam():
         notes += [_finding('flatpak_cards', str(m), FLATPAK_STEAM) for m in mounts]
-    env = environment(ffmpeg_path, rad)
+    env = environment(ffmpeg_path)
     audio = bool(kit_builds_audio(kit_path))
     fetch = fetch_rows(env, (stages or {}).get('exe_way'), audio, no_exe, more, ffmpeg_path)
     _env_findings(env, problems, notes, audio, [r['name'] for r in fetch])
@@ -1511,7 +1513,8 @@ def render(report: dict, tr: Texts) -> list[str]:
     out += _render_running(report, tr)
     out += _render_dlc(report.get('dlc'), tr)
     ext = report['extras']
-    out.append(tr.get('Setup.Extras', len(ext['available']), len(ext['installed'])))
+    if ext['available'] or ext['cheats_hidden']:
+        out.append(tr.get('Setup.Extras', len(ext['available']), len(ext['installed'])))
     for row in ext['available']:
         out.append('  [%s] %s (%s, %s %s)' % ('x' if row['installed'] else ' ', row['title'],
                                             category_text(row['category'], tr), tr.get('Setup.Default'),

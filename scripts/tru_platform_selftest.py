@@ -19,6 +19,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -683,6 +684,17 @@ def test_build(tmp: Path, c: Checks) -> None:
     c.ok(code == 0 and left == [P.BUILD_MANIFEST] and any(line.startswith('moved; 1 replaced') for line in lines) and
          all(P.tru_setup.md5_file(P.ci_path(moved, rel)) == value for rel, value in wanted.items()),
          'import with move: every file in place with its md5, the export used up (%s, %s)' % (left, lines[-2:]))
+    plain, bare, had = tmp / 'plain', tmp / 'export_bare', tmp / 'had'
+    make_build(plain)
+    shutil.rmtree(plain / 'Movies')
+    P.build_export(plain, bare, md5(PROXY_BYTES))
+    make_build(had)
+    write(had / P.RECORD, json.dumps(dict(build='B998', files={}, credits=['movies/credits_DLC1.bik', 'movies/credits_DLC9.bik'])))
+    code, lines = P.build_import(bare, had, apply=True, lister=lambda game: [])
+    kept = json.loads((had / P.RECORD).read_text(encoding='utf-8'))
+    c.ok(code == 0 and kept['build'] == 'B999_test' and kept['credits'] == ['Movies/credits_DLC1.bik'] and
+         (had / 'Movies' / 'credits_DLC1.bik').read_bytes() == b'c1',
+         'a build without end credits: the ones there stay, also in the record (%s)' % kept.get('credits'))
     out3, there = tmp / 'export3', tmp / 'partial'
     P.build_export(source, out3, md5(PROXY_BYTES))
     write(there / 'mods' / 'a.drm', (out3 / 'mods' / 'a.drm').read_bytes())

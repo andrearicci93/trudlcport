@@ -1538,6 +1538,7 @@ def _copy_rows(folder: Path, game: Path, rows: list[dict], lines: list[str], mov
         return 1, lines + ['md5 differs after copying: %s' % ', '.join(bad)]
     lines.append('md5 of every file checked in the game folder: ok')
     lines += join_movies(game)
+    keep_credits(game, before)
     code, told = settle_registry(game, before)
     return code, lines + told
 
@@ -1551,6 +1552,21 @@ def join_movies(game: Path) -> list[str]:
         return told + ['NOTE: ' + note for note in notes]
     except OSError as exc:
         return told + ['NOTE: the second movies folder stays: %s' % exc]
+
+
+def keep_credits(game: Path, before: dict | None) -> None:
+    """a build without end credits leaves the ones of the install before in place: the record goes on naming them, so that --restore
+    takes them out too"""
+    record = tru_setup.raw_record(game)
+    if not record:
+        return
+    import credits_convert
+    names = {str(rel).replace('\\', '/').rpartition('/')[2] for rel in (before or {}).get('credits') or []}
+    there = {'%s/%s' % (credits_convert.folder(str(game)), name) for name in names}
+    wanted = sorted(set(record.get('credits') or []) | {rel for rel in there if (game / rel).is_file()})
+    if wanted != (record.get('credits') or []):
+        record['credits'] = wanted
+        ci_child(game, RECORD).write_text(json.dumps(record, indent=1), encoding='utf-8')
 
 
 def registry_problem(folder: Path, game: Path) -> str:

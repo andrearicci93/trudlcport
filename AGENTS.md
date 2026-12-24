@@ -44,6 +44,42 @@ Say exactly what was verified **in game**, what only **offline**, and what is a 
 - Name the parent step you built on; if it is not merged yet, write "after #n".
 - Exe stages: build on the newest stage, take the next free mask bit, write "after #n".
 
+## Speed and memory rules
+
+They come from measurements on the development PC (6 cores, 7 GB of RAM shared by several agent sessions). The limit there is
+memory, not the processor: the same job took 62 s on a free PC and 224 s next to other jobs, and one converter alone asked for 6.9 GB.
+
+**Running jobs**
+- One heavy job at a time (more than about 700 MB, or several processes). If the machine has a shared job queue, use it. Count the
+  memory of *all* the processes of a job, and tell subagents the same rule.
+- Do not poll with `sleep`: start the job in the background and wait for its notification. Do not scan whole disks with `find`, `du`
+  or `grep -r`; search the folder you need.
+- Run only what the change can affect: the changed DRM files and the gates that read them while you work, then the full set of gates
+  once on the final tree. A partial run is never reported as a full pass.
+- Do not edit scripts that a running job is using; work in another worktree. After an error, find the cause before starting again.
+- Look at the free disk space before a job that writes a lot, and leave some gigabytes free: a full disk makes the writes of every
+  session fail. Remove your own temporary copies when the job is done; a tool with a cache limits its size.
+- Check that a queued job really runs (its log grows, its process uses the processor): one that waits for input blocks the queue.
+  In Git Bash, `cmd.exe /c` must be written `cmd.exe //c`; otherwise it opens a prompt and never ends.
+- Stop only processes you started, and check their parents first.
+
+**Writing tools**
+- Process one DRM at a time and let it go before the next. Read large tables as a stream or from disk; do not load a big pickle whole
+  in every process.
+- What is proven on the base game does not change between builds: prove it once and keep the result. The key of a kept result is the
+  *content* of everything it depends on (input files, code, data tables), never only a name or a date. When in doubt, compute it again.
+- A gate judges each file from that file and the base game, keeps no state in module globals between files, and ends with exit code 0
+  only when it passes. If it has to compare files with each other, say so in its docstring.
+- Do a slow setup step (compiler environment, base tables) once per run, not once per file, and stop at once when it fails.
+- The base trees and the working trees share hard links. Never write in place, never change the attributes of such a file: write a
+  new file and replace the name.
+
+**Claiming a speedup**
+- Measure before and after on the same input, and report wall time, processor time and peak memory. Wall time alone depends on what
+  else is running. Say whether kept results were used (first run or repeated run).
+- Faster counts only with the same result: byte-identical output, or for a gate the same exit code and the same findings, also on a
+  tree that *has* findings. Then break an input on purpose and check that the gate still fails.
+
 ## Which project does a change belong to?
 
 Several projects build on this port. The category of a change decides where it lands - not who wrote it.

@@ -71,5 +71,9 @@ Static gates on every build (id references, shader identity, texture lifetime, m
 point, uid checks) and a per-area audit Xbox vs PC: same number of meshes/animations/collisions/scripts/DTPs in all 133 converted
 files, all scripts parse, no silent audio, all 29 DLC1 treasures in the reward table.
 
+That no-silent-audio result is for B132 only. B270–B282 still had silence stubs in the DLC 2 player/handgun waves (#18).
+Both rules are in the build chain since B283 (step 12 of `tools/build_chain.py`). Rules #18/#20 were verified in game on Dec 10, 2026, on a separate GOG-exe B270-based DLC 2 tree; the B283–B289 kit
+itself remains offline-only.
+
 ## Lineage
 `… B90_gold_L4 → B92–B105 (water volumes, instance data, triggers, texts, DTP words) → B106 (cell streaming) → B107 (audio channels) → B108/B116 (cobwebs) → B109 (save-slot name) → B117 (light colour bridge) → B119–B121 (thrall data) → B122 (navmesh) → B123/B124 (cobwebs, black water textures) → B125 (reward table) → B126 (pillar_of_doom) → B127 (sound info) → B129 (cobweb 20264) → B130 (QUIT) → B131/B132 (moss) → B133 (native D3D9 shaders) → B134–B137 (joints, bat generators) → B138 (audio .mul) → B139–B141 (DLC2) → B147–B158 (materials) → B159–B213 (doppelganger/thrall data) → B215–B247 (crashes, look, combat) → B251–B258 (audits) → B259–B268 (cutscenes, light probes, goo, ending, vtables) → B269 (machine room) → B269_nativo (native-D3D9 shaders, release)`.

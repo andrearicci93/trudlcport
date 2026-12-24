@@ -30,6 +30,7 @@ HEAP512 = WS + 'stage_heap512/53_heap512.exe'  # stage 53 on stage 52
 ANIMCAP = WS + 'stage_animcap/54_animcap.exe'  # stage 54 on stage 53
 RELEASEWALK = WS + 'stage_releasewalk/55_releasewalk.exe'  # stage 55 on stage 54
 APPROACH = WS + 'stage_approach/56_approach.exe'  # stage 56 on stage 55
+GRENADE = WS + 'stage_grenade/57_grenade.exe'  # stage 57 on stage 56
 LOGF = WS + 'b234/tru_s8n_logf_cs.exe'; ATT = WS + 'b236/tru_s8n_att_cs.exe'; G0 = WS + 'b236/tru_s8n_g0_cs.exe'; FX = WS + 'b236/tru_s8n_fx_cs.exe'
 FX2 = WS + 'b236/tru_s8n_fx2_cs.exe'; KEEP = WS + 'b236/tru_s8n_keep_cs.exe'; GP7 = WS + 'b245_fx/tru_s8n_gp7_cs.exe'; DMG = WS + 'b245_qe/tru_s8n_dmg_cs.exe'
 B245 = WS + 'b245_all/tru_s8n_b245_cs.exe'; FIN = WS + 'b245_fin/tru_s8n_fin_cs.exe'; DTPG = WS + 'b246_crash/tru_s8n_dtpg_cs.exe'
@@ -116,6 +117,14 @@ GATES = [
  ('heap512emu56', 'stage_heap512/emu_heap512.py', VEINCAM, APPROACH, None, []),  # unicorn: the stage 53 heap still as stage 53 on stage 56
  ('missionemu56', 'stage_combat/emu_mission.py', HIT, APPROACH, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 56
  ('veincamemu56', 'stage_veincam/emu_veincam.py', THREADCAP, APPROACH, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 56
+ ('grenade', 'stage_grenade/check_grenade.py', APPROACH, GRENADE, WS + 'stage_grenade/57_grenade.json', []),  # static (capstone); input = stage 56
+ ('grenadeemu', 'stage_grenade/emu_grenade.py', APPROACH, GRENADE, None, []),  # unicorn: the projectile filter 0x48d170 on stage 56 and 57, bit 26 on / off, thrower / launcher / partner cases, the stick path
+ ('approachemu57', 'stage_approach/emu_approach.py', RELEASEWALK, GRENADE, None, []),  # unicorn: the melee approach still as stage 56 on stage 57
+ ('releasewalkemu57', 'stage_releasewalk/emu_releasewalk.py', ANIMCAP, GRENADE, None, []),  # unicorn: the release list still as stage 55 on stage 57
+ ('animcapemu57', 'stage_animcap/emu_animcap.py', HEAP512, GRENADE, None, []),  # unicorn: the animation table still as stage 54 on stage 57
+ ('heap512emu57', 'stage_heap512/emu_heap512.py', VEINCAM, GRENADE, None, []),  # unicorn: the stage 53 heap still as stage 53 on stage 57
+ ('missionemu57', 'stage_combat/emu_mission.py', HIT, GRENADE, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 57
+ ('veincamemu57', 'stage_veincam/emu_veincam.py', THREADCAP, GRENADE, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 57
 ]
 SINGLE = [  # single-exe gates (patched exe)
  ('sap',  'b265_sap/emu_sapctor.py', SAP),
@@ -148,6 +157,8 @@ SINGLE = [  # single-exe gates (patched exe)
  ('fin1008emu55', 'b293_finisher/emu_fin1008.py', RELEASEWALK),  # unicorn: the stage 39 finisher handlers still run on stage 55
  ('k2fix56', 'stage_k2fix/check_k2fix.py', APPROACH),  # static (capstone), NEW only: the same on stage 56
  ('fin1008emu56', 'b293_finisher/emu_fin1008.py', APPROACH),  # unicorn: the stage 39 finisher handlers still run on stage 56
+ ('k2fix57', 'stage_k2fix/check_k2fix.py', GRENADE),  # static (capstone), NEW only: the same on stage 57
+ ('fin1008emu57', 'b293_finisher/emu_fin1008.py', GRENADE),  # unicorn: the stage 39 finisher handlers still run on stage 57
 ]
 
 

@@ -28,8 +28,8 @@ another machine; anything else goes to `install_dlc.py` as before.
 ## Build plan instead of a kit (`docs/data/install_plan/`)
 
 When the repository has a build plan, the installer needs no kit: without `--kit` it uses the plan. Without a plan nothing changes, the
-kit is used as before. The plan belongs to one build and is made from the kit of that build with one script; none is in the
-repository yet.
+kit is used as before. The plan belongs to one build and is made from the kit of that build with one script; the one in
+the repository is of `B333_startscene` with exe stage 57 (id `8026b299`).
 
 | Part | What an entry means |
 |---|---|

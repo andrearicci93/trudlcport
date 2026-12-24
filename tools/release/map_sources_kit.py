@@ -2,7 +2,7 @@
 # parte la patch, piu' il DLC di appartenenza. Copia parametrizzata di ../../map_sources.py (l'originale non e' toccato).
 # uso: python -I map_sources_kit.py --baseline B269_nativo [--out sources_B269_nativo.json]
 #      (--baseline accetta un nome sotto work/baseline/ oppure un percorso)
-import sys, os, glob, json, hashlib, argparse, collections
+import sys, os, re, glob, json, hashlib, argparse, collections
 T = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')).replace(os.sep, '/'); sys.path.insert(0, T + '/tools')   # repository root
 from archive import Archive
 from names import crc
@@ -18,6 +18,31 @@ PC_ORIGINAL = {
     'l3_main_bedroom.drm': 'a converted Xbox unit of the base game; no DLC unit refers to it (docs/FINDINGS.md, '
                            '"Files the release kit still ships"); the PC original in bigfile.000 covers it',
 }
+# Xbox marketplace costume packs (docs/COSTUMES.md: Wetsuit pack1, Classic pack2, Designer pack20): a file found only there
+# takes that pack as its source; the installer leaves the file out when the player does not have the pack
+OPTIONAL_PACKS = ('pack1.000', 'pack2.000', 'pack20.000')
+# the language files of the DLC cutscenes and voice lines (#142) are built by the installer from the player's Xbox files
+# (tools/lang_variants_build.py): a baseline file with the md5 of this list is left out of the kit
+LANG_LIST = os.path.join(T, 'docs', 'data', 'lang_variants_md5.tsv')
+LANG_COPY = re.compile(r'^(.+)_(\d{3})$')        # a per-language copy of a file (image\loading_bg_dlc1.raw_004)
+
+
+def find_optional(dlc_dir, name):
+    """an optional pack under the Xbox DLC folder, or None"""
+    for dp, dn, fn in os.walk(dlc_dir):
+        for f in fn:
+            if f.lower() == name: return os.path.join(dp, f)
+    return None
+
+
+def lang_list():
+    """{rel: md5} of LANG_LIST (empty when the list is not there)"""
+    if not os.path.isfile(LANG_LIST): return {}
+    out = {}
+    for ln in open(LANG_LIST, encoding='utf-8'):
+        c = ln.rstrip('\n').split('\t')
+        if len(c) > 2 and not ln.startswith(('#', 'md5\t')): out[c[2]] = c[0]
+    return out
 
 def find_pack(dlc_dir, name):
     """pack10.000 / pack11.000 under the Xbox DLC folder (searched recursively, like the installer)"""
@@ -72,6 +97,8 @@ def main():
     B = resolve_baseline(a.baseline); name = os.path.basename(B).split('-')[0]
     out = a.out or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'sources_%s.json' % name)
     packs, pc = open_archives(a.pc, a.dlc)
+    opt = [(n, Archive(q, 'be')) for n, q in ((n, find_optional(a.dlc, n)) for n in OPTIONAL_PACKS) if q]
+    langs = lang_list(); lv = []
     def find1(an, ar, nm):
         r = list(ar.find(crc(nm)))
         r1 = [x for x in r if x['spec'] == 0xffffffff] or r
@@ -89,6 +116,9 @@ def main():
         if not os.path.isfile(p): continue
         rel = os.path.relpath(p, B + '/mods').replace(os.sep, '/'); low = rel.lower()   # '/' on every OS (archive names, manifest)
         if low.endswith(SKIP_EXT): continue
+        tgt = open(p, 'rb').read()
+        if rel in langs:                                 # built by the installer (#142); another md5 stays for the patches
+            if langs[rel] == hashlib.md5(tgt).hexdigest(): lv.append(rel); continue
         if low in PC_ORIGINAL:
             nm = 'pc-w\\' + rel.replace('/', '\\'); f = find(pc, nm)
             if not f: sys.exit('%s: listed in PC_ORIGINAL but not in the PC archives' % rel)
@@ -102,23 +132,29 @@ def main():
         elif low.startswith('local/'): cands = [('pc', 'pc-w\\local\\locals.bin')]
         else: cands = [('xbox', 'xenon-w\\' + w), ('pc', 'pc-w\\' + w)]
         if low in DONORS: cands.append(('xbox', 'xenon-w\\' + DONORS[low]))
+        lc = LANG_COPY.match(w)
+        if lc and not low.startswith('local/') and '.mul_' not in low:
+            cands += [('xbox', 'xenon-w\\' + lc.group(1)), ('pc', 'pc-w\\' + lc.group(1))]
         src = None
         for kind, nm in cands:
             f = find(packs if kind == 'xbox' else pc, nm)
+            if f: src = dict(kind=kind, archive=f[0], name=nm, spec=f[1]['spec'], size=f[1]['size']); break
+        for kind, nm in ([] if src else [c for c in cands if c[0] == 'xbox']):   # last: the optional costume packs
+            f = find(opt, nm)
             if f: src = dict(kind=kind, archive=f[0], name=nm, spec=f[1]['spec'], size=f[1]['size']); break
         # sorgente PC aggiuntiva con lo stesso nome (file del gioco base rifatti dal port): entra nella sorgente della patch
         pcalso = None
         if src and src['kind'] == 'xbox':
             f = find(pc, 'pc-w\\' + w)
             if f: pcalso = dict(kind='pc', archive=f[0], name='pc-w\\' + w, spec=f[1]['spec'], size=f[1]['size'])
-        tgt = open(p, 'rb').read()
         o = org.get(rel, ('', ''))
         rows.append(dict(rel=rel, size=len(tgt), md5=hashlib.md5(tgt).hexdigest(), source=src, pc_also=pcalso,
                          dlc=which_dlc(rel, src), origin=o[0]))
         if not src: miss.append(rel)
-    json.dump(dict(baseline=os.path.basename(B), rows=rows, pc_original=pco), open(out, 'w'), indent=1)
+    json.dump(dict(baseline=os.path.basename(B), rows=rows, pc_original=pco, lang_variants=lv), open(out, 'w'), indent=1)
     print('baseline', os.path.basename(B), '->', out)
     print('file', len(rows), 'con sorgente', len(rows) - len(miss), 'senza sorgente', len(miss))
+    print('language files built by the installer (#142), left out: %d; optional packs found: %s' % (len(lv), [n for n, x in opt]))
     for m in miss: print('  SENZA SORGENTE:', m)
     for r in pco: print('  PC original, left out of the kit:', r['rel'], r['archive'], r['md5'])
     print(collections.Counter((r['source'] or {}).get('archive') for r in rows))

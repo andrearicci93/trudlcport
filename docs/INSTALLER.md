@@ -23,6 +23,39 @@ get a Python with the pinned modules and start it.
 The first word after the launcher picks the front end: `install.bat check` / `./install.sh check` runs the setup check (on Linux and macOS with any Python 3.8+, no venv, no modules), `build-copy` builds for
 another machine; anything else goes to `install_dlc.py` as before.
 
+## Build plan instead of a kit (`docs/data/install_plan/`)
+
+When the repository has a build plan, the installer needs no kit: without `--kit` it uses the plan. Without a plan nothing changes, the
+kit is used as before. The plan belongs to one build and is made from the kit of that build with one script; none is in the
+repository yet.
+
+| Part | What an entry means |
+|---|---|
+| `plan.json` | name of the build, `tru.exe` (md5, size, profile), md5 of the tables of contents of the archives it was made with, md5 of the other parts |
+| `files.json` | one line per finished file: the Xbox or PC file it is made from, the rules, md5 of source and result |
+| `corrections.json` | one line per section: words the rules and tables do not give. Own ones (pointers, numbers, sizes), the others only as the place in a file of the player where they stand |
+| `places.json.xz` | which sections of the PC game a file takes over: archive, entry, section, size, md5 |
+| `sounds.json.xz` | which Xbox sound belongs to which finished one, md5 of the sound heads, quality to reach |
+| `shaders.json.xz` | the port's shader libraries as a selection of translated Xbox and PC shaders with other registers; no instruction |
+
+When a new plan is needed, how a maintainer makes it with one command (`tools/release/make_build_plan.py`) and what to look at before the
+commit: [BUILD_PLAN.md](BUILD_PLAN.md). What the single steps do: [DEVELOPMENT.md](DEVELOPMENT.md).
+
+`tools/install_plan.py` reads the plan (`python -I tools/install_plan.py <file>` shows the corrections of one file). Self-test:
+`tools/release/test_install_plan.py`.
+
+Before the build the installer reads every entry of the Xbox and PC archives it needs one by one and compares the md5 (0.9 s), with a
+plan and with a kit. An archive that is another version or damaged is named with the entries that differ; nothing is built or
+written then.
+
+A plan whose files are made from the title update (`xdrm`, or a correction with words from it) needs `TitleUpdate.000`. Without it the
+installer stops at the start of the checks, also with `--check`: it names the file, the files made from it and where it belongs. With a
+kit nothing changes, there the title update stays one of the optional Xbox files.
+
+An install of the same build says "nothing to do" only when it could not do more than the last one: not when a costume pack or the
+title update it lacked is there now, and not when the last one ran with `--no-exe` and this one does not. Folders `mods.new_*` a
+stopped install of another build left are named with their size, never deleted.
+
 ## Setup check (`scripts/tru_setup.py`)
 
     python -I scripts/tru_setup.py check [--game G] [--dlc D] [--tu T] [--kit K] [--json] [--lang en|de|it] [--quick] [--no-exe]
@@ -47,9 +80,10 @@ The last line is one of three verdicts:
 | `READY` | a build can run here now | `ready: true`, `build_ready: true` |
 
 Way to the kit's `tru.exe` (`stages.exe_way`, the line "way to the kit exe"): the check asks `install_dlc.exe_way()`
-the same question the install asks, in the same order (the exe is the kit exe already, the Steamless output by md5,
-the GOG exe, migration steps of a port exe; the migration is only planned). Without a way it is the problem
-`exe_no_way` with the install's own message (Steam: run Steamless; a port exe: clang for the migration). `--no-exe`
+the same question the install asks, in the same order ("Where tru.exe comes from" below; the migration is only
+planned). Without a way it is the problem `exe_no_way` with the install's own message (Steam: run Steamless; a port exe:
+clang for the migration; `--dlc1-only` without `pack11.000`; a damaged Steamless output; a kit newer than the installer).
+The Steamless output of the default options is as good as the one of `--realign`: only a note. `--no-exe`
 (the install then keeps `tru.exe` and installs only the DLC files) turns it into the note `exe_no_way_skipped`.
 The message is English in `install_dlc.py`'s output and in the JSON (`args`, `text`); the check shows it in its
 language (`--lang de|it`) from `stages.exe_way.msg` (code + arguments: md5 values and file names stay as they are,
@@ -58,6 +92,41 @@ migration only lacks clang, with no Steam original in the folder, gets its own m
 stages need clang, `--clang DIR` / `CLANG_DIR`, or the Steam original with Steamless, or `--no-exe`) instead of the
 general one. The note `exe_migrate_no` ("the install starts from the original exe") only appears when that way is
 there (Steamless output or GOG exe) or not known (no kit); without a way the problem `exe_no_way` says it all.
+
+### Where tru.exe comes from
+
+The installer makes the port's `tru.exe` on the player's PC, from the player's own files. The kit names only its md5,
+size and profile (a stage of the exe chain, e.g. `b328`).
+
+| Part | from |
+|---|---|
+| the game's exe | the player: the Steamless output of the Steam `tru.exe` (default options, md5 `2d3d469f...`, or `--realign`, `56d1ce2d...`) or the GOG `tru.exe` (`76b4da2f...`) as it is |
+| 96 bytes of the final fight | the player: `pack11.000` |
+| the port's changes | this repository: `docs/data/exe_patches.json` (every patch site) and `docs/data/exe_range_recipe.json` (the added sections; code and tables moved inside the exe are references with md5, not bytes) |
+
+`install_dlc.py` `exe_way()` decides before the build, the first that fits:
+
+1. `tru.exe` is the kit's exe already: nothing to do.
+2. An original of the player, found by md5: `tru.exe.unpacked.exe`, `tru.exe` itself, the copies earlier installs kept,
+   `<name>.unpacked.exe` next to a Steam original with another name, then every other `tru.exe.*` in the folder. An
+   original comes before any port exe, so an update over an older build starts from it.
+3. An exe of an older build, no original left: the migration steps (`tools/exe_migrate.py`; some need clang).
+4. None of these: the message what is missing, exit 1, the game folder unchanged.
+
+From an original, `tools/exe_from_catalogue.py` (`ExeBook`) builds the exe in memory (0.04 s) and gives it back only when
+its md5 is the one the kit names; it replaces `tru.exe` at the end of the install, the old one is kept. The log says
+"made from tru.exe.unpacked.exe, with the exe catalogue and recipe (profile b318), no exe patch of the kit", the install
+record has it as `exe_made`.
+
+A kit of format 2 / 3 with an exe patch still installs. Its patch is only the fallback: for an exe the catalogue does not
+know, and for `--dlc1-only` without `pack11.000`. A format 4 kit has no such patch: without `pack11.000` the install stops
+before the build (`--no-exe` installs the DLC files alone). A newer kit can name a profile this installer does not have:
+use the installer of that kit.
+
+Measured 2026-12-22 on a PC, new player's folder (Steam original, default Steamless output, RAD `binkw32.dll`), kit
+without an exe patch: check READY, install exit 0 in 4 min 10 s (494 files, 80 language files), `tru.exe` md5
+`c2b13f5f...`, `--verify` 575 files OK, `--restore` gives the Steam original back. The exe alone, also from the GOG exe and
+from `--realign`: under 1 s, same md5. The build was not started as a game in this measurement.
 
 Missing modules are notes, not problems (the check also runs with a system Python without modules), and ffmpeg is a
 note when the kit converts no audio; each with the vendor way and nothing downloaded: `modules` (numpy / bsdiff4: the
@@ -153,6 +222,23 @@ them ("Converters left nothing out (0 textures, 0 sections skipped)" when there 
 Why 3.12+: numpy is pinned to the version the release kit is built with (2.5.5; its texture conversion must give the
 bytes the kit checks), and numpy 2.5 has wheels for CPython 3.12 - 3.14 only.
 
+## Shaders translated on the player's PC
+
+The kit has no translated shader in it. `install_dlc.py` translates the Xbox shaders of the player's own DLC files and
+rebuilds the port's shader libraries from the result (`shdr` in the manifest, `shdr_aux`):
+
+| Step | Code | From |
+|---|---|---|
+| Xbox pixel shaders -> D3D9 `ps_3_0` | `work/ws/shader4/xenos2sm3.py` | the Xbox DRM of the file |
+| Xbox vertex shaders -> D3D9 `vs_3_0` | `work/ws/shader4/xenos2sm3_vs.py` (same translator, plus vertex fetches, exports, named constants) | the Xbox DRM; the kit gives only the numbers of the shaders used (`shdr.xvs`) |
+| constant registers of the vertex shaders | `vs_registers()` | the constant tables in the player's `pc-w\shaderlib.drm` (`bigfile.000`), read as far as names are asked for, once per process |
+| PC light code, hashes of unchanged entries | `pc_shader_list()` | the player's PC archives |
+| the library | `shdr_lib()`, checked by md5 | the instructions of the steps above, by position |
+
+A file with translated vertex shaders has `xvs` in its patch sources. An `install_dlc.py` from before that stops before it
+writes anything: "This kit needs a newer install_dlc.py (unknown patch sources: xvs)". Older kits (without `xvs`) install
+as before. Self-test without game data: `python -I tools/release/test_shdr_pools.py`.
+
 ## Guided mode
 
 `install.bat` / `./install.sh` without arguments (or `python -I scripts/install_dlc.py --wizard`):
@@ -177,7 +263,18 @@ bytes the kit checks), and numpy 2.5 has wheels for CPython 3.12 - 3.14 only.
 
 `install_dlc.py` itself does the same without asking: the same build installed with the same choices (DLC 1 only,
 languages, no `--extra` / `--no-extra` / `--exe-source`) and every recorded file intact -> "nothing to do", exit 0,
-nothing written. `--reinstall` installs it again anyway.
+nothing installed. `--reinstall` installs it again anyway.
+
+"The same build" is decided by its content, not by the name (every kit has the name of the game folder it was made
+from): `install_dlc.build_id()` = md5 over the paths and md5 values of all finished files (a packed DRM: of its content),
+`tru.exe` and the language files. Two kits with the same result have the same id whatever their patches are, and an older
+kit has one too, because it is worked out from the manifest; the field `build_id` in `manifest.json` is for reading only.
+The install record and the journal of a stopped install keep the id. A record or journal of an older installer has none:
+then the name must be the same and every file must be the kit's by its content (the md5; for DRMs packed on this PC the md5
+of what is inside; for audio encoded on this PC the md5 of everything but the audio). A record found right this way gets the
+id at the next start of the installer. With another kit only the files that differ are built, the others are taken over from
+`mods/` (`--rebuild-all` builds every file). The setup check has the answer as `stages.kit.installed`. Self-test:
+`tools/release/test_build_id.py`.
 
 Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `--no-extra`, `--jobs`, `--credits`,
 `--ffmpeg` ...) and `--yes` takes the default answers, so the same wizard runs unattended.

@@ -250,14 +250,20 @@ def show(own, every):
         if every or kind in ('letters', 'decimal number'): print('  %-16s %s, %s +%#x: %#010x (%g)' % (kind, rel, name, o, v, struct.unpack('<f', struct.pack('<I', v))[0]))
 
 
+AUTHORED = ('MD5.txt',)          # as in build_release_kit.py: a list of md5 the port wrote, copied into a kit as it is
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     for k in ('--kit', '--pc', '--dlc', '--xbox-tu', '--index'): ap.add_argument(k, required=True)
     ap.add_argument('--jobs', type=int, default=4); ap.add_argument('--out', default=P.PATH); ap.add_argument('--list', action='store_true')
     a = ap.parse_args(); t0 = time.time(); os.environ['TRU_KIT_XBOX_TU'] = a.xbox_tu; index = K.PCC.index(a.pc, a.index)
-    man = I.read_manifest(a.kit); files = man['files']; tables, fixes, own = {}, {}, []
-    if (man.get('exe') or {}).get('patch') or not all(e.get('source') and e.get('patch') for e in files):
-        sys.exit('This kit holds something ready made (an exe patch or a file without a source): no plan can be made from it')
+    man = I.read_manifest(a.kit); tables, fixes, own = {}, {}, []
+    notes = [e['rel'] for e in man['files'] if e['rel'] in AUTHORED and not e.get('source')]
+    if notes: print('left out of the plan, a list the port wrote: %s' % ', '.join(notes))
+    files = [e for e in man['files'] if e['rel'] not in notes]; man = dict(man, files=files)
+    ready = ['tru.exe (a patch)'] * bool((man.get('exe') or {}).get('patch')) + [e['rel'] for e in files if not (e.get('source') and e.get('patch'))]
+    if ready: sys.exit('No plan can be made from this kit, it holds something ready made: %s' % ', '.join(ready[:10]))
     head = dict(what='how the installer makes the DLC files from the files of the player; what the parts are: tools/install_plan.py', format=P.FORMAT)
     head.update({k: man[k] for k in ('build', 'exe', 'pc_original', 'lang_variants') if k in man}); listed = [line(e, tables) for e in files]
     head['archives'] = {n: I.contents_md5(q) for n, q in sorted(K.arcs((a.pc, a.dlc)).items())}

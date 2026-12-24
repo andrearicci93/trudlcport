@@ -24,10 +24,18 @@ def _bink():
     return bink_write
 
 
-def movie(game, n): return os.path.join(game, 'movies', 'credits_DLC%s.bik' % n)
+def folder(game):
+    """name of the game's movies folder as it is written there (Steam and GOG: Movies). On Linux movies would be a second folder, and
+    under Proton the game then finds only the files in that one. With both there: the one with the game's own movies"""
+    try: names = sorted(n for n in os.listdir(game) if n.lower() == 'movies' and os.path.isdir(os.path.join(game, n)))
+    except OSError: names = []
+    return next((n for n in names if os.path.isfile(os.path.join(game, n, 'credits.bik'))), names[0] if names else 'Movies')
 
 
-def base(game): return os.path.join(game, 'movies', 'credits.bik')
+def movie(game, n): return os.path.join(game, folder(game), 'credits_DLC%s.bik' % n)
+
+
+def base(game): return os.path.join(game, folder(game), 'credits.bik')
 
 
 def is_stand_in(game, n):
@@ -73,7 +81,7 @@ def readable(ffmpeg, path):
 def make(game, dlc, ffmpeg, numbers=('1', '2'), redo=False, jobs=0, say=print):
     """does what plan() says; returns ([numbers written], [problems])"""
     todo = plan(game, dlc, numbers, redo); written, bad = [], []; t0 = time.time()
-    os.makedirs(os.path.join(game, 'movies'), exist_ok=True)
+    os.makedirs(os.path.join(game, folder(game)), exist_ok=True)
     movies = [(n, src) for n, what, src in todo if what == MAKE]
 
     def stand_in(n, why):
@@ -113,7 +121,7 @@ def selftest(ffmpeg):
     import numpy as np
     B = _bink(); fails = []
     with tempfile.TemporaryDirectory() as tmp:
-        game, dlc = os.path.join(tmp, 'game'), os.path.join(tmp, 'xbox'); os.makedirs(os.path.join(game, 'movies')); os.makedirs(dlc)
+        game, dlc = os.path.join(tmp, 'game'), os.path.join(tmp, 'xbox'); os.makedirs(os.path.join(game, 'Movies')); os.makedirs(dlc)
         src = os.path.join(dlc, 'credits_DLC1.wmv')
         subprocess.run([ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'color=black:s=1280x720:r=30:d=4', '-f', 'lavfi', '-i', 'testsrc=s=320x176:r=30:d=4',
                         '-f', 'lavfi', '-i', 'sine=f=440:r=44100:d=4', '-filter_complex', '[1]fade=in:20:20,fade=out:70:20[t];[0][t]overlay=400:200:shortest=1',
@@ -141,7 +149,11 @@ def selftest(ffmpeg):
             if [x[1] for x in plan(game, dlc)] != [KEEP, KEEP]: fails.append('a finished movie stays: %s' % plan(game, dlc))
             open(out, 'r+b').truncate(5000)
             if plan(game, dlc)[0][1] != MAKE: fails.append('a cut movie is made again')
-        if [f for f in os.listdir(os.path.join(game, 'movies')) if not f.endswith('.bik')]: fails.append('files left over: %s' % os.listdir(os.path.join(game, 'movies')))
+        if os.listdir(game) != ['Movies']: fails.append('the movies must go into the folder that is there: %s' % os.listdir(game))
+        if [f for f in os.listdir(os.path.join(game, 'Movies')) if not f.endswith('.bik')]: fails.append('files left over: %s' % os.listdir(os.path.join(game, 'Movies')))
+        two = os.path.join(tmp, 'two'); os.makedirs(os.path.join(two, 'Movies')); open(os.path.join(two, 'Movies', 'credits.bik'), 'wb').close()
+        os.makedirs(os.path.join(two, 'movies'), exist_ok=True)      # a second folder only where upper and lower case differ
+        if folder(two) != 'Movies' or folder(tmp) != 'Movies': fails.append('folder: %s, %s' % (folder(two), folder(tmp)))
     for f in fails: print('FAIL', f)
     print('credits_convert selftest', 'FAIL' if fails else 'pass'); return 1 if fails else 0
 

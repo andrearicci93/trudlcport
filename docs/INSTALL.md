@@ -68,7 +68,7 @@ with your Xbox files and start the installer again: it makes only the movies.
 |---|---|---|
 | `mods\` | both DLCs | an existing `mods\`, as `mods_backup_<date>` |
 | `tru.exe` | made from your own exe | the old one, as `tru.exe.before_trudlcport_<date>` |
-| `movies\credits_DLC1.bik`, `credits_DLC2.bik` | end credits | |
+| `Movies\credits_DLC1.bik`, `credits_DLC2.bik` | end credits | |
 | `trudlcport_install.json` | a list of every installed file | |
 
 ## 4. Play

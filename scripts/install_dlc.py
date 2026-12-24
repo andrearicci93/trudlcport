@@ -2381,7 +2381,7 @@ def run_credits(a, g, old, ffmpeg):
         if not ff and any(what == C.MAKE for _, what, _ in C.plan(g, a.dlc, credits_numbers(a), a.redo_credits)):
             print('End credits: ffmpeg not found. %s' % vendor_way('ffmpeg')); return sorted(made)
         written, bad = C.make(g, a.dlc, ff, credits_numbers(a), a.redo_credits, a.jobs)
-        made |= {'movies/credits_DLC%s.bik' % n for n in written}
+        made |= {'%s/credits_DLC%s.bik' % (C.folder(g), n) for n in written}
         for b in bad: print('NOTE: ' + b)
     except (OSError, ValueError, ImportError) as e: print('End credits not made: %s. The DLC is installed; start the installer again to try once more.' % e)
     return sorted(made)
@@ -2791,7 +2791,7 @@ def main():
     write_timing(a.timing, [], {}, jobs, dict(wall=wall.t))
     for n in ('1', '2'):
         if n == '2' and a.dlc1_only: continue
-        if not os.path.isfile(os.path.join(g, 'movies', 'credits_DLC%s.bik' % n)):
+        if not os.path.isfile(credits_module().movie(g, n)):
             print('NOTE: movies/credits_DLC%s.bik is missing: the game stays on a black screen after the final cutscene. Put credits_DLC%s.wmv '
                   'into the folder with your Xbox files and start the installer again.' % (n, n))
     for need in ('ModLoader.asi', 'binkw32.dll'):

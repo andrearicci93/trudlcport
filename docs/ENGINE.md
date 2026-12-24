@@ -866,6 +866,16 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | In game | rings drawn flat yellow before the rule; with the rule the DLC 1 grapple rings look like the base game's rings (tested in game 2026-10-30, our build) | in game |
 | Not covered | the switch rings of `dlc1_uo_bend_switches` (pillory) are other materials and not part of this rule | offline |
 
+### 17.5 Does a DLC material draw the Xbox picture?
+
+| Item | Fact | Level |
+|---|---|---|
+| Values in the wrong places | `dlc1_uo_sluice_gate` 21084 (PC shader 1068) and 23198 (PC 356), `dlc1_health_pack` 21016 (PC 1038): the shaders are exact PC twins, but 13, 13 and 6 MaterialParams stand in the wrong lane (mean colour distance to the Xbox 0.28 / 0.07 / 0.02). Each of these shaders has one base material only, with several equal values (1.0), and the learned lane map took the first equal one. `tools/material_lane_fix.py` measures the lanes in both shaders: all values equal, then one raised on each side, equal answers = the same value. Then every slot, without a light and with each of the seven PC lights, equals the Xbox (0.000 -> 1.000). The measured lanes applied to the base materials 14898, 4602 and 14821 give the PC game's own values (32 of 34, 35 of 37, 39 of 41 lanes answer) | offline |
+| Stand-in of outfit J | `dlc_costume_j` 24275 (Xbox pixel shader 2097) draws with PC 712 and leaves four textures out. `tools/stand_in_shader_fix.py` puts the Xbox shading into the PC light code of the stand-in (library 3659): 1.000 over 8 slots, no light and each light. The difference in the picture is small | offline |
+| Visibility accumulators | some Xbox light blocks also add up the bare visibility of the lights (no colour): 2097 multiplies the reflection with it. On the PC the factor in front of the light colour is that visibility (sun without shadow = 1) | offline |
+| Lights on both sides | PC pixel shader: ShadowLights[3] c178 (5 registers each, bools b0 - b2), NonShadowLights[3] c193 (b3 - b5), SunLight c208 (b6, direction c209, colour c212); s11 - s13 light pictures, s14 shadow map. Xbox: `p_Lights` 13 registers per light, 0 - 5 point / spot, 6 = sun (only [79] direction and [81] colour) | offline |
+| Still open | `tools/shader_role_check.py` on B289 + the later data steps: 157 material copies (67 materials, 46 files) use their textures in another way than the Xbox shader: a texture only one side reads, a missing fade slot, five times a mask read as a picture. Most are the four thralls and the doppelganger (Xbox 2250 on PC 655, 2375 on 163) and the terrain on PC 2783. How visible each one is was not checked | offline |
+
 ## 18. Sound
 
 ### 18.1 SoundPlex Wave leaves

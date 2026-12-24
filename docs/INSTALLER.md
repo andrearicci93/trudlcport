@@ -224,7 +224,7 @@ size and its SHA-256. While `tag` is `null` there is no such release: nothing is
 - By hand, with the Python of the installer: `python -I scripts/tru_native.py` (status), `get`, `get --from FILE`.
 
 For a release: start the workflow `Native library` (`.github/workflows/native-library.yml`, by hand on the Actions page). It builds both
-files, runs the self test and shows the commit and the SHA-256. Or build them on a PC (`tools/native/build.cmd`;
+files, runs the self test and shows the commit and the SHA-256. It also runs in a pull request that changes the library. Or build them on a PC (`tools/native/build.cmd`;
 `python tools/native/build_docker.py`). Then
 
     python -I scripts/tru_native.py pin --tag TAG win-amd64=FILE linux-x86_64=FILE

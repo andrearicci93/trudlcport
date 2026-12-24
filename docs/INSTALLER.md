@@ -15,7 +15,7 @@ launchers only get a Python with the pinned modules and start it.
 | `scripts/tru_wizard.py` | guided mode, `install_dlc.py --wizard` (what the launchers start without arguments) |
 | `scripts/tru_find.py` | finds the game (Steam / GOG / Heroic, Proton prefix) and checks the setup (ModLoader, exe, ffmpeg + XMA) |
 | `scripts/tru_setup.py` | setup check, read only: game (incl. SD cards), exe stage, install record, running game, DLC, extras; text or JSON |
-| `scripts/tru_setup_gui.py`, `scripts/tru_run_steps.py` | the window (Tk): small main window with status, steps and "Show more", settings window with tabs (stored as `gui_` keys in `trudlc.settings.json`), English / German / Italian, light / dark / like the system; the steps read from the lines the programs print |
+| `scripts/tru_setup_gui.py`, `scripts/tru_device_dialog.py`, `scripts/tru_run_steps.py` | the window (Tk): small main window with status, steps and "Show more", settings window with tabs (stored as `gui_` keys in `trudlc.settings.json`), English / German / Italian, light / dark / like the system; the steps read from the lines the programs print |
 | `scripts/lang/tru_setup.<code>.json` | texts of the check and the window, one file per language (English is the reference) |
 | `scripts/tru_extras.py` | extras backend (`extras/README.md`, section Installer) |
 | `scripts/tru_platform.py` | has the game run once on this device, what hardware is it, how long would a build take, is it faster to build on the PC and copy; export and import of a finished build with md5 |

@@ -15,6 +15,7 @@ long, what next - or the step it stopped in, the reason and the log.
 Show more: only the DLC files (--no-exe), language versions (--languages / --no-languages), title update
 (--xbox-tu), Check, Verify, Apply extras, Restore, Open log, Troubleshooting (Windows only) and the log.
 Install on a device over ssh (Steam Machine / Steam Deck; Settings -> Devices, only with the tick "Allow ssh"): the
+link "Connect a device" (tru_device_dialog.py) logs in with user and password or a key and starts the QuickCheck. The
 section "Install on" names the device, QuickCheck measures it (tru_remote.quickcheck), the ways "the device builds
 itself" / "this PC builds, then copies" are radio buttons with the minutes of tru_platform.place and where the numbers
 come from, "both build a part" stays grey with its reason. "Install on the device" runs tru_remote.pc_copy_run or
@@ -24,7 +25,7 @@ The window opens at most MAX_HEIGHT high (980 px with its title bar, less on a s
 sections scroll, status, steps and buttons keep their place under them; only the player pulls it larger or smaller.
 While the check runs a cover with a loading circle lies over the sections and takes the clicks.
 Settings (own window, tabs): General (language, appearance like the system / dark / light) . Devices (this device or
-a device over ssh: host, user, key file as a path - no password field -, port, "Allow ssh", the game folder and Xbox
+a device over ssh: host, user, key file as a path, port, "Allow ssh", the game folder and Xbox
 files there, where to build, Check connection) . Build
 (conversion automatic / numpy = TRU_NO_NATIVE=1 for the install process only; processes automatic /
 a number = --jobs) . Tools (ffmpeg, clang, Steamless output; ask before every download: the question before
@@ -82,6 +83,8 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import run_log  # noqa: E402
+import tru_device_dialog  # noqa: E402
+import tru_login  # noqa: E402
 import tru_net as N  # noqa: E402
 import tru_platform as P  # noqa: E402
 import tru_remote as T  # noqa: E402
@@ -678,6 +681,8 @@ class SetupWindow:
         self.log: 'tk.Text | None' = None
         self.widgets: dict[str, object] = {}
         self.dialog: SettingsDialog | None = None
+        self.login: tru_device_dialog.DeviceDialog | None = None
+        self.passwords: dict[tuple, str] = {}          # (host, port): password, only while this window is open
         self.missing_keys: set[tuple[str, str]] = set()      # (language, key) without a text: the self test reads it
         self.wrapped: list[tuple[object, int]] = []    # (label, pixels less than the sections' width): wraps with it
         self.wrap_width = 0                            # the width the labels wrap for now
@@ -1226,10 +1231,53 @@ class SetupWindow:
         this = ttk.Frame(box)
         self.label(this, '', 'TLabel', 'this_target')
         self.label(this, '', 'Muted.TLabel', 'this_detail')
+        self.link(this, 'Gui.Con.ToDevice', self.to_device, 'to_device').pack(anchor='w', pady=(4, 0))
         device = ttk.Frame(box)
         self.widgets.update(target_this=this, target_device=device, library_tick=ttk.Checkbutton(
             box, variable=self.library, command=self.on_library))
         self.build_device(device)
+
+    def link(self, parent: 'ttk.Frame', key: str, command: Callable[[], object], name: str) -> 'ttk.Button':
+        """a text that acts like a button"""
+        button = ttk.Button(parent, command=command, style='Link.TButton', cursor='hand2')
+        self.widgets[name] = button
+        return self.tx(button, key)
+
+    def to_device(self) -> None:
+        """the device becomes the target: a known one at once, else the login window"""
+        if ssh_target(self.prefs) is None or not self.prefs['gui_ssh_allow']:
+            self.open_device()
+        elif not self.blocked('quickcheck'):
+            self.apply_settings(dict(gui_target='ssh'))
+
+    def to_this(self) -> None:
+        """this PC becomes the target again; the device stays in the settings"""
+        if not self.blocked('quickcheck'):
+            self.apply_settings(dict(gui_target='this'))
+
+    def blocked(self, what: str) -> bool:
+        """a run is on: say so, the target stays"""
+        if self.busy:
+            self.busy_message(what)
+        return self.busy
+
+    def open_device(self, show: bool = True) -> 'tru_device_dialog.DeviceDialog | None':
+        """the window "Connect a device" (one at a time)"""
+        if self.blocked('quickcheck'):
+            return None
+        if self.login is None or not self.login.top.winfo_exists():
+            self.login = tru_device_dialog.DeviceDialog(self, lambda: PALETTES[self.theme]['bg'], show)
+        self.login.top.lift()
+        return self.login
+
+    def use_device(self, target: 'T.Target', key: str, password: str | None) -> None:
+        """the login worked: the device is the target, its QuickCheck starts. The password is kept in memory only"""
+        user, _at, host = target.host.rpartition('@')
+        self.passwords.pop((target.host, target.port), None)
+        if password:
+            self.passwords[(target.host, target.port)] = password
+        if self.apply_settings(dict(gui_target='ssh', gui_ssh_host=host, gui_ssh_user=user, gui_ssh_key=key, gui_ssh_allow=True)):
+            self.on_quickcheck()
 
     def settle_way(self) -> None:
         """a way the player can take is chosen when a device is the target and may be used"""
@@ -1260,6 +1308,10 @@ class SetupWindow:
         from (Mix grey with its reason), the result of the last run there; refresh_device shows the rows that apply"""
         self.label(box, '', 'TLabel', 'dev_target', pack=False)
         self.label(box, '', 'WarnText.TLabel', 'dev_detail', pack=False)
+        links = ttk.Frame(box)
+        self.link(links, 'Gui.Con.Open', self.open_device, 'con_open').pack(side='left')
+        self.link(links, 'Gui.Con.ToThis', self.to_this, 'to_this').pack(side='left', padx=(12, 0))
+        self.widgets['con_row'] = links
         self.label(box, '', 'Muted.TLabel', 'dev_loader', pack=False)
         row = ttk.Frame(box)
         button = ttk.Button(row, command=self.on_quickcheck)
@@ -1285,18 +1337,18 @@ class SetupWindow:
         if target is None:
             self.set_text('dev_target', '★ ' + tr.get('Gui.Dev.NoHost', tr.get('Gui.Settings'), tr.get('Gui.Tab.devices')),
                           'WarnText.TLabel')
-            self.arrange('device', [widgets['dev_target']])
+            self.arrange('device', [widgets['dev_target'], widgets['con_row']])
             return
         self.set_text('dev_target', '★ ' + tr.get('Gui.Dev.TargetLine', target.host), 'TLabel')
         if not self.prefs['gui_ssh_allow']:
             self.set_text('dev_detail', tr.get('Gui.Dev.NotAllowed', tr.get('Gui.Settings'), tr.get('Gui.Tab.devices')),
                           'WarnText.TLabel')
-            self.arrange('device', [widgets['dev_target'], widgets['dev_detail']])
+            self.arrange('device', [widgets['dev_target'], widgets['dev_detail'], widgets['con_row']])
             return
         self.set_text('quick_line', self.quick_text())
         state, style = self.device_state_text()
         self.set_text('dev_state', state, style)
-        shown: list = [widgets['dev_target'], widgets['dev_state']] + self.loader_line('dev_loader') + [
+        shown: list = [widgets['dev_target'], widgets['con_row'], widgets['dev_state']] + self.loader_line('dev_loader') + [
             (widgets['qc_row'], dict(pady=(2, 2)))]
         if self.refresh_table():
             shown.append((widgets['dev_table'], dict(pady=(4, 0), fill='none')))
@@ -2846,6 +2898,7 @@ class SetupWindow:
             for line in T.manual_lines(self.prefs['gui_device_game'] or None):
                 self.write(line)
             return None
+        target.password = self.passwords.get((target.host, target.port))
         return target
 
     def device_work(self, target: 'T.Target') -> Path:
@@ -2885,6 +2938,9 @@ class SetupWindow:
         if place and by_itself and place.get('proposal') in ('device', 'pc_copy'):
             self.way.set(place['proposal'])
         self.refresh()
+        ssh = result.get('ssh') or {}
+        if ssh.get('rc') and tru_login.reason(ssh.get('error') or '') == 'denied':
+            self.root.after_idle(self.open_device)     # no key and no password (any more): the login window
 
     def remote_args(self) -> list[str]:
         """install_dlc.py options for a build on the device: the choices of the window, no folders and no tool paths
@@ -3288,7 +3344,7 @@ class SettingsDialog:
 
     def tab_devices(self, frame: 'ttk.Frame') -> None:
         """where to install: this device, or a device over ssh (host, user, key file as a path, port; only with the
-        tick "allow ssh"), its game folder and Xbox files there, where to build; Check connection. No password field."""
+        tick "allow ssh"), its game folder and Xbox files there, where to build; Check connection. The password has its own window"""
         tr = lambda: self.tr                           # noqa: E731 (the language of the moment)
         self.choice(frame, 0, 'gui_target', 'Gui.Dev.TargetLabel',
                     lambda: {'this': tr().get('Gui.Dev.This'), 'ssh': tr().get('Gui.Dev.Ssh')})
@@ -3344,6 +3400,7 @@ class SettingsDialog:
         if target is None:
             self.connection.set(tr.get('Gui.Dev.NeedHost'))
             return
+        target.password = self.window.passwords.get((target.host, target.port))
         root, button, start = self.window.root, self.connection_button, time.monotonic()
         button.state(['disabled'])                     # pressed: grey and "... running" at once, seconds next to it
         button.configure(text=tr.get('Gui.Act.Button', tr.get('Gui.Dev.CheckConnection')))
@@ -3677,6 +3734,7 @@ def selftest(args: argparse.Namespace) -> int:
             _run_window_checks(window, base, c)
             _choice_checks(window, path, Path(tmp), c)
             _settings_dialog_checks(window, path, c)
+            _login_checks(window, path, c)
             _no_rebuild_checks(window, base, c)
             _feedback_checks(window, base, c)
             _install_flow_checks(window, base, c)
@@ -4362,6 +4420,60 @@ def _device_checks(window: SetupWindow, base: dict, c: Checks) -> None:
     window.prefs = gui_values({})
     window.quick = window.place = window.device_result = None
     window.measured = {}
+
+
+def _login_checks(window: SetupWindow, path: Path, c: Checks) -> None:
+    """Connect a device: the texts in every language, no host, a wrong password, the login with and without a key; the QuickCheck
+    starts by itself and the password is in no file and no log (the login itself replaced: no ssh, no thread)"""
+    saved = tru_login.connect, T.quickcheck, window.on_quickcheck, window.prefs, window.write
+    started: list[object] = []
+    lines: list[str] = []
+    ends = [dict(ok=False, reason='denied', error='Permission denied', key='', key_error=''),
+            dict(ok=True, reason='', error='', key='', key_error='no'), dict(ok=True, reason='', error='', key='/keys/own', key_error='')]
+    try:
+        window.write = lines.append
+        window.on_quickcheck = lambda: started.append(window.device_target())
+        for code in S.LANGUAGES:
+            window.set_language(code)
+            dialog = window.open_device(show=False)
+            c.check(dialog.vars['user'].get() == 'deck' and dialog.vars['password'].get() == '' and
+                    not window.missing_for(code), '%s: Connect a device: user deck, empty password, missing keys %s' % (code, window.missing_for(code)))
+            dialog.close()
+        window.set_language('en')
+        window.prefs = gui_values({})
+        show(window, None)
+        c.check(visible(window.widgets['to_device']) and not visible(window.widgets['con_open']), 'this PC: the link to a device in the main window')
+        dialog = window.open_device(show=False)
+        dialog.connect()
+        c.check(dialog.status.get() == window.tr.get('Gui.Dev.NeedHost'), 'Connect without an address: it says so, no login')
+        dialog.vars['host'].set('<device address>')
+        dialog.vars['password'].set('sEcret-1')
+        target = dialog.target()
+        c.check(target.host == 'deck@<device address>' and target.password == 'sEcret-1' and target.key is None, 'the device as typed')
+        tru_login.connect = lambda *_a: ends.pop(0)
+        dialog.log_in(target, True)
+        dialog.finish(target, dialog.end)
+        c.check(dialog.top.winfo_exists() and window.tr.get('Gui.Con.Why.denied', target.host, '')[:12] in dialog.status.get() and not started,
+                'a wrong password: said, the window stays: %s' % dialog.status.get())
+        dialog.log_in(target, True)
+        dialog.finish(target, dialog.end)
+        c.check(not dialog.top.winfo_exists() and len(started) == 1 and started[0].password == 'sEcret-1' and window.prefs['gui_target'] == 'ssh'
+                and window.prefs['gui_ssh_allow'], 'logged in without a key: the QuickCheck starts with the password of this session')
+        c.check(visible(window.widgets['con_open']) and not visible(window.widgets['to_device']), 'a device: the links Connect and back to this PC')
+        dialog = window.open_device(show=False)
+        dialog.vars['password'].set('sEcret-1')
+        dialog.log_in(target, True)
+        dialog.finish(target, dialog.end)
+        c.check(len(started) == 2 and started[1].password is None and started[1].key == '/keys/own', 'logged in and the key set up: no password any more')
+        c.check('sEcret-1' not in path.read_text(encoding='utf-8') + ''.join(lines), 'the password is not in the settings file and not in the log')
+        window.to_this()
+        c.check(window.prefs['gui_target'] == 'this' and window.prefs['gui_ssh_host'] == '<device address>', 'back to this PC: the device stays known')
+        window.to_device()
+        c.check(window.prefs['gui_target'] == 'ssh', 'a known device is the target again with one click')
+    finally:
+        tru_login.connect, T.quickcheck, window.on_quickcheck, _prefs, window.write = saved
+        window.apply_settings({key: value for key, value in saved[3].items() if key in GUI_DEFAULTS})
+        window.prefs, window.quick, window.place = saved[3], None, None
 
 
 def _loader_checks(window: SetupWindow, base: dict, code: str, c: Checks) -> None:

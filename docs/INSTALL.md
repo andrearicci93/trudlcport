@@ -62,10 +62,9 @@ folder with the Xbox files. The status says **READY** or what is missing; then c
 **Onto a Steam Machine or a Steam Deck in your network:**
 
 1. On the device: start the game once and close it. In Desktop Mode, Konsole: `passwd`, then `sudo systemctl enable --now sshd`.
-2. On the PC, PowerShell: `ssh-keygen -t ed25519`, then
-   `type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh deck@<device> "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"`
-3. In the window: **Settings → Devices**, a device over ssh, its address, user `deck`, the key file, tick **Allow ssh**.
-4. **QuickCheck** proposes who builds, the PC or the device. You choose, then **Install on the device**. At the end the device checks itself.
+2. In the window: **Install on a Steam Deck / Steam Machine**, then its address, user `deck` and the password. **Connect**.
+3. The first time the window shows the fingerprint of the device and asks. With the tick it sets up a key, so the password is needed only once.
+4. **QuickCheck** starts by itself and proposes who builds, the PC or the device. You choose, then **Install on the device**. At the end the device checks itself.
 
 ### The end credits
 

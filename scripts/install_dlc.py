@@ -2166,6 +2166,19 @@ def reuse_languages(g, rec, man, langs):
 
 
 # ------------------------------------------------------------------ the player's files, checked before the build
+def packs_missing(packs, man, dlc1_only=False):
+    """(the DLC packages this install needs and that are not there, what to do about it), or None"""
+    names = {'pack10.000': 'Beneath the Ashes', 'pack11.000': "Lara's Shadow"}; exe = man.get('exe') or {}
+    from_pack11 = bool(exe) and not exe.get('patch')       # tru.exe made with the catalogue takes a few values from it
+    lost = [n for n in names if n not in packs and (n == 'pack10.000' or not dlc1_only)]
+    if not lost: return None
+    more = ''
+    if 'pack11.000' in lost:
+        more = '\nThe shared files of this build are made for both DLCs%s.' % (', and the port\'s tru.exe takes a few values from pack11.000, also for DLC 1 alone' if from_pack11 else
+                                                                               '; use --dlc1-only to install without it (UNTESTED)')
+    return ' and '.join('%s (%s)' % (n, names[n]) for n in lost), more
+
+
 def named_inputs(f):
     """the entries of the player's archives a file is made from, as far as the recipe names them one by one: [{archive, name, spec, md5}]"""
     rows = [f.get('source'), f.get('pc_also'), f.get('img'), f.get('mulconv'), f.get('xdrm'), (f.get('audio') or {}).get('xbox'), (f.get('fix') or {}).get('update')]
@@ -2530,10 +2543,8 @@ def main():
     for p in ('pack10.000', 'pack11.000'):
         q = find_file(a.dlc, p)
         if q: packs[p] = q; print('found', p, '->', q)
-    if 'pack10.000' not in packs: sys.exit('pack10.000 (Beneath the Ashes) not found under %s' % a.dlc)
-    if 'pack11.000' not in packs and not a.dlc1_only:
-        sys.exit('pack11.000 (Lara\'s Shadow) not found under %s.\nThe shared files of this build are made for both DLCs; '
-                 'use --dlc1-only to install without it (UNTESTED).' % a.dlc)
+    why = packs_missing(packs, man, a.dlc1_only)
+    if why: sys.exit('%s not found under %s.%s' % (why[0], a.dlc, why[1]))
     chosen = [f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')]
     updated = made_from_update(chosen) if plan else []
     for p in OPTIONAL_ARCHIVES:                            # optional: exact Xbox bytes of two small parts (fallback())

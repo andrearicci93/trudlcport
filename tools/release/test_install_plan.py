@@ -203,6 +203,14 @@ def title_update(tmp):
     kept = rc == 1 and 'needs the Xbox title update' in text and 'is required' not in text; check(kept, 'a kit without it: as before%s' % ('' if kept else text[-600:]))
 
 
+def packages():
+    new, old = dict(exe=dict(md5='1')), dict(exe=dict(md5='1', patch='patches/exe')); one, both = {'pack10.000': ''}, {'pack10.000': '', 'pack11.000': ''}
+    M = I.packs_missing
+    check(M(both, new) is None and M(one, old, True) is None and M(one, new, True) is None, 'the packages are there, or this install needs only DLC 1')
+    check(M({}, new)[0].count('.000') == 2, 'both missing packages are named at once')
+    check('--dlc1-only' in M(one, old)[1] and '--dlc1-only' not in M(one, new)[1] and 'also for DLC 1 alone' in M(one, new)[1], 'DLC 1 alone is offered only where it works')
+
+
 def pc_archive(tmp):
     """a PC archive with other contents: fine as long as every part the plan names is the same"""
     path = os.path.join(tmp, 'pc'); os.makedirs(path); files = [dict(rel='x', pcsec=[dict(archive='bigfile.000', hash=I.crc('a'), spec=ANY, parts=[['s', 0, 4, md5(b'same')]])])]
@@ -232,7 +240,7 @@ def repository():
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
-        for part, name in ((reading, 'r'), (correcting, None), (building, 'b'), (kitting, 'k'), (installing, 'i'), (title_update, 't'), (pc_archive, 'p')):
+        for part, name in ((reading, 'r'), (correcting, None), (building, 'b'), (kitting, 'k'), (installing, 'i'), (title_update, 't'), (packages, None), (pc_archive, 'p')):
             if name: os.makedirs(os.path.join(tmp, name)); part(os.path.join(tmp, name))
             else: part()
     repository(); print('%d checks failed' % len(FAILS) if FAILS else 'all checks passed')

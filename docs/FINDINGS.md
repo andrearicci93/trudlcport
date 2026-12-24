@@ -489,6 +489,17 @@ The crash seen once in game (dump of 2026-12-24); the stage offline only (static
   the table, writes over other data and then copies to address 0.
 * Stage 54 moves the table to a section of its own with 6000 entries.
 
+## Crash while the area loads again after a death (stage 55 `releasewalk`, Dec 2026)
+Detail: `docs/ENGINE.md` 17.2.1, `docs/EXE_PATCHES.md` `ours.releasewalk`, `work/ws/stage_releasewalk/README_releasewalk.md`.
+The crash seen twice in game (fork builds, DLC 1 water area). The 45 bytes of the stage were played on another exe (fork build
+`4acbeb10`, 2026-12-23); the stage 55 exe is checked offline (static and unicorn gates).
+* The game puts released models and textures on a list and deletes the list once per frame. A water surface that is deleted
+  releases its own texture, which goes on the same list. If the list is exactly full at that moment, it moves to a larger
+  buffer, but the loop goes on in the old, freed one and crashes at its end.
+* So the crash needs an exact count (512 in both dumps). The same death passes in most runs.
+* The Xbox release and the title update keep a chain instead of a list, nothing moves there. The PC resources have no field for
+  that chain, so the stage is a protection of our own: the loop counts and looks up the list again every round.
+
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and

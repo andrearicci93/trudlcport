@@ -181,6 +181,31 @@ data steps, without the sound leaves (18.1):
 | Intro blocks by their first word, sound tree node of type 0 | `dlc2_hall_ceremony_goo`, `dlc_dungeon`; `dlc1_uo_raft_bridge_spawned` 21223 | 2 + 1 | 2.0 as nearly 0; a flag byte as 0; {0, 3} instead of {3, 0} | offline |
 | Table 25114 `+0x100` .. `+0x1ff`, single bytes | `doppelganger_casual` and the four thralls | 300 | 240 of the bytes are the curve of the base table PC 836. The Xbox bytes of these files are an even curve (41, 42) | offline; effect not known |
 
+### 5.2.2 Single words, found by comparing two conversions
+
+Two conversions of one Xbox file differ where one of them guessed. `tools/compared_words_fix.py` holds the places of such a
+comparison and reads from the base game what belongs there (`proof`: nothing against). Words that were wrong in B289 + the later
+data steps, without the ones of 5.2.1:
+
+| Place | Words | What the PC read | Evidence in the base game | Level |
+|---|---|---|---|---|
+| `doppelganger_casual` 20212 `+0x2e460` .. `+0x2e690`, first field {u16, 0} of ten 0x28-byte records | 10 | 0x5a00, 0x5c00, 0x3100 instead of 90, 92, 49 | 13 words with these values and at least 8 of 12 equal neighbours, all u16 | offline; what the records are is not known |
+| 20212 `+0x2e994`, `+0x2f254`, `+0x2f2d8` | 3 | {11, 0} instead of {0, 11}; two flag bytes one place too early | the same Xbox word at the same way of pointers in Lara's own table | offline |
+| 20212 `+0x33b30` | 1 | 0x8000 instead of 0x80000000 | 151 words with at least 6 equal neighbours | offline |
+| `doppelganger_casual` 26869 `+0x474` | 1 | first byte 0 instead of 5 | 12 words with at least 10 equal neighbours | offline |
+| `dlc1_uo_water_wheel` 20788 `+0x120` | 1 | the last two letters of a name turned round | 30 words with at least 8 equal neighbours | offline |
+| `fx_waterwheel_fsfx` 23464 `+0x20` | 1 | 1.0 as almost 0 | 251 words with at least 6 equal neighbours | offline |
+| `dlc2_uo_goo_upcolumn` 25235 `+0x420` | 1 | 0x70000 instead of 7 | 22 words with at least 8 equal neighbours | offline |
+| `dlc2_uo_runes_ceremony` 26600 `+0x134` | 1 | {7, 0} instead of {0, 7} | this place in the other models, all u16 pairs | offline |
+| Script 3581 ("skip the cutscene?") `+0xc88`, `+0xc98` in seven DLC 2 rooms: one-element UI paths {u16 Symbol, 0} | 14 | Symbol 0, and the Xbox number 303 | the PC game's own copy of the script has 305 there | offline |
+| Type name of `stdscreenmgr` (native script 95) in the objective / hint screens 24482, 24902, 25727, 26078, 26430, 26449, 26535, 26556, 26879 | 26 | Symbol 787, another name | the PC game writes 460 at all its places; none of its 136 native types has two names | offline; whether the game reads the name is not known |
+| Script 24967 `+0x1b4` in five DLC 2 rooms: the object of the start value of a member of the native type `animation` | 5 | 936 (`dlc2_uo_falling_rune_block`) instead of 931 (`yeti_thrall_dlc2_`) | 174 of 174 such start values name the same object on both sides, by the names in the two `objectlist.txt`; 149 of them have another number on the PC | offline; what the script does with it was not played |
+
+The start value of a member of the native type `animation` (script Xbox 54 / PC 53) begins with {u16 object, u16 number of the
+animation in that object}. It looks like {Symbol, u16} and is none: 936 is the PC Symbol for Xbox Symbol 931. Objects only the DLC
+has (822 and up) keep the number of the DLC's list. The rule reads every script: 285 such values in the 288 DLC DRMs with an Xbox
+file, 280 were right.
+
 ### 5.3 Record lists `+0x34` / `+0x38` (record length 0x24 -> 0x28)
 
 | Item | PC | Level |
@@ -848,6 +873,19 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | Current material | `[0xa14188]` (written by `0x506b80` / `0x5066e0`) | offline (code) |
 | Loaded stream groups | vector {count `0x8aa5cc`, capacity `0x8aa5d0`, entries `0x8aa5d4`} (12 bytes: record (`+0xc` name), u32, u8 keep); load `0x5b8dc0`, streaming set `0x5b8fc0` | offline (code) |
 | Stream group content | stream groups hold only materials, shader libs, textures, terrain and tiny DTPs | offline (data) |
+
+### 17.2.1 Deferred release of render resources (stage 55 `releasewalk`)
+
+| Item | PC | Xbox (retail; the title update has the same code) | Level |
+|---|---|---|---|
+| Resource node | `PCExternalResource` inside every render resource: {vtable, id (counter `0xa14148`), previous, next, device}, ctor `0x502600`, dtor `0x502670`; at +4 in PCTexture, PCRenderModel, PCRenderLight, PCLightResource, PCRenderTerrain and PCShaderLib, +8 in PCMaterial, +0x10 in PCWaterSurface, +0x24 in PCRenderModelInstance, +0x5c in PCRenderTarget. All living nodes hang on the device, `+0xfda4` / `+0xfda8` | the node has a field for the chain below, at +4 | offline; read in two crash dumps |
+| Release | does not delete: appends the node to the list {count, capacity, data} at PCRenderDevice (`[0xa1407c]`) `+0xfdac`. Seven functions with the same code: `0x506bb0`, `0x50dad0`, `0x50fe70`, `0x510530`, `0x5117b0`, `0x515690`, `0x516d80` | puts the node at the end of a chain: device `+0x6024c` = where to write the next one. Also seven: `0x821b0170`, `0x821b1cd0`, `0x821b73f0`, `0x821bcb00`, `0x821be890`, `0x821c0278`, `0x821c0e38` | offline |
+| Growth | a full list doubles: `0x55e3c0` allocates, copies, **frees the old buffer** | nothing to grow | offline |
+| Delete | `0x47ab90` deletes every entry (slot 0 of the node, argument 1), sets the count 0, frees the buffer. Five callers: `0x50994c` / `0x509965` (device frame), `0x509425` (the device is taken down), `0x47af6d` / `0x47afb0` (in `0x47af40` / `0x47afa0`, which set and clear a flag; not looked at further) | `0x821ac710` (TU `0x821aa5b0`) deletes the chain at `+0x60240`, then moves `+0x60244` -> `+0x60240` and `+0x60248` -> `+0x60244`: a resource waits three rounds, presumably because the GPU may still read it. The device dtor calls it three times | offline |
+| Release from a destructor | a resource can release another one while the list is deleted: water surface `0x515f70` -> `0x453b30` -> `0x516180`, call `0x5161b8` -> its texture (made at `0x5160e0`) | goes to the newest chain, which is not being deleted | offline |
+| Fault | the loop keeps a pointer into the data and reads count and data again only for the end. When the list grows during the loop, the pointer stays in the freed buffer and never meets the new end: the rest is deleted from freed memory, then the words behind the buffer are read as objects. Crash at `0x47abb7` with ecx = 0x810 = size of the freed heap block. Two dumps after a death in the DLC 1 water area (2026-11-13, 2026-12-23): 512 entries = capacity, plus one texture; in the second dump entry 105 was the water surface, its id 7140, the texture 7141. The list must be exactly full, so the same death often passes | no such fault. The prototype of 2007 (`XenonRenderDevice::ResolveDeferredReleases`) still has the PC's loop | in game (the crash); the cause from code and dumps |
+| Fix | exe chain stage 55 `releasewalk` (`ours.releasewalk`, B330 provisional, on stage 54; own protection: the PC node has no field for the chain): `0x47aba1` .. `0x47abcd` walk by index, count and data read every round. Gates `check_releasewalk.py` 21 / 21, `emu_releasewalk.py` 1008 / 1008 | - | in game 2026-12-23 with the same 45 bytes on another exe (fork build `4acbeb10`; the list made full on purpose before every loop): grew during the loop 9 times, no crash. The stage 55 exe itself: offline |
+| Same form of loop | other loops of the PC keep a pointer and read the end again. Six more of them delete their entries: `0x425030`, `0x44c640`, `0x44db40`, `0x44db74`, `0x44e020`, `0x44eb10`. Whether a list there can grow during the loop was not looked at | the same form in `0x820f0fe0`, `0x820f7de8`, `0x820f8190`, `0x820fada0` | offline (search for the form only) |
 
 ### 17.3 Shader lib container (type 9) and registers
 

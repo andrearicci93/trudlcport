@@ -455,7 +455,7 @@ stages copy from the exe itself) and is never committed; `harvest` and `build` r
 Without a store, `--partial` shows what the catalogue alone gives: on every profile from `build_exe_sh` to `b318` the
 catalogue-only exe differs from the stage exe inside the long ranges only.
 
-**Recipe instead of a store.** `docs/data/exe_range_recipe.json` describes every version of every long range of the 21
+**Recipe instead of a store.** `docs/data/exe_range_recipe.json` describes every version of every long range of the 22
 chain profiles as pieces: `hex` (bytes the port wrote), `zero`, `copy` (offset, length and md5 of a stretch of the
 input exe, the Steamless output `56d1ce2d`: code and tables the stages moved or extended), `ref` (a stretch of an
 earlier range of the recipe: later versions of a section and the `fin1008` code that overlaps `.tufin`) and `dlc` (the
@@ -466,6 +466,8 @@ makes every profile from the player's exe alone (Steamless output with or withou
 stage exe, no store, no kit patch. `exe_range_recipe.py make` writes the recipe from stores (one per profile) and the
 input exe; a copy needs 16+ equal bytes, and `make` refuses a recipe whose hex still holds a run of 16+ bytes of the
 input exe. Without `--pack11` the fin values stay in the recipe as hex (variant for a build without the DLC files).
+A new section without bytes in the file (`.tuanm` of stage 54) is only a header, which the catalogue has as hex: such a
+stage adds no range, its profile names the same ranges as the stage before.
 
 **In the installer.** `scripts/install_dlc.py` makes the port's `tru.exe` this way (`ExeBook` of
 `tools/exe_from_catalogue.py`): the md5 of the kit's exe entry names the profile, the player's Steamless output (with or

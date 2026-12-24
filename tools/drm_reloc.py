@@ -59,20 +59,17 @@ def parse(blob, endian):
     if not blob: return Reloc()
     n = struct.unpack(e + '5I', blob[:20]); o = 20
     r = Reloc()
-    for _ in range(n[0]):
-        r.internal.append(struct.unpack(e + 'II', blob[o:o + 8])); o += 8
-    for _ in range(n[1]):
-        r.external.append(unpack_ext(struct.unpack(e + 'Q', blob[o:o + 8])[0])); o += 8
-    for _ in range(n[2]):
-        v, = struct.unpack(e + 'I', blob[o:o + 4]); o += 4
-        r.idref_a.append((v >> 25, (v & 0x1ffffff) << 2))
-    for _ in range(n[3]):
-        r.unk3.append(struct.unpack(e + 'I', blob[o:o + 4])[0]); o += 4
-    for _ in range(n[4]):
-        v, = struct.unpack(e + 'I', blob[o:o + 4]); o += 4
-        r.idref.append((v >> 25, (v & 0x1ffffff) << 2))
-    if o != len(blob):
-        raise ValueError('reloc blob length mismatch: parsed %d of %d bytes' % (o, len(blob)))
+    end = 20 + 8 * (n[0] + n[1]) + 4 * (n[2] + n[3] + n[4])
+    if end != len(blob):
+        raise ValueError('reloc blob length mismatch: parsed %d of %d bytes' % (end, len(blob)))
+    if n[0]: r.internal = list(struct.iter_unpack(e + 'II', blob[o:o + 8 * n[0]])); o += 8 * n[0]
+    if n[1]:
+        r.external = [(v & 0x3fff, ((v >> 14) & 0xffffff) << 2, v >> 38) for v in struct.unpack_from(e + '%dQ' % n[1], blob, o)]
+        o += 8 * n[1]
+    if n[2]:
+        r.idref_a = [(v >> 25, (v & 0x1ffffff) << 2) for v in struct.unpack_from(e + '%dI' % n[2], blob, o)]; o += 4 * n[2]
+    if n[3]: r.unk3 = list(struct.unpack_from(e + '%dI' % n[3], blob, o)); o += 4 * n[3]
+    if n[4]: r.idref = [(v >> 25, (v & 0x1ffffff) << 2) for v in struct.unpack_from(e + '%dI' % n[4], blob, o)]
     return r
 
 def write(r, endian):

@@ -28,7 +28,7 @@ import sys, os, json, hashlib, time, argparse, glob
 T = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')).replace(os.sep, '/'); sys.path.insert(0, T + '/tools')   # repository root
 HERE = os.path.dirname(os.path.abspath(__file__)); KIT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(KIT, 'scripts')); sys.path.insert(0, os.path.join(KIT, '..', 'scripts')); sys.path.insert(0, HERE)   # kit_B269/scripts oppure repo/scripts
-import bsdiff4
+import bsdiff4, trudev
 import install_dlc as I
 import convert_dlc as C
 import map_sources_kit as M
@@ -560,7 +560,7 @@ def work(job):
         cb, why = I.conversions(e, arcs(dirs), sb)            # the installer's own conversions (menu images, sections)
         if cb is None: raise RuntimeError('%s: %s' % (rel, why))
         old = I.build_old(e, sb, pb, xb, cb)
-        d, mv = BR.refine(old, new, bsdiff4.diff(old, new))   # literal stretches the source holds -> copies (gate of #106)
+        d, mv = BR.refine(old, new, trudev.diff(old, new))   # literal stretches the source holds -> copies (gate of #106)
         return old, d, mv, len(BR.parse(d)[2])
     old, d, mv, lit = make(e)
     if 'pcshd' in e['aux']:                                   # the PC donors help some files and mislead bsdiff in others:
@@ -664,7 +664,7 @@ def main():
         tb = open(a.exe, 'rb').read(); sb = open(a.exe_source, 'rb').read()
         if hashlib.md5(tb).hexdigest() != a.exe_md5: sys.exit('exe %s: md5 %s != atteso %s' % (a.exe, hashlib.md5(tb).hexdigest(), a.exe_md5))
         if hashlib.md5(sb).hexdigest() != EXE_SRC_MD5: sys.exit('sorgente exe Steamless con md5 inatteso')
-        d = bsdiff4.diff(sb, tb); assert bsdiff4.patch(sb, d) == tb
+        d = trudev.diff(sb, tb); assert bsdiff4.patch(sb, d) == tb
         open(os.path.join(OUT, 'patches/tru.exe.bsdiff'), 'wb').write(d)
         man['exe'] = dict(rel='tru.exe', md5=a.exe_md5, size=len(tb), patch='patches/tru.exe.bsdiff', name=os.path.basename(a.exe),
                           source=dict(file='tru.exe (Steamless-unpacked)', md5=EXE_SRC_MD5, size=len(sb), steam_md5=I.STEAM_EXE_MD5))

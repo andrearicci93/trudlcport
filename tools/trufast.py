@@ -4,7 +4,8 @@
 lib is None when the library is missing, does not load (other CPU / system) or has another ABI, or when TRU_NO_NATIVE=1:
 every caller then runs its own Python / numpy code. The kernels give the same bytes as that code (--selftest compares them
 on synthetic data, no game data); only deflate() differs: the same content in other zlib bytes (libdeflate).
-Library: tools/native/trufast.dll (build.cmd) or trufast.so / .dylib (build.sh), looked for next to this file and in native/.
+Library: tools/native/trufast.dll (build.cmd) or trufast.so / .dylib (build.sh), looked for in native/, on Windows also next to
+this file. Not there on Linux: 'import trufast' would take a trufast.so in the same folder for the module itself and fail.
 
 usage: python -I tools/trufast.py --selftest      exit 1 when the library is missing or a kernel differs
 """
@@ -26,7 +27,7 @@ SIG = dict(tf_abi=(I32,), tf_init=(None,), tf_avx2=(I32, I32), tf_decode_game=(N
 
 def _load():
     if os.environ.get('TRU_NO_NATIVE') == '1': return None
-    for p in (os.path.join(HERE, NAME), os.path.join(HERE, 'native', NAME)):
+    for p in ([os.path.join(HERE, NAME)] if os.name == 'nt' else []) + [os.path.join(HERE, 'native', NAME)]:
         if not os.path.isfile(p): continue
         try:
             L = C.CDLL(p)
@@ -130,12 +131,13 @@ def deflate(b, level):
 
 # ---- selftest --------------------------------------------------------------------------------------------------------
 def _selftest():
-    sys.path[:0] = [HERE, os.path.join(HERE, '..', 'scripts')]
+    sys.path[:0] = [os.path.join(HERE, '..', 'scripts'), HERE]      # scripts/tex_convert.py uses the library, tools/ has a copy without
     global lib
     if lib is None: print('FAIL library not loaded (%s)' % NAME); return False
     ok = []
     def chk(name, cond): ok.append(bool(cond)); print('%-4s %s' % ('ok' if cond else 'FAIL', name))
-    import audio_parse as AP, wave_convert as WC, mul_audio_nch as MN, tex_convert as TC
+    import tex_convert as TC, audio_parse as AP, wave_convert as WC, mul_audio_nch as MN
+    chk('texture code uses the library', getattr(TC, 'TF', None) is sys.modules['trufast'])
     rng = np.random.default_rng(11); keep = lib
     def python(f, *a):                                     # the same call without the library
         global lib

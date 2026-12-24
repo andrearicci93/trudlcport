@@ -90,6 +90,8 @@ def choose_game(a, ui):
 
 def choose_kit(a, ui):
     if a.kit: return a.kit
+    import install_dlc
+    if install_dlc.is_plan(install_dlc.PLAN): return install_dlc.PLAN      # the repository's build plan: no kit needed
     ks = F.kits()
     r = ui.pick('Kit folder (manifest.json + patches/)', ks) if ks else ui.ask('Path of the kit folder (manifest.json + patches/)', '')
     k = ks[r] if isinstance(r, int) else r
@@ -152,7 +154,7 @@ def checks(a, ui, g, kit, writes=True):
     free = F.free_gb(g)
     if free is not None:
         ui.say('Free space on the game drive: %.1f GB%s' % (free, '' if free >= FREE_GB else '  (LOW: about %d GB are needed)' % FREE_GB))
-    aux = F.kit_aux(kit) or []
+    aux = {k for f in kit_manifest(kit).get('files', ()) for k in f.get('aux', ())}
     ff, ver, xma = F.ffmpeg(a.ffmpeg)
     need = 'audio' in aux
     ui.say('ffmpeg: %s%s' % ('%s (%s), XMA decoder %s' % (ff, ver.split(' Copyright')[0], 'yes' if xma else 'NO') if ff else 'not found',
@@ -181,14 +183,15 @@ def kit_manifest(kit):
         raise Stop(str(e))
 
 
-def exe_way_ok(a, ui, g, man, rec):
+def exe_way_ok(a, ui, g, man, rec, pack11=None):
     """the way to the kit's tru.exe, decided before the build like install_dlc.py does it (only planned here);
-    False when there is none and --no-exe is not set (the install would stop before its build anyway)"""
+    False when there is none and --no-exe is not set (the install would stop before its build anyway); pack11 = the
+    player's pack11.000 (None with --dlc1-only without it: the port's tru.exe takes a few values from it)"""
     x = man.get('exe')
     if not x: return True
     sys.path.insert(0, HERE)
     import install_dlc
-    way = install_dlc.exe_way(g, x, rec, run=False, say=lambda s: None)
+    way = install_dlc.exe_way(g, x, rec, run=False, say=lambda s: None, pack11=pack11)
     if way['kind']:
         ui.say('Way to the kit exe: %s' % way_text(way)); return True
     if a.no_exe:
@@ -202,7 +205,8 @@ def exe_way_ok(a, ui, g, man, rec):
 def way_text(way):
     """one line for a found exe way (install_dlc.exe_way)"""
     info = way['info'] or {}
-    return dict(same='tru.exe is it already', source='the Steamless output (found by md5)', gog='the GOG exe',
+    return dict(same='tru.exe is it already', source='made from the Steamless output %s' % way.get('file'),
+                gog='made from the GOG exe %s (no Steamless needed)' % way.get('file'),
                 migrate='migration of %s in %d step(s)' % (info.get('source'), len(info.get('steps', []))))[way['kind']]
 
 
@@ -303,7 +307,7 @@ def wizard(a, ui):
     ui.say('kit: %s (build %s, %d files)' % (kit, man.get('build'), len(man.get('files', []))))
     ui.step('Checks')
     if not checks(a, ui, g, kit, writes=act != 'check'): raise Stop('Fix the problems above, then start again')
-    if not exe_way_ok(a, ui, g, man, rec): raise Stop('No way to the kit\'s tru.exe (above); nothing was built or changed')
+    if not exe_way_ok(a, ui, g, man, rec, found.get('pack11.000')): raise Stop('No way to the kit\'s tru.exe (above); nothing was built or changed')
     ui.step('Extras')
     rows, on = choose_extras(a, ui)
     xo = []
@@ -316,8 +320,9 @@ def wizard(a, ui):
         if getattr(a, k): base += ['--' + k, getattr(a, k)]
     if a.dlc1_only: base.append('--dlc1-only')
     if a.no_exe: base.append('--no-exe')
-    if act == 'install' and rec and rec.get('build') == man.get('build'):
-        if not same_build_again(ui, g, man.get('build')): return 0
+    import install_dlc
+    if act == 'install' and install_dlc.record_is_kit(g, rec, man):
+        if not same_build_again(ui, g, install_dlc.build_text(rec)): return 0
         base.append('--reinstall')
     if run(base + ['--check'], ui, 'Check (nothing written)'): raise Stop('The check found problems (listed above); nothing was changed')
     if act == 'check': return 0
@@ -402,7 +407,7 @@ def selftest():
         good = open(os.path.join(dlc, 'Content', '534307EC', '00000002', 'A', 'pack11.000'), 'rb').read()
         open(os.path.join(dlc, 'Content', '534307EC', '00000002', 'A', 'pack11.000'), 'wb').write(good[:2050] + b'!' + good[2051:])   # entry data
         if wiz('--game', g, '--dlc', dlc, '--kit', kit, '--jobs', '1') == 0 or os.path.isfile(os.path.join(g, RECORD)) \
-                or not any('different MD5' in ln for ln in lines):
+                or not any('pack11.000' in ln and 'another version' in ln for ln in lines) or any('Processing' in ln for ln in lines):
             fails.append('a changed DLC pack must stop the install before anything is written')
         open(os.path.join(dlc, 'Content', '534307EC', '00000002', 'A', 'pack11.000'), 'wb').write(good)
         fails += _selftest_no_exe_way(wiz, lines, g, dlc, kit)
@@ -450,7 +455,8 @@ def _selftest_no_exe_way(wiz, lines, g, dlc, kit):
     """without the Steamless output there is no way to the kit exe: the wizard stops before any install_dlc.py run,
     nothing is written"""
     unpacked = os.path.join(g, 'tru.exe.unpacked.exe')
-    os.rename(unpacked, unpacked + '.off')
+    away = os.path.join(g, 'away.bin')                 # not tru.exe.*: every such file is found by its md5
+    os.rename(unpacked, away)
     try:
         lines.clear()
         rc = wiz('--game', g, '--dlc', dlc, '--kit', kit, '--jobs', '1')
@@ -458,7 +464,7 @@ def _selftest_no_exe_way(wiz, lines, g, dlc, kit):
                 or any('install_dlc.py' in ln and '--check' in ln for ln in lines):
             return ['no exe way: the wizard must stop before install_dlc.py runs (rc %s): %s' % (rc, lines[-4:])]
     finally:
-        os.rename(unpacked + '.off', unpacked)
+        os.rename(away, unpacked)
     return []
 
 
@@ -476,7 +482,37 @@ def _selftest_same_build(wiz, lines, folders):
     p = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if p.returncode or 'nothing to do' not in p.stdout or json.load(open(os.path.join(g, RECORD)))['time'] != stamp:
         fails.append('install_dlc.py, same build again: rc %s, %s' % (p.returncode, (p.stdout + p.stderr)[-300:]))
-    return fails + _selftest_fallback_input(g, dlc)
+    return fails + _selftest_new_kit(g, kit, cmd) + _selftest_fallback_input(g, dlc)
+
+
+def _selftest_new_kit(g, kit, cmd):
+    """another kit with the same name: it is installed, what it did not change is taken over;
+    then a record as an older installer wrote it, without the id: the same kit again is "nothing to do", another one not"""
+    import hashlib, time, bsdiff4
+    path, fails = os.path.join(kit, 'manifest.json'), []
+    record = lambda: json.load(open(os.path.join(g, RECORD)))
+
+    def change_kit(data):
+        man = json.load(open(path)); f = man['files'][0]
+        open(os.path.join(kit, f['patch']), 'wb').write(bsdiff4.diff(b'dlc1 xbox' * 40, data))
+        f.update(md5=hashlib.md5(data).hexdigest(), size=len(data)); json.dump(man, open(path, 'w'))
+
+    def run_kit(what, data, new):
+        time.sleep(1.1)                                    # time stamps in backup names
+        p = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
+        got = open(os.path.join(g, 'mods', 'pc-w', 'dlc1.drm'), 'rb').read()
+        if p.returncode or got != data or ('nothing to do' in p.stdout) == new or not record().get('build_id') \
+                or new and '1 of 2 files already there' not in p.stdout:
+            fails.append('%s: rc %s, the right file %s, %s' % (what, p.returncode, got == data, (p.stdout + p.stderr)[-400:]))
+
+    def forget_id():
+        rec = record(); del rec['build_id']; json.dump(rec, open(os.path.join(g, RECORD), 'w'))
+
+    first, second = b'dlc1 pc, new kit' * 30, b'dlc1 pc, newest!' * 30        # the same size on purpose
+    change_kit(first); run_kit('a new kit with the same name', first, True)
+    forget_id(); run_kit('a record without an id, the same kit', first, False)
+    forget_id(); change_kit(second); run_kit('a record without an id, a new kit with the same name', second, True)
+    return fails
 
 
 def _selftest_fallback_input(g, dlc):
@@ -485,7 +521,7 @@ def _selftest_fallback_input(g, dlc):
     a = types.SimpleNamespace(dlc1_only=False, extra=[], no_extra=[], exe_source=None, no_extras=False, no_exe=False,
                               xbox_tu=None, dlc=dlc)
     man = {'build': 'B', 'files': [{'rel': 'x.drm', 'fallback': {'needs': ['TitleUpdate.000']}}]}
-    rec = {'build': 'B', 'files': {}, 'extra': {}, 'fallback': ['x.drm']}
+    rec = {'build': 'B', 'build_id': install_dlc.build_id(man), 'files': {}, 'extra': {}, 'fallback': ['x.drm']}
     fails = []
     if not install_dlc.same_install(a, man, rec, set(), g): fails.append('same_install without the TU must be True')
     tu = os.path.join(dlc, 'TitleUpdate.000')

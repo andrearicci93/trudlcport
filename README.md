@@ -25,7 +25,7 @@ On the Steam PC game, no emulator:
 
 - **Tomb Raider: Underworld**, the Steam PC version (exe v1.1).
 - **Your own Xbox 360 DLC files**: `pack10.000` (Beneath the Ashes) and `pack11.000` (Lara's Shadow). For the end credits you also need `credits_DLC1.wmv` and `credits_DLC2.wmv`.
-- [Steamless](https://github.com/atom0s/Steamless/releases), run once on your own `tru.exe`. The patched exe is built from its output.
+- [Steamless](https://github.com/atom0s/Steamless/releases) (Steam version only), run once on your own `tru.exe`. The patched exe is made on your PC from its output. The installer of the B289 release takes only the output with "Realign sections" (`--realign`), MD5 `56d1ce2d…`; the installer in this repository takes that and the output of the default options.
 - [ModLoader](https://github.com/TombRaiderModding/ModLoader/releases) in the game folder.
 - **Python 3.9+**, then `python -m pip install bsdiff4 numpy`.
 - For the end credits only, on Windows: [ffmpeg](https://www.gyan.dev/ffmpeg/builds/) and [RAD Video Tools](https://www.radgametools.com/bnkdown.htm). **Without the credits movie, the game stays on a black screen after the final cutscene of each DLC.**
@@ -35,7 +35,7 @@ On the Steam PC game, no emulator:
 > **Temporary test kit.** The B289 kit attached to the release is a test build for a few testers. It still carries about 38% of the installed bytes literally inside the patches (see Legal). The final release will not: the installer will recreate every file from your own game data.
 
 1. From the [B289 release](https://github.com/andrearicci93/trudlcport/releases/tag/v-B289) download `install_dlc.py`, `tex_convert.py`, `credits_convert.py` and `trudlcport-kit-B289.zip`. Put them in one folder and unzip the kit there into a folder named `kit`.
-2. Run Steamless on `<game folder>\tru.exe`. It writes `tru.exe.unpacked.exe` next to it; leave that file there.
+2. Run Steamless on `<game folder>\tru.exe`, for this release with "Realign sections". It writes `tru.exe.unpacked.exe` next to it; leave that file there.
 3. Close the game and check your files first. This step writes nothing:
    `python install_dlc.py --game "<game folder>" --dlc "<folder with the Xbox files>" --kit kit --check`
 4. If it says **All inputs OK**, run the same command without `--check`. Add the credits options if you want them:
@@ -125,7 +125,7 @@ Tomb Raider: Underworld and its DLC belong to their respective owners. This is a
 - **No game data in the repository.** It contains only code, documentation and tables of checksums.
 - **The release kit is a set of binary patches** that the installer applies to your own files, after checking their MD5s.
   - Xbox textures are converted on your PC by `tex_convert.py`, not shipped.
-  - The exe patch is computed against the Steamless output of your own `tru.exe`, so the kit does not carry the game's code.
+  - The exe patch of the B289 kit is computed against the Steamless output of your own `tru.exe`, so the kit does not carry the game's code. Kits built with the current tools carry no exe patch at all: the installer makes the patched exe from your own exe, your `pack11.000` and the list of the port's changes in this repository ([how](docs/INSTALLER.md#where-truexe-comes-from)).
   - What the installer cannot yet recreate on your PC is still **literal inside the patches**. Measured on the B269/B270 builds with `tools/release/patch_audit.py`, as a share of the installed bytes (decompressed):
     - about 37% overall (B289: 38.1%);
     - about 29% of the DRM bytes: animation, mesh, audio and shader sections;

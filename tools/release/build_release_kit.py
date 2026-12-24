@@ -6,7 +6,9 @@ Steps (each one stops the build when it fails):
                    tools/win_diag/native_test/constsplit.py): the forms the native D3D9 runtime rejects
   2. sources       map_sources_kit.py: the source of every file in the player's own files (Xbox pack entry, PC file); only
                    MD5.txt may have none (it is copied as it is), any other file without a source stops the build
-  3. patches       build_patches_kit.py: one bsdiff4 patch per file (+ tru.exe from the Steamless output), each verified exact;
+  3. patches       build_patches_kit.py: one bsdiff4 patch per file, each verified exact; tru.exe is only named (md5, size, profile):
+                   the installer makes it from the player's exe with the exe catalogue and recipe (a patch only for an exe
+                   that is no profile there);
                    DRM parts the player's PC archives already hold are referenced ('pcsec', pc_copies.py), not carried;
                    literal runs the patch source already holds are turned into copies (bsdiff_refine.py);
                    menu images get the player's Xbox image converted at install time as source ('img');
@@ -31,7 +33,7 @@ Steps (each one stops the build when it fails):
                    reason and a byte ceiling); the build stops when more than --literal-limit (default 0) bytes are outside
                    it (logs/4z_literal.txt, every part with literal bytes in logs/4z_sections.tsv)
   5. install test  scripts/install_dlc.py into a scratch game folder (PC archives hard-linked, Steam tru.exe + Steamless copy),
-                   then --verify, then every installed file and tru.exe compared by md5 with the baseline and --exe;
+                   then --verify, then every installed file and tru.exe compared by md5 with the baseline and --exe-md5;
                    a PC_ORIGINAL file must be absent from mods/ (the game reads the player's own copy); a file with
                    'audio' whose md5 differs must have every byte outside the audio equal to the baseline (its muted md5),
                    and the SNR of its audio against the baseline audio is reported (logs/5_audio.tsv; the installer
@@ -44,13 +46,15 @@ Steps (each one stops the build when it fails):
 Nothing is published. Output: OUT (default <repo>/out/release/<build>), a log per step in OUT/logs.
 
 Usage (from the repository root):
-  python -I tools/release/build_release_kit.py --baseline B288_pack11 --exe PATH --exe-md5 MD5
-        [--exe-source STEAMLESS_EXE] [--steam-exe STEAM_EXE] [--pc DIR] [--dlc DIR] [--out DIR] [--jobs N|auto]
+  python -I tools/release/build_release_kit.py --baseline B288_pack11 --exe-md5 MD5 --exe-source STEAMLESS_EXE
+        [--exe PATH] [--steam-exe STEAM_EXE] [--pc DIR] [--dlc DIR] [--out DIR] [--jobs N|auto]
         [--keep-game] [--no-zip] [--copy-manifest] [--allowlist TSV] [--literal-limit 0]
   --pc          folder with the PC game archives (patch.000, bigfile.000..003); default <repo>/pc
   --dlc         folder with the Xbox DLC files (pack10.000, pack11.000 searched recursively); default convert_dlc.R
   --steam-exe   the Steam tru.exe v1.1 (md5 b36da327...) for the install test; default <pc>/tru.exe
-  --exe-source  the Steamless output of it (md5 56d1ce2d...); default as build_patches_kit.py
+  --exe-md5     the tru.exe the kit installs: a profile of docs/data/exe_patches.json + exe_range_recipe.json
+  --exe         that exe as a file: only needed when its md5 is no profile (the kit then carries an exe patch)
+  --exe-source  the Steamless output of the Steam exe (md5 56d1ce2d...), for the install test and for an exe patch
   --jobs        worker processes of the patch builder, the gate and the installer; auto (default): the gate and the
                 installer use min(CPUs, free RAM / the worker peak measured in the last run, OUT/release_jobs.json); the
                 patch builder starts each file while its estimated peak fits the free RAM (adaptive, up to the CPU count),
@@ -151,11 +155,16 @@ def kit_gate(kit, logs):
     msg += '; %d DRMs with sections in PC byte order (swap), %d with translated pixel shaders (shd), %d textures from Xbox DRMs (xtex)' % (
         sum('swap' in f['aux'] for f in man['files']), sum('shd' in f['aux'] for f in man['files']),
         sum(len(f.get('xtex') or []) for f in man['files']))
-    msg += ', %d DRMs with the mixed 16/32-bit swap (swapmix)' % sum('swapmix' in f['aux'] for f in man['files'])
+    msg += ', %d DRMs with the mixed 16/32-bit swap, fields by type (fieldtyp), %d only meshes and pointers (swaptyp), %d by a guess (swapmix)' % tuple(
+        sum(k in f['aux'] for f in man['files']) for k in ('fieldtyp', 'swaptyp', 'swapmix'))
+    msg += ', %d DRMs laid out whole (layout), %d .mus made by their layout (musconv)' % tuple(
+        sum(k in f['aux'] for f in man['files']) for k in ('layout', 'musconv'))
     sh = [f.get('shdr_stats') or {} for f in man['files'] if 'shdr' in f['aux']]
     msg += ', %d DRMs with shader-library recipes (shdr: %d libraries, %d shaders, %d not rebuilt, %d glue bytes)' % (
         len(sh), sum(s.get('libs', 0) for s in sh), sum(s.get('shaders', 0) for s in sh), sum(s.get('libs_failed', 0) for s in sh),
         sum(s.get('glue', 0) for s in sh))
+    msg += ', %d of them with Xbox vertex shaders translated at install time (xvs: %d shaders)' % (
+        sum('xvs' in f['aux'] for f in man['files']), sum(s.get('xvs', 0) for s in sh))
     msg += ', %d DRMs with PC pixel shaders (pcshd, %d shaders)' % (sum('pcshd' in f['aux'] for f in man['files']),
                                                                    sum(len(f.get('pcshd') or []) for f in man['files']))
     msg += ', %d text tables from the PC and Xbox tables (loc, %d byte-equal), %d files with Xbox lists (xraw)' % (
@@ -253,8 +262,8 @@ def install_test(a, B, kit, logs):
 def main():
     import map_sources_kit as M, build_patches_kit as P, convert_dlc as C
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--baseline', required=True); ap.add_argument('--exe', required=True); ap.add_argument('--exe-md5', required=True)
-    ap.add_argument('--exe-source', default=P.EXE_SRC); ap.add_argument('--steam-exe')
+    ap.add_argument('--baseline', required=True); ap.add_argument('--exe'); ap.add_argument('--exe-md5', required=True)
+    ap.add_argument('--exe-source', required=True, help='the Steamless output of the Steam tru.exe v1.1'); ap.add_argument('--steam-exe')
     ap.add_argument('--pc', default=os.path.join(T, 'pc')); ap.add_argument('--dlc', default=C.R)
     ap.add_argument('--xbox-tu', help='optional: the Xbox TitleUpdate.000 (or its folder), for the kit builder and the install test')
     ap.add_argument('--out'); ap.add_argument('--jobs', default='auto', help='worker processes of every parallel step, or auto (default)')
@@ -269,12 +278,13 @@ def main():
     B = M.resolve_baseline(a.baseline).replace(os.sep, '/'); build = os.path.basename(B).split('-')[0]; BASE.append(B)
     a.out = os.path.abspath(a.out or os.path.join(T, 'out', 'release', build)); a.steam_exe = a.steam_exe or os.path.join(a.pc, 'tru.exe')
     logs = os.path.join(a.out, 'logs'); kit = os.path.join(a.out, 'kit'); os.makedirs(logs, exist_ok=True)
-    for p, want in ((a.exe, a.exe_md5), (a.exe_source, P.EXE_SRC_MD5), (a.steam_exe, None)):
+    for p, want in ([(a.exe, a.exe_md5)] if a.exe else []) + [(a.exe_source, P.EXE_SRC_MD5), (a.steam_exe, None)]:
         if not os.path.isfile(p): sys.exit('missing file: %s' % p)
         if want and md5_file(p) != want: sys.exit('%s: md5 %s != %s' % (p, md5_file(p), want))
     import install_dlc as I
     if md5_file(a.steam_exe) != I.STEAM_EXE_MD5: sys.exit('%s is not the Steam tru.exe v1.1 (%s)' % (a.steam_exe, I.STEAM_EXE_MD5))
     if os.path.exists(kit) and not a.resume: sys.exit('%s exists: remove it, choose another --out or pass --resume' % kit)
+    P.exe_plan(a)                                  # an exe the installer cannot make and no --exe: stops here, not after hours
     print('baseline', os.path.basename(B), '| exe', a.exe_md5, '| out', a.out)
     shader_gate(B, os.path.join(a.out, 'native_extract'), logs)
     src = os.path.join(a.out, 'sources_%s.json' % build)
@@ -282,8 +292,9 @@ def main():
     authored = sorted(r['rel'] for r in json.load(open(src))['rows'] if not r['source'])
     if authored != AUTHORED:     # a file without source would be copied into the kit as it is (game data)
         sys.exit('STOP: files without a source in the player\'s files: %s (expected only %s)' % (authored, AUTHORED))
-    pk = PY + [os.path.join(HERE, 'build_patches_kit.py'), '--baseline', B, '--sources', src, '--out', kit, '--exe', a.exe,
+    pk = PY + [os.path.join(HERE, 'build_patches_kit.py'), '--baseline', B, '--sources', src, '--out', kit,
                '--exe-md5', a.exe_md5, '--exe-source', a.exe_source, '--pc', a.pc, '--dlc', a.dlc, '--jobs', str(a.jobs)]
+    if a.exe: pk += ['--exe', a.exe]
     if a.xbox_tu: pk += ['--xbox-tu', a.xbox_tu]
     run('3_patches', pk, logs)
     kit_gate(kit, logs)

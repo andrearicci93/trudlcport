@@ -43,6 +43,7 @@ Say exactly what was verified **in game**, what only **offline**, and what is a 
 - Do not edit `CHANGELOG.md` or the table in `docs/BUILD_ORDER.md` directly; add `changelog.d/<build>.md` and `docs/data/chain/<build>.json` (the table is written by `tools/build_chain.py list --write-doc`, the fragments are folded by `tools/changelog_assemble.py`).
 - Name the parent step you built on; if it is not merged yet, write "after #n".
 - Exe stages: build on the newest stage, take the next free mask bit, write "after #n".
+- **Build plan** (`docs/data/install_plan/`, what players install from without a kit): it belongs to one finished build. A change to a finished file or another exe stage needs a new one, made by the maintainer: [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md). Say so in the PR; never add a plan of your own build and never edit it by hand.
 
 ## Speed and memory rules
 

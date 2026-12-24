@@ -58,6 +58,7 @@ It then checks your files, asks once more, installs, makes the end credits and c
 
 `install.bat gui` (Linux, Steam Deck: `./install.sh gui`) opens a window instead of the questions. Choose the game folder and the
 folder with the Xbox files. The status says **READY** or what is missing; then click **Install**.
+Under **Tools** every missing program has a tick with its size and source: **Install now** gets the ticked ones at once, **Install** gets them on the way.
 
 **Onto a Steam Machine or a Steam Deck in your network:**
 

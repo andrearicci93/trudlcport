@@ -4,7 +4,7 @@
 Main window, top to bottom: title, language flags (English / German / Italian), Settings button . Game (the folder
 found with a tick or a cross, one state line, "change" = the games found or another folder) . Xbox 360 DLC (folder,
 one line DLC 1 / DLC 2 / title update / costumes) . Install on (this device, the minutes tru_platform estimates, the
-conversion "automatic") . Credits (ticked: every install makes the missing movies, on any device; without the Xbox movies the
+conversion "automatic") . Tools (tru_tools_box.py: there or missing, a tick for each, Install now) . Credits (ticked: every install makes the missing movies, on any device; without the Xbox movies the
 credits of the main game stand in) . Extras (only when the release offers some) . Status (INSTALLED / READY / READY AFTER SETUP / NOT READY
 of tru_setup.check with one reason; the build plan missing = NOT READY; without a way to the port's exe
 the button "Install DLC files only" = --no-exe) . what runs . Install, Show more / Show less, Close . Steps of an
@@ -93,6 +93,7 @@ import tru_setup as S  # noqa: E402
 import tru_modloader as L  # noqa: E402
 import tru_native  # noqa: E402
 import tru_tools  # noqa: E402
+import tru_tools_box  # noqa: E402
 import tru_update as U  # noqa: E402
 
 try:
@@ -144,7 +145,7 @@ FLASH_S = 4.0                                         # the end of a run stays h
 # the buttons that start a run: grey while any run is active; the pressed one says it runs (text key; '' = its own)
 RUN_BUTTONS = {'install': '', 'quickcheck': 'Gui.Dev.QuickCheck', 'fix_no_exe': 'Gui.InstallDlcOnly', 'btn_check': 'Check',
                'btn_verify': 'Verify', 'btn_extras': 'Gui.ApplyExtras', 'btn_restore': 'Restore',
-               'btn_diagnose': 'Diagnose'}
+               'btn_diagnose': 'Diagnose', 'tools_button': 'Gui.Tools.Install'}
 MAX_STEPS = max(len(steps) for steps in R.KINDS.values())     # the step list: so many lines are built, once
 STEP_ROWS = (MAX_STEPS + 1) // 2                      # they stand in two columns
 STEP_SIGNS = {R.OPEN: '○', R.RUNNING: '▶', R.DONE: '✓', R.FAILED: '✗', R.SKIPPED: '-'}
@@ -165,7 +166,8 @@ GUI_DEFAULTS = dict(gui_language='system', gui_theme='system', gui_conversion='a
 # a device ('' = as proposed), ticks. gui_credits auto = on whenever they can be built; gui_speech = the ticked speech
 # languages; gui_extras = the extras whose tick differs from its default, '+id' / '-id'
 WINDOW_DEFAULTS = dict(gui_game='', gui_dlc='', gui_way='', gui_no_exe=False, gui_credits='auto',
-                       gui_speech=','.join(SPEECH), gui_extras='', gui_more=False, gui_library=True, gui_steps=True)
+                       gui_speech=','.join(SPEECH), gui_extras='', gui_more=False, gui_library=True, gui_steps=True,
+                       gui_tools_off='')
 STORED = dict(GUI_DEFAULTS, **WINDOW_DEFAULTS)
 GUI_CHOICES = dict(gui_language=('system',) + S.LANGUAGES, gui_theme=('system', 'dark', 'light'),
                    gui_conversion=('auto', 'numpy'),
@@ -647,6 +649,8 @@ class SetupWindow:
         self.dlc = tk.StringVar(value=self.start_value(args.dlc, 'gui_dlc', 'xbox_dlc_dir'))
         self.tu = tk.StringVar(value=self.prefs['gui_tu'])    # remembered; found near the DLC folder by a check
         self.library = tk.BooleanVar(value=bool(self.prefs['gui_library']))   # fetch the native library with the install
+        off = self.prefs['gui_tools_off'].split(',')
+        self.tool_ticks = {code: self.library if code == 'native' else tk.BooleanVar(value=code not in off) for code in tru_tools_box.CODES}
         self.no_exe = tk.BooleanVar(value=bool(args.no_exe or self.prefs['gui_no_exe']))   # --no-exe in Check and Install
         self.credits = tk.BooleanVar(value=False)
         self.credits_shown = ''                        # the credits state the tick was set for (refresh_credits)
@@ -785,7 +789,7 @@ class SetupWindow:
         body = self.scroll_area(outer)
         self.build_bottom(outer)
         self.start_size()
-        for part in (self.build_game, self.build_dlc, self.build_target, self.build_credits, self.build_extras,
+        for part in (self.build_game, self.build_dlc, self.build_target, self.build_tools, self.build_credits, self.build_extras,
                      self.build_more):
             part(body)
         self.build_cover()
@@ -810,14 +814,15 @@ class SetupWindow:
         self.refresh_credits()                         # before the target: its times count the credits tick
         self.update_place()
         self.refresh_target()
+        self.tools.refresh()
         self.refresh_extras()
         self.refresh_status()
         self.refresh_bottom()
         self.refresh_steps()
         self.box.refresh()
-        names = ['sec_game', 'sec_dlc', 'sec_target', 'sec_credits', 'sec_extras']
+        names = ['sec_game', 'sec_dlc', 'sec_target', 'sec_tools', 'sec_credits', 'sec_extras']
         if self.prefs['gui_target'] == 'ssh':          # where it goes first; this PC's folders are only the source
-            names = ['sec_target', 'sec_game', 'sec_dlc', 'sec_credits', 'sec_extras']
+            names = ['sec_target', 'sec_game', 'sec_dlc', 'sec_tools', 'sec_credits', 'sec_extras']
         names += ['sec_content', 'more_buttons', 'sec_log'] if self.more else []
         if not self.extra_vars:                        # nothing on offer: no empty section
             names.remove('sec_extras')
@@ -1118,7 +1123,6 @@ class SetupWindow:
         self.label(box, '', 'WarnText.TLabel', 'game_gone', pack=False)
         self.label(box, '', 'Muted.TLabel', 'game_state', pack=False)
         self.label(box, '', 'WarnText.TLabel', 'prefix_warning', pack=False)
-        self.label(box, '', 'Muted.TLabel', 'game_loader', pack=False)
 
     def refresh_game(self) -> None:
         """the game line in place: while a check runs its state line says so; for a device the section says that this
@@ -1134,14 +1138,7 @@ class SetupWindow:
         if prefix:                                     # after a library move: new prefix, DirectX setup, saves elsewhere
             self.set_text('prefix_warning', '⚠ ' + S.finding_text(prefix, self.tr))
         self.arrange('game', self.gone_line('game') + [self.widgets['game_state']] + (
-            [self.widgets['prefix_warning']] if prefix else []) + ([] if remote else self.loader_line('game_loader')))
-
-    def loader_line(self, name: str) -> list:
-        """the widget with loader_text, when there is something to say"""
-        text, style = self.loader_text()
-        if text:
-            self.set_text(name, text, style)
-        return [self.widgets[name]] if text else []
+            [self.widgets['prefix_warning']] if prefix else []))
 
     def gone_line(self, name: str) -> list:
         """the line "the folder chosen last time is gone" of the game / DLC section, when it applies"""
@@ -1233,8 +1230,7 @@ class SetupWindow:
         self.label(this, '', 'Muted.TLabel', 'this_detail')
         self.link(this, 'Gui.Con.ToDevice', self.to_device, 'to_device').pack(anchor='w', pady=(4, 0))
         device = ttk.Frame(box)
-        self.widgets.update(target_this=this, target_device=device, library_tick=ttk.Checkbutton(
-            box, variable=self.library, command=self.on_library))
+        self.widgets.update(target_this=this, target_device=device)
         self.build_device(device)
 
     def link(self, parent: 'ttk.Frame', key: str, command: Callable[[], object], name: str) -> 'ttk.Button':
@@ -1289,11 +1285,7 @@ class SetupWindow:
     def refresh_target(self) -> None:
         """the frame of the chosen target in place; 'target' / 'target_detail' name its two first lines"""
         remote = self.prefs['gui_target'] == 'ssh'
-        row, tick = self.library_row(), self.widgets['library_tick']
-        if row:
-            self.set_text('library_tick', self.tr.get('Gui.Library', self.number(row['size'] / 1e6), row['source']))
-        self.arrange('target', [self.widgets['target_device' if remote else 'target_this']] + (
-            [(tick, dict(fill='none', pady=(4, 0)))] if row else []))
+        self.arrange('target', [self.widgets['target_device' if remote else 'target_this']])
         self.widgets['target'] = self.widgets['dev_target' if remote else 'this_target']
         self.widgets['target_detail'] = self.widgets['dev_detail' if remote else 'this_detail']
         if remote:
@@ -1312,7 +1304,6 @@ class SetupWindow:
         self.link(links, 'Gui.Con.Open', self.open_device, 'con_open').pack(side='left')
         self.link(links, 'Gui.Con.ToThis', self.to_this, 'to_this').pack(side='left', padx=(12, 0))
         self.widgets['con_row'] = links
-        self.label(box, '', 'Muted.TLabel', 'dev_loader', pack=False)
         row = ttk.Frame(box)
         button = ttk.Button(row, command=self.on_quickcheck)
         self.tx(button, 'Gui.Dev.QuickCheck').pack(side='left')
@@ -1348,7 +1339,7 @@ class SetupWindow:
         self.set_text('quick_line', self.quick_text())
         state, style = self.device_state_text()
         self.set_text('dev_state', state, style)
-        shown: list = [widgets['dev_target'], widgets['con_row'], widgets['dev_state']] + self.loader_line('dev_loader') + [
+        shown: list = [widgets['dev_target'], widgets['con_row'], widgets['dev_state']] + [
             (widgets['qc_row'], dict(pady=(2, 2)))]
         if self.refresh_table():
             shown.append((widgets['dev_table'], dict(pady=(4, 0), fill='none')))
@@ -1639,9 +1630,22 @@ class SetupWindow:
         if self.prefs['gui_offline'] or self.prefs['gui_conversion'] == 'numpy':
             return None
         if self.prefs['gui_target'] == 'ssh' and (self.way.get() or self.default_way()) == 'device':
-            here = HERE.parent / 'tools' / 'native' / tru_native.FILES[DEVICE_PLATFORM]
-            return None if here.is_file() else tru_native.release_row(DEVICE_PLATFORM)
+            return None if self.device_library() else tru_native.release_row(self.device_platform)
         return (self.report or {}).get('library')
+
+    @property
+    def device_platform(self) -> str:
+        """the native library a device over ssh takes"""
+        return DEVICE_PLATFORM
+
+    def device_library(self) -> bool:
+        """this PC has the native library for a device: it goes along with the installer"""
+        return (HERE.parent / 'tools' / 'native' / tru_native.FILES[DEVICE_PLATFORM]).is_file()
+
+    def device_ffmpeg(self) -> bool:
+        """the QuickCheck saw an ffmpeg on the device that reads the Xbox sound"""
+        there = (((self.quick or {}).get('info') or {}).get('same') or {}).get('ffmpeg') or {}
+        return bool(there.get('xma1'))
 
     def library_flags(self) -> list[str]:
         """--native-library get / skip as ticked; [] while there is no tick"""
@@ -1660,6 +1664,10 @@ class SetupWindow:
         state = (self.report or {}).get('environment', {}).get('native') or {}
         comes = bool((self.report or {}).get('library')) and bool(self.library.get()) and not self.prefs['gui_offline']
         return self.prefs['gui_conversion'] == 'auto' and (state.get('runs') == 'native' or comes)
+
+    def build_tools(self, parent: 'ttk.Frame') -> None:
+        """the tools the install needs: there or missing, with a tick and "Install now" (tru_tools_box.py)"""
+        self.tools = tru_tools_box.ToolBox(self, self.section(parent, 'Gui.Tools.Section', 'sec_tools'), self.tool_ticks)
 
     def build_credits(self, parent: 'ttk.Frame') -> None:
         """the end credits section: tick box and one line (refresh_credits colours them)"""
@@ -1802,8 +1810,13 @@ class SetupWindow:
         key, args = S.verdict(report)
         if key == 'Setup.Verdict.after_setup':
             return 'after_setup', tr.get('Gui.Why.after_setup', *args), False
+        left_out = self.tools.left_out()
+        if key == 'Setup.Verdict.ready' and left_out:
+            text = tr.get('Gui.Tools.Off', ', '.join(self.tools.name(code) for code in left_out))
+            fix = left_out == ['steamless']
+            return 'not_ready', text + ('\n' + tr.get('Gui.Why.no_way_fix') if fix else ''), fix
         if key == 'Setup.Verdict.ready':
-            return 'ready', self.ready_reason(), False
+            return 'ready', tr.get('Gui.Tools.OffLoader') if self.tools.no_loader() else self.ready_reason(), False
         problems = report['problems']
         reason = window_finding(problems[0], tr) if problems else ''
         if len(problems) > 1:
@@ -2131,7 +2144,7 @@ class SetupWindow:
         """Install on: over ssh with a device and the tick "Allow ssh" (its own check decides there), here unless NOT
         READY for a reason installing again does not repair"""
         if self.prefs['gui_target'] == 'ssh':
-            return ssh_target(self.prefs) is not None and bool(self.prefs['gui_ssh_allow'])
+            return ssh_target(self.prefs) is not None and bool(self.prefs['gui_ssh_allow']) and not self.tools.left_out()
         codes = {p['code'] for p in (self.report or {}).get('problems') or []}
         if not codes and self.kit_text():              # only the kit is missing: the click says what to do
             return True
@@ -2155,7 +2168,7 @@ class SetupWindow:
             if self.busy and name == pressed:
                 text = self.tr.get('Gui.Act.Button', text)
             self.set_text(name, text)
-            free = not self.busy and (name != 'install' or self.install_allowed())
+            free = not self.busy and (name != 'install' or self.install_allowed()) and (name != 'tools_button' or bool(self.tools.picked()))
             button.state(['!disabled'] if free else ['disabled'])
 
     def what_text(self, what: str | None) -> str:
@@ -2169,6 +2182,8 @@ class SetupWindow:
         if self.run:
             text = tr.get('Gui.Act.Running', self.what_text(self.run['what']),
                           R.clock(int(time.monotonic() - self.run['start'])))
+            if self.run['what'] == 'tools' and self.tools.progress:
+                text += ' · ' + self.tools.progress
             if self.pending_check:
                 text += ' · ' + tr.get('Gui.Act.Queued')
             return text, 'Busy.TLabel'
@@ -2789,23 +2804,28 @@ class SetupWindow:
         return [] if self.credits.get() else ['--no-credits']
 
     def loader_flags(self) -> list[str]:
-        """--modloader: the install adds ModLoader where it is missing (a download: not when the settings forbid it)"""
-        return [] if self.prefs['gui_offline'] else ['--modloader']
+        """--modloader: the install adds ModLoader where it is missing (a download: not when the settings forbid it, and not
+        without its tick)"""
+        return [] if self.prefs['gui_offline'] or not self.tools.wanted('loader') else ['--modloader']
 
     def tool_rows_missing(self, way: str) -> list[dict]:
-        """the tools the run downloads (tru_tools rows): the ones the check named; way 'device' (it builds itself): ffmpeg,
+        """the tools the run downloads (tru_tools rows): the missing ones with a tick"""
+        return [row for row in self.tool_rows_open(way) if self.tools.wanted(row['name'].lower())]
+
+    def tool_rows_open(self, way: str) -> list[dict]:
+        """the missing tools the installer could download: the ones the check named; way 'device' (it builds itself): ffmpeg,
         unless the QuickCheck saw a fitting one there"""
         if self.prefs['gui_offline']:
             return []
         if way != 'device':
             return list((self.report or {}).get('fetch') or [])
-        there = (((self.quick or {}).get('info') or {}).get('same') or {}).get('ffmpeg') or {}
-        return [] if there.get('xma1') else [tru_tools.tool_row(tru_tools.FFMPEG_LINUX)]
+        return [] if self.device_ffmpeg() else [tru_tools.tool_row(tru_tools.FFMPEG_LINUX)]
 
     def tool_flags(self, way: str) -> list[str]:
         """--fetch-tools: something the question names, or every download is allowed unasked (settings)"""
-        allowed = not self.prefs['gui_offline'] and (not self.prefs['gui_ask_download'] or self.tool_rows_missing(way))
-        return ['--fetch-tools'] if allowed else []
+        missing, ticked = self.tool_rows_open(way), self.tool_rows_missing(way)
+        allowed = not self.prefs['gui_offline'] and (not self.prefs['gui_ask_download'] or ticked)
+        return ['--fetch-tools'] if allowed and len(missing) == len(ticked) else []
 
     def loader_rows(self) -> list[dict]:
         """ModLoader when the run downloads it: [] when it is there, in the cache or not allowed"""
@@ -2836,16 +2856,6 @@ class SetupWindow:
             return (self.device_place() or {}).get('modloader')
         game = (self.report or {}).get('game')
         return S.tru_find.modloader_state(game)[1] if game else None
-
-    def loader_text(self) -> tuple[str, str]:
-        """(a line when the game folder it goes into has no ModLoader: the install adds it, or the player has to; its
-        style) - ('', '') when it is there or not known yet"""
-        code = None if self.prefs['gui_target'] == 'ssh' and self.installed else self.loader_code()
-        if code in (None, 'found'):
-            return '', ''
-        if self.prefs['gui_offline']:
-            return self.tr.get('Gui.Loader.manual', S.tru_find.MODLOADER_URL), 'WarnText.TLabel'
-        return self.tr.get('Gui.Loader.auto'), 'Muted.TLabel'
 
     def speech_flags(self) -> list[str]:
         """--languages with the ticked ones, --no-languages without any (nothing when all five are ticked)"""
@@ -4507,20 +4517,19 @@ def _login_checks(window: SetupWindow, path: Path, c: Checks) -> None:
 def _loader_checks(window: SetupWindow, base: dict, code: str, c: Checks) -> None:
     """ModLoader missing on the device: one line, the install gets --modloader; with "never download" the player has to;
     there: no line"""
-    tr, kept = window.tr, (window.quick, window.prefs)
+    kept = (window.quick, window.prefs)
     seen = []
     for loader, offline in (('rad_bink', False), ('no_asi', True), ('found', False)):
         window.prefs = dict(kept[1], gui_offline=offline)
         window.quick = dict(kept[0], places=dict(places=[dict(path=kept[0]['game_dir'], modloader=loader)]))
         show(window, sample_report(base))
-        line = window.widgets['dev_loader']
-        seen.append((str(line.cget('text')) if visible(line) else '', '--modloader' in window.install_args(),
+        row = next(r for r in window.tools.rows if r['code'] == 'loader')
+        seen.append((row['state'], visible(window.widgets['tool_tick_loader']), '--modloader' in window.install_args(),
                      '--modloader' in window.remote_args()))
     window.quick, window.prefs = kept
     show(window, sample_report(base))
-    c.check(seen == [(tr.get('Gui.Loader.auto'), True, True), (tr.get('Gui.Loader.manual', S.tru_find.MODLOADER_URL), False,
-                                                               False), ('', True, True)], '%s: ModLoader missing on the '
-            'device: a line and the option, by hand when downloads are off, no line when it is there (%s)' % (code, seen))
+    c.check(seen == [('missing', True, True, True), ('manual', False, False, False), ('here', False, True, True)], '%s: ModLoader missing on the '
+            'device: a tick and the option, by hand when downloads are off, no tick when it is there (%s)' % (code, seen))
 
 
 def _update_checks(window: SetupWindow, code: str, c: Checks) -> None:
@@ -4557,6 +4566,7 @@ def _update_checks(window: SetupWindow, code: str, c: Checks) -> None:
             'install (%s)' % (code, asks.strip()))
     _fetch_checks(window, code, c)
     _library_checks(window, code, c)
+    _tools_checks(window, code, c)
 
 
 def _library_checks(window: SetupWindow, code: str, c: Checks) -> None:
@@ -4566,7 +4576,7 @@ def _library_checks(window: SetupWindow, code: str, c: Checks) -> None:
     row = tru_tools.row('trufast', 'v1', 194000, 'github.com/made-up')
     base = sample_report(S.check(discover=False))
     slow = dict(base, environment=dict(base['environment'], native=dict(base['environment']['native'], native=False, runs='numpy')))
-    tick = window.widgets['library_tick']
+    tick = window.widgets['tool_tick_native']
     real = tru_native.release_row
 
     def state(report: dict, **prefs: object) -> tuple[bool, list[str]]:
@@ -4599,6 +4609,125 @@ def _library_checks(window: SetupWindow, code: str, c: Checks) -> None:
         window.report, window.prefs, window.quick, window.hw = kept[0], kept[1], kept[2], hw
         window.way.set(kept[3])
         window.library.set(kept[4])
+        show(window, window.report)
+
+
+def flush_calls(window: SetupWindow) -> None:
+    """the queued actions now (the self test has no main loop); the other lines stay queued"""
+    kept = []
+    while not window.lines.empty():
+        item = window.lines.get()
+        if isinstance(item, tuple) and item[0] == 'call':
+            item[1]()
+        else:
+            kept.append(item)
+    for item in kept:
+        window.lines.put(item)
+
+
+def _tools_checks(window: SetupWindow, code: str, c: Checks) -> None:
+    """the section Tools: everything there = one line; missing = a tick, size and source each and "Install now"; a tick off counts for
+    the install and the status; "never download": where to get them; the click fetches the ticked ones only, one that fails
+    does not stop the others; a device: no button for what goes onto it (downloads and threads replaced)"""
+    tr, widgets, box = window.tr, window.widgets, window.tools
+    kept = (window.report, window.prefs, window.quick, window.way.get(), S.tru_find.modloader_state, tru_tools_box.fetch, window.run_async,
+            window.game_closed, window.write, {name: tick.get() for name, tick in window.tool_ticks.items()})
+    rows = [tru_tools.tool_row(tru_tools.FFMPEG_WINDOWS), tru_tools.tool_row(tru_tools.STEAMLESS_WINDOWS)]
+    library = tru_tools.row('trufast', 'v1', 194000, 'github.com/made-up')
+    base = sample_report(S.check(discover=False))
+    base['environment']['ffmpeg'] = dict(path='ffmpeg', version='ffmpeg version 9.0.2-essentials_build', xma=True)
+    empty = json.loads(json.dumps(base))
+    empty['environment']['ffmpeg'] = dict(path=None, version='', xma=False)
+    empty['environment']['native'].update(native=False, runs='numpy')
+    empty['stages']['exe_way'].update(kind='steamless')
+    empty.update(fetch=rows, library=library)
+    ticks = [widgets['tool_tick_' + name] for name in tru_tools_box.CODES]
+    button = widgets['tools_button']
+    loader = ['found']
+    lines: list[str] = []
+    fetched: list[str] = []
+
+    def one_fails(name: str, _game: str, say: Callable[[str], None]) -> None:
+        """the replaced download"""
+        fetched.append(name)
+        say('Downloading x 1: 1 of 2 MB')
+        if name == 'ffmpeg':
+            raise tru_tools.Problem('made-up reason')
+
+    def at_once(work: Callable, _what: str, _button: str | None = None) -> bool:
+        """the replaced thread"""
+        lines.append(work()())
+        flush_calls(window)
+        return True
+    try:
+        S.tru_find.modloader_state = lambda _game: (loader[0] == 'found', loader[0])
+        window.prefs = gui_values({})
+        for tick in window.tool_ticks.values():
+            tick.set(True)
+        show(window, base)
+        line = str(widgets['tools_line'].cget('text'))
+        c.check(visible(widgets['tools_line']) and 'ffmpeg 9.0.2' in line and tr.get('Gui.Tools.Unneeded', 'Steamless') in line and 'ModLoader' in line
+                and tr.get('Gui.Tools.native') in line and not any(map(visible, ticks + [button])), '%s: tools: all there, one line (%s)' % (code, line))
+        loader[0] = 'rad_bink'
+        show(window, empty)
+        texts = [str(tick.cget('text')) for tick in ticks]
+        c.check(all(map(visible, ticks)) and visible(button) and not button.instate(['disabled']) and not visible(widgets['tools_line']) and
+                rows[0]['source'] in texts[0] and window.number(rows[0]['size'] / 1e6) in texts[0] and '3.1.0.5' in texts[1] and
+                'github.com/made-up' in texts[2] and 'ModLoader 1.2' in texts[3], '%s: tools: all missing, a tick with size and source each %s' % (code, texts))
+        args = window.install_args()
+        c.check('--fetch-tools' in args and '--modloader' in args and args[args.index('--native-library') + 1] == 'get' and
+                window.status_state()[0] == 'ready', '%s: tools: ticked, the install fetches them' % code)
+        for name, words in (('ffmpeg', 'ffmpeg'), ('steamless', 'Steamless')):
+            window.tool_ticks[name].set(False)
+            box.on_tick(name)
+            state = window.status_state()
+            c.check(state[0] == 'not_ready' and words in state[1] and state[2] == (name == 'steamless') and '--fetch-tools' not in window.install_args() and
+                    widgets['install'].instate(['disabled']) and window.prefs['gui_tools_off'] == name, '%s: tools: %s off: NOT READY says so (%s)' % (code, name, state[1]))
+            window.tool_ticks[name].set(True)
+            box.on_tick(name)
+        window.tool_ticks['loader'].set(False)
+        box.on_tick('loader')
+        c.check(window.status_state()[:2] == ('ready', tr.get('Gui.Tools.OffLoader')) and '--modloader' not in window.install_args() and
+                box.picked() == ['ffmpeg', 'steamless', 'native'], '%s: tools: ModLoader off: the install works, the status warns' % code)
+        window.tool_ticks['loader'].set(True)
+        box.on_tick('loader')
+        tru_tools_box.fetch, window.run_async, window.game_closed, window.write = one_fails, at_once, lambda: True, lines.append
+        box.install()
+        note = str(widgets['tool_note_ffmpeg'].cget('text'))
+        c.check(fetched == ['ffmpeg', 'steamless', 'native', 'loader'] and lines[-1] == tr.get('Gui.Tools.FailedEnd', 'ffmpeg') and window.pending_check,
+                '%s: tools: Install now takes every ticked one, a failure stops none (%s)' % (code, lines[-1]))
+        window.refresh()
+        note = str(widgets['tool_note_ffmpeg'].cget('text'))
+        c.check(note == tr.get('Gui.Tools.Failed', 'made-up reason'), '%s: tools: the reason stands under the tool (%s)' % (code, note))
+        for tick in window.tool_ticks.values():
+            tick.set(False)
+        window.refresh()
+        c.check(button.instate(['disabled']), '%s: tools: nothing ticked: the button is grey' % code)
+        for tick in window.tool_ticks.values():
+            tick.set(True)
+        box.errors = {}
+        window.prefs = gui_values(dict(gui_offline=True))
+        show(window, dict(empty, fetch=[]))
+        hint = str(widgets['tool_text_ffmpeg'].cget('text'))
+        c.check(not any(map(visible, ticks + [button])) and 'github.com' in hint + tru_tools_box.FFMPEG_PAGE and
+                S.tru_find.MODLOADER_URL in str(widgets['tool_text_loader'].cget('text')), '%s: tools: never download: where to get them (%s)' % (code, hint))
+        window.prefs = dict(gui_values({}), **SAMPLE_DEVICE)
+        window.quick = dict(sample_quick(), places=dict(places=[dict(path=sample_quick()['game_dir'], modloader='rad_bink')]))
+        window.way.set('pc_copy')
+        show(window, base)
+        c.check(visible(ticks[3]) and not visible(button) and tr.get('Gui.Tools.OnDevice') in str(widgets['tool_note_loader'].cget('text')),
+                '%s: tools: a device: ModLoader comes with the install, no button' % code)
+        window.way.set('device')
+        show(window, base)
+        c.check([r['remote'] for r in box.rows] == [True] * 4 and not visible(button), '%s: tools: the device builds: nothing for this PC' % code)
+        c.check(not window.missing_for(code), '%s: tools: missing keys %s' % (code, window.missing_for(code)))
+    finally:
+        S.tru_find.modloader_state, tru_tools_box.fetch, window.run_async, window.game_closed, window.write = kept[4:9]
+        window.report, window.prefs, window.quick = kept[:3]
+        window.way.set(kept[3])
+        window.pending_check, box.errors = False, {}
+        for name, on in kept[9].items():
+            window.tool_ticks[name].set(on)
         show(window, window.report)
 
 

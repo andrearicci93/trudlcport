@@ -68,7 +68,7 @@ with your Xbox files and start the installer again: it makes only the movies.
 |---|---|---|
 | `mods\` | both DLCs | an existing `mods\`, as `mods_backup_<date>` |
 | `tru.exe` | made from your own exe | the old one, as `tru.exe.before_trudlcport_<date>` |
-| `movies\credits_DLC1.bik`, `credits_DLC2.bik` | end credits | |
+| `Movies\credits_DLC1.bik`, `credits_DLC2.bik` | end credits | |
 | `trudlcport_install.json` | a list of every installed file | |
 
 ## 4. Play
@@ -112,6 +112,7 @@ The undo puts back the old `mods\` and `tru.exe` and renames the credits movies.
 |---|---|
 | The DLC is not in the menu | ModLoader is missing (step 2) |
 | Black screen after a final cutscene | the credits movie is missing: start the installer again (step 3) |
+| Linux: a folder `movies` beside `Movies`, the movies of the main game do not play | start the installer again: it moves the credits movies into `Movies` and removes the second folder when it is empty. If other files are in it, it names them: move them into `Movies` yourself |
 | Crash right at the start, now and then | the sound system of the game failed to start. Start it again |
 | Boxes, ragdolls or the camera behave strangely | keep the game at 60 fps |
 | "A problem has occurred with your display driver" | use DXVK, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |

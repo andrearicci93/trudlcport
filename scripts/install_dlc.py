@@ -2067,7 +2067,7 @@ def reuse_present(g, man, rec, stage, todo, packs, res):
         if not same_build and f.get('mode') != 'cdrm' and f.get('size') is not None and os.path.getsize(src) != f['size']: return None
         h = md5_file(src); known = recorded.get(rel) == h
         st = reusable_status(f, rec) if same_build and known and h != f['md5'] else installed_as(f, src, h, known and rel in audio)
-        if st is None or (st == 'fallback' and all(n in packs for n in f['fallback']['needs'])): return None
+        if st is None or (st == 'fallback' and all(n in packs for n in (f.get('fallback') or {}).get('needs', []))): return None
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         try: os.link(src, dst)                             # never written in place later: a link is enough
         except OSError: shutil.copy2(src, dst)

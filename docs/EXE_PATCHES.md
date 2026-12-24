@@ -461,7 +461,7 @@ stages copy from the exe itself) and is never committed; `harvest` and `build` r
 Without a store, `--partial` shows what the catalogue alone gives: on every profile from `build_exe_sh` to `b318` the
 catalogue-only exe differs from the stage exe inside the long ranges only.
 
-**Recipe instead of a store.** `docs/data/exe_range_recipe.json` describes every version of every long range of the 24
+**Recipe instead of a store.** `docs/data/exe_range_recipe.json` describes every version of every long range of the 25
 chain profiles as pieces: `hex` (bytes the port wrote), `zero`, `copy` (offset, length and md5 of a stretch of the
 input exe, the Steamless output `56d1ce2d`: code and tables the stages moved or extended), `ref` (a stretch of an
 earlier range of the recipe: later versions of a section and the `fin1008` code that overlaps `.tufin`) and `dlc` (the

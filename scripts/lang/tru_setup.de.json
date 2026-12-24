@@ -66,6 +66,7 @@
   "Gui.NeedGame": "Erst den Spielordner wählen.",
   "Gui.NeedKit": "Es fehlt das Kit: das Bau-Rezept des Ports (ein Ordner mit manifest.json und patches), ohne das sich nichts bauen lässt. Es gehört zum Port und liegt normal hier:\n{0}\nDen Ordner dorthin legen, dann Prüfen. Liegt er woanders: {1} → {2} → {3}.",
   "Gui.KitWrong": "Der gewählte Kit-Ordner enthält kein Kit (keine manifest.json):\n{0}\nUnter {2} → {3} → {4} den richtigen Ordner wählen oder das Feld leeren; dann gilt der Ordner neben dem Port: {1}",
+  "Gui.Library": "Schnelle Umwandlung laden ({0} MB von {1}): gleiche Dateien, viel schneller",
   "Gui.NoExe": "Nur die DLC-Dateien (tru.exe bleibt, wie sie ist, --no-exe)",
   "Gui.NoTk": "tkinter ist in diesem Python nicht vorhanden ({0}). Der Terminal-Modus kann dasselbe: {1}",
   "Gui.ProcessesNone": "Keine tru.exe läuft.",

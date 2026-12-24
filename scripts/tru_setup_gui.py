@@ -88,6 +88,7 @@ import tru_remote as T  # noqa: E402
 import tru_run_steps as R  # noqa: E402
 import tru_setup as S  # noqa: E402
 import tru_modloader as L  # noqa: E402
+import tru_native  # noqa: E402
 import tru_tools  # noqa: E402
 import tru_update as U  # noqa: E402
 
@@ -107,6 +108,7 @@ PALETTES = {
                  select='#394457', ok='#81c995', bad='#f28b82', warn='#fdd663', warn_bg='#3a3221'),
 }
 INSTALLER = HERE / 'install_dlc.py'
+DEVICE_PLATFORM = 'linux-x86_64'                       # the native library a device over ssh takes (tru_native.FILES)
 DIAGNOSIS = S.REPO / 'tools' / 'win_diag' / 'Get-TruDiagnosis.ps1'
 SETTINGS_TOOL = S.REPO / 'tools' / 'settings.py'
 SETTINGS_NAME = 'trudlc.settings.json'
@@ -162,7 +164,7 @@ GUI_DEFAULTS = dict(gui_language='system', gui_theme='system', gui_conversion='a
 # a device ('' = as proposed), ticks. gui_credits auto = on whenever they can be built; gui_speech = the ticked speech
 # languages; gui_extras = the extras whose tick differs from its default, '+id' / '-id'
 WINDOW_DEFAULTS = dict(gui_game='', gui_dlc='', gui_way='', gui_no_exe=False, gui_credits='auto',
-                       gui_speech=','.join(SPEECH), gui_extras='', gui_more=False)
+                       gui_speech=','.join(SPEECH), gui_extras='', gui_more=False, gui_library=True)
 STORED = dict(GUI_DEFAULTS, **WINDOW_DEFAULTS)
 GUI_CHOICES = dict(gui_language=('system',) + S.LANGUAGES, gui_theme=('system', 'dark', 'light'),
                    gui_conversion=('auto', 'numpy'),
@@ -643,6 +645,7 @@ class SetupWindow:
         self.game = tk.StringVar(value=self.start_value(args.game, 'gui_game', 'game_dir'))
         self.dlc = tk.StringVar(value=self.start_value(args.dlc, 'gui_dlc', 'xbox_dlc_dir'))
         self.tu = tk.StringVar(value=self.prefs['gui_tu'])    # remembered; found near the DLC folder by a check
+        self.library = tk.BooleanVar(value=bool(self.prefs['gui_library']))   # fetch the native library with the install
         self.no_exe = tk.BooleanVar(value=bool(args.no_exe or self.prefs['gui_no_exe']))   # --no-exe in Check and Install
         self.credits = tk.BooleanVar(value=False)
         self.credits_shown = ''                        # the credits state the tick was set for (refresh_credits)
@@ -1224,7 +1227,8 @@ class SetupWindow:
         self.label(this, '', 'TLabel', 'this_target')
         self.label(this, '', 'Muted.TLabel', 'this_detail')
         device = ttk.Frame(box)
-        self.widgets.update(target_this=this, target_device=device)
+        self.widgets.update(target_this=this, target_device=device, library_tick=ttk.Checkbutton(
+            box, variable=self.library, command=self.on_library))
         self.build_device(device)
 
     def settle_way(self) -> None:
@@ -1237,7 +1241,11 @@ class SetupWindow:
     def refresh_target(self) -> None:
         """the frame of the chosen target in place; 'target' / 'target_detail' name its two first lines"""
         remote = self.prefs['gui_target'] == 'ssh'
-        self.arrange('target', [self.widgets['target_device' if remote else 'target_this']])
+        row, tick = self.library_row(), self.widgets['library_tick']
+        if row:
+            self.set_text('library_tick', self.tr.get('Gui.Library', self.number(row['size'] / 1e6), row['source']))
+        self.arrange('target', [self.widgets['target_device' if remote else 'target_this']] + (
+            [(tick, dict(fill='none', pady=(4, 0)))] if row else []))
         self.widgets['target'] = self.widgets['dev_target' if remote else 'this_target']
         self.widgets['target_detail'] = self.widgets['dev_detail' if remote else 'this_detail']
         if remote:
@@ -1570,12 +1578,39 @@ class SetupWindow:
         self.remember(gui_credits='on' if self.credits.get() else 'off')
         self.refresh()
 
+    def on_library(self) -> None:
+        """the player's click on the tick of the native library: remembered, and the estimate follows"""
+        self.remember(gui_library=bool(self.library.get()))
+        self.estimate = self.estimate_now()
+        self.refresh()
+
+    def library_row(self) -> dict | None:
+        """the native library (tru_tools row) this run could fetch: none works where it builds, a release has one, and the
+        settings allow downloads and the library; None = no tick. A device gets the one of this PC when there is one"""
+        if self.prefs['gui_offline'] or self.prefs['gui_conversion'] == 'numpy':
+            return None
+        if self.prefs['gui_target'] == 'ssh' and (self.way.get() or self.default_way()) == 'device':
+            here = HERE.parent / 'tools' / 'native' / tru_native.FILES[DEVICE_PLATFORM]
+            return None if here.is_file() else tru_native.release_row(DEVICE_PLATFORM)
+        return (self.report or {}).get('library')
+
+    def library_flags(self) -> list[str]:
+        """--native-library get / skip as ticked; [] while there is no tick"""
+        return ['--native-library', 'get' if self.library.get() else 'skip'] if self.library_row() else []
+
     def conversion_choice(self) -> str:
         """'native (C), automatic' / 'numpy, setting' ..."""
         if self.prefs['gui_conversion'] == 'numpy':
             return self.tr.get('Gui.Enc.Set', self.tr.get('Gui.Enc.numpy'))
         state = (self.report or {}).get('environment', {}).get('native') or {}
-        return self.tr.get('Gui.Enc.Auto', self.tr.get('Gui.Enc.' + state.get('runs', 'numpy')))
+        runs = 'native' if self.fast_build() else state.get('runs', 'numpy')
+        return self.tr.get('Gui.Enc.Auto', self.tr.get('Gui.Enc.' + runs))
+
+    def fast_build(self) -> bool:
+        """will an install on this PC run with the native library: it is here, or it comes with the install"""
+        state = (self.report or {}).get('environment', {}).get('native') or {}
+        comes = bool((self.report or {}).get('library')) and bool(self.library.get()) and not self.prefs['gui_offline']
+        return self.prefs['gui_conversion'] == 'auto' and (state.get('runs') == 'native' or comes)
 
     def build_credits(self, parent: 'ttk.Frame') -> None:
         """the end credits section: tick box and one line (refresh_credits colours them)"""
@@ -2244,8 +2279,7 @@ class SetupWindow:
         jobs = self.prefs['gui_jobs']
         if jobs:
             hw.update(physical_cores=jobs, ram_avail_mb=None, ram_total_mb=None)
-        runs = (self.report['environment'].get('native') or {}).get('runs')
-        est = P.build_estimate(hw, 'native' if self.prefs['gui_conversion'] == 'auto' and runs == 'native' else 'numpy')
+        est = P.build_estimate(hw, 'native' if self.fast_build() else 'numpy')
         return dict(seconds=est['seconds'], workers=est['workers'], jobs_set=bool(jobs), source=est['source'])
 
     def forget_run(self) -> None:
@@ -2715,7 +2749,7 @@ class SetupWindow:
         base = ['--game', self.game.get(), '--dlc', self.dlc.get(), '--kit', self.kit()]
         base += self.extra_flags(defaults)
         base += ['--no-exe'] if self.no_exe.get() else []
-        base += self.credit_flags() + self.speech_flags() + self.loader_flags() + self.tool_flags('')
+        base += self.credit_flags() + self.speech_flags() + self.loader_flags() + self.tool_flags('') + self.library_flags()
         base += ['--xbox-tu', self.tu.get()] if self.tu.get() else []
         for key, flag, _kind in TOOL_PATHS:
             if self.prefs[key] and key != 'gui_rad':
@@ -2910,7 +2944,7 @@ class SetupWindow:
         of this PC (the device finds its own), no credits (they need RAD Video Tools on Windows)"""
         defaults = {r['id'] for r in S.extras_report(None, True)['available'] if r['default'] == 'on'}
         base = self.extra_flags(defaults) + (['--no-exe'] if self.no_exe.get() else []) + self.speech_flags()
-        base += self.loader_flags() + self.tool_flags('device')
+        base += self.loader_flags() + self.tool_flags('device') + self.library_flags()
         base += [flag for key, flag in EXPERT_FLAGS if self.prefs[key] and key != 'gui_timing']
         if self.allow_cheats() and '--allow-cheats' not in base:
             base.append('--allow-cheats')
@@ -4442,6 +4476,50 @@ def _update_checks(window: SetupWindow, code: str, c: Checks) -> None:
     c.check('ModLoader 1.2' in asks and window.number(1.3) in asks and silent == '', '%s: the ModLoader download is named before the '
             'install (%s)' % (code, asks.strip()))
     _fetch_checks(window, code, c)
+    _library_checks(window, code, c)
+
+
+def _library_checks(window: SetupWindow, code: str, c: Checks) -> None:
+    """the tick for the native library: only while none is here and a release has one; on = get and the fast estimate, off = skip
+    and the slow one; not with "never download" or numpy chosen; on a device that builds itself the file for the device"""
+    kept, hw = (window.report, window.prefs, window.quick, window.way.get(), window.library.get()), window.hw
+    row = tru_tools.row('trufast', 'v1', 194000, 'github.com/made-up')
+    base = sample_report(S.check(discover=False))
+    slow = dict(base, environment=dict(base['environment'], native=dict(base['environment']['native'], native=False, runs='numpy')))
+    tick = window.widgets['library_tick']
+    real = tru_native.release_row
+
+    def state(report: dict, **prefs: object) -> tuple[bool, list[str]]:
+        """(is the tick shown, what --native-library gets)"""
+        window.prefs = dict(gui_values({}), **prefs)
+        show(window, report)
+        args = window.install_args() if window.prefs['gui_target'] != 'ssh' else window.remote_args()
+        return visible(tick), args[args.index('--native-library') + 1:][:1] if '--native-library' in args else []
+    try:
+        window.library.set(True)
+        window.hw = SAMPLE_HW
+        c.check(state(dict(slow, library=None)) == (False, []) and state(base) == (False, []), '%s: library: no release, or it is here: no tick' % code)
+        c.check(state(dict(slow, library=row)) == (True, ['get']) and window.number(0.194) in str(tick.cget('text')) and
+                row['source'] in str(tick.cget('text')), '%s: library: the tick with size and source (%r)' % (code, tick.cget('text')))
+        window.estimate = window.estimate_now()
+        fast, words = window.estimate['seconds'], window.target_lines()[1]
+        window.library.set(False)
+        window.on_library()
+        c.check(state(dict(slow, library=row)) == (True, ['skip']) and window.estimate_now()['seconds'] > fast and window.target_lines()[1] != words,
+                '%s: library: the tick off: skip, a longer estimate' % code)
+        window.library.set(True)
+        c.check(state(dict(slow, library=row), gui_offline=True) == (False, []) and state(dict(slow, library=row), gui_conversion='numpy') == (False, []),
+                '%s: library: never download, or numpy chosen: no tick' % code)
+        tru_native.release_row = lambda key=None: dict(row, version=key)
+        window.way.set('device')
+        there = (HERE.parent / 'tools' / 'native' / tru_native.FILES[DEVICE_PLATFORM]).is_file()
+        c.check(state(base, **SAMPLE_DEVICE) == ((False, []) if there else (True, ['get'])), '%s: library: the device builds: its own file' % code)
+    finally:
+        tru_native.release_row = real
+        window.report, window.prefs, window.quick, window.hw = kept[0], kept[1], kept[2], hw
+        window.way.set(kept[3])
+        window.library.set(kept[4])
+        show(window, window.report)
 
 
 def _fetch_checks(window: SetupWindow, code: str, c: Checks) -> None:

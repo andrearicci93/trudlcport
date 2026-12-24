@@ -3,9 +3,11 @@ def read_index(path, endian):
     e = '>' if endian == 'be' else '<'
     with open(path, 'rb') as f:
         n, = struct.unpack(e+'I', f.read(4))
-        hashes = struct.unpack(e+f'{n}I', f.read(4*n))
-        recs = [struct.unpack(e+'IIIi', f.read(16)) for _ in range(n)]
-    return [dict(hash=h, size=r[0], offset=r[1], spec=r[2], clen=r[3]) for h, r in zip(hashes, recs)]
+        b = f.read(20*n)
+    if len(b) != 20*n: raise struct.error('%s: index cut at %d of %d bytes' % (path, len(b), 20*n))
+    hashes = struct.unpack_from(e+'%dI' % n, b)
+    return [dict(hash=h, size=s, offset=o, spec=p, clen=c)
+            for h, (s, o, p, c) in zip(hashes, struct.iter_unpack(e+'IIIi', memoryview(b)[4*n:]))]
 if __name__ == '__main__':
     path, endian = sys.argv[1], sys.argv[2]
     idx = read_index(path, endian)

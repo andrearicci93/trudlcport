@@ -120,7 +120,7 @@ Start the game from Steam: main menu → **Downloadable Content** → **Beneath 
 | `tru.exe: this installer does not know the exe of this kit` | the kit is newer than the installer: use the installer that came with the kit |
 | `source ... has a different MD5` | your DLC or game file is a different version or is damaged |
 | `converted source differs from the kit` | your `numpy`/Python converts the textures differently. Please report it with your Python and numpy versions |
-| `pack11.000 ... not found` | point `--dlc` at the folder that contains it, or use `--dlc1-only` (untested) |
+| `pack11.000 ... not found` | point `--dlc` at the folder that contains it. It is needed for DLC 1 alone too: the port's `tru.exe` takes a few values from it |
 | `TitleUpdate.000 (the Xbox 360 title update of the game) not found` | an install without a kit needs it: put the file into the `--dlc` folder, or name it with `--xbox-tu` (row 4c of step 1) |
 | Black screen after a final cutscene | credits movie missing: `--credits` |
 | Game crashes immediately at start, sometimes | known FMOD (audio) start-up failure. Start it again |

@@ -46,7 +46,8 @@ catalogue|patch|null, profile, problem, msg{code, args} or null} or null}, runni
 dlc{folder, layout, required_ok, files{name: {path, size, md5, state}}} or null, extras{available[{id, title, category, default, installed}],
 cheats_hidden}, free_gb{game, out}, problems[{code, args, text, parts}], notes[{code, args, text, parts}], ready (no
 problem: nothing the player must solve blocks an install), launcher_sets_up[module names this Python lacks], build_ready
-(ready and no module missing: a build can run with this Python now), no_exe (checked for an install with --no-exe)}.
+(ready and no module missing: a build can run with this Python now), no_exe (checked for an install with --no-exe),
+library (the native library a release has while none works here: name, version, size, source; else null)}.
 parts is null or the arguments of the translated text (an argument may be a text {key, args, text}: finding_text()).
 New keys may be added; existing keys keep their meaning.
 """
@@ -74,6 +75,7 @@ REPO = HERE.parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import tru_find  # noqa: E402  (scripts/ of this checkout)
+import tru_native  # noqa: E402
 import tru_tools  # noqa: E402
 
 SCHEMA = 'tru_setup/1'
@@ -1391,6 +1393,7 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
     env = environment(ffmpeg_path, rad)
     audio = bool(kit_builds_audio(kit_path))
     fetch = fetch_rows(env, (stages or {}).get('exe_way'), audio, no_exe, more, ffmpeg_path)
+    library = None if env['native']['native'] else tru_native.release_row()
     _env_findings(env, problems, notes, audio, [r['name'] for r in fetch])
     notes += [_finding('fetch_tool', r['name'], r['version'], round(r['size'] / 1e6, 1), r['source']) for r in fetch]
     space = dict(game=free_gb(chosen), out=free_gb(tempfile.gettempdir()))
@@ -1404,7 +1407,7 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
                 environment=env, games=[asdict(g) for g in games], game=chosen, stages=stages, running=running,
                 dlc=dlc_info, extras=extras_report(record, allow_cheats), free_gb=space, proton_launch=launch,
                 problems=[asdict(p) for p in problems], notes=[asdict(n) for n in notes], ready=not problems,
-                launcher_sets_up=setup, build_ready=not problems and not setup, no_exe=no_exe, fetch=fetch)
+                launcher_sets_up=setup, build_ready=not problems and not setup, no_exe=no_exe, fetch=fetch, library=library)
 
 
 def fetch_rows(env: dict, way: dict | None, audio: bool, no_exe: bool, more: Iterable[str], ffmpeg_path: str | None) -> list[dict]:

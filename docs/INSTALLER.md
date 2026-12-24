@@ -25,6 +25,8 @@ get a Python with the pinned modules and start it.
 | `scripts/tru_modloader.py` | `--modloader`: ModLoader v1.2 into a game folder that has none (given file, cache or download, SHA-256 checked; the game's own `binkw32.dll` is renamed, not lost) |
 | `scripts/tru_tools.py` | `--fetch-tools`: a missing ffmpeg / Steamless as a fixed release, SHA-256 checked, into `build/tools`; unlocks a copy of the Steam `tru.exe` (section "Missing tools") |
 | `scripts/tru_update.py` | is there a newer installer or extra? Reads the feed named in `docs/data/installer_version.json` (empty = sample data) and compares it with `docs/data/extras_manifest.json` (written by `tools/extras_manifest.py`); installs nothing |
+| `scripts/tru_native.py` | the ready-made native library of a release: status, download, pins (section Native library) |
+| `docs/data/native_library.json` | its pins: release, file per platform, size, SHA-256 |
 | `scripts/requirements-installer.txt` | the modules, pinned by version and SHA-256 (`tools/installer_pins.py` writes it) |
 | `docs/data/exe_hash_list_known.tsv` | exes the chain list does not have (Steamless without `--realign`, kit exes, test exes), with source |
 
@@ -224,6 +226,31 @@ instead of setting up (for tests: no download). The read-only setup check (`inst
 also `games` / `processes` on Windows) sets up nothing: without a ready venv it runs `scripts/tru_setup.py` with any
 Python 3.8+ as it is and reports the missing modules.
 
+## Native library
+
+`tools/native/trufast.c` makes the install many times faster. Without it the Python code gives the same content. The
+built library is not in the repository, and a player may not be able to build it (SteamOS has no compiler), so a release
+can carry it. `docs/data/native_library.json` names the release, the file per platform (`win-amd64`, `linux-x86_64`), its
+size and its SHA-256. While `tag` is `null` there is no such release: nothing is offered.
+
+- When no library is here, it stands in the one table of missing tools the guided mode asks about (section "Missing tools").
+  `--fetch-tools` takes it too. `--native-library get` takes only this one without a question, `skip` leaves it out of the
+  table. With `--yes` alone and with `--offline` nothing is downloaded.
+- A file with another size or SHA-256 is not written. The new library must pass `tools/trufast.py --selftest`, else it is
+  renamed to `trufast.dll.not_used_<time>` (`.so` on Linux) and the install goes on without it.
+- A library that is here and loads (built on this PC) is never replaced.
+- By hand, with the Python of the installer: `python -I scripts/tru_native.py` (status), `get`, `get --from FILE`.
+
+For a release: start the workflow `Native library` (`.github/workflows/native-library.yml`, by hand on the Actions page). It builds both
+files, runs the self test and shows the commit and the SHA-256. It also runs in a pull request that changes the library. Or build them on a PC (`tools/native/build.cmd`;
+`python tools/native/build_docker.py`). Then
+
+    python -I scripts/tru_native.py pin --tag TAG win-amd64=FILE linux-x86_64=FILE
+
+writes the pins and prints the names to upload the files under. The pins also hold a SHA-256 of the C source: the self test
+fails when the source was changed after the files were built. Commit the pins before the tag is set, and upload exactly
+these files: another compiler gives other bytes.
+
 ## Log files
 
 `install_dlc.py` (also the wizard), `tru_setup.py` and the window write one log per run:
@@ -268,6 +295,7 @@ window. `--offline` / "never download" wins over it.
 | ffmpeg | n9.1-7 linux64-gpl, 64.5 MB, tag `autobuild-2026-11-30-12-45` | github.com/BtbN/FFmpeg-Builds | Linux / SteamOS x86_64 |
 | Steamless | 3.1.0.5, 0.6 MB | github.com/atom0s/Steamless | Windows |
 | ModLoader | v1.2, 1.3 MB (`scripts/tru_modloader.py`, `--modloader`) | github.com/TombRaiderModding/ModLoader | everywhere |
+| `trufast`, the native library | the release `docs/data/native_library.json` names, 0.2 MB (section "Native library"); none yet | this repository | Windows, Linux x86_64 |
 | RAD Video Tools | never downloaded (their licence): the window has a button to the page of the vendor | radgametools.com | Windows |
 
 The SHA-256 values are the ones GitHub shows for the files; for Steamless and ModLoader, where it shows none, the ones of
@@ -694,6 +722,8 @@ device may go on. The window and `logged_main` write one log file per run with b
                                                    hash lists + kit relation, record, extras, fake /proc, a dummy process
                                                    closed and forced, build-copy staging, language files, Steam put
                                                    tru.exe / binkw32.dll back (steam_restored)
+    python -I scripts/tru_native.py --selftest     native library: a server on this PC; no release, no / yes, --yes, --offline, wrong
+                                                   bytes, a library that does not load, one that works, the pins of this repository
     python -I scripts/tru_setup_gui.py --selftest  the window built hidden in every language and theme: status, credits, the
                                                    steps and times of the three kinds of runs, the message window, the
                                                    kit missing, the choices at the next start, an install through the

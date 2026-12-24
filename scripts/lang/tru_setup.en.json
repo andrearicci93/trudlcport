@@ -65,6 +65,7 @@
   "Gui.NeedGame": "Choose the game folder first.",
   "Gui.NeedKit": "The kit is missing: the build recipe of the port (a folder with manifest.json and patches); nothing can be built without it. It belongs to the port and is normally here:\n{0}\nPut the folder there, then Check. If it is somewhere else: {1} → {2} → {3}.",
   "Gui.KitWrong": "The kit folder chosen holds no kit (no manifest.json):\n{0}\nChoose the right folder in {2} → {3} → {4}, or empty the field; then the folder next to the port counts: {1}",
+  "Gui.Library": "Fetch the fast conversion ({0} MB from {1}): same files, many times faster",
   "Gui.NoExe": "Only the DLC files (tru.exe stays as it is, --no-exe)",
   "Gui.NoTk": "tkinter is not available in this Python ({0}). The terminal mode works the same: {1}",
   "Gui.ProcessesNone": "No tru.exe running.",

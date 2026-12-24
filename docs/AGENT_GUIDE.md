@@ -44,6 +44,7 @@ Pick from `docs/INVESTIGATION.md`. Start with item 1 (ask the user for the exact
 |---|---|
 | Read a DRM / dump sections | `tools/drm.py`, `tools/dump_info.py`, `tools/compare_drm.py` |
 | Static gate for a tree | `tools/dlc1_gate.py <mods> --scope overlay --baseline … --compare`, `work/ws/giro6/idref_selfcont.py`, `work/ws/shader4/gate_stesso_id.py`, `work/crash/B84_r6025/tex_lifetime_check.py` |
+| All data gates on a tree | `tools/gates.py scan <mods> --jobs 2` (keeps results; see DEVELOPMENT.md, "Data gates in one run") |
 | Which texture/lib/material is where | `work/ws/giro6/mat_rows.py`, `mat_libs.py`, `tex_selfcont.py`, `uid_refs_all.py` |
 | Shader harness | `work/ws/shader4/f9_common.py` (Env, run), `work/ws/giro5/hall_lit.py`, `web_eval2.py`, `work/ws/giro6/web_calib.py` |
 | Engine function map / patches | `tools/*_guard.py` (each documents the exact bytes), `docs/FINDINGS.md` |

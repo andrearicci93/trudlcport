@@ -37,6 +37,31 @@ Paths that differ per machine (PC game, Xbox files, release kit, output folder) 
 
 **Honest caveat:** the full chain from the raw Xbox files to the 279-file `mods/` tree was developed incrementally over ~90 derived builds and is **not yet a single one-command script**. The converters, the layers and the verification manifest are here; the glue is described in [PIPELINE.md](PIPELINE.md) and [LINEAGE.md](LINEAGE.md). A coding agent can follow [AGENT_GUIDE.md](AGENT_GUIDE.md) to rebuild it step by step and verify each step against the manifest.
 
+## Data gates in one run and native helpers
+
+`tools/gates.py` runs the read-only `scan` / `check` of the data gates on a `mods/` tree (`list` names them) and keeps every result
+until something it was made from changes:
+
+- `python -I tools/gates.py scan TREE --jobs 2`: one line per gate; exit 0 = all green, 1 = findings, 3 = a gate stopped with an error.
+- `python -I tools/gates.py verify TREE`: runs each gate the ordinary way too and compares exit code and output. Do this after changing
+  `gates.py` or adding a gate, on a green tree and on one with findings. The folder of the tree has to be named `mods`, as
+  everywhere: some tools find the Xbox original of a file in a sub folder through that name.
+- `python -I tools/gates.py selftest`.
+
+A worker opens one DRM at a time for all gates, the proofs on the base game are kept, and a result is found again by the content of the
+DRM, the source of the tool and the data files it reads. The cache is outside the repository (`TRU_GATE_CACHE`, default
+`%LOCALAPPDATA%/tru-gates`), holds data derived from the game (about 2 GB, at most 5 GB of base results),
+and can be deleted at any time; a run stops when the disk has less than 3 GB free. `--fresh` ignores it.
+
+Six checks compare files with each other and are **not** part of the run; start them as before: `compared_words_fix.py`,
+`material_lane_fix.py`, `texture_number_fix.py`, `shader_role_check.py`, `shared_number_check.py`, `stand_in_shader_fix.py`.
+A new gate that judges file by file gets an entry in `GATES`.
+
+`tools/native/build_dev.cmd` builds the optional `trudev.dll` (not in the repository): `build_patches_kit.py` then computes the bsdiff
+patches natively, with the bytes of the `bsdiff4` package; without the library it uses that package. Check a build with
+`python -I tools/trudev.py selftest`. `tools/native/vcenv.cmd` keeps the compiler environment, so a plugin build does not start
+`vcvarsall.bat` every time.
+
 ## Using a coding agent
 
 To **install** the DLC, open this repo in your agent and say:
@@ -54,6 +79,8 @@ All documentation is in English. Source-code comments, docstrings and some log s
 ## Credits and third-party software
 
 Not included, needed by the setup: [ModLoader](https://github.com/TombRaiderModding/ModLoader) (GPL-3.0), [TRLAU-Menu-Hook](https://github.com/TheIndra55/TRLAU-menu-hook), [dgVoodoo2](http://dege.fw.hu/), [Steamless](https://github.com/atom0s/Steamless), and (for analysis) Ghidra. The Xbox 360 executable analysis used XenonRecomp's `xex_dump`/`XenonAnalyse`. Thanks to the Tomb Raider modding community for the cdcEngine tooling.
+
+Included: [libsais](https://github.com/IlyaGrebnov/libsais) by Ilya Grebnov (Apache-2.0, `tools/native/libsais/`), used by the developer library `trudev` only; it is not part of a release kit. [libdeflate](https://github.com/ebiggers/libdeflate) by Eric Biggers (MIT, `tools/native/libdeflate/`, license text in its `COPYING`), built into the installer's native library `trufast`.
 
 ## Building a release kit (format 3)
 

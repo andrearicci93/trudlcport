@@ -341,7 +341,8 @@ def changed_ranges(old, new, gap):
     old_secs = {sva: (rptr, rsize) for _, sva, _, rptr, rsize in pe_old.sections}
     for name, sva, _, rptr, rsize in pe_new.sections:
         if sva not in old_secs:
-            ranges.append(('section', sva, rsize, name))
+            if rsize:     # a section without bytes in the file only shows in the header, which is compared above
+                ranges.append(('section', sva, rsize, name))
             continue
         optr, osize = old_secs[sva]
         ranges.extend(diff_span(pe_old, pe_new, sva, optr, rptr, min(rsize, osize)))

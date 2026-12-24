@@ -6,7 +6,7 @@
                    (Windows registry; Linux Heroic, ~/Games). On Linux the game runs under Proton: the prefix
                    (steamapps/compatdata/<appid>/pfx) is reported with the game.
   exe_state()      which tru.exe a folder holds (Steam original, GOG, Steamless output, a port build, unknown)
-  dlc_files()      the Xbox 360 files under a folder (pack10.000, pack11.000, pack1.000, pack2.000, credits_DLC*.wmv)
+  dlc_files()      the Xbox 360 files under a folder (pack10.000, pack11.000, TitleUpdate.000, pack1.000, pack2.000, credits_DLC*.wmv)
   ffmpeg()         ffmpeg and whether it has the XMA decoders (Xbox audio); hint() says how to get it on this OS
   python_state()   Python and the pinned modules (scripts/requirements-installer.txt)
 Read only: nothing here writes.
@@ -22,8 +22,9 @@ EXE_NAMES = {'b36da327a320eab8b5c8464b27685840': 'Steam original (needs Steamles
              '76b4da2fd9178299065bb83412f324ef': 'GOG original (used as it is)',
              '56d1ce2dffa62f16354063da2df44d5a': 'Steamless output of the Steam exe',
              '2d3d469f': 'Steamless output WITHOUT "Realign sections": run Steamless again with default options'}
-DLC_FILES = ('pack10.000', 'pack11.000', 'pack1.000', 'pack2.000', 'credits_DLC1.wmv', 'credits_DLC2.wmv')
+DLC_FILES = ('pack10.000', 'pack11.000', 'TitleUpdate.000', 'pack1.000', 'pack2.000', 'credits_DLC1.wmv', 'credits_DLC2.wmv')
 DLC_ROLE = {'pack10.000': 'Beneath the Ashes (DLC 1, required)', 'pack11.000': 'Lara\'s Shadow (DLC 2, required)',
+            'TitleUpdate.000': 'the title update of the Xbox game (required)',
             'pack1.000': 'Wetsuit Costume Pack (costume extra)', 'pack2.000': 'Classic Costumes (costume extra)',
             'credits_DLC1.wmv': 'end credits DLC 1', 'credits_DLC2.wmv': 'end credits DLC 2'}
 

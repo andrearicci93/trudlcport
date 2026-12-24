@@ -38,6 +38,7 @@ class Ui:
     def __init__(self, yes=False, out=print, inp=input):
         self.yes, self.out, self.inp = yes, out, inp
         self.n = 0
+        self.closed = False         # no more input (EOF): a question that is asked again until it is answered must stop
 
     def step(self, title):
         self.n += 1; self.out('\n== %d. %s' % (self.n, title))
@@ -50,7 +51,8 @@ class Ui:
         if self.yes:
             self.out('   %s [%s] -> %s (--yes)' % (question, default, default)); return default
         try: a = self.inp('   %s [%s]: ' % (question, default)).strip()
-        except EOFError: a = ''
+        except EOFError: a = ''; self.closed = True
+        if len(a) > 1 and a[0] == a[-1] and a[0] in '"\'': a = a[1:-1].strip()      # "Copy as path" of the Explorer, a folder dragged into the window
         return a or default
 
     def yesno(self, question, default=True):
@@ -100,6 +102,25 @@ def choose_kit(a, ui):
     k = ks[r] if isinstance(r, int) else r
     if not k or not os.path.isfile(os.path.join(k, 'manifest.json')): raise Stop('No kit (folder with manifest.json) chosen: pass --kit')
     return k
+
+
+def choose_dlc(a, ui):
+    """(folder, {name: path}) with the Xbox files the install needs; asks again until they are there"""
+    import install_dlc
+    need = ['pack10.000'] + ([] if a.dlc1_only else ['pack11.000'])
+    if not a.kit and install_dlc.is_plan(install_dlc.PLAN): need.append('TitleUpdate.000')     # a kit can do without it
+    while True:
+        d = a.dlc or ui.ask('Folder with the Xbox 360 files (paste its path; folders below it are searched too), q = quit', '')
+        if not a.dlc and d.lower() == 'q': raise Stop('Nothing was changed')
+        found = F.dlc_files(d)
+        if d and os.path.isdir(d):
+            for n in F.DLC_FILES: ui.out('   %-17s %s' % (n, ('%s (%.0f MB)' % (found[n], os.path.getsize(found[n]) / 1e6)) if n in found else '- ' + F.DLC_ROLE[n]))
+        miss = [n for n in need if n not in found]
+        if not miss: return d, found
+        why = ('Not found in %s: %s' % (d, ', '.join(miss)) if d and os.path.isdir(d) else 'This folder does not exist: %s' % d if d
+               else 'The folder with %s is needed' % ', '.join(need))
+        if a.dlc or ui.yes or ui.closed: raise Stop(why)
+        ui.say(why + '. Try again.')
 
 
 def running_game(ui, g):
@@ -312,11 +333,7 @@ def wizard(a, ui):
         stop_if_running(ui, g)
         return run(['--game', g, '--extras-only'] + args + common(a) + (['--dlc', a.dlc] if a.dlc else []), ui, 'Extras')
     ui.step('Xbox 360 DLC files and kit')
-    dlc = a.dlc or ui.ask('Folder with the Xbox 360 DLC files (searched below it for pack10.000 / pack11.000)', '')
-    found = F.dlc_files(dlc)
-    for n in F.DLC_FILES: ui.out('   %-17s %s' % (n, ('%s (%.0f MB)' % (found[n], os.path.getsize(found[n]) / 1e6)) if n in found else '- ' + F.DLC_ROLE[n]))
-    if 'pack10.000' not in found or ('pack11.000' not in found and not a.dlc1_only):
-        raise Stop('pack10.000 and pack11.000 are needed under %r (your Xbox 360 DLC files)' % dlc)
+    dlc, found = choose_dlc(a, ui)
     kit = choose_kit(a, ui)
     man = kit_manifest(kit)
     ui.say('kit: %s (build %s, %d files)' % (kit, man.get('build'), len(man.get('files', []))))
@@ -433,6 +450,7 @@ def selftest():
             fails.append('a changed DLC pack must stop the install before anything is written')
         open(os.path.join(dlc, 'Content', '534307EC', '00000002', 'A', 'pack11.000'), 'wb').write(good)
         fails += _selftest_no_exe_way(wiz, lines, g, dlc, kit)
+        fails += _selftest_choose_dlc(tmp, dlc, kit)
         lines.clear()
         rc = wiz('--game', g, '--dlc', dlc, '--kit', kit, '--jobs', '1')
         rec = json.load(open(os.path.join(g, RECORD))) if os.path.isfile(os.path.join(g, RECORD)) else {}
@@ -552,6 +570,29 @@ def _selftest_fallback_input(g, dlc):
         if install_dlc.same_install(a, man, rec, set(), g): fails.append('same_install: the TU is there now, must be False')
     finally:
         os.remove(tu)
+    return fails
+
+
+def _selftest_choose_dlc(tmp, dlc, kit):
+    """the question for the Xbox files: asked again after Enter, a wrong path and an empty folder; quotes around a path are fine"""
+    fails = []; empty = os.path.join(tmp, 'empty'); os.makedirs(empty, exist_ok=True)
+
+    def asked(answers, *args):
+        lines, it = [], iter(answers)
+        def inp(_):
+            try: return next(it)
+            except StopIteration: raise EOFError
+        try: r = choose_dlc(parser().parse_args(list(args)), Ui(out=lines.append, inp=inp))[0]
+        except Stop as e: r = 'STOPPED: %s' % e
+        return r, ' '.join(' '.join(lines).split()), len(list(it))
+    r, text, left = asked(['', os.path.join(tmp, 'nowhere'), empty, '"%s"' % dlc, 'x'], '--kit', kit)
+    if r != dlc or left != 1 or text.count('Try again') != 3 or 'does not exist' not in text: fails.append('the DLC folder question: %s, %s' % (r, text))
+    if not asked(['', 'q'], '--kit', kit)[0].startswith('STOPPED: Nothing'): fails.append('q must leave the DLC folder question')
+    if not asked([''], '--kit', kit)[0].startswith('STOPPED'): fails.append('no more input must stop the DLC folder question')
+    if not asked([], '--kit', kit, '--dlc', empty)[0].startswith('STOPPED: Not found'): fails.append('--dlc with a wrong folder must stop, not ask')
+    r = asked(['q'], '--dlc', dlc)[0]                                    # without a kit: the build plan of the repository
+    import install_dlc
+    if install_dlc.is_plan(install_dlc.PLAN) and not ('STOPPED' in r and 'TitleUpdate.000' in r): fails.append('the build plan needs TitleUpdate.000: %s' % r)
     return fails
 
 

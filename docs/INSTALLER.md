@@ -282,6 +282,9 @@ them); the game folder is not touched.
 
 `python -I scripts/tru_tools.py` shows what is there and what would be downloaded, with `--fetch` it does that now.
 
+**Taking ModLoader out again** is done by hand, `--restore` leaves it: move `ModLoader.asi` and `binkw32.dll` out of the game
+folder and give `binkw32.dll.before_trudlcport_<time>` its old name `binkw32.dll`.
+
 **Steam's `tru.exe`** (Windows): when only it is there, the installer runs Steamless itself (`--quiet --realign`) on a copy
 in `build/tools/unlocked`. Only a result with the md5 `56d1ce2d...` is used and kept there for the next time; the game
 folder is only read. The Steamless of the PC is tried first, the fixed release when that one does not give this md5. On

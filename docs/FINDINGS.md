@@ -500,6 +500,15 @@ The crash seen twice in game (fork builds, DLC 1 water area). The 45 bytes of th
 * The Xbox release and the title update keep a chain instead of a list, nothing moves there. The PC resources have no field for
   that chain, so the stage is a protection of our own: the loop counts and looks up the list again every round.
 
+## Enemy pounce too fast above 30 fps (stage 56 `approach`, Dec 2026)
+Detail: `docs/ENGINE.md` 13.13.1, `docs/EXE_PATCHES.md` `ours.approach`, `work/ws/stage_approach/README.md`. Found by
+Sevastopol2269 (PR #163).
+* PC 1.1 limits the approach of a melee attack per picture, the title update per 1/30 s. At 60 fps the DLC 2 yeti therefore
+  pounces twice as fast as on the Xbox.
+* Measured in game at 60 fps (2026-12-24, Steam Machine, position read from memory): about 5660 units per second, calculated
+  5689. With the two bytes of the stage in memory about 2900, calculated 2845; the yeti still attacks. One long pounce on
+  each side. Other enemies and the stage 56 exe itself are not played.
+
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and

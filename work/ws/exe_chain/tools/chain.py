@@ -61,4 +61,5 @@ CHAIN = [
  ('animcap',  '6d3a3a2a4997ba9f9a5d59c005d6ca5e', 'ws/stage_animcap/54_animcap.exe', 'work/ws/stage_animcap/patch_animcap.py', []),
  ('releasewalk', 'd65cfb6295763611d09e2ce53b6b0797', 'ws/stage_releasewalk/55_releasewalk.exe', 'work/ws/stage_releasewalk/patch_releasewalk.py', []),
  ('approach', 'b1b592f5603fd872095443edb3bd6e66', 'ws/stage_approach/56_approach.exe', 'work/ws/stage_approach/patch_approach.py', []),
+ ('grenade',  'c1f8684555ab4ed9efdf9a43d92fb500', 'ws/stage_grenade/57_grenade.exe', 'work/ws/stage_grenade/patch_grenade.py', []),
 ]

@@ -2628,7 +2628,7 @@ def main():
         len(order), ' (%d of them language files: %s)' % (nlang, ','.join(sorted(langs))) if nlang else '', jobs,
         '' if jobs == 1 else 'es', why, ', %d threads each' % threads if threads > 1 else '',
         '; %d of %d already done' % (total - len(order), total) if len(order) < total else '',
-        '' if native() else ' (no native library, tools/native: many times slower)'), flush=True)
+        '' if native() else ' (no native library: many times slower, see scripts/tru_native.py)'), flush=True)
     cache = None if a.check else stage + '.cache'
     if cache:
         if os.path.isdir(cache): shutil.rmtree(cache)      # of a stopped run

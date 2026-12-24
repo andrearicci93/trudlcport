@@ -17,6 +17,8 @@ get a Python with the pinned modules and start it.
 | `scripts/tru_setup.py` | setup check, read only: game (incl. SD cards), exe stage, install record, running game, DLC, extras; text or JSON |
 | `scripts/lang/tru_setup.<code>.json` | its texts, one file per language (English is the reference) |
 | `scripts/tru_extras.py` | extras backend (`extras/README.md`, section Installer) |
+| `scripts/tru_native.py` | the ready-made native library of a release: status, download, pins (section Native library) |
+| `docs/data/native_library.json` | its pins: release, file per platform, size, SHA-256 |
 | `scripts/requirements-installer.txt` | the modules, pinned by version and SHA-256 (`tools/installer_pins.py` writes it) |
 | `docs/data/exe_hash_list_known.tsv` | exes the chain list does not have (Steamless without `--realign`, kit exes, test exes), with source |
 
@@ -207,6 +209,28 @@ instead of setting up (for tests: no download). The read-only setup check (`inst
 also `games` / `processes` on Windows) sets up nothing: without a ready venv it runs `scripts/tru_setup.py` with any
 Python 3.8+ as it is and reports the missing modules.
 
+## Native library
+
+`tools/native/trufast.c` makes the install many times faster. Without it the Python code gives the same content. The
+built library is not in the repository, and a player may not be able to build it (SteamOS has no compiler), so a release
+can carry it. `docs/data/native_library.json` names the release, the file per platform (`win-amd64`, `linux-x86_64`), its
+size and its SHA-256. While `tag` is `null` there is no such release: nothing is offered.
+
+- The guided mode asks once before an install when no library is here. `--native-library get` takes it without a question,
+  `skip` goes on without. With `--yes` alone and with `--offline` nothing is downloaded.
+- A file with another size or SHA-256 is not written. The new library must pass `tools/trufast.py --selftest`, else it is
+  renamed to `trufast.dll.not_used_<time>` (`.so` on Linux) and the install goes on without it.
+- A library that is here and loads (built on this PC) is never replaced.
+- By hand, with the Python of the installer: `python -I scripts/tru_native.py` (status), `get`, `get --from FILE`.
+
+For a release: build both files (`tools/native/build.cmd`; `python tools/native/build_docker.py`), then
+
+    python -I scripts/tru_native.py pin --tag TAG win-amd64=tools/native/trufast.dll linux-x86_64=tools/native/trufast.so
+
+writes the pins and prints the names to upload the files under. The pins also hold a SHA-256 of the C source: the self test
+fails when the source was changed after the files were built. Commit the pins before the tag is set, and upload exactly
+these files: another compiler gives other bytes.
+
 ## Log files
 
 `install_dlc.py` (also the wizard) and `tru_setup.py` write one log per run:
@@ -254,7 +278,7 @@ as before. Self-test without game data: `python -I tools/release/test_shdr_pools
    XMA decoders (required when the kit converts audio), RAD Video Tools for `--credits`, the way to the kit's
    `tru.exe` (`install_dlc.exe_way()`, only planned: no way stops here before any `install_dlc.py` run, unless the
    wizard was started with `--no-exe`). Each problem comes with how to fix it on this OS (`tru_find.hint()`); nothing
-   is downloaded or installed for the player.
+   is downloaded or installed for the player, except the native library after a yes (next section).
 6. Extras: title, description, category, authors, release state; the default ones ticked (60 fps limiter), cheats
    hidden unless `--allow-cheats`.
 7. `install_dlc.py --check`, a last question, the install, `install_dlc.py --verify`; how to undo. When the kit's
@@ -334,4 +358,6 @@ Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `-
                                                    hash lists + kit relation, record, extras, fake /proc, a dummy process
                                                    closed and forced, build-copy staging, language files, Steam put
                                                    tru.exe / binkw32.dll back (steam_restored)
+    python -I scripts/tru_native.py --selftest     native library: a server on this PC; no release, no / yes, --yes, --offline, wrong
+                                                   bytes, a library that does not load, one that works, the pins of this repository
     python -I scripts/run_log.py --selftest        log folder choice, file name, output / exit message in the log

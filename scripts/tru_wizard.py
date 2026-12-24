@@ -2,7 +2,8 @@
 """Guided install (install_dlc.py --wizard): the same steps on Windows, Linux and the Steam Deck.
 
   1. Python and the pinned modules      5. checks: game running (closed only after a question; --yes keeps it
-                                           running and stops), ModLoader, tru.exe, ffmpeg with XMA, free space, credits
+                                           running and stops), ModLoader, tru.exe, ffmpeg with XMA, free space, credits,
+                                           the native library (tru_native.py)
   2. the game (Steam / GOG libraries)  6. extras: what they do, defaults (60 fps limiter on), cheats only when asked
   3. what to do (install / verify /    7. install_dlc.py --check, then the install, then --verify; the install record
      extras / restore)                    is written by install_dlc.py, and --restore undoes it
@@ -13,6 +14,7 @@ and --yes takes the default answer, so the wizard also runs unattended (tests, S
 
   python -I scripts/install_dlc.py --wizard [--game G] [--dlc D] [--kit K] [--action install|check|verify|extras|restore]
          [--extra ID] [--no-extra ID] [--allow-cheats] [--extras-dir DIR] [--jobs N] [--credits] [--ffmpeg F] [--yes]
+         [--native-library ask|get|skip]
   python -I scripts/tru_wizard.py --selftest      end to end on a synthetic game, DLC, kit and extra (no game data)
 """
 import argparse, json, os, subprocess, sys, textwrap
@@ -20,6 +22,7 @@ import argparse, json, os, subprocess, sys, textwrap
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import tru_find as F  # noqa: E402
+import tru_native  # noqa: E402
 
 INSTALLER = os.path.join(HERE, 'install_dlc.py')
 RECORD = 'trudlcport_install.json'
@@ -308,6 +311,7 @@ def wizard(a, ui):
     ui.step('Checks')
     if not checks(a, ui, g, kit, writes=act != 'check'): raise Stop('Fix the problems above, then start again')
     if not exe_way_ok(a, ui, g, man, rec, found.get('pack11.000')): raise Stop('No way to the kit\'s tru.exe (above); nothing was built or changed')
+    if act == 'install': tru_native.offer(ui, a.native_library, a.offline)
     ui.step('Extras')
     rows, on = choose_extras(a, ui)
     xo = []
@@ -345,6 +349,8 @@ def parser():
     ap.add_argument('--ffmpeg'); ap.add_argument('--dlc1-only', action='store_true')
     ap.add_argument('--no-exe', action='store_true', help='keep tru.exe as it is: only the DLC files are installed')
     ap.add_argument('--yes', action='store_true', help='take the default answer of every question (unattended)')
+    ap.add_argument('--native-library', choices=('ask', 'get', 'skip'), default='ask', help='the ready-made native library of the release '
+                    '(the install is many times faster with it): get = download without a question, skip = go on without; with --yes, ask means skip')
     ap.add_argument('--selftest', action='store_true')
     return ap
 

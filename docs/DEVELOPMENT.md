@@ -80,7 +80,7 @@ All documentation is in English. Source-code comments, docstrings and some log s
 
 Not included, needed by the setup: [ModLoader](https://github.com/TombRaiderModding/ModLoader) (GPL-3.0), [TRLAU-Menu-Hook](https://github.com/TheIndra55/TRLAU-menu-hook), [dgVoodoo2](http://dege.fw.hu/), [Steamless](https://github.com/atom0s/Steamless), and (for analysis) Ghidra. The Xbox 360 executable analysis used XenonRecomp's `xex_dump`/`XenonAnalyse`. Thanks to the Tomb Raider modding community for the cdcEngine tooling.
 
-Included: [libsais](https://github.com/IlyaGrebnov/libsais) by Ilya Grebnov (Apache-2.0, `tools/native/libsais/`), used by the developer library `trudev` only; it is not part of a release kit.
+Included: [libsais](https://github.com/IlyaGrebnov/libsais) by Ilya Grebnov (Apache-2.0, `tools/native/libsais/`), used by the developer library `trudev` only; it is not part of a release kit. [libdeflate](https://github.com/ebiggers/libdeflate) by Eric Biggers (MIT, `tools/native/libdeflate/`, license text in its `COPYING`), built into the installer's native library `trufast`.
 
 ## Building a release kit (format 3)
 

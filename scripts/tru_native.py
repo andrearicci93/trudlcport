@@ -147,13 +147,18 @@ def offer(ui, choice='ask', offline=False, repo=REPO, st=None, getter=get):
     ui.say('Native library: downloaded, SHA-256 and self test are right, the fast way is used'); return True
 
 
-def row(repo=REPO):
-    """the line of the question about missing tools (tru_tools.row), None: nothing to offer"""
+def release_row(key=None, repo=REPO):
+    """the line of the release file for a platform (tru_tools.row), whether a library is here or not; None: there is none"""
     import tru_tools
-    try: st = state(repo)
-    except (Problem, OSError, ValueError, KeyError, subprocess.TimeoutExpired): return None
-    if st['have'] or not st['asset']: return None
-    return tru_tools.row('trufast', st['pins']['tag'], st['asset']['size'], st['pins']['repo'].split('//')[-1])
+    try: pins = load_pins(repo); asset = offered(pins, key or sysconfig.get_platform())
+    except (OSError, ValueError, KeyError): return None
+    return asset and tru_tools.row('trufast', pins['tag'], asset['size'], pins['repo'].split('//')[-1])
+
+
+def row(repo=REPO):
+    """the line of the question about missing tools, None: nothing to offer"""
+    try: return None if loads(repo) else release_row(repo=repo)
+    except (Problem, OSError, subprocess.TimeoutExpired): return None
 
 
 def pin(tag, items, url=UPSTREAM, repo=REPO):
@@ -265,12 +270,8 @@ def selftest():
             chk('one that works: never replaced, no question, no download', refused(lambda: get(mine, repo), 'not replaced') and offer(ui, 'get', False, repo, mine) and not ui.asked and len(hits) == count)
             os.remove(path); ui = _Ui(True)
             chk('--yes with --native-library get: downloaded without a question', offer(ui, 'get', False, repo, st, lambda s, r: get(s, r, proof=no)) and not ui.asked and read(path) == good)
-            real_state = globals()['state']
-            try:
-                globals()['state'] = lambda r, k=key: real_state(r, k, no); line = row(repo)
-                globals()['state'] = lambda r, k=key: real_state(r, k, yes); quiet = row(repo)
-            finally: globals()['state'] = real_state
-            chk('the line for the question about missing tools', line == dict(name='trufast', version='v1', size=len(good), source=base.split('//')[-1]) and quiet is None)
+            chk('the line for the question about missing tools', release_row(key, repo) == dict(name='trufast', version='v1', size=len(good), source=base.split('//')[-1]) and
+                release_row('macosx-11.0-arm64', repo) is None and release_row(key, t) is None)
             count = len(hits); os.makedirs(os.path.join(repo, 'tools'), exist_ok=True)
             with open(os.path.join(repo, 'tools', 'trufast.py'), 'w') as f: f.write('import no_such_module')
             chk('a Python without numpy: said before any download', refused(lambda: state(repo, key), 'this Python cannot use', 'install.bat') and len(hits) == count)

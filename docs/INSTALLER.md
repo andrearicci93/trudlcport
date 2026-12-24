@@ -233,8 +233,8 @@ can carry it. `docs/data/native_library.json` names the release, the file per pl
 size and its SHA-256. While `tag` is `null` there is no such release: nothing is offered.
 
 - When no library is here, it stands in the one table of missing tools the guided mode asks about (section "Missing tools").
-  `--fetch-tools` takes it too. `--native-library get` takes only this one without a question, `skip` leaves it out of the
-  table. With `--yes` alone and with `--offline` nothing is downloaded.
+  `--fetch-tools` takes it too. `--native-library get` takes only this one without a question, `skip` leaves it out, also
+  with `--fetch-tools`. With `--yes` alone and with `--offline` nothing is downloaded.
 - A file with another size or SHA-256 is not written. The new library must pass `tools/trufast.py --selftest`, else it is
   renamed to `trufast.dll.not_used_<time>` (`.so` on Linux) and the install goes on without it.
 - A library that is here and loads (built on this PC) is never replaced.

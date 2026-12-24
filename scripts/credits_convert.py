@@ -1,386 +1,169 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
+"""End credits: makes movies/credits_DLC1.bik and credits_DLC2.bik from the player's own Xbox 360 files credits_DLC*.wmv.
+
+The game stays on a black screen after the final cutscene of a chapter when its credits movie is missing. install_dlc.py
+makes both movies at the end of an install; this script does the same by hand. It needs ffmpeg and numpy (bink_write.py
+writes the .bik), on any system; the movies are never part of a release.
+
+Without a .wmv the credits of the main game (movies/credits.bik) are copied under the missing name, so that the chapter can
+be finished. Such a copy is replaced as soon as the .wmv is there.
+
+  python credits_convert.py "<folder with the Xbox files>" --game "<game folder>" [--dlc 1] [--ffmpeg F] [--jobs N] [--redo]
+  python credits_convert.py --selftest [--ffmpeg F]        a made-up movie, written and read back (no game data)
 """
-credits_convert.py - builds credits_DLC1.bik (Bink 1) from the Xbox 360 credits movie of DLC1 "Beneath the Ashes".
+import argparse, filecmp, os, shutil, subprocess, sys, tempfile, time
 
-Python 3.8+ standard library only (nothing to pip-install).
-
-It does NOT bundle or redistribute ffmpeg, RAD Video Tools, the Xbox movie or the produced .bik.
-
-Exit code: 0 = .bik created and validated, 1 = error (see message and log).
-"""
-import argparse, json, os, shutil, struct, subprocess, sys, time
-
-# parameterized for DLC1/DLC2 (b266): --dlc 1|2 (default 1 = original behaviour)
-PROFILES = {
-    '1': dict(frames=12271, dur=409.5),
-    '2': dict(frames=12181, dur=406.5),
-}
-DLC = '1'
-SRC_NAME = 'credits_DLC1.wmv'
-OUT_NAME = 'credits_DLC1.bik'
-# validated profile (compared with credits.bik of the base game, see REPORT.md)
-EXPECT = dict(container='asf', vcodec='wmv3', w=1280, h=720, fps=30.0, acodec='wmav2', frames=12271, dur=409.5)
-RAD_VIDEO_ARGS = ['/V100', '/F30', '/D200000', '/O']   # Bink 1, 30 fps, data rate 200000 B/s, overwrite
-RAD_AUDIO_LEVEL = '5'                                   # /L5 ~ 12.5-13 KB/s, as the base credits.bik
-URL_RAD = 'https://www.radgametools.com/bnkdown.htm (RAD Video Tools)'
-URL_FFMPEG = 'https://www.gyan.dev/ffmpeg/builds/ (Windows) / https://evermeet.cx/ffmpeg/ (macOS) / the ffmpeg package of your distro'
-
-LOG = None
+HERE = os.path.dirname(os.path.abspath(__file__))
+FRAMES = {'1': 12271, '2': 12181}                             # frames of the Xbox movies
+MAKE, KEEP, STAND_IN, MISSING = 'make', 'keep', 'stand-in', 'missing'
 
 
-def log(s):
-    line = time.strftime('%H:%M:%S ') + s
-    print(line, flush=True)
-    if LOG:
-        LOG.write(line + '\n'); LOG.flush()
+def _bink():
+    if HERE not in sys.path: sys.path.insert(0, HERE)
+    import bink_write
+    return bink_write
 
 
-class Fail(Exception):
-    pass
+def movie(game, n): return os.path.join(game, 'movies', 'credits_DLC%s.bik' % n)
 
 
-def fail(s):
-    raise Fail(s)
+def base(game): return os.path.join(game, 'movies', 'credits.bik')
 
 
-# ---------------------------------------------------------------- find
-def find_source(path):
-    if os.path.isfile(path):
-        return path
-    if not os.path.isdir(path):
-        fail('ERROR: path not found: %s' % path)
-    hits = []
-    for root, _dirs, files in os.walk(path):
+def is_stand_in(game, n):
+    """the movie is a copy of the main game's credits"""
+    a, b = movie(game, n), base(game)
+    return os.path.isfile(a) and os.path.isfile(b) and os.path.getsize(a) == os.path.getsize(b) and filecmp.cmp(a, b, False)
+
+
+def whole(path):
+    try: return bool(_bink().read_header(path)['frames'])
+    except (OSError, ValueError): return False
+
+
+def find(folder, n):
+    """credits_DLC<n>.wmv below folder (or that file itself), None when it is not there"""
+    name = 'credits_dlc%s.wmv' % n
+    if folder and os.path.isfile(folder): return folder if os.path.basename(folder).lower() == name else None
+    for root, dirs, files in os.walk(folder or os.devnull):
+        dirs.sort()
         for f in files:
-            if f.lower() == SRC_NAME.lower():
-                hits.append(os.path.join(root, f))
-    if not hits:
-        fail('ERROR: %s not found under %s. Pass the DLC1 Xbox content folder '
-             '(e.g. .../Content/534307EC/00000002/<id>/).' % (SRC_NAME, path))
-    hits.sort()
-    if len(hits) > 1:
-        log('WARNING: several copies found, using the first: ' + hits[0])
-    return hits[0]
-
-
-def find_tool(name, explicit):
-    if explicit:
-        if os.path.isfile(explicit):
-            return explicit
-        fail('ERROR: %s given but does not exist: %s' % (name, explicit))
-    return shutil.which(name)
-
-
-def find_rad(explicit):
-    """Find radvideo64.exe / radvideo32.exe (RAD Video Tools, contains the command-line Bink 1 compressor)."""
-    if explicit:
-        if os.path.isfile(explicit):
-            return explicit
-        fail('ERROR: --rad given but does not exist: %s' % explicit)
-    cands = []
-    env = os.environ.get('RAD_VIDEO_TOOLS')
-    if env:
-        cands += [env, os.path.join(env, 'radvideo64.exe'), os.path.join(env, 'radvideo32.exe')]
-    for nm in ('radvideo64.exe', 'radvideo64', 'radvideo32.exe', 'radvideo32'):
-        w = shutil.which(nm)
-        if w:
-            cands.append(w)
-    for base in (os.environ.get('ProgramFiles'), os.environ.get('ProgramFiles(x86)'), os.environ.get('LOCALAPPDATA'),
-                 os.path.expanduser('~/Desktop'), os.path.expanduser('~/Downloads'), 'C:\\'):
-        if not base:
-            continue
-        for sub in ('RADVideo', 'RAD Video Tools', 'RAD Game Tools\\RAD Video Tools', 'RAD Game Tools', 'Epic Games Tools\\RAD Video Tools', 'Bink', ''):
-            for exe in ('radvideo64.exe', 'radvideo32.exe'):
-                cands.append(os.path.join(base, sub, exe))
-    for c in cands:
-        if c and os.path.isfile(c):
-            return c
+            if f.lower() == name: return os.path.join(root, f)
     return None
 
 
-# ---------------------------------------------------------------- ffprobe / format
-def probe(ffprobe, src):
-    r = subprocess.run([ffprobe, '-v', 'error', '-show_format', '-show_streams', '-of', 'json', src],
-                       capture_output=True, text=True)
-    if r.returncode != 0:
-        fail('ERROR: ffprobe cannot read %s:\n%s' % (src, r.stderr.strip()))
-    return json.loads(r.stdout)
+def plan(game, dlc, numbers=('1', '2'), redo=False):
+    """[(number, what to do, the .wmv or None)]"""
+    out = []
+    for n in numbers:
+        src = find(dlc, n); there = whole(movie(game, n)); stand = there and is_stand_in(game, n)
+        if there and not stand and not (redo and src): what = KEEP
+        elif src: what = MAKE
+        elif stand: what = KEEP
+        else: what = STAND_IN if whole(base(game)) else MISSING
+        out.append((n, what, src))
+    return out
 
 
-def check_format(info, force):
-    fmt = info.get('format', {})
-    streams = info.get('streams', [])
-    v = next((s for s in streams if s.get('codec_type') == 'video'), None)
-    a = next((s for s in streams if s.get('codec_type') == 'audio'), None)
-    probs = []
-    if 'asf' not in fmt.get('format_name', ''):
-        probs.append('container %s != asf' % fmt.get('format_name'))
-    if not v:
-        probs.append('no video stream')
-    else:
-        if v.get('codec_name') != EXPECT['vcodec']:
-            probs.append('video %s != %s' % (v.get('codec_name'), EXPECT['vcodec']))
-        if (v.get('width'), v.get('height')) != (EXPECT['w'], EXPECT['h']):
-            probs.append('resolution %sx%s != %dx%d' % (v.get('width'), v.get('height'), EXPECT['w'], EXPECT['h']))
-        try:
-            n, d = v.get('r_frame_rate', '0/1').split('/')
-            fps = float(n) / float(d)
-        except Exception:
-            fps = 0.0
-        if abs(fps - EXPECT['fps']) > 0.01:
-            probs.append('fps %.3f != %.1f' % (fps, EXPECT['fps']))
-    if not a:
-        probs.append('no audio stream')
-    elif a.get('codec_name') != EXPECT['acodec']:
-        probs.append('audio %s != %s' % (a.get('codec_name'), EXPECT['acodec']))
-    try:
-        dur = float(fmt.get('duration', 0))
-    except Exception:
-        dur = 0.0
-    if abs(dur - EXPECT['dur']) > 5.0:
-        probs.append('duration %.1f s != ~%.1f s' % (dur, EXPECT['dur']))
-    if probs:
-        text = '; '.join(probs)
-        if force:
-            log('WARNING: format differs from the expected one (--force): ' + text)
+def readable(ffmpeg, path):
+    r = subprocess.run([ffmpeg, '-v', 'error', '-nostdin', '-xerror', '-i', path, '-f', 'null', '-'], capture_output=True, text=True, errors='replace')
+    return r.returncode == 0 and not r.stderr.strip(), r.stderr.strip()[-300:]
+
+
+def make(game, dlc, ffmpeg, numbers=('1', '2'), redo=False, jobs=0, say=print):
+    """does what plan() says; returns ([numbers written], [problems])"""
+    todo = plan(game, dlc, numbers, redo); written, bad = [], []; t0 = time.time()
+    os.makedirs(os.path.join(game, 'movies'), exist_ok=True)
+    movies = [(n, src) for n, what, src in todo if what == MAKE]
+
+    def stand_in(n, why):
+        if whole(base(game)):
+            tmp = movie(game, n) + '.new'; shutil.copyfile(base(game), tmp); os.replace(tmp, movie(game, n)); written.append(n)
+            say('End credits of DLC %s: %s; the credits of the main game play instead.' % (n, why))
+        else: bad.append('credits_DLC%s.bik is missing (%s): the game stays on a black screen after the final cutscene' % (n, why))
+    if movies:
+        import concurrent.futures as cf
+        B = _bink(); jobs = max(1, min(jobs or os.cpu_count() or 1, 2 * len(movies) + 2))
+        say('End credits: making %d movie(s) from your Xbox files ...' % len(movies))
+        with (cf.ProcessPoolExecutor(jobs) if jobs > 1 else cf.ThreadPoolExecutor(1)) as pool:
+            started = []
+            for n, src in movies:
+                try: started.append((n, B.start(src, movie(game, n), ffmpeg, pool)))
+                except (OSError, ValueError) as e: started.append((n, e))
+            for n, job in started:
+                try:
+                    if isinstance(job, Exception): raise job
+                    frames, size = B.finish(job); ok, why = readable(ffmpeg, movie(game, n))
+                    if not ok:
+                        os.remove(movie(game, n)); raise ValueError('the finished movie cannot be read: %s' % why)
+                    if frames != FRAMES[n]: say('note: credits_DLC%s.wmv has %d frames, the known file %d' % (n, frames, FRAMES[n]))
+                    written.append(n); say('End credits of DLC %s: %d frames, %.0f MB' % (n, frames, size / 1e6))
+                except Exception as e:                        # one bad movie must not stop the install
+                    say('End credits of DLC %s: %s' % (n, e))
+                    if not whole(movie(game, n)): stand_in(n, 'the movie could not be made')
+        say('End credits: %.0f s' % (time.time() - t0))
+    for n, what, _ in todo:
+        if what == STAND_IN: stand_in(n, 'credits_DLC%s.wmv is not in your Xbox files' % n)
+        elif what == MISSING: stand_in(n, 'no credits_DLC%s.wmv' % n)
+    return sorted(written), bad
+
+
+def selftest(ffmpeg):
+    """a movie with still, fading and moving parts and a tone: written, read back by ffmpeg, compared; the plan and the stand-in"""
+    import numpy as np
+    B = _bink(); fails = []
+    with tempfile.TemporaryDirectory() as tmp:
+        game, dlc = os.path.join(tmp, 'game'), os.path.join(tmp, 'xbox'); os.makedirs(os.path.join(game, 'movies')); os.makedirs(dlc)
+        src = os.path.join(dlc, 'credits_DLC1.wmv')
+        subprocess.run([ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'color=black:s=1280x720:r=30:d=4', '-f', 'lavfi', '-i', 'testsrc=s=320x176:r=30:d=4',
+                        '-f', 'lavfi', '-i', 'sine=f=440:r=44100:d=4', '-filter_complex', '[1]fade=in:20:20,fade=out:70:20[t];[0][t]overlay=400:200:shortest=1',
+                        '-c:v', 'wmv2', '-b:v', '4M', '-c:a', 'wmav2', '-ac', '2', '-f', 'asf', src], check=True)
+        if [x[1] for x in plan(game, dlc)] != [MAKE, MISSING]: fails.append('plan of an empty game folder: %s' % plan(game, dlc))
+        written, bad = make(game, dlc, ffmpeg, jobs=2)
+        if written != ['1'] or len(bad) != 1: fails.append('make: written %s, problems %s' % (written, bad))
         else:
-            fail('ERROR: unexpected format: %s.\n          Expected: ASF, WMV3 1280x720 30 fps, WMA2, ~%.1f s. '
-                 'Use --force if it is really the right file.' % (text, EXPECT['dur']))
-    return v, a, dur
-
-
-# ---------------------------------------------------------------- decoding
-def run(cmd, what):
-    log('> ' + ' '.join('"%s"' % c if ' ' in c else c for c in cmd))
-    r = subprocess.run(cmd, capture_output=True, text=True)
-    if r.returncode != 0:
-        fail('ERROR: %s failed (code %d):\n%s' % (what, r.returncode, r.stderr[-1500:]))
-    return r
-
-
-def decode(ffmpeg, src, work, limit):
-    png = os.path.join(work, 'png')
-    os.makedirs(png, exist_ok=True)
-    wav = os.path.join(work, 'credits_DLC%s.wav' % DLC)
-    for f in os.listdir(png):
-        if f.endswith('.png'):
-            os.remove(os.path.join(png, f))
-    # video -> lossless PNG sequence (tested with RAD; a utvideo AVI produced no output in the VM, see REPORT)
-    vcmd = [ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-map', '0:v:0', '-an',
-            '-start_number', '1', '-compression_level', '3']
-    if limit:
-        vcmd += ['-frames:v', str(limit)]
-    run(vcmd + [os.path.join(png, 'f%05d.png')], 'ffmpeg video->PNG')
-    acmd = [ffmpeg, '-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-map', '0:a:0', '-vn', '-c:a', 'pcm_s16le']
-    if limit:
-        acmd += ['-t', '%.3f' % (limit / 30.0)]
-    run(acmd + [wav], 'ffmpeg audio->WAV')
-    n = len([f for f in os.listdir(png) if f.endswith('.png')])
-    if n == 0 or not os.path.isfile(wav):
-        fail('ERROR: decoding produced no frames/audio.')
-    return png, wav, n
-
-
-# ---------------------------------------------------------------- RAD (GUI with a command line)
-def _windows_titles(pid):
-    """Titles of the top-level windows of the process (Windows only, ctypes)."""
-    import ctypes
-    from ctypes import wintypes
-    user32 = ctypes.windll.user32
-    titles = []
-    WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
-
-    def cb(hwnd, _lp):
-        p = wintypes.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(p))
-        if p.value == pid:
-            n = user32.GetWindowTextLengthW(hwnd)
-            if n:
-                buf = ctypes.create_unicode_buffer(n + 1)
-                user32.GetWindowTextW(hwnd, buf, n + 1)
-                titles.append(buf.value)
-        return True
-    proc = WNDENUMPROC(cb)
-    user32.EnumWindows(proc, 0)
-    return titles
-
-
-def run_rad(rad, args, out_file, timeout, what):
-    """Launch RADVideo (a windowed application: it does not exit by itself, it shows 'Done!' in the title)."""
-    if os.path.exists(out_file):
-        os.remove(out_file)
-    cmd = [rad] + args
-    log('> ' + ' '.join('"%s"' % c if ' ' in c else c for c in cmd))
-    p = subprocess.Popen(cmd, cwd=os.path.dirname(os.path.abspath(out_file)))
-    t0 = time.time()
-    last = ''
-    done = False
-    try:
-        while time.time() - t0 < timeout:
-            rc = p.poll()
-            titles = _windows_titles(p.pid) if rc is None else []
-            t = ' | '.join(titles)
-            if t != last:
-                log('  %s: %s' % (what, t))
-                last = t
-            if any('Done' in x for x in titles):
-                done = True
-                break
-            if rc is not None:
-                done = rc == 0
-                break
-            time.sleep(2)
-        else:
-            fail('ERROR: %s: timeout after %d s.' % (what, timeout))
-    finally:
-        if p.poll() is None:
-            time.sleep(1)
-            p.terminate()
-            try:
-                p.wait(10)
-            except Exception:
-                p.kill()
-    if not done or not os.path.isfile(out_file) or os.path.getsize(out_file) < 1024:
-        fail('ERROR: %s did not produce %s (RAD window closed or error: check the paths, no spaces or accented characters).' % (what, out_file))
-
-
-# ---------------------------------------------------------------- .bik validation
-def validate_bik(path, ffmpeg, nframes, dur):
-    d = open(path, 'rb').read(4096)
-    magic = d[:4]
-    if magic[:3] != b'BIK' or magic[3:4] not in b'fghi':
-        fail('ERROR: header is not Bink 1 f-i: %r (the game only accepts BIKf/g/h/i).' % magic)
-    size, frames, _largest, _f2, w, h, fn, fd, flags, ntr = struct.unpack_from('<IIIIIIIIII', d, 4)
-    probs = []
-    if (w, h) != (EXPECT['w'], EXPECT['h']):
-        probs.append('size %dx%d' % (w, h))
-    if frames != nframes:
-        probs.append('frame %d != %d' % (frames, nframes))
-    if fd == 0 or abs(fn / fd - 30.0) > 0.01:
-        probs.append('fps %d/%d' % (fn, fd))
-    if ntr < 1:
-        probs.append('no audio track')
-    else:
-        info, = struct.unpack_from('<I', d, 44 + 4 * ntr)
-        if (info & 0xffff) != 44100 or (info >> 16) != 0x7000:
-            probs.append('audio rate=%d flags=0x%x (expected 44100 / 0x7000)' % (info & 0xffff, info >> 16))
-    if os.path.getsize(path) - 8 != size:
-        probs.append('file size does not match the header')
-    if probs:
-        fail('ERROR: .bik validation failed: ' + '; '.join(probs))
-    log('Header OK: %s %dx%d %d frames %.3f fps, %d audio track(s), %d bytes' %
-        (magic.decode(), w, h, frames, fn / fd, ntr, os.path.getsize(path)))
-    if ffmpeg:
-        r = subprocess.run([ffmpeg, '-hide_banner', '-nostats', '-v', 'error', '-xerror', '-i', path, '-f', 'null', '-'],
-                           capture_output=True, text=True)
-        if r.returncode != 0:
-            fail('ERROR: ffmpeg cannot decode the .bik to the end:\n' + r.stderr[-800:])
-        log('Full ffmpeg decode OK')
-    else:
-        log('WARNING: no ffmpeg, decode not verified')
-
-
-# ---------------------------------------------------------------- main
-def set_dlc(n):
-    global DLC, SRC_NAME, OUT_NAME
-    DLC = n
-    SRC_NAME = 'credits_DLC%s.wmv' % n
-    OUT_NAME = 'credits_DLC%s.bik' % n
-    EXPECT.update(PROFILES[n])
+            out = movie(game, '1'); h = B.read_header(out)
+            if (h['width'], h['height'], h['tracks']) != (1280, 720, 1): fails.append('header %s' % h)
+            raw = lambda p, *o: np.frombuffer(subprocess.run([ffmpeg, '-v', 'error', '-i', p, *o, '-'], stdout=subprocess.PIPE, check=True).stdout,
+                                              np.uint8 if '0:v' in o else np.int16).astype(np.int16 if '0:v' in o else float)
+            v = ['-map', '0:v', '-r', '30', '-pix_fmt', 'yuv420p', '-f', 'rawvideo']; a, b = raw(src, *v), raw(out, *v)
+            if len(a) != len(b) or np.abs(a - b).max() > B.THRESHOLD: fails.append('picture: %d / %d bytes, worst difference %s' % (len(a), len(b), np.abs(a - b).max() if len(a) == len(b) else '-'))
+            s = ['-map', '0:a', '-ar', '44100', '-f', 's16le']; a, b = raw(src, *s), raw(out, *s)
+            b = b[:len(a)]; snr = 10 * np.log10((a * a).sum() / max(((a - b) ** 2).sum(), 1))
+            if snr < 20: fails.append('sound: %.1f dB' % snr)
+            one = open(out, 'rb').read(); make(game, dlc, ffmpeg, ('1',), redo=True, jobs=1)
+            if open(out, 'rb').read() != one: fails.append('one process and two make different files')
+            shutil.copyfile(out, base(game)); os.remove(out)
+            if [x[1] for x in plan(game, None)] != [STAND_IN] * 2 or make(game, None, ffmpeg)[0] != ['1', '2'] or not is_stand_in(game, '2'):
+                fails.append('without the .wmv the main game\'s credits must be copied')
+            if [x[1] for x in plan(game, dlc)] != [MAKE, KEEP]: fails.append('a stand-in gives way to the .wmv: %s' % plan(game, dlc))
+            open(base(game), 'ab').write(b'x')
+            if [x[1] for x in plan(game, dlc)] != [KEEP, KEEP]: fails.append('a finished movie stays: %s' % plan(game, dlc))
+            open(out, 'r+b').truncate(5000)
+            if plan(game, dlc)[0][1] != MAKE: fails.append('a cut movie is made again')
+        if [f for f in os.listdir(os.path.join(game, 'movies')) if not f.endswith('.bik')]: fails.append('files left over: %s' % os.listdir(os.path.join(game, 'movies')))
+    for f in fails: print('FAIL', f)
+    print('credits_convert selftest', 'FAIL' if fails else 'pass'); return 1 if fails else 0
 
 
 def main():
-    global LOG
-    ap = argparse.ArgumentParser(description='Converts the DLC1 Xbox credits movie to credits_DLC1.bik (Bink 1).')
-    ap.add_argument('xbox_content', help='DLC1 Xbox content folder (recursive search for credits_DLC1.wmv) or the file itself')
-    ap.add_argument('-o', '--out', default='.', help='output folder (or .bik file) [default: .]')
-    ap.add_argument('--game-dir', help='game folder: also copy to <game-dir>\\movies\\')
-    ap.add_argument('--work', help='work folder (needs ~1.5 GB free)')
-    ap.add_argument('--ffmpeg'); ap.add_argument('--ffprobe')
-    ap.add_argument('--rad', help='path to radvideo64.exe (RAD Video Tools)')
-    ap.add_argument('--prepare-only', action='store_true', help='decode only (PNG+WAV) + manual RAD instructions')
-    ap.add_argument('--force', action='store_true', help='ignore the format check')
-    ap.add_argument('--keep-work', action='store_true', help='keep intermediate files')
-    ap.add_argument('--limit-frames', type=int, default=0, help='(test only) convert only the first N frames')
-    ap.add_argument('--timeout', type=int, default=3 * 3600, help='timeout for each RAD step in seconds')
-    ap.add_argument('--dlc', choices=sorted(PROFILES), default='1', help='which DLC (1 or 2) [default: 1]')
-    a = ap.parse_args()
-    set_dlc(a.dlc)
-
-    out = a.out
-    if out.lower().endswith('.bik'):
-        out_dir, out_file = os.path.dirname(os.path.abspath(out)), os.path.abspath(out)
-    else:
-        out_dir = os.path.abspath(out); out_file = os.path.join(out_dir, OUT_NAME)
-    os.makedirs(out_dir, exist_ok=True)
-    work = os.path.abspath(a.work or os.path.join(out_dir, 'credits_work'))
-    os.makedirs(work, exist_ok=True)
-    LOG = open(os.path.join(out_dir, 'credits_convert.log'), 'a', encoding='utf-8')
-    log('=== credits_convert %s ===' % time.strftime('%Y-%m-%d %H:%M:%S'))
-    try:
-        src = find_source(a.xbox_content)
-        log('Source: ' + src)
-        ffmpeg = find_tool('ffmpeg', a.ffmpeg)
-        ffprobe = find_tool('ffprobe', a.ffprobe) or (os.path.join(os.path.dirname(ffmpeg), 'ffprobe' + ('.exe' if os.name == 'nt' else '')) if ffmpeg else None)
-        if not ffmpeg or not ffprobe or not os.path.isfile(ffprobe):
-            fail('ERROR: ffmpeg/ffprobe not found. Download from %s and pass --ffmpeg/--ffprobe or add them to PATH.' % URL_FFMPEG)
-        v, _a, dur = check_format(probe(ffprobe, src), a.force)
-        log('Format OK: WMV3 %sx%s, duration %.1f s' % (v.get('width'), v.get('height'), dur))
-        png, wav, n = decode(ffmpeg, src, work, a.limit_frames)
-        log('Decoded %d frames + WAV' % n)
-
-        rad = find_rad(a.rad)
-        if a.prepare_only or not rad or os.name != 'nt':
-            manual = ('MANUAL STEPS (RAD Video Tools, Windows only):\n'
-                      '  1) Download RAD Video Tools: %s\n'
-                      '  2) From a command prompt, in the folder %s:\n'
-                      '     radvideo64.exe Binkc "%s" credits_DLC%s_v.bik %s\n'
-                      '     (wait for "Done!" in the window, then close it)\n'
-                      '     radvideo64.exe BinkMix credits_DLC%s_v.bik "%s" credits_DLC%s.bik /L%s /T0 /O\n'
-                      '  3) Same as in the GUI: Bink 1 (/V100), 30 fps, data rate 200000 B/s, audio 44100 Hz stereo, audio level %s, track 0.\n'
-                      '  4) Copy credits_DLC%s.bik to <game folder>\\movies\\' %
-                      (URL_RAD, work, os.path.join(png, 'f?????.png*1-%d' % n), DLC, ' '.join(RAD_VIDEO_ARGS), DLC, wav, DLC, RAD_AUDIO_LEVEL, RAD_AUDIO_LEVEL, DLC))
-            if a.prepare_only:
-                log('Preparation done.\n' + manual)
-                return 0
-            if not rad:
-                fail('ERROR: RAD Video Tools (radvideo64.exe) not found: install it or pass --rad.\n' + manual)
-            fail('ERROR: RAD Bink compression only runs on Windows.\n' + manual)
-        log('RAD Video Tools: ' + rad)
-        vtmp = os.path.join(work, 'credits_DLC%s_v.bik' % DLC)
-        run_rad(rad, ['Binkc', os.path.join(png, 'f?????.png*1-%d' % n), vtmp, '/V100', '/F30', '/D200000', '/O'],
-                vtmp, a.timeout, 'Binkc')
-        mixed = os.path.join(work, OUT_NAME)
-        run_rad(rad, ['BinkMix', vtmp, wav, mixed, '/L' + RAD_AUDIO_LEVEL, '/T0', '/O'], mixed, a.timeout, 'BinkMix')
-        validate_bik(mixed, ffmpeg, n, dur)
-        shutil.copyfile(mixed, out_file)
-        log('Created: %s (%d bytes)' % (out_file, os.path.getsize(out_file)))
-        if a.game_dir:
-            mv = os.path.join(a.game_dir, 'movies')
-            if not os.path.isdir(a.game_dir):
-                fail('ERROR: --game-dir does not exist: %s' % a.game_dir)
-            try:
-                os.makedirs(mv, exist_ok=True)
-                shutil.copyfile(out_file, os.path.join(mv, OUT_NAME))
-            except OSError as e:
-                fail('ERROR: could not copy to %s (%s). The file is ready at %s: copy it by hand to <game>\\movies\\ '
-                     'or rerun as administrator (folders under Program Files are protected).' % (mv, e, out_file))
-            log('Copied to: ' + os.path.join(mv, OUT_NAME))
-        if not a.keep_work:
-            shutil.rmtree(png, ignore_errors=True)
-            for f in (wav, vtmp):
-                if os.path.exists(f):
-                    os.remove(f)
-        return 0
-    except Fail as e:
-        log(str(e))
-        return 1
-    except Exception as e:  # noqa
-        log('ERROR: unexpected error: %r' % (e,))
-        return 1
-    finally:
-        LOG.close()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('dlc_folder', nargs='?', help='folder with the Xbox files (searched for credits_DLC1.wmv / credits_DLC2.wmv)')
+    ap.add_argument('--game', help='game folder'); ap.add_argument('--dlc', choices=('1', '2'), help='only this DLC')
+    ap.add_argument('--ffmpeg', default=os.environ.get('TRU_FFMPEG')); ap.add_argument('--jobs', '-j', type=int, default=0)
+    ap.add_argument('--redo', action='store_true', help='make movies again that are there'); ap.add_argument('--selftest', action='store_true')
+    a = ap.parse_args(); ff = a.ffmpeg or shutil.which('ffmpeg')
+    if not ff: sys.exit('ffmpeg not found: https://ffmpeg.org/download.html, or --ffmpeg "<path>"')
+    if a.selftest: return selftest(ff)
+    if not a.game or not a.dlc_folder: ap.error('the folder with the Xbox files and --game are needed')
+    if not os.path.isfile(os.path.join(a.game, 'tru.exe')): sys.exit('Not a TRU game folder (no tru.exe): %s' % a.game)
+    if not os.path.exists(a.dlc_folder): sys.exit('Folder not found: %s' % a.dlc_folder)
+    numbers = (a.dlc,) if a.dlc else ('1', '2')
+    for n, what, _ in plan(a.game, a.dlc_folder, numbers, a.redo):
+        if what == KEEP: print('credits_DLC%s.bik is there already (--redo makes it again)' % n)
+    written, bad = make(a.game, a.dlc_folder, ff, numbers, a.redo, a.jobs)
+    for b in bad: print('PROBLEM:', b)
+    return 1 if bad else 0
 
 
 if __name__ == '__main__':

@@ -265,6 +265,25 @@ A file with translated vertex shaders has `xvs` in its patch sources. An `instal
 writes anything: "This kit needs a newer install_dlc.py (unknown patch sources: xvs)". Older kits (without `xvs`) install
 as before. Self-test without game data: `python -I tools/release/test_shdr_pools.py`.
 
+## End credits (`scripts/credits_convert.py`, `scripts/bink_write.py`)
+
+Every install ends with the two credits movies, unless they are there already (`--redo-credits` makes them again,
+`--no-credits` leaves them out). On an installed build the installer makes only them. `bink_write.py` is our own Bink 1 writer
+(Python and numpy): ffmpeg decodes the `.wmv`, unchanged 8 x 8 blocks are skipped, one-colour blocks filled, all others stored
+as they are. Credits are still text on black, so this is enough; no motion search, no DCT. RAD Video Tools are not needed.
+
+| What | Result |
+|---|---|
+| Picture against the `.wmv` | 67 dB (12 s part) |
+| Sound against the `.wmv` | 27 dB (12 s part) |
+| `binkw32.dll` of the game (called by a test program) | all 12 271 and 12 181 frames decoded, 11 ms at most for one; sound of a 12 s part equal to ffmpeg's within 1 of 32 768 |
+| Size | 146 and 159 MB |
+| Time | 155 s for both on a 6-core laptop with the game open; one alone 78 s |
+
+Level: offline. Without a `.wmv` the main game's `movies/credits.bik` is copied under the missing name; the `.wmv` replaces the
+copy later. `--restore` renames the movies the installer made. Self-test with a made-up movie:
+`python -I scripts/credits_convert.py --selftest`.
+
 ## Guided mode
 
 `install.bat` / `./install.sh` without arguments (or `python -I scripts/install_dlc.py --wizard`):
@@ -278,7 +297,7 @@ as before. Self-test without game data: `python -I tools/release/test_shdr_pools
 4. The Xbox DLC folder (searched below it for `pack10.000`, `pack11.000`, `pack1.000`, `pack2.000`, `credits_DLC*.wmv`)
    and the kit folder.
 5. Checks: ModLoader, the `tru.exe` (Steam original / GOG / Steamless output / port build), free space, ffmpeg with the
-   XMA decoders (required when the kit converts audio), RAD Video Tools for `--credits`, the way to the kit's
+   XMA decoders (required when the kit converts audio), the way to the kit's
    `tru.exe` (`install_dlc.exe_way()`, only planned: no way stops here before any `install_dlc.py` run, unless the
    wizard was started with `--no-exe`). Each problem comes with how to fix it on this OS (`tru_find.hint()`); nothing
    is downloaded or installed for the player, except the native library after a yes (next section).
@@ -303,7 +322,7 @@ id at the next start of the installer. With another kit only the files that diff
 `mods/` (`--rebuild-all` builds every file). The setup check has the answer as `stages.kit.installed`. Self-test:
 `tools/release/test_build_id.py`.
 
-Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `--no-extra`, `--jobs`, `--credits`,
+Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `--no-extra`, `--jobs`, `--no-credits`,
 `--ffmpeg` ...) and `--yes` takes the default answers, so the same wizard runs unattended.
 
 ## Linux and the Steam Deck
@@ -335,8 +354,8 @@ Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `-
   saves / settings over is a later step.
 - Steam as a Flatpak sees an SD card or another drive only with a permission: the check names the command
   (`flatpak override --user --filesystem=<card> com.valvesoftware.Steam`, note `flatpak_cards`) and runs nothing.
-- Steamless (Steam exe) and RAD Video Tools (end credits) are Windows programs: run them under Wine / Mono or on a
-  Windows PC once; the GOG exe needs no Steamless.
+- Steamless (Steam exe) is a Windows program: run it under Wine / Mono or on a Windows PC once; the GOG exe needs no
+  Steamless.
 - ffmpeg: the distribution's package, or on SteamOS (read-only system) the static build ffmpeg.org links
   (https://github.com/BtbN/FFmpeg-Builds/releases, `ffmpeg-master-latest-linux64-gpl.tar.xz`) unpacked in the home
   folder; pass `--ffmpeg <path>/bin/ffmpeg`.
@@ -353,8 +372,8 @@ Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `-
 ## Tests
 
     python -I scripts/tru_extras.py --selftest     extras backend: choose / fetch / SHA-256 / gate / install / verify / remove, data kit
-    python -I scripts/tru_find.py --selftest       Steam (two libraries, Proton prefix), Heroic GOG, DLC search, Deck, ffmpeg XMA,
-                                                   RAD Video Tools (Windows only)
+    python -I scripts/tru_find.py --selftest       Steam (two libraries, Proton prefix), Heroic GOG, DLC search, Deck, ffmpeg XMA
+    python -I scripts/credits_convert.py --selftest   end credits: a made-up movie written and read back, the stand-in
     python -I scripts/tru_wizard.py --selftest     end to end: a changed pack stops before writing; install core + default
                                                    extra; verify sees a changed file; extras off / on; restore gives the folder back
     python -I scripts/tru_setup.py --selftest      Windows / Linux / Flatpak / SD card / Heroic layouts, Xenia and plain DLC,

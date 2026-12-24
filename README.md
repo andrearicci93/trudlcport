@@ -89,13 +89,8 @@ Full guide: [docs/INSTALL.md](docs/INSTALL.md).
 
 ### End credits
 
-**Without its credits movie, the game stays on a black screen after the final cutscene of each chapter.** The installer
-makes both movies from your `.wmv` files. For now this works on Windows only and needs
-[RAD Video Tools](https://www.radgametools.com/bnkdown.htm):
-
-    install.bat --wizard --credits
-
-Already installed without them? The [install guide](docs/INSTALL.md#the-end-credits) has the command that makes only the movies.
+The installer also makes the end credits of both chapters from your `.wmv` files. If you do not have them, the credits of the
+main game play instead. Without any credits movie the game would stay on a black screen after the final cutscene.
 
 ## Settings
 
@@ -138,9 +133,10 @@ trudlcport is the work of **[andrearicci93](https://github.com/andrearicci93)** 
 - the Tomb Raider modding community, for [ModLoader](https://github.com/TombRaiderModding/ModLoader) and the work on the
   game's file formats;
 - [Xenia](https://xenia.jp/), for the documentation of Xbox 360 textures and shaders;
+- [MultimediaWiki](https://wiki.multimedia.cx/index.php/Bink_Video) and FFmpeg, for the documentation of the Bink format;
 - [libdeflate](https://github.com/ebiggers/libdeflate), part of the native library;
 - [Steamless](https://github.com/atom0s/Steamless), [DXVK](https://github.com/doitsujin/dxvk),
-  [ffmpeg](https://ffmpeg.org/) and [RAD Video Tools](https://www.radgametools.com/bnkdown.htm), used but not shipped.
+  [ffmpeg](https://ffmpeg.org/), used but not shipped.
 
 ## Contributing
 

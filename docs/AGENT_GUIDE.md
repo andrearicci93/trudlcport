@@ -5,8 +5,8 @@ You are helping a user who owns *Tomb Raider: Underworld* (PC, Steam) and the Xb
 ## Task 0 — the user only wants to play
 Follow `docs/INSTALL.md`: get the newest release (Source code zip) or a checkout of `main`, make sure ModLoader and, on Steam,
 `tru.exe.unpacked.exe` are in the game folder, then run `install.bat --game <game> --dlc <xbox files> --check`
-(Linux: `./install.sh`). Show the user the output and run it without `--check` only after the user agrees. Add `--credits` for
-the end credits (Windows, RAD Video Tools). Never delete the user's files: the installer keeps the old `mods` and `tru.exe`.
+(Linux: `./install.sh`). Show the user the output and run it without `--check` only after the user agrees. The end
+credits are part of the install. Never delete the user's files: the installer keeps the old `mods` and `tru.exe`.
 
 ## Ground rules
 1. **Never commit game data to git** (DRM/CDRM, bigfiles, exe, converted mods, Xbox files, decompiler output). `.gitignore` already blocks the common extensions; keep it that way. The binary-patch kit is published only as a release asset, by the owner's decision.

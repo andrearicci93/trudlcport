@@ -33,6 +33,7 @@ Release candidate RC1: data `B333_startscene`, exe chain stage 57 `grenade` (`c1
 | Windows with native Direct3D 9 | in game |
 | Linux / Steam Machine with Proton | in game |
 | GOG | the installer makes the same `tru.exe` from it (offline); played earlier, not on this build |
+| End credits made by the installer | offline: both movies play to the end in the Bink library of the game; not yet seen in the game |
 | Retail DVD | not supported |
 
 ## Known issues
@@ -44,7 +45,6 @@ Release candidate RC1: data `B333_startscene`, exe chain stage 57 `grenade` (`c1
 | Lara's Shadow, ceremony room | the extra goo effects are switched off, because they drew wrong shapes. The goo itself is there |
 | Start of the game | rare crash when the sound system does not start (fault of the PC game). Start it again |
 | Everywhere | physics and camera depend on the frame rate (as in the PC game): keep it at 60 fps |
-| End credits | the movies are made on Windows only. Without them the game stays on a black screen after the final cutscene |
 
 Found in the data, not seen as a fault in play on this build: the guillotine of DLC 1 (`dlc1_uo_guillotine`: pixel shaders 738 /
 739 read `v0.w`, which vertex shader 211 does not write) and the texture layout of dungeon material 23211.

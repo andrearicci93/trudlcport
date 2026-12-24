@@ -2,7 +2,7 @@
 """Guided install (install_dlc.py --wizard): the same steps on Windows, Linux and the Steam Deck.
 
   1. Python and the pinned modules      5. checks: game running (closed only after a question; --yes keeps it
-                                           running and stops), ModLoader, tru.exe, ffmpeg with XMA, free space, credits,
+                                           running and stops), ModLoader, tru.exe, ffmpeg with XMA, free space,
                                            the native library (tru_native.py)
   2. the game (Steam / GOG libraries)  6. extras, when the release offers some: what they do, defaults, cheats only when asked
   3. what to do (install / verify /    7. install_dlc.py --check, then the install, then --verify; the install record
@@ -13,7 +13,7 @@ of its own; it only finds, asks and explains. Every question has a flag (--game,
 and --yes takes the default answer, so the wizard also runs unattended (tests, Steam Deck Game Mode scripts).
 
   python -I scripts/install_dlc.py --wizard [--game G] [--dlc D] [--kit K] [--action install|check|verify|extras|restore]
-         [--extra ID] [--no-extra ID] [--allow-cheats] [--extras-dir DIR] [--jobs N] [--credits] [--ffmpeg F] [--yes]
+         [--extra ID] [--no-extra ID] [--allow-cheats] [--extras-dir DIR] [--jobs N] [--no-credits] [--ffmpeg F] [--yes]
          [--native-library ask|get|skip]
   python -I scripts/tru_wizard.py --selftest      end to end on a synthetic game, DLC, kit and extra (no game data)
 """
@@ -164,15 +164,6 @@ def checks(a, ui, g, kit, writes=True):
                              '' if need else '  (not needed by this kit)'))
     if need and not xma:
         ui.say('-> ' + F.hint('ffmpeg')); ok = False
-    if a.credits:
-        sys.path.insert(0, HERE)
-        try:
-            import credits_convert
-            rad = credits_convert.find_rad(a.rad) if os.name == 'nt' else None
-        except SystemExit:
-            rad = None
-        ui.say('RAD Video Tools (end credits): %s' % (rad or 'not found'))
-        if not rad: ui.say('-> ' + F.hint('rad'))
     return ok
 
 
@@ -270,6 +261,12 @@ def same_build_again(ui, g, build):
     return False
 
 
+def credits_missing(g, dlc, dlc1_only):
+    """an end credits movie is not there and can be made now"""
+    import credits_convert as C
+    return any(what in (C.MAKE, C.STAND_IN) for _, what, _ in C.plan(g, dlc, ('1',) if dlc1_only else ('1', '2')))
+
+
 def wizard(a, ui):
     ui.out('Tomb Raider: Underworld - Xbox 360 DLC port, guided install')
     ui.step('Python')
@@ -337,18 +334,19 @@ def wizard(a, ui):
         if r['id'] not in on and r['default'] == 'on': xo += ['--no-extra', r['id']]
     ui.step('Check, install, verify')
     base = ['--game', g, '--dlc', dlc, '--kit', kit] + (['--jobs', str(a.jobs)] if a.jobs else []) + xo + common(a)
-    for k in ('ffmpeg', 'rad'):
-        if getattr(a, k): base += ['--' + k, getattr(a, k)]
+    if a.ffmpeg: base += ['--ffmpeg', a.ffmpeg]
+    if a.no_credits: base.append('--no-credits')
     if a.dlc1_only: base.append('--dlc1-only')
     if a.no_exe: base.append('--no-exe')
     import install_dlc
     if act == 'install' and install_dlc.record_is_kit(g, rec, man):
-        if not same_build_again(ui, g, install_dlc.build_text(rec)): return 0
+        if not same_build_again(ui, g, install_dlc.build_text(rec)):
+            return 0 if a.no_credits or not credits_missing(g, dlc, a.dlc1_only) else run(base, ui, 'End credits')
         base.append('--reinstall')
     if run(base + ['--check'], ui, 'Check (nothing written)'): raise Stop('The check found problems (listed above); nothing was changed')
     if act == 'check': return 0
     if not ui.yesno('Install into %s now (the old mods/ and tru.exe are kept)?' % g, True): return 0
-    if run(base + (['--credits'] if a.credits else []), ui, 'Install'): raise Stop('The install failed (see above)')
+    if run(base, ui, 'Install'): raise Stop('The install failed (see above)')
     rc = run(['--game', g, '--verify'], ui, 'Verify')
     ui.say('\nDone. Start the game from Steam / GOG as usual. To undo: run the installer again and choose "restore", or\n'
            '  python install_dlc.py --game "%s" --restore' % g)
@@ -362,7 +360,8 @@ def parser():
     ap.add_argument('--extra', action='append', default=[]); ap.add_argument('--no-extra', action='append', default=[])
     ap.add_argument('--allow-cheats', action='store_true'); ap.add_argument('--extras-dir'); ap.add_argument('--offline', action='store_true')
     ap.add_argument('--extras-manifests', help=argparse.SUPPRESS)
-    ap.add_argument('--jobs', type=int, default=0); ap.add_argument('--credits', action='store_true'); ap.add_argument('--rad')
+    ap.add_argument('--jobs', type=int, default=0); ap.add_argument('--no-credits', action='store_true')
+    ap.add_argument('--credits', action='store_true', help=argparse.SUPPRESS)   # what every install does
     ap.add_argument('--ffmpeg'); ap.add_argument('--dlc1-only', action='store_true')
     ap.add_argument('--no-exe', action='store_true', help='keep tru.exe as it is: only the DLC files are installed')
     ap.add_argument('--yes', action='store_true', help='take the default answer of every question (unattended)')

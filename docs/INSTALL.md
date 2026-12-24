@@ -28,11 +28,10 @@ You do not need the Xbox 360 disc of the game.
 | [ModLoader](https://github.com/TombRaiderModding/ModLoader/releases) | lets the game read the `mods` folder |
 | [Steamless](https://github.com/atom0s/Steamless/releases) | Steam version only |
 | [ffmpeg](https://ffmpeg.org/download.html) with the XMA decoder | Windows: `winget install Gyan.FFmpeg` |
-| [RAD Video Tools](https://www.radgametools.com/bnkdown.htm) | for the end credits, Windows only |
 
 Python is not on the list: the installer uses yours or sets up a private one.
 
-**Space:** 6 GB free on the drive of the game. The credits need another 1.5 GB while they are made.
+**Space:** 6 GB free on the drive of the game.
 
 ## 2. Prepare the game
 
@@ -48,26 +47,20 @@ On GOG there is nothing to unpack. If your game folder already has the Ultimate 
 
 1. Download **Source code (zip)** of the newest [release](https://github.com/andrearicci93/trudlcport/releases) and unzip it.
 2. Close the game.
-3. Open a command prompt in the unzipped folder and start the installer **with the credits**:
-
-       install.bat --wizard --credits
-
-   Without the credits, a double click on `install.bat` is enough. On Linux and the Steam Deck run `./install.sh`.
+3. Double-click `install.bat`. On Linux and the Steam Deck run `./install.sh`.
 4. Answer the questions: the game folder and the folder with your Xbox files.
 5. The installer offers to download a small native library. Say yes: the result is the same, and the install takes minutes
    instead of up to half an hour.
 
-It then checks your files, asks once more, installs and checks the result.
+It then checks your files, asks once more, installs, makes the end credits and checks the result.
 
 ### The end credits
 
-**Without its credits movie the game stays on a black screen after the final cutscene of each chapter.** Each movie takes
-5 to 20 minutes. If you installed without them, make them later. Nothing else is touched then:
+Each chapter ends with a credits movie. **Without it the game stays on a black screen after the final cutscene.** The installer
+makes both movies from `credits_DLC1.wmv` and `credits_DLC2.wmv`, in a few minutes and on every system. They take 300 MB.
 
-    install.bat --game "<game folder>" --dlc "<folder with the Xbox files>" --credits
-
-RAD Video Tools runs on Windows only. For Linux and the Steam Deck, make the two movies on a Windows PC and copy
-`credits_DLC1.bik` and `credits_DLC2.bik` into the `movies` folder of the game.
+If a `.wmv` is missing, the credits of the main game play instead. To add the right ones later, put the files into the folder
+with your Xbox files and start the installer again: it makes only the movies.
 
 ### What changes in the game folder
 
@@ -118,7 +111,7 @@ The undo puts back the old `mods\` and `tru.exe` and renames the credits movies.
 | What you see | What to do |
 |---|---|
 | The DLC is not in the menu | ModLoader is missing (step 2) |
-| Black screen after a final cutscene | the credits movie is missing (step 3) |
+| Black screen after a final cutscene | the credits movie is missing: start the installer again (step 3) |
 | Crash right at the start, now and then | the sound system of the game failed to start. Start it again |
 | Boxes, ragdolls or the camera behave strangely | keep the game at 60 fps |
 | "A problem has occurred with your display driver" | use DXVK, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |

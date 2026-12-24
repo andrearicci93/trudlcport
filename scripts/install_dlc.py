@@ -2508,6 +2508,8 @@ def main():
     ap.add_argument('--fetch-tools', action='store_true', help='download a missing ffmpeg (Windows, Linux x86_64), the native library of a release and Steamless (Windows, '
                     'for the Steam tru.exe) as fixed releases, checked by SHA-256, into the installer\'s own folder build/tools '
                     '(also with --check: the inputs are checked with them); without it they are only named')
+    ap.add_argument('--native-library', choices=('get', 'skip'), help='the native library of a release when none works here: get = download '
+                    'only this one, skip = not with --fetch-tools either')
     ap.add_argument('--offline', action='store_true', help='never download, also not with --fetch-tools (extras only from --extras-dir or '
                     'the cache)')
     ap.add_argument('--registry-later', action='store_true', help='this build goes to another device (tru_setup.py build-copy sets it): '
@@ -2552,7 +2554,8 @@ def main():
         # before audio_fill.py is imported (it needs numpy): one clear stop instead of "repository tools missing"
         sys.exit('Missing module numpy: the audio and texture encoders need it; the game '
                  'folder was not changed. ' + vendor_way('numpy'))
-    if a.fetch_tools: fetch_native(a)                      # before audio_fill.py: it looks for the library when it is imported
+    if a.native_library == 'get' or a.fetch_tools and a.native_library != 'skip': fetch_native(a)
+                        # before audio_fill.py: it looks for the library when it is imported
     if langs or any('audio' in f['aux'] for f in man['files']):   # the DLC audio is built on this PC (issue #106 step 2)
         try: AF = audio_tools()
         except (RuntimeError, ImportError) as e: sys.exit('The audio step needs the repository tools: %s' % e)
@@ -2837,7 +2840,7 @@ def main():
 
 
 def fetch_native(a):
-    """--fetch-tools: the native library of a release when none works here (tru_native.py); never a reason to stop"""
+    """--fetch-tools / --native-library get: the native library of a release when none works here (tru_native.py); never a reason to stop"""
     import types, tru_native
     tru_native.offer(types.SimpleNamespace(yes=True, say=lambda text: print(text, flush=True)), 'get', a.offline)
 

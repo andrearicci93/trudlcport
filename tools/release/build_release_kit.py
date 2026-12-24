@@ -198,8 +198,8 @@ def install_test(a, B, kit, logs):
     for p in arcs: link_or_copy(p, os.path.join(G, os.path.basename(p)))
     shutil.copy2(a.steam_exe, os.path.join(G, 'tru.exe')); shutil.copy2(a.exe_source, os.path.join(G, 'tru.exe.unpacked.exe'))
     inst = os.path.join(T, 'scripts', 'install_dlc.py')
-    run('5_install', PY + [inst, '--game', G, '--dlc', a.dlc, '--kit', kit, '--jobs', '0' if a.jobs == 'auto' else str(a.jobs)]
-        + (['--xbox-tu', a.xbox_tu] if a.xbox_tu else []), logs)
+    run('5_install', PY + [inst, '--game', G, '--dlc', a.dlc, '--kit', kit, '--reference-zlib',      # md5-equal DRMs
+                        '--jobs', '0' if a.jobs == 'auto' else str(a.jobs)] + (['--xbox-tu', a.xbox_tu] if a.xbox_tu else []), logs)
     run('5_verify', PY + [inst, '--game', G, '--verify'], logs)
     import map_sources_kit as M
     man = {f['rel']: f for f in json.load(open(os.path.join(kit, 'manifest.json')))['files']}

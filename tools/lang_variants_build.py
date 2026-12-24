@@ -210,7 +210,7 @@ def container_md5(pd):
 def snr_of(pcm, planes):
     """per channel: SNR (dB) of the planes decoded as the game does against pcm"""
     import mul_audio_nch as MN
-    return [MN.metrics(pcm[:, k], MN.decode_game(p))['snr_db'] for k, p in enumerate(planes)]
+    return [MN.snr_db(pcm[:, k], MN.decode_game(p)) for k, p in enumerate(planes)]
 
 
 def prepare(row, pk, encoder):
@@ -238,6 +238,22 @@ def finish(rep, pd, pcm, results, mods):
     rep.update(size=len(o), md5=hashlib.md5(o).hexdigest(), container_md5=container_md5(o), blocks=nsw,
                snr=snr_of(pcm, planes), stub_container_same=container_md5(pd) == container_md5(o))
     return rep
+
+
+def build_row(row, pk, mods, threads=1, encoder=None, share=False):
+    """one language file in this process (the installer runs these next to its other files)"""
+    import mul_audio_nch as MN
+    pack, xd = pk.read(row['path'], int(row['spec'], 16))
+    pd = stub_of(row['path'], xd)
+    planes, snr, rate = MN.xbox_planes(xd, pd, encoder, threads, share)
+    o, nsw = MN.pack_planes(pd, planes)
+    q = os.path.join(mods, *row['path'].split('/'))
+    os.makedirs(os.path.dirname(q), exist_ok=True)
+    with open(q, 'wb') as f:
+        f.write(o)
+    return dict(path=row['path'], pack=pack, spec=row['spec'], language=row['language'], channels=len(planes), rate=rate,
+                size=len(o), md5=hashlib.md5(o).hexdigest(), container_md5=container_md5(o), blocks=nsw, snr=snr,
+                stub_container_same=container_md5(pd) == container_md5(o))
 
 
 def run(rows, pk, mods, jobs, encoder=None):

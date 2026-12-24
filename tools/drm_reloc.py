@@ -20,6 +20,7 @@ Layout (verified on all 1054 Xbox<->PC base DRM pairs, both endians; see NOTES.m
   Byte-swapping: header/internal/kindA/resource entries are u32 swaps, external entries are a u64 swap.
 """
 import struct
+import numpy as np
 
 class Reloc:
     __slots__ = ('internal', 'external', 'idref_a', 'unk3', 'idref')
@@ -82,6 +83,25 @@ def write(r, endian):
     for v in r.unk3: out += struct.pack(e + 'I', v)
     for t, off in r.idref: out += struct.pack(e + 'I', t << 25 | off >> 2)
     return bytes(out)
+
+def swap_blob(blob):
+    """write(parse(blob, 'be'), 'le') without the lists: every 32-bit word swapped, the external entries as 64-bit words"""
+    if not blob: return b''
+    n = struct.unpack('>5I', blob[:20]); a = 20 + 8 * n[0]; b = a + 8 * n[1]; end = b + 4 * (n[2] + n[3] + n[4])
+    if end != len(blob): raise ValueError('reloc blob length mismatch: parsed %d of %d bytes' % (end, len(blob)))
+    if end == 20: return b''
+    s = np.frombuffer(blob, dtype=np.uint8)
+    return b''.join((s[:a].view('>u4').astype('<u4').tobytes(), s[a:b].view('>u8').astype('<u8').tobytes(),
+                     s[b:].view('>u4').astype('<u4').tobytes()))
+
+def aligned_fields(blob, size):
+    """True when every pointer and id field of the big-endian blob is a whole aligned 32-bit word of the size-byte data"""
+    if not blob: return True
+    n = struct.unpack('>5I', blob[:20]); a = 20 + 8 * n[0]; b = a + 8 * n[1]; c = b + 4 * n[2]; d = c + 4 * n[3]
+    s = np.frombuffer(blob, dtype=np.uint8); f = [s[20:a].view('>u4')[::2]]
+    f.append((s[a:b].view('>u8') >> np.uint64(14) & np.uint64(0xffffff)) << np.uint64(2))
+    f += [(s[q].view('>u4') & np.uint32(0x1ffffff)) << np.uint32(2) for q in (slice(b, c), slice(d, None))]
+    return all(not len(v) or (int(v.max()) + 4 <= size and not (v & v.dtype.type(3)).any()) for v in f)
 
 def check(r, data_size, sections=None):
     """Sanity check bounds; sections = list of dicts (with 'size') of the DRM. Returns list of problems."""

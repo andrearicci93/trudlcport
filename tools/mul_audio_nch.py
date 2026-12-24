@@ -48,6 +48,8 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mul_audio as MA
 import mul_convert as M
+import trufast as TF
+import run_cache as RC
 from wave_convert import _enc_step, ima_encode_fsb
 from audio_parse import IMA_STEP, IMA_IDX, ima_decode_fsb
 
@@ -81,6 +83,8 @@ def decode_game(blocks):
     Header: sample (int16) + step index (byte 2); nibble 0 is ignored, samples 1..63 from nibbles 1..63; step
     min(IMA_STEP[i], 8191); diff = (mult * 4 * step) >> 16; per group of 4 samples (MMX)
     o0 = sat(prev + d0), o1 = sat(o0 + d1), o2 = sat(o0 + sat(d1 + d2)), o3 = sat(o1 + sat(d2 + d3))."""
+    if TF.lib is not None:
+        return TF.decode_game(blocks)
     b = blocks if isinstance(blocks, np.ndarray) else np.frombuffer(blocks[:len(blocks) // 36 * 36], dtype=np.uint8).reshape(-1, 36)
     nb = len(b)
     if nb == 0:
@@ -272,6 +276,9 @@ def encode_game(pcm, K=16, chunk=CHUNK, model=False):
     """default encoder: per block the better (squared error under decode_game) of encode_game_beam and the blind
     encode decoded by the game - never worse than the blind encode in any block"""
     X = _pad_blocks(pcm)
+    if TF.lib is not None and K == 16:                   # the same search in C (tools/native/trufast.c)
+        out = TF.encode_game(X)
+        return (out, decode_game(out).astype(np.int64)) if model else out
     bb, bs = _beam_blocks(X, K, 128, 8, chunk)
     ob = ima_encode_blind(pcm)
     od = decode_game(ob).astype(np.int64).reshape(-1, 64)
@@ -339,6 +346,13 @@ def encode_planes(pcm, encoder=None, jobs=1, job_blocks=JOB_BLOCKS, chunk=CHUNK,
             return join_planes(list(ex.map(encode_job, items)), pcm.shape[1])
     planes = []
     nb = -(-len(pcm) // 64)
+    if TF.lib is not None and (encoder or 'game') == 'game':
+        for k in range(pcm.shape[1]):
+            x = np.empty(max(1, nb) * 64, dtype=np.int16)
+            x[:len(pcm)] = np.clip(pcm[:, k], -32768, 32767)
+            x[len(pcm):] = x[len(pcm) - 1] if len(pcm) else 0
+            planes.append(TF.encode_plane(x, threads))
+        return planes
     if threads > 1:                                   # ranges for every thread also in short channels
         job_blocks = max(chunk, min(job_blocks, -(-nb // (2 * threads))))
     for k in range(pcm.shape[1]):
@@ -402,6 +416,38 @@ def pack_planes(pd, planes):
     return bytes(out), nsw
 
 
+def xbox_planes(xd, pd, encoder=None, threads=1, share=False):
+    """swap() up to the planes, one channel at a time: the Xbox streams of xd decoded, cut to the stub pd and encoded ->
+    (planes, SNR per channel, rate). share: channels are looked up in and added to the results of this run (run_cache.py:
+    two music streams with the same channels, the plain file and its English language file)."""
+    rate, total, nch, chans = MA.xb_channels(xd)
+    if len(chans) != nch_of(pd):
+        raise ValueError('channels: Xbox streams %d, PC header %d' % (len(chans), nch_of(pd)))
+    n = stub_samples(pd, len(chans))
+    planes, snr = [], []
+
+    def decode(c):
+        key = RC.key('mul-channel', c, rate, n, encoder or 'game')
+        return key, (RC.get(key) if share else None) or MA.decode_mono16(c, rate)
+
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=1) as ex:                 # ffmpeg decodes the next channel meanwhile
+        nxt = ex.submit(decode, chans[0]) if chans else None
+        for k in range(len(chans)):
+            key, v = nxt.result()
+            nxt = ex.submit(decode, chans[k + 1]) if k + 1 < len(chans) else None
+            if not isinstance(v, bytes):
+                pcm = np.zeros((n, 1), dtype=np.int16)
+                pcm[:min(n, len(v)), 0] = v[:n]
+                plane = encode_planes(pcm, encoder, threads=threads)[0]
+                v = struct.pack('<d', snr_db(pcm[:, 0], decode_game(plane))) + plane.tobytes()
+                if share:
+                    RC.put(key, v)
+            snr.append(struct.unpack_from('<d', v)[0])
+            planes.append(np.frombuffer(v, dtype=np.uint8, offset=8).reshape(-1, 36))
+    return planes, snr, rate
+
+
 def swap_pcm(pcm, pd, encoder=None, jobs=1, pool=None, threads=1):
     """replace the IMA data of every audio block of pd (silent stub) with pcm [n, nch] -> (bytes, audio blocks)"""
     pcm = fit_pcm(pcm, pd)
@@ -447,6 +493,19 @@ def metrics(ref, dec):
     noise = (diff ** 2).sum()
     snr = float('inf') if noise == 0 else float(10 * np.log10(max((r ** 2).sum(), 1e-9) / noise))
     return dict(snr_db=round(snr, 2), max_abs=int(diff.max()), p999_abs=int(np.percentile(diff, 99.9)))
+
+
+def snr_db(ref, dec):
+    """metrics(ref, dec)['snr_db'] of int16 samples without the other figures"""
+    n = min(len(ref), len(dec))
+    if n == 0:
+        return 0.0
+    if TF.lib is not None:
+        sig, noise = TF.sums(ref[:n], dec[:n])
+    else:
+        r = np.asarray(ref[:n], dtype=np.float64)
+        sig, noise = (r ** 2).sum(), ((r - np.asarray(dec[:n], dtype=np.float64)) ** 2).sum()
+    return float('inf') if noise == 0 else round(float(10 * np.log10(max(float(sig), 1e-9) / float(noise))), 2)
 
 
 def check(pd, xd):

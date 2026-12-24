@@ -11,6 +11,10 @@ __pycache__/
 work/baseline/
 trudlc.settings.json
 out/
+tools/native/obj/
+tools/native/trufast.dll
+tools/native/trufast.so
+tools/native/trufast.dylib
 
 # build outputs of the extras plugins (binaries are never committed)
 build/

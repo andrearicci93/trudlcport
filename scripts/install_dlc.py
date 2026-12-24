@@ -23,7 +23,8 @@ tools/lang_variants_build.py, docs/data/lang_variants_md5.tsv) are built the sam
 Every source, every intermediate and every written file is checked against the MD5 in manifest.json. Nothing is deleted:
 the old mods/ and tru.exe are kept, and --restore puts them back.
 
-Requirements: Python 3.9+,   python -m pip install bsdiff4 numpy,   and ffmpeg (https://ffmpeg.org) for the audio
+Requirements: Python 3.9+,   python -m pip install bsdiff4 numpy,   and ffmpeg (https://ffmpeg.org) for the audio;
+  tools/native/trufast.dll (.so, .dylib) is optional: the same files, many times faster
 Usage:
   python install_dlc.py --game "<game folder>" --dlc "<folder with the Xbox DLC files>" --kit kit --check   verify only
   python install_dlc.py --game ... --dlc ... --kit kit                       install (DLC1 + DLC2); the same build already
@@ -93,17 +94,34 @@ class Archive:
     def read(self, name, spec):
         return self.read_hash(crc(name), spec)
 
-    def read_hash(self, h, spec):
-        """the entry with name hash h and this spec (None if absent)"""
+    def read_hash(self, h, spec, lazy=False):
+        """the entry with name hash h and this spec (None if absent); lazy: a FileSpan when it is stored as it is"""
         for r in self.idx.get(h, []):
             if r['spec'] != spec: continue
             pos = r['offset'] << 11
             part, off = divmod(pos, ALIGN) if self.path.endswith('.000') else (0, pos)
             p = '%s.%03d' % (self.base, part) if self.path.endswith('.000') else self.path
+            if lazy and r['clen'] <= 0: return FileSpan(p, off, r['size'])
             with open(p, 'rb') as f:
                 f.seek(off)
                 return zlib.decompress(f.read(r['clen'])) if r['clen'] > 0 else f.read(r['size'])
         return None
+
+
+class FileSpan:
+    """a part of a file, read when it is sliced (plain slices, as of bytes)"""
+    _open = {}
+
+    def __init__(self, path, off, size):
+        if path not in self._open: self._open[path] = open(path, 'rb')
+        self.f, self.off = self._open[path], off
+        self.size = max(0, min(size, self.f.seek(0, 2) - off))
+
+    def __len__(self): return self.size
+
+    def __getitem__(self, s):
+        a, e, _ = s.indices(self.size)
+        self.f.seek(self.off + a); return self.f.read(max(0, e - a))
 
 
 def md5(b): return hashlib.md5(b).hexdigest()
@@ -116,8 +134,68 @@ def md5_file(p):
     return h.hexdigest()
 
 
+def native():
+    """tools/trufast.py (native kernels, the same bytes faster) when it is here and its library loads, else None"""
+    if 'fast' not in _CONV:
+        _CONV['fast'] = None
+        try:
+            import numpy  # noqa: F401  (a kit without textures needs no numpy)
+            d = next((q for q in (HERE, os.path.join(HERE, '..', 'tools')) if os.path.isfile(os.path.join(q, 'trufast.py'))), None)
+            if d:
+                if os.path.abspath(d) not in sys.path: sys.path.append(os.path.abspath(d))
+                import trufast
+                if trufast.lib is not None: _CONV['fast'] = trufast
+        except ImportError: pass
+    return _CONV['fast']
+
+
+def run_cache():
+    """tools/run_cache.py: conversion results shared by the processes of this run"""
+    if 'cache' not in _CONV:
+        d = next((q for q in (HERE, os.path.join(HERE, '..', 'tools')) if os.path.isfile(os.path.join(q, 'run_cache.py'))), None)
+        if d is None: raise RuntimeError('run_cache.py is needed next to install_dlc.py or in the repository')
+        if os.path.abspath(d) not in sys.path: sys.path.append(os.path.abspath(d))
+        import run_cache
+        _CONV['cache'] = run_cache
+    return _CONV['cache']
+
+
+def _spread(f, items):
+    """[f(i) for i in items] on this process's threads (for native code: it runs without the GIL)"""
+    items = list(items); n = min(_W.get('threads', 1), len(items))
+    if n < 2: return [f(i) for i in items]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(n) as ex: return list(ex.map(f, items))
+
+
 def cdrm_decode(d, endian):
+    """the DRM bytes of a CDRM container. The last result is kept: the steps of one file decode the same source"""
     if d[:4] not in (b'CDRM', b'MRDC'): return d
+    last = _CONV.get('raw')
+    if last is not None and last[0] is d and last[1] == endian: return last[2]
+    raw = _cdrm_native(d, endian) if native() else None
+    if raw is None: raw = _cdrm_decode(d, endian)
+    _CONV['raw'] = (d, endian, raw)
+    return raw
+
+
+def _cdrm_native(d, endian):
+    """_cdrm_decode with libdeflate, None when a block does not inflate to the size its header gives"""
+    import numpy as np
+    e = '>' if endian == 'be' else '<'; TF = native()
+    n, = struct.unpack(e + 'I', d[8:12]); pos = (16 + 8 * n + 15) & ~15; at = 0; blocks = []
+    for i in range(n):
+        u, c = struct.unpack(e + 'II', d[16 + 8 * i:24 + 8 * i]); z = (u & 0xff) == 2
+        size = u >> 8 if z else len(d[pos:pos + c]); blocks.append((z, pos, c, at, size)); at += size; pos = (pos + c + 15) & ~15
+    out = np.empty(at, dtype=np.uint8); src = np.frombuffer(d, dtype=np.uint8)
+    def run(b):
+        z, pos, c, at, size = b
+        if z: return TF.inflate_into(src, pos, c, out, at, size)
+        out[at:at + size] = src[pos:pos + size]; return True
+    return out.tobytes() if all(_spread(run, blocks)) else None
+
+
+def _cdrm_decode(d, endian):
     e = '>' if endian == 'be' else '<'
     n, = struct.unpack(e + 'I', d[8:12])
     ents = [struct.unpack(e + 'II', d[16 + 8 * i:24 + 8 * i]) for i in range(n)]
@@ -129,10 +207,15 @@ def cdrm_decode(d, endian):
     return bytes(out)
 
 
+FAST_LEVEL = 6           # libdeflate level: the size of zlib level 9 (+0.1 %) at 8 times its speed
+
+
 def cdrm_encode(raw, block=CDRM_BLOCK, level=9):
-    """Same encoder as tools/drm_write.py (PC, little endian, zlib level 9, 256 KiB blocks)."""
+    """Same encoder as tools/drm_write.py (PC, little endian, zlib level 9, 256 KiB blocks); in the installer's
+    worker processes with the native library (native()) libdeflate makes the zlib streams: the same content in other bytes ('equivalent')."""
     blocks = [raw[i:i + block] for i in range(0, len(raw), block)] or [b'']
-    comp = [zlib.compress(b, level) for b in blocks]
+    TF = native() if _W.get('fast_zlib') else None
+    comp = _spread(lambda b: TF.deflate(b, FAST_LEVEL) or zlib.compress(b, level), blocks) if TF else [zlib.compress(b, level) for b in blocks]
     out = bytearray(struct.pack('<4sIII', b'CDRM', 0, len(blocks), 0))
     for b, c in zip(blocks, comp): out += struct.pack('<II', len(b) << 8 | 2, len(c))
     for c in comp:
@@ -197,10 +280,10 @@ def pc_sections(entry, arcs):
     out = bytearray()
     for g in entry.get('pcsec') or []:
         a = arcs.get(g['archive'])
-        d = a.read_hash(g['hash'], g['spec']) if a else None
+        d = a.read_hash(g['hash'], g['spec'], lazy=True) if a else None
         if d is None: return None, 'PC archive entry %08x missing in %s' % (g['hash'], g['archive'])
         got, bad = _pc_parts(LazyCdrm(d), g['parts'])         # only the blocks the parts need
-        if got is None: got, bad = _pc_parts(cdrm_decode(d, 'le'), g['parts'])   # the whole entry, as before
+        if got is None: got, bad = _pc_parts(cdrm_decode(d[:], 'le'), g['parts'])   # the whole entry, as before
         if got is None:
             return None, 'part %s of PC archive entry %08x in %s differs (different game version?)' % (bad, g['hash'], g['archive'])
         out += got
@@ -240,8 +323,7 @@ class LazyCdrm:
         self.d, self.blocks, self.cache = d, [], {}
         if d[:4] != b'CDRM': self.blocks = [(0, len(d), None, 0, len(d))]; self.n = len(d); return
         n, = struct.unpack('<I', d[8:12]); pos = (16 + 8 * n + 15) & ~15; a = 0
-        for i in range(n):
-            u, c = struct.unpack('<II', d[16 + 8 * i:24 + 8 * i])
+        for u, c in struct.iter_unpack('<II', d[16:16 + 8 * n]):
             size = u >> 8 if (u & 0xff) == 2 else c
             self.blocks.append((a, a + size, (u & 0xff) == 2, pos, c)); a += size; pos = (pos + c + 15) & ~15
         self.n = a
@@ -250,6 +332,11 @@ class LazyCdrm:
     def _block(self, k):
         if k not in self.cache:
             a, e, z, pos, c = self.blocks[k]; blk = self.d[pos:pos + c]
+            TF = native() if z else None
+            if TF:
+                import numpy as np
+                out = np.empty(e - a, dtype=np.uint8)
+                if TF.inflate_into(blk, 0, c, out, 0, e - a): self.cache[k] = out.tobytes(); return self.cache[k]
             self.cache[k] = zlib.decompress(blk) if z else blk
         return self.cache[k]
 
@@ -302,7 +389,7 @@ def section_aux(raw_be):
     for typ, sid, rel, data in drm_parts(raw_be, 'be')[1]:
         if typ not in CONV_TYPES or not data: continue
         try:
-            if typ == 2: d, r = CG.convert(data, 2, rel, lambda t, v: v, sid)
+            if typ == 2: d, r = CG.convert(data, 2, rel, CG.same_ids, sid)
             elif TC.is_terrain(data): d, r = TC.convert(data, rel)
             else: d, r = MC.convert(data, rel)
         except Exception as e:
@@ -335,7 +422,7 @@ def swap_aux(raw_be):
     out = bytearray()
     for typ, sid, rel, data in drm_parts(raw_be, 'be')[1]:
         if typ in SWAP_SKIP or not data: continue
-        try: d, r = CG.convert(data, typ, rel, lambda t, v: v, sid)
+        try: d, r = CG.convert(data, typ, rel, CG.same_ids, sid)
         except Exception: d, r = bytes(CG.base_swap32(data)), b''
         out += d; out += r; out += swap16(data)
     return bytes(out)
@@ -393,9 +480,17 @@ def shader_aux(raw_be):
     return b''.join(shader_blobs(raw_be))
 
 
+def _unpack_blobs(b):
+    """the list packed by shader_blobs() for the run cache (length + bytes each)"""
+    out = []; p = 0
+    while p < len(b):
+        n, = struct.unpack_from('<I', b, p); out.append(bytes(b[p + 4:p + 4 + n])); p += 4 + n
+    return out
+
+
 def shader_blobs(raw_be):
     """the translations of shader_aux() as a list, in the same order (also the instruction pools of 'shdr')"""
-    X2S, ASM, SL, XL = shader_tools()
+    X2S, ASM, SL, XL = shader_tools(); RC = run_cache()
     out = []; seen = set()
     for typ, sid, rel, data in drm_parts(raw_be, 'be')[1]:
         if typ != 9 or not data or data[0] != 1: continue      # kind 1: pixel shader library
@@ -404,13 +499,16 @@ def shader_blobs(raw_be):
         for o, e in sorted(lib['entries'].items()):
             if e['blob'] in seen: continue
             seen.add(e['blob'])
+            key = RC.key('shd', e['blob']); v = RC.get(key)      # translated for another DRM of this run
+            if v is not None: out += _unpack_blobs(v); continue
             try: xs = XL.parse(e['blob'])
-            except Exception: continue
-            xr = {c['name']: c['reg'] for c in xs.ctab if c['set'] == 2}
+            except Exception: RC.put(key, b''); continue
+            xr = {c['name']: c['reg'] for c in xs.ctab if c['set'] == 2}; a = len(out)
             for bv in SHD_BOOLS:
                 try: out.append(ASM.encode(ASM.parse_text(X2S.translate(e['blob'], lambda n, j, k: xr.get(n, 0) + j, bools=bv,
                                                                          samp=lambda n, c: c, opts={}).text)))
                 except Exception: continue
+            RC.put(key, b''.join(struct.pack('<I', len(x)) + x for x in out[a:]))
     return out
 
 
@@ -544,9 +642,12 @@ def xtex_aux(entry, arcs, raw_be):
         xs = q.get('xsid', q['sid'])                      # the Xbox id, when the port renumbered the texture
         x = next((d for t, i, d in drm_sections(raw, 'be') if t == 5 and i == xs), None)
         if x is None: return None, 'texture %d missing in its Xbox DRM' % xs
+        k = run_cache().key('luma', x) if q['op'] == 'luma' else None
+        c = run_cache().get(k) if k else None               # the same texture in several DRMs
         try:
-            c = TC.convert(x)
-            if q['op'] == 'luma': c = TC.luma_alpha_dxt5(c)[0]
+            if c is None:
+                c = TC.convert(x)
+                if k: c = TC.luma_alpha_dxt5(c)[0]; run_cache().put(k, c)
         except Exception as e:
             return None, 'texture %d: conversion failed (%s)' % (q['sid'], e)
         out += c
@@ -921,6 +1022,11 @@ PACK_ZLIB_LEVEL = 6     # every packed DRM: what counts is raw_md5 (the content)
                          # zlib that built the kit; level 6 is 3 - 4.5x faster for +0.8 % size (the game reads any level)
 
 
+def zlib_level():
+    """level for the packed DRMs without libdeflate: 9 with --reference-zlib (the kit's packed md5), else PACK_ZLIB_LEVEL"""
+    return PACK_ZLIB_LEVEL if _W.get('fast_zlib', True) else 9
+
+
 def fill_audio(entry, patched, src_bytes, arcs, clock=None):
     """'audio' (issue #106 step 2): the patch gives the file with its audio muted (checked by MD5); the audio is decoded
     from the player's Xbox record with ffmpeg and encoded here. Returns (bytes, status): 'exact' (the reference MD5),
@@ -936,7 +1042,8 @@ def fill_audio(entry, patched, src_bytes, arcs, clock=None):
             if xd is None or md5(xd) != x['md5']:
                 return None, 'Xbox audio %s in %s %s' % (x['name'], x['archive'], 'missing' if xd is None else 'has a different MD5')
             _mark(clock, 'au_read')
-            out, snr = AF.fill_mul(patched, xd, threads=_W.get('threads', 1), pool=_W.get('pool'), times=times); ref = q['snr']
+            out, snr = AF.fill_mul(patched, xd, threads=_W.get('threads', 1), pool=_W.get('pool'), times=times,
+                                   share=entry.get('twin', False)); ref = q['snr']
             # pool: main process only (split_first); threads: the CPUs the worker processes leave free
         else:
             xraw = cdrm_decode(src_bytes, 'be'); _mark(clock, 'au_cdrm_decode')
@@ -952,9 +1059,9 @@ def fill_audio(entry, patched, src_bytes, arcs, clock=None):
             'channel' if q['kind'] == 'mul' else 'Wave', bad[0], snr[bad[0]], ref[bad[0]])
     if entry['mode'] == 'cdrm':
         if md5(out) != entry['raw_md5']:
-            enc = cdrm_encode(out, level=PACK_ZLIB_LEVEL); _mark(clock, 'au_zlib')
+            enc = cdrm_encode(out, level=zlib_level()); _mark(clock, 'au_zlib')
             return enc, 'audio'
-        enc = cdrm_encode(out, level=PACK_ZLIB_LEVEL); _mark(clock, 'au_zlib')
+        enc = cdrm_encode(out, level=zlib_level()); _mark(clock, 'au_zlib')
         return enc, 'exact' if md5(enc) == entry['md5'] else 'equivalent'
     return out, 'exact' if md5(out) == entry['md5'] else 'audio'
 
@@ -968,39 +1075,46 @@ def lang_tools():
     return _CONV['lang']
 
 
-def build_languages(packs, stage, langs, jobs, check, dlc1_only, have=None):
-    """the language files the kit lists (issue #106 step 2, #142), built from the player's packages into stage.
-    have: {rel: md5} of files an earlier install of the same build left in mods/ (reuse_languages): linked into the
-    stage instead of built. Returns (written {rel: md5}, problems, seconds)."""
+def lang_packages(packs):
+    pk = lang_tools().Packages('')
+    pk.packs = [packs[n] for n in ('pack11.000', 'pack10.000') if n in packs]   # the files the installer found
+    return pk
+
+
+def language_files(packs, langs, dlc1_only):
+    """the language files to build (issue #106 step 2, #142) from the player's packages, as entries for the worker
+    processes: (entries, problems)"""
     LV = lang_tools()
     rows = [r for r in LV.read_list() if r['language'] in langs]
-    pk = LV.Packages('')
-    pk.packs = [packs[n] for n in ('pack11.000', 'pack10.000') if n in packs]   # the files the installer found
+    pk = lang_packages(packs)
     if dlc1_only: rows = [r for r in rows if pk.records(LV.stream_of(r['path']))[0] == packs.get('pack10.000')]
     bad = []
     for r in rows:                                         # every record there before anything is built
         if int(r['spec'], 16) not in pk.records(LV.stream_of(r['path']))[1]:
             bad.append('%s: no %s record %s in your Xbox packages' % (r['path'], r['language'], r['spec']))
-    if bad or check or not rows: return {}, bad, 0.0
+    return [dict(rel=r['path'], size=r['size'], aux=['audio'], audio=dict(kind='mul'), lang=r) for r in rows], bad
+
+
+def gate_languages(rows, reps, stage):
+    """the #142 gate on the built language files: problems"""
+    res = lang_tools().gate(rows, reps, stage, walk=False)
+    return ['%s: %s %s' % (x['path'], x['verdict'], x['note']) for x in res if x['verdict'] not in ('ok', 'ok-quality')]
+
+
+def keep_languages(g, stage, lang_files, have):
+    """have: {rel: md5} of language files an earlier install of the same build left in mods/ (reuse_languages): the ones
+    of lang_files are linked (else copied) into the stage instead of built. Returns {rel: md5} of the files taken over."""
     kept = {}
-    for r in rows:                                         # 'already there': the same build left it in mods/
-        h = (have or {}).get(r['path'])
+    for f in lang_files:
+        h = have.get(f['rel'])
         if not h: continue
-        src = os.path.join(os.path.dirname(stage), 'mods', r['path']); dst = os.path.join(stage, r['path'])
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        dst = os.path.join(stage, f['rel']); os.makedirs(os.path.dirname(dst), exist_ok=True)
         if not os.path.exists(dst):
+            src = os.path.join(g, 'mods', f['rel'])
             try: os.link(src, dst)
             except OSError: shutil.copy2(src, dst)
-        if md5_file(dst) == h: kept[r['path']] = h
-    rows = [r for r in rows if r['path'] not in kept]
-    if kept: print('  %d language files already there (same build, md5 checked): not built again' % len(kept), flush=True)
-    if not rows: return dict(kept), [], 0.0
-    print('Building %d language files (%s) with %d processes' % (len(rows), ','.join(sorted(langs)), jobs), flush=True)
-    reps, secs = LV.run(rows, pk, stage, jobs)
-    res = LV.gate(rows, {r['path']: r for r in reps}, stage, walk=False)
-    bad = ['%s: %s %s' % (x['path'], x['verdict'], x['note']) for x in res if x['verdict'] not in ('ok', 'ok-quality')]
-    out = {r['path']: r['md5'] for r in reps}; out.update(kept)
-    return out, bad, secs
+        if md5_file(dst) == h: kept[f['rel']] = h
+    return kept
 
 
 def build_old(entry, src_bytes, pc_bytes, pcsec_bytes=None, conv_bytes=None, clock=None):
@@ -1028,7 +1142,7 @@ def finish(entry, new):
     """Patched bytes -> final file bytes. Returns (bytes, status) with status 'exact' or 'equivalent'."""
     if entry['mode'] == 'cdrm':
         if md5(new) != entry['raw_md5']: return None, 'raw MD5 mismatch'
-        out = cdrm_encode(new, level=PACK_ZLIB_LEVEL)
+        out = cdrm_encode(new, level=zlib_level())
         return out, 'exact' if md5(out) == entry['md5'] else 'equivalent'   # 'equivalent' = same content, other zlib build
     return (new, 'exact') if md5(new) == entry['md5'] else (None, 'result MD5 mismatch')
 
@@ -1098,12 +1212,53 @@ def write_timing(path, files, results, jobs, summary=None):
 
 
 def _cost(f):
-    """rough relative cost of a kit file (seconds on one laptop core) for the time-left estimate: the .mul audio is
-    encoded block by block (~1 ms per 64 samples per channel), a DRM costs ~2 s per MB (textures, shaders, zlib) and
-    ~0.04 s per Wave, everything else ~1 s"""
-    q = f.get('audio') if 'audio' in f['aux'] else None
-    if q and q['kind'] == 'mul': return f['size'] / 36 * 1e-3
-    return 1.0 + f['size'] * 2e-6 + (0.04 * len(q['waves']) if q else 0)
+    """rough cost of a kit file (seconds on one laptop core) for the order and the time-left estimate: the .mul audio is
+    encoded block by block (~45 us per 64 samples per channel), a DRM costs ~0.2 s per MB and ~5 ms per Wave; without
+    the native library about 1 ms per block, 2 s per MB and 40 ms per Wave"""
+    q = f.get('audio') if 'audio' in f['aux'] else None; slow = not native()
+    if q and q['kind'] == 'mul': return 0.1 + f['size'] / 36 * (1e-3 if slow else 45e-6)
+    return 0.1 + f['size'] * (2e-6 if slow else 0.2e-6) + ((0.04 if slow else 0.005) * len(q['waves']) if q else 0)
+
+
+def _ram_need(f):
+    """RAM (bytes) a file takes at its peak in a worker process, on top of the idle process (measured: big DRMs 13 - 17
+    times the file, .mul about 7 times), and in the ffmpeg that decodes its Waves"""
+    need = (17 if f.get('mode') == 'cdrm' else 7) * f['size'] + (10 << 20); q = f.get('audio') or {}
+    if q.get('kind') == 'mul' or not q.get('waves'): return need
+    AF = audio_tools(); return need + (min(len(q['waves']), AF.FFMPEG_BATCH) * AF.FFMPEG_WAVE_MB << 20)
+
+
+class Queue:
+    """which file starts next: the long ones first, never more RAM than the budget (one file always runs). Files that need
+    much RAM get at most half of the processes while others wait, so the audio (little RAM) keeps the CPUs busy. A .mul
+    of the same size as one before it ('twin': the English language file of a plain file, music with common channels)
+    comes last: by then the channels it shares are encoded (run_cache.py)."""
+    BIG = 200 << 20
+
+    def __init__(self, files, jobs, budget):
+        files = sorted(files, key=lambda f: -_cost(f)); first = {}
+        for f in files:
+            if (f.get('audio') or {}).get('kind') == 'mul': first.setdefault(f['size'], []).append(f)
+        late = []
+        for q in first.values():
+            if len(q) > 1:
+                for f in q: f['twin'] = True
+                late += [f['rel'] for f in q[1:]]
+        files.sort(key=lambda f: f['rel'] in late)
+        self.jobs, self.budget = jobs, budget; self.run = []
+        self.big = [f for f in files if _ram_need(f) > self.BIG]; self.small = [f for f in files if _ram_need(f) <= self.BIG]
+
+    def next(self):
+        """the next file to start, None when nothing (more) may start now"""
+        if len(self.run) >= self.jobs: return None
+        left = self.budget - sum(_ram_need(f) for f in self.run) if self.budget else float('inf')
+        half = sum(_ram_need(f) > self.BIG for f in self.run) >= max(1, self.jobs // 2)
+        for q in ((self.small, self.big) if half else (self.big, self.small)):
+            for i, f in enumerate(q):
+                if _ram_need(f) <= left or not self.run: self.run.append(q.pop(i)); return f
+        return None
+
+    def done(self, f): self.run.remove(f)
 
 
 def _hms(s):
@@ -1112,8 +1267,7 @@ def _hms(s):
 
 class Progress:
     """progress lines for the file phase: every 25 files, and at most every QUIET seconds while long files run, with
-    the share of the estimated work done, the time left (extrapolated from the work done so far) and the running files
-    (since they were handed to a process: one file per process may still wait in its queue)"""
+    the share of the estimated work done, the time left (extrapolated from the work done so far) and the running files"""
     QUIET = 120
 
     def __init__(self, files, jobs):
@@ -1147,7 +1301,9 @@ class Progress:
 _W = {}
 
 
-def _init_worker(pack_paths, game, kit, stage, check, ffmpeg=None, threads=1):
+def _init_worker(pack_paths, game, kit, stage, check, ffmpeg=None, threads=1, cache=None, reference_zlib=False):
+    if cache: run_cache().open_dir(cache)              # conversion results shared with the other processes
+    _W['packs'] = pack_paths; _W['fast_zlib'] = not reference_zlib
     if ffmpeg: audio_tools().set_ffmpeg(ffmpeg)
     _W['threads'] = threads                            # encode threads per worker for the .mul audio (same bytes)
     arcs = {k: Archive(q, 'be') for k, q in pack_paths.items()}
@@ -1170,6 +1326,13 @@ def _process_file(f):
 
 def _process_timed(f, ck):
     arcs, kit, stage, check = _W['arcs'], _W['kit'], _W['stage'], _W['check']
+    if 'lang' in f:                                   # a language file (#142)
+        if 'lang_packs' not in _W: _W['lang_packs'] = lang_packages(_W['packs'])
+        rep = lang_tools().build_row(f['lang'], _W['lang_packs'], stage, _W['threads'], share=f.get('twin', False))
+        if md5_file(os.path.join(stage, f['rel'])) != rep['md5']:
+            return dict(rel=f['rel'], err='%s: written file differs from memory (disk problem?)' % f['rel'])
+        ck.mark('language')
+        return dict(rel=f['rel'], err=None, st='lang', h=rep['md5'], rep=rep)
     s = f['source']
     if s is None:                                     # port-authored text (MD5.txt, notes): shipped as is
         if check: return dict(rel=f['rel'], err=None)
@@ -1227,11 +1390,12 @@ def _process_timed(f, ck):
 def _process_safe(f):
     try: return _process_file(f)
     except Exception as e: return dict(rel=f['rel'], err='%s: unexpected error %s: %s' % (f['rel'], type(e).__name__, e))
+    finally: _CONV.pop('raw', None)                    # cdrm_decode's last result
 
 
 # ------------------------------------------------------------------ workers, order, a stopped install
-WORKER_MB = 800          # RAM one worker process may need (whole installs: the largest 702 MB; all processes together
-                         # with ffmpeg 2.8 GB with 3 workers, 3.9 GB with 6)
+WORKER_MB = 150          # RAM one worker process needs for a small file (idle ~70 MB); the big files wait in Queue until the
+                         # free RAM holds them (_ram_need)
 RESERVE_MB = 512         # left free for the main process and the system
 MAX_AUTO_JOBS = 64       # default ceiling without --jobs; the real limit is the physical cores and the free RAM (on an
                          # i9-9980XE 18 cores / 36 threads: 18 processes 10.1x, 32 processes 9.6x - hyperthreads add nothing)
@@ -1303,7 +1467,7 @@ def split_first(order, jobs, share_factor=1.0):
     yet the first files only ended after ~1000 s under load - hence the factor"""
     if jobs < 2: return []
     share = sum(_cost(f) for f in order) / jobs * share_factor
-    return [f for f in order if (f.get('audio') or {}).get('kind') == 'mul' and 'audio' in f['aux'] and _cost(f) > share]
+    return [f for f in order if (f.get('audio') or {}).get('kind') == 'mul' and 'audio' in f['aux'] and 'lang' not in f and _cost(f) > share]
 
 
 def open_journal(stage, build):
@@ -1326,7 +1490,8 @@ def resume_stage(g, build):
         done = {}
         for r in rows[1:]:
             q = os.path.join(g, d, r['rel'])
-            if os.path.isfile(q) and md5_file(q) == r['h']: done[r['rel']] = dict(rel=r['rel'], err=None, st=r['st'], h=r['h'])
+            if os.path.isfile(q) and md5_file(q) == r['h']:
+                done[r['rel']] = dict(rel=r['rel'], err=None, st=r['st'], h=r['h'], **({'rep': r['rep']} if 'rep' in r else {}))
         return os.path.join(g, d), done
     return None, {}
 
@@ -1378,7 +1543,7 @@ def reuse_present(g, man, rec, stage, todo, packs, res):
 
 def reuse_languages(g, rec, man, langs):
     """language files of the same build's record that are in mods/ with the recorded md5: {rel: md5}
-    (build_languages takes only the ones of the languages chosen now)"""
+    (keep_languages takes only the ones of the languages chosen now)"""
     if not rec or rec.get('build') != man['build'] or not langs: return {}
     kit_rels = {f['rel'] for f in man['files']}
     out = {}
@@ -1595,10 +1760,12 @@ def main():
     ap.add_argument('--dlc1-only', action='store_true', help='UNTESTED: skip the Lara\'s Shadow files (pack11.000 not needed)')
     ap.add_argument('--credits', action='store_true', help='also build movies/credits_DLC1.bik and credits_DLC2.bik (Windows, ffmpeg + RAD Video Tools)')
     ap.add_argument('--redo-credits', action='store_true'); ap.add_argument('--rad'); ap.add_argument('--ffmpeg'); ap.add_argument('--ffprobe')
-    ap.add_argument('--jobs', '-j', type=int, default=0, help='parallel worker processes (default: one per physical core, as many as the free '
-                    'RAM holds; 1 = sequential). Lower it if the PC runs out of RAM: the CPUs it leaves free encode the audio as threads '
-                    '(no extra RAM); the language files then use every CPU')
-    ap.add_argument('--split-share', type=float, default=1.0, help='split a long .mul over all workers when its cost exceeds this factor x (total cost / workers); lower = more files split (same bytes)')
+    ap.add_argument('--jobs', '-j', type=int, default=0, help='parallel worker processes (default: one per physical core; 1 = sequential). '
+                    'The installer starts no more big files at a time than fit into the free RAM; the CPUs the processes leave free '
+                    'encode the audio as threads')
+    ap.add_argument('--reference-zlib', action='store_true', help='compress the DRMs with zlib level 9 as the reference build (slower; '
+                    'the same content either way)')
+    ap.add_argument('--split-share', type=float, default=1.0, help='without the native library: split a long .mul over all workers when its cost exceeds this factor x (total cost / workers); lower = more files split (same bytes)')
     ap.add_argument('--reinstall', action='store_true', help='install again even if the same build is installed and intact')
     ap.add_argument('--rebuild-all', action='store_true', help='build every file, also the ones already in mods/ with the right md5 '
                     '(default: those are taken over - the kit md5, or the md5 the record of the same build wrote)')
@@ -1729,12 +1896,15 @@ def main():
             elif a.check: exe_new = tb; ok += 1
             else: exe_out = tb
     bad += missing_packs([f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')], packs, a.dlc)
+    todo = [f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')]
+    lang_files, lbad = language_files(packs, langs, a.dlc1_only) if langs else ([], [])   # built next to the plain files
+    bad += lbad
     if bad:                                                # known before the build: nothing is built
         print('\nPROBLEMS before the build (nothing was built, nothing has been changed in the game folder):')
         for b in bad: print('  ' + b)
         sys.exit(1)
-    todo =[f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')]
     skip = len(man['files']) - len(todo)
+    if a.check: lang_files = []                            # their records are there: nothing more to check
     present = {} if a.check or a.rebuild_all else reuse_present(g, man, rec, stage, todo, packs, res)
     if present:
         res.update(present)
@@ -1742,13 +1912,35 @@ def main():
         for r in present.values(): kinds[r['st']] = kinds.get(r['st'], 0) + 1
         print('%d of %d files already there (mods/, md5 checked: %s): not built again (--rebuild-all builds every file)' % (
             len(present), len(todo), ', '.join('%d %s' % (n, k) for k, n in sorted(kinds.items()))), flush=True)
-    order = sorted((f for f in todo if f['rel'] not in res), key=lambda f: -_cost(f))   # longest first (the .mul music)
+    kept = {}
+    if lang_files and not a.rebuild_all:
+        kept = keep_languages(g, stage, [f for f in lang_files if f['rel'] not in res], reuse_languages(g, rec, man, langs))
+        if kept: print('%d language files already there (same build, md5 checked): not built again' % len(kept), flush=True)
+    wanted = {f['rel'] for f in todo + lang_files}
+    order = [f for f in todo + lang_files if f['rel'] not in res and f['rel'] not in kept]
+    for rel in [f['rel'] for f in order] + [r for r in res if r not in wanted]:
+        # left in the stage by a stopped run: not finished, or not part of this run. Removed, not written over: it may be a
+        # hard link to the file in mods/
+        q = os.path.join(stage, rel)
+        if os.path.isfile(q): os.remove(q)
+    order.sort(key=lambda f: -_cost(f))                    # longest first
     jobs, why = auto_jobs(len(order), a.jobs)
+    ram = avail_ram_mb()                                   # what the queue may use: a worker keeps ~200 MB between two files
+    budget = max(int(0.8 * ram) - jobs * 200, 1) << 20 if ram else None
+    os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')     # numpy in the workers: no linear algebra, so no buffers for it
     threads = max(1, (os.cpu_count() or 1) // jobs)   # CPUs the processes leave free: threads (no extra RAM)
-    print('Processing %d files with %d worker process%s (%s)%s%s' % (len(order), jobs, '' if jobs == 1 else 'es', why,
-          ', %d audio encode threads each' % threads if threads > 1 else '',
-          '; %d of %d already done' % (len(todo) - len(order), len(todo)) if len(order) < len(todo) else ''), flush=True)
-    initargs = (packs, g, a.kit, stage, a.check, ffmpeg, threads)
+    nlang = sum('lang' in f for f in order); total = len(todo) + len(lang_files)
+    print('Processing %d files%s with %d worker process%s (%s)%s%s%s' % (
+        len(order), ' (%d of them language files: %s)' % (nlang, ','.join(sorted(langs))) if nlang else '', jobs,
+        '' if jobs == 1 else 'es', why, ', %d threads each' % threads if threads > 1 else '',
+        '; %d of %d already done' % (total - len(order), total) if len(order) < total else '',
+        '' if native() else ' (no native library, tools/native: many times slower)'), flush=True)
+    cache = None if a.check else stage + '.cache'
+    if cache:
+        if os.path.isdir(cache): shutil.rmtree(cache)      # of a stopped run
+        try: run_cache()
+        except RuntimeError as e: sys.exit(str(e))
+    initargs = (packs, g, a.kit, stage, a.check, ffmpeg, threads, cache, a.reference_zlib)
     wall.mark('prepare')
     prog = Progress(order, jobs)
     journal = None if a.check else open_journal(stage, man['build'])
@@ -1757,26 +1949,32 @@ def main():
     if present: journal.flush()
     def note(r, f):
         res[r['rel']] = r; prog.done(f)
-        if journal and not r['err'] and r.get('h'): journal.write(json.dumps(dict(rel=r['rel'], h=r['h'], st=r.get('st'))) + '\n'); journal.flush()
+        if journal and not r['err'] and r.get('h'):
+            row = dict(rel=r['rel'], h=r['h'], st=r.get('st'))
+            if 'rep' in r: row['rep'] = r['rep']           # a language file: the gate at the end needs it
+            journal.write(json.dumps(row) + '\n'); journal.flush()
     if jobs == 1:
         _init_worker(*initargs)
-        for f in order: prog.start(f); note(_process_safe(f), f)
+        queue = Queue(order, 1, None); f = queue.next()
+        while f is not None:
+            prog.start(f); note(_process_safe(f), f); queue.done(f); f = queue.next()
     else:
         from concurrent.futures import ProcessPoolExecutor, wait, FIRST_COMPLETED
-        first = split_first(order, jobs, a.split_share)
+        first = [] if native() else split_first(order, jobs, a.split_share)   # native: the longest takes seconds
         with ProcessPoolExecutor(max_workers=jobs, initializer=_init_worker, initargs=initargs) as ex:
             if first:                                     # the critical path: spread these over all workers first
                 print('  %d long audio file(s) split over %d processes' % (len(first), jobs), flush=True)
                 _init_worker(*initargs); _W['pool'] = ex
                 for f in first: prog.start(f); note(_process_safe(f), f)
                 _W.pop('pool')
-            rest = [f for f in order if f not in first]
-            futs = {ex.submit(_process_safe, f): f for f in rest}; pending = set(futs)
-            while pending:
-                fin, pending = wait(pending, timeout=15, return_when=FIRST_COMPLETED)
-                for fu in fin: note(fu.result(), futs[fu])
-                for fu in pending:
-                    if fu.running(): prog.start(futs[fu])
+            queue = Queue([f for f in order if f not in first], jobs, budget); futs = {}
+            while True:
+                f = queue.next()
+                while f is not None:
+                    futs[ex.submit(_process_safe, f)] = f; prog.start(f); f = queue.next()
+                if not futs: break
+                for fu in wait(futs, timeout=15, return_when=FIRST_COMPLETED)[0]:
+                    f = futs.pop(fu); queue.done(f); note(fu.result(), f)
                 prog.tick()
     if journal: journal.close()
     wall.mark('files')
@@ -1793,15 +1991,15 @@ def main():
             if r['st'] == 'audio': reenc.append(f['rel'])
             if r['st'] == 'fallback': fell.append(f['rel'])
     lang_written = {}
-    if langs and not bad:                                  # the language files (#142): after the plain files, same stage
-        ljobs = 1 if a.jobs == 1 else max(jobs, min(os.cpu_count() or 1, 8))   # these processes only encode: little RAM
-        have = {} if a.check or a.rebuild_all else reuse_languages(g, rec, man, langs)
-        lang_written, lbad, lsecs = build_languages(packs, stage, langs, ljobs, a.check, a.dlc1_only, have)
-        bad += lbad
-        if lang_written: print('  %d language files in %.0f s' % (len(lang_written), lsecs), flush=True)
-        if not a.check: written.update(lang_written)
-    wall.mark('languages')
-    exe_after =exe_out or exe_new or open(os.path.join(g, 'tru.exe'), 'rb').read()
+    if lang_files:                                         # the language files (#142)
+        built = [f for f in lang_files if f['rel'] not in kept]
+        bad += [res[f['rel']]['err'] for f in built if res[f['rel']]['err']]
+        reps = {f['rel']: res[f['rel']]['rep'] for f in built if not res[f['rel']]['err']}
+        if not bad and built: bad += gate_languages([f['lang'] for f in built], reps, stage)
+        lang_written = {r: q['md5'] for r, q in reps.items()}; lang_written.update(kept); written.update(lang_written)
+    if cache and os.path.isdir(cache):
+        run_cache().open_dir(None); shutil.rmtree(cache)   # (--jobs 1: this process has its files open)
+    exe_after = exe_out or exe_new or open(os.path.join(g, 'tru.exe'), 'rb').read()
     wall.mark('exe')
     X, xready, xnotes, xbad = plan_extras(a, exe_after)
     for n in xnotes: print('note:', n)
@@ -1869,7 +2067,7 @@ def main():
     wall.mark('final_check')
     wall.t['total'] = sum(wall.t.values())
     for ln in timing_lines(order, res, wall.t): print(ln)
-    write_timing(a.timing, [], {}, jobs, dict(wall=wall.t, languages_s=round(lsecs, 1) if lang_written else 0.0))
+    write_timing(a.timing, [], {}, jobs, dict(wall=wall.t))
     for n in ('1', '2'):
         if n == '2' and a.dlc1_only: continue
         if not os.path.isfile(os.path.join(g, 'movies', 'credits_DLC%s.bik' % n)):

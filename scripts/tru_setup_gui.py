@@ -3957,6 +3957,13 @@ def _steps_checks(c: Checks) -> None:
     for step, line in (('tools', None), ('', 'ModLoader v1.2 from cache, SHA-256 right'), ('', 'ModLoader: ModLoader.asi installed (v1.2)')):
         steps.feed(line) if line else steps.begin(step)
     c.check([row['state'] for row in steps.rows()][:3] == [R.DONE, R.DONE, R.RUNNING], 'only ModLoader: check, tools, prepare: %s' % steps.rows()[:3])
+    for tools, want in (((), 'tools'), (('tools',), 'check')):
+        steps, clock, _percents = played('this', until=3, leave_out=tools)
+        steps.feed('  Processing 486 files with 18 worker processes (18 cores), 2 threads each')
+        c.check(steps.running() == want and steps.part == {}, 'the trial build of the check is not the build: %s %s' % (steps.running(), steps.part))
+        steps.begin('prepare')
+        steps.feed('  Processing 566 files with 18 worker processes (18 cores), 2 threads each')
+        c.check(steps.running() == 'files' and R.SKIPPED not in [row['state'] for row in steps.rows()], 'after it every step comes, none is passed over')
     slow, fast = (R.run_steps('this', 100, load_mb=mb).steps[1]['expected'] for mb in (117, 0))
     c.check(slow > fast > 0, 'the time for the tools follows their size: %s %s' % (slow, fast))
     steps, clock, _percents = played('this', leave_out=('credits',))

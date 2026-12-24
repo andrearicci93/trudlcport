@@ -100,11 +100,20 @@ class RunSteps:
         self.current = -1
         self.part: dict = {}                           # what the running step says about itself (files, copy, credits)
         self.best = 0                                  # the bar never goes back
+        self.checking = False                          # the check before an install here runs: it tries the whole build too
         self.no_credits: set[int] = set()              # the DLC numbers without end credits at the end
 
     # ---------------------------------------------------------- what happens
     def begin(self, code: str) -> bool:
-        """the step code starts; False when it is not in this run or not after the running one"""
+        """the window starts the step code (a new program); False when it is not in this run or not after the running one"""
+        self.checking = code == 'check'
+        return self._begin(code)
+
+    def _begin(self, code: str) -> bool:
+        """the step code starts. The lines of the check can only start the downloads: its trial build is not the build"""
+        if self.checking and code not in ('check', 'tools'):
+            self.part = {}
+            return False
         index = next((i for i, step in enumerate(self.steps) if step['code'] == code), None)
         if index is None or index <= self.current or self.ok is not None:
             return False
@@ -139,7 +148,7 @@ class RunSteps:
         text = PREFIX.sub('', line, count=1)
         if not text:
             return False
-        moved = self.begin('tools') if TOOLS.match(text) else self.begin('prepare') if LOADER_IN.match(text) else False
+        moved = self._begin('tools') if TOOLS.match(text) else self._begin('prepare') if LOADER_IN.match(text) else False
         part = self._part(text)
         if part:
             self.part = part
@@ -153,7 +162,7 @@ class RunSteps:
                     step['state'] = FAILED
             return True
         code = next((code for start, code in STARTS if text.startswith(start)), None)
-        return code is not None and self.begin(code)
+        return code is not None and self._begin(code)
 
     def _part(self, text: str) -> dict | None:
         """how far the running step is, from a line that belongs to it"""

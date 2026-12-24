@@ -59,6 +59,7 @@ $KnownExe = @{
     '6d3a3a2a4997ba9f9a5d59c005d6ca5e' = 'exe chain stage 54 (animcap, proposed)'
     'd65cfb6295763611d09e2ce53b6b0797' = 'exe chain stage 55 (releasewalk, proposed)'
     'b1b592f5603fd872095443edb3bd6e66' = 'exe chain stage 56 (approach, proposed)'
+    'c1f8684555ab4ed9efdf9a43d92fb500' = 'exe chain stage 57 (grenade, proposed)'
 }
 
 $Stamp = Get-Date -Format 'yyyyMMdd_HHmmss'

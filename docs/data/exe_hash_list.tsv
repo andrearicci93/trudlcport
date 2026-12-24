@@ -62,6 +62,7 @@ dbea1eb7016484c6507cd391919dd7e1	48 hit	origin:stage-continue-50 origin:stage-hi
 c2b13f5faef10b10eae89ae202085c47	52 veincam	origin:stage-veincam-52 (#128)	8dc29eb3	2026-12-14	6751d4f8532d387b5da06d10d5912eea	work/ws/stage_veincam/patch_veincam.py	expected md5; 1 commit (proposed)
 7f81a6290b3a95c52a8390261ccac922	53 heap512	origin:stage-heap-53	264e11cd	2026-12-22	c2b13f5faef10b10eae89ae202085c47	work/ws/stage_heap512/patch_heap512.py	expected md5; 1 commit (proposed)
 6d3a3a2a4997ba9f9a5d59c005d6ca5e	54 animcap	origin:animcap	b6b9be67	2026-12-24	7f81a6290b3a95c52a8390261ccac922	work/ws/stage_animcap/patch_animcap.py	expected md5; 1 commit (proposed)
+d65cfb6295763611d09e2ce53b6b0797	55 releasewalk	origin:stage-releasewalk	2089f420	2026-12-24	6d3a3a2a4997ba9f9a5d59c005d6ca5e	work/ws/stage_releasewalk/patch_releasewalk.py	expected md5; 1 commit (proposed)
 fdf6d126f6e1d337d95c1e58ecb3e2c0	mask	-	-	-	1148411a7f5e0c3210b1e01b08bce30b	mask word 0x62d000 = 0x0 (default 0x7c)	not a chain output: the run-time mask word changed in the file
 86aae2462b7f3fb7bf9a3f81ae15bd11	mask	-	-	-	1148411a7f5e0c3210b1e01b08bce30b	mask word 0x62d000 = 0x3c (default 0x7c)	not a chain output: the run-time mask word changed in the file
 a7207c440f4f194428d961526bfc1779	mask	-	-	-	1148411a7f5e0c3210b1e01b08bce30b	mask word 0x62d000 = 0x5c (default 0x7c)	not a chain output: the run-time mask word changed in the file

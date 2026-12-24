@@ -72,4 +72,7 @@ Added 2026-12-24 without a new full run: the proposed stage 54 `animcap` (`6d3a3
 It has no mask bit of its own, so it adds no mask rows. The list then had 274 rows, 273 distinct MD5s.
 
 Added 2026-12-24: the proposed stage 55 `releasewalk` (`d65cfb62`), the output its stage script expects. It has no mask bit
-of its own either. The list now has 275 rows, 274 distinct MD5s.
+of its own either. The list then had 275 rows, 274 distinct MD5s.
+
+Added 2026-12-24: the proposed stage 56 `approach` (`b1b592f5`), the output its stage script expects. It has no mask bit of
+its own. The list now has 276 rows, 275 distinct MD5s.

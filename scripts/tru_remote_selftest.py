@@ -984,6 +984,11 @@ def test_texts(tmp: Path, c: Checks) -> None:
     remote = T.Target('h', key='k', port=2222, ssh=['ssh']).argv('true')
     c.ok(remote == ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-i', 'k', '-p', '2222', 'h', 'true'],
          'ssh command line: %s' % remote)
+    secret = T.Target('h', key='k', ssh=['ssh'], password='geheim')
+    line, env = secret.argv('true'), secret.env()
+    c.ok('geheim' not in ' '.join(line) + repr(secret) and '-i' not in line and 'BatchMode=yes' not in line and
+         env['SSH_ASKPASS_REQUIRE'] == 'force' and Path(env['SSH_ASKPASS']).is_file() and T.Target('h').env() is None,
+         'password login: ssh asks the helper, the password is not on the command line or in a text')
     seen = []
     real_run = T.subprocess.run
     T.subprocess.run = lambda argv, **kw: seen.append(kw) or T.subprocess.CompletedProcess(argv, 0, b'', b'')
@@ -993,7 +998,7 @@ def test_texts(tmp: Path, c: Checks) -> None:
     finally:
         T.subprocess.run = real_run
     c.ok(seen[0].get('stdin') is T.subprocess.DEVNULL and 'input' not in seen[0] and seen[1].get('input') == b'x'
-         and 'stdin' not in seen[1], 'run_remote: stdin empty without data (Windows ssh.exe waits on a console), '
+         and 'stdin' not in seen[1] and seen[0].get('env') is None, 'run_remote: stdin empty without data (Windows ssh.exe waits on a console), '
          'data as input: %s' % [sorted(k) for k in seen])
 
 

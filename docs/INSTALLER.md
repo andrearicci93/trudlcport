@@ -19,7 +19,7 @@ launchers only get a Python with the pinned modules and start it.
 | `scripts/lang/tru_setup.<code>.json` | texts of the check and the window, one file per language (English is the reference) |
 | `scripts/tru_extras.py` | extras backend (`extras/README.md`, section Installer) |
 | `scripts/tru_platform.py` | has the game run once on this device, what hardware is it, how long would a build take, is it faster to build on the PC and copy; export and import of a finished build with md5 |
-| `scripts/tru_remote.py`, `scripts/tru_recv.py`, `scripts/tru_net.py` | a device over ssh: QuickCheck, copy with md5 and resume, install there; the part that runs on the device; both ends of the connection |
+| `scripts/tru_remote.py`, `scripts/tru_recv.py`, `scripts/tru_net.py`, `scripts/tru_login.py` | a device over ssh: QuickCheck, copy with md5 and resume, install there; the part that runs on the device; both ends of the connection |
 | `scripts/tru_awake.py` | the device stays awake during a build |
 | `scripts/tru_proton_reg.py` | registry values of the extras in the Proton prefix of the game (Linux, Steam Deck, Steam Machine) |
 | `scripts/tru_modloader.py` | `--modloader`: ModLoader v1.2 into a game folder that has none (given file, cache or download, SHA-256 checked; the game's own `binkw32.dll` is renamed, not lost) |
@@ -597,6 +597,12 @@ Raider - Underworld`, build export / import, keep the device awake.
     python -I scripts/tru_remote.py quickcheck --host <user@host> [--key K] [--port P] [--json] [--out F]
     python -I scripts/tru_remote.py copy --host <user@host> --src <folder> --dest <folder on the device> [--rounds 3] [--stall-s 60]
 
+**First login** (`scripts/tru_login.py`): with a key, or with user and password. The password stays in the memory of the installer and in the
+environment of its own `ssh`, which asks `tru_askpass.cmd` / `.sh` for it (`SSH_ASKPASS`); it is never stored, logged or put on a command line.
+A device this PC has not seen is shown with its fingerprint and has to be accepted once; one whose key has changed is refused. With a password
+the installer can set up a key of its own (`~/.ssh/trudlcport_ed25519`, one line in the device's `~/.ssh/authorized_keys`), so the password is
+needed only once. Undo: delete that line and the two key files.
+
 **QuickCheck** (the installer's own small test, nothing of the game): ssh round trip; the device (links with the WLAN
 connection rate next to the measured speed, free space, Python, numpy, whether a sleep lock is possible); a 40 MB test
 package made on the PC (202 files) streamed and copied with md5; the scripts and the encoder sent to a work folder on
@@ -753,4 +759,5 @@ device may go on. The window and `logged_main` write one log file per run with b
     python -I scripts/tru_remote.py --selftest     receiver, copy + resume after a cut stream, stall, QuickCheck, state,
                                                    finish, install, pc-copy on a made-up game folder (fake ssh in Git
                                                    Bash / sh; SKIPPED without one)
+    python -I scripts/tru_login.py --selftest      first login: the helper for the password, a new device, the key (made-up device)
     python -I scripts/tru_awake.py --selftest      Windows execution state, powercfg standby, systemd lock and fallback

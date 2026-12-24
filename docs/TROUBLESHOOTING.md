@@ -25,6 +25,18 @@ Seen in DLC 2 after a long session, at the door to the machine room or goo room.
 of 256 MB, and after many areas no free piece is large enough. More RAM does not help. Exe chain stage 53 `heap512` (B323)
 raises the block to 512 MB (checked offline, not played yet). With an older exe: save, restart the game and load the save.
 
+## Crash when a save of the other DLC is loaded from the game
+
+Seen with a DLC 2 save loaded while DLC 1 was played: both players are loaded at once and the game has too little room for
+their animations. Exe chain stage 54 `animcap` (B328) doubles the room (checked offline, not played yet). With an older exe:
+go back to the main menu first, or restart the game, and load the save there (not tested).
+
+## The game closes while it loads after Lara's death
+
+Seen twice in the water area of DLC 1 (`0x47abb7` in a crash report). It is a fault of the PC game that needs an exact number
+of loaded things, so the same death mostly works. Exe chain stage 55 `releasewalk` (B330) fixes it (the change was played on
+another exe, this exe is checked offline). With an older exe: start the game again and continue from the last checkpoint.
+
 ## "A problem has occurred with your display driver"
 
 **What happened (20-21 Oct 2026).** A player with an AMD RX 9070 XT (Windows 11, Windows' own Direct3D 9) got this box. The native test showed why: the driver refused pixel shaders that use two forms the original PC game never uses.

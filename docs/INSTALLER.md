@@ -104,7 +104,7 @@ there (Steamless output or GOG exe) or not known (no kit); without a way the pro
 ### Where tru.exe comes from
 
 The installer makes the port's `tru.exe` on the player's PC, from the player's own files. The kit names only its md5,
-size and profile (a stage of the exe chain, e.g. `b323`).
+size and profile (a stage of the exe chain, e.g. `b328`).
 
 | Part | from |
 |---|---|

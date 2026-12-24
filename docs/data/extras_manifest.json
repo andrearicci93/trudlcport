@@ -46,6 +46,32 @@
    "commit": "8f8ce6c1776a60d4038e205e5646fa337e2360ce",
    "asset": null,
    "released": false
+  },
+  {
+   "id": "xboxgamma",
+   "name": "TruXboxGamma",
+   "title": "Xbox 360 colour profile",
+   "description": "Applies the Xbox 360 gamma ramp captured from a gameplay GPU trace: slightly darker image, deeper shadows. Off by default; set the Enabled option in the installer or Enabled=1 in TruXboxGamma.ini. No hotkey by default.",
+   "version": "0.2.1",
+   "category": "parity",
+   "license": "MIT",
+   "files": [
+    "TruXboxGamma.asi",
+    "TruXboxGamma.ini"
+   ],
+   "kind": "plugin",
+   "default": "off",
+   "needs_modloader": true,
+   "authors": [
+    "joeyxo-rgb"
+   ],
+   "repo": "https://github.com/joeyxo-rgb/trudlcport",
+   "commit": "dc4af77f6fb3efba9617200fdbae9f8841045611",
+   "asset": {
+    "name": "TruXboxGamma-0.2.1.zip",
+    "sha256": "3f513612f18f5bb0535f0d363fa6c668ca4204c98d72c10f61bf4f6c47b157a7"
+   },
+   "released": true
   }
  ]
 }

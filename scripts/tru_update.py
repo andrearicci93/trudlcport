@@ -2,8 +2,8 @@
 """Is there something newer? Compares the installer's own version and the versions of the extras it ships with a small JSON file
 (the feed) of the project's releases. Reads only: nothing is installed or replaced here, nothing about the player is sent.
 
-  docs/data/installer_version.json   version of this installer, "feed" (https address of the feed, empty = not published yet) and
-                                     "example" (a made-up feed, used while "feed" is empty and marked as sample data)
+  docs/data/installer_version.json   version of this installer, "feed" (https address of the feed, empty = not published yet:
+                                     nothing is asked and nothing is said to be newer)
   docs/data/extras_manifest.json     the extras this installer ships (tools/extras_manifest.py writes it)
   the feed                           {"schema": "trudlc_update/1", "page": <release page>, "installer": {"version", "date"},
                                       "extras": {<id>: {"version"}}}
@@ -94,40 +94,37 @@ def clean(version: object) -> str:
 
 
 def check(data: Path = DATA, get: Callable[[str], bytes] = download) -> dict:
-    """dict(installer=the newer version or '', extras=[dict(id, title, have, new)], have, page, example=sample data)"""
+    """dict(installer=the newer version or '', extras=[dict(id, title, have, new)], have, page, asked=is there a feed)"""
     own, shipped = load(data / 'installer_version.json'), load(data / 'extras_manifest.json')
-    feed, example = str(own.get('feed') or ''), False
-    if feed:
-        if not feed.startswith(FEED_HOSTS):
-            raise Problem('the feed address is not on github.com')
-        try:
-            raw = get(feed)
-        except OSError as exc:
-            raise Problem('no answer (%s)' % exc) from exc
-    else:
-        example = True
-        try:
-            raw = (data / str(own.get('example'))).read_bytes()
-        except OSError as exc:
-            raise Problem('no feed yet') from exc
+    feed = str(own.get('feed') or '')
+    if not feed:
+        return dict(installer='', have=str(own.get('version')), extras=[], page='', asked=False)
+    if not feed.startswith(FEED_HOSTS):
+        raise Problem('the feed address is not on github.com')
+    try:
+        raw = get(feed)
+    except OSError as exc:
+        raise Problem('no answer (%s)' % exc) from exc
     there = read_feed(raw)
     extras = [dict(id=row['id'], title=row['title'], have=clean(row['version']), new=there['extras'][row['id']])
               for row in shipped.get('extras') or [] if newer(there['extras'].get(row['id']), row['version'])]
     return dict(installer=there['installer'] if newer(there['installer'], own.get('version')) else '',
-                have=str(own.get('version')), extras=extras, page=there['page'], example=example)
+                have=str(own.get('version')), extras=extras, page=there['page'], asked=True)
 
 
 def lines(found: dict) -> list[str]:
     """the answer as text"""
+    if not found['asked']:
+        return ['no update check: no feed is published yet']
     head = 'installer %s: %s' % (found['have'], 'new version %s' % found['installer'] if found['installer'] else 'up to date')
     rows = [head] + ['extra %s: %s -> %s' % (row['id'], row['have'], row['new']) for row in found['extras']]
-    return rows + (['(sample data: no feed is published yet)'] if found['example'] else ['page: %s' % (found['page'] or '-')])
+    return rows + ['page: %s' % (found['page'] or '-')]
 
 
 # ------------------------------------------------------------------ self-test
 @tru_find.locked_test
 def selftest() -> int:
-    """versions, a newer feed, the same one, sample data, broken / foreign / large feeds, no network, the shipped files"""
+    """versions, a newer feed, the same one, no feed, broken / foreign / large feeds, no network, the shipped files"""
     fails: list[str] = []
 
     def ok(good: object, what: str) -> None:
@@ -159,7 +156,7 @@ def selftest() -> int:
         write(dict(version='1.1.9', feed=feed))
         found = check(data, lambda url: json.dumps(good).encode())
         ok(found['installer'] == '1.2.0' and [r['id'] for r in found['extras']] == ['one'] and found['page'] == good['page'] and
-           not found['example'], 'newer installer and one extra: %s' % found)
+           found['asked'], 'newer installer and one extra: %s' % found)
         write(dict(version='1.2', feed=feed))
         ok(check(data, lambda url: json.dumps(good).encode())['installer'] == '', 'the same version: nothing new')
         ok(check(data, lambda url: json.dumps(dict(good, page='https://example.org/x')).encode())['page'] == '',
@@ -174,10 +171,9 @@ def selftest() -> int:
         ok('no network' in problem(lambda: check(data, no_network)), 'no network: said, no crash')
         write(dict(version='1.0', feed='https://example.org/update.json'))
         ok('not on github.com' in problem(lambda: check(data, no_network)), 'a feed on another host is not asked')
-        write(dict(version='1.0', feed='', example='sample.json'))
-        ok('no feed yet' in problem(lambda: check(data, no_network)), 'neither feed nor sample')
-        (data / 'sample.json').write_text(json.dumps(good), encoding='utf-8')
-        ok(check(data, no_network)['example'], 'no feed: the sample data, marked, no network')
+        write(dict(version='1.0', feed=''))
+        none = check(data, no_network)
+        ok(not none['asked'] and not none['installer'] and not none['extras'] and len(lines(none)) == 1, 'no feed: nothing is newer, no network')
     ok(check(get=lambda url: json.dumps(good).encode())['have'], 'the shipped files can be read')
     print('tru_update selftest: %s' % ('FAIL' if fails else 'pass'))
     return 1 if fails else 0

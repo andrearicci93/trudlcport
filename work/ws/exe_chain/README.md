@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 56 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 57 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`. The MD5 of every exe the chain
@@ -31,7 +31,8 @@ produced over the git history (stage branches and mask variants included) is in 
 | B323 (number provisional, not played): main game heap 512 MB instead of 256 MB, against "Out of memory requesting" in DLC 2 after several unit changes, two constants in `.text` | `7f81a6290b3a95c52a8390261ccac922` | 53 `heap512` |
 | B328 (number provisional, not played): room for 6000 loaded animations instead of 3000, against the crash when a save of the other DLC is loaded from the game, in the new section `.tuanm` | `6d3a3a2a4997ba9f9a5d59c005d6ca5e` | 54 `animcap` |
 | B330 (number provisional, this exe not played): the render device deletes its released resources by index, against the crash at `0x47abb7` while the area loads again after a death, 45 bytes in `.text` | `d65cfb6295763611d09e2ce53b6b0797` | 55 `releasewalk` |
-| current (B331, number provisional, this exe not played): the melee approach of enemies limits its move per 1/30 s as the title update, so the yeti pounce is no longer twice as fast at 60 fps, two bytes in `.text` | `b1b592f5603fd872095443edb3bd6e66` | 56 `approach` |
+| B331 (number provisional, this exe not played): the melee approach of enemies limits its move per 1/30 s as the title update, so the yeti pounce is no longer twice as fast at 60 fps, two bytes in `.text` | `b1b592f5603fd872095443edb3bd6e66` | 56 `approach` |
+| current (B332, number provisional, played 2026-12-24): a grenade or spear no longer touches the equipment its own thrower carries (sticky grenade that stayed in the air next to Lara with the golden shotgun on her back), in `.tucmb` | `c1f8684555ab4ed9efdf9a43d92fb500` | 57 `grenade` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -136,6 +137,12 @@ Stage 56 `approach` has a static gate `check_approach.py IN55.exe NEW.exe NEW.js
 `emu_approach.py IN55.exe NEW.exe` (the game's approach function at 30 to 165 fps; GATES `approach` / `approachemu`;
 `releasewalkemu56` / `animcapemu56` / `heap512emu56` / `missionemu56` / `veincamemu56` and the single-exe gates `k2fix56` /
 `fin1008emu56` run the earlier gates on the stage 56 output; detail: `work/ws/stage_approach/README.md`).
+Stage 57 `grenade` has a static gate `check_grenade.py IN56.exe NEW.exe NEW.json` and a unicorn gate
+`emu_grenade.py IN56.exe NEW.exe` (the whole projectile filter 0x48d170 with the game's query and handle functions, the
+launch and the stick path; GATES `grenade` / `grenadeemu`; `releasewalkemu57` / `animcapemu57` / `heap512emu57` /
+`missionemu57` / `veincamemu57` and the single-exe gates `k2fix57` / `fin1008emu57` run the earlier gates on the stage 57
+output; `emu_threadcap.py` and `emu_continue.py` pass on it except their own check of the mask default; detail:
+`work/ws/stage_grenade/README_grenade.md`). Its script assembles with clang (`asmx.py`).
 
 ## Stage scripts
 

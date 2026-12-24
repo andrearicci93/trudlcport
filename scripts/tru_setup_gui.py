@@ -4671,7 +4671,9 @@ def _tools_checks(window: SetupWindow, code: str, c: Checks) -> None:
         loader[0] = 'rad_bink'
         show(window, empty)
         texts = [str(tick.cget('text')) for tick in ticks]
-        c.check(all(map(visible, ticks)) and visible(button) and not button.instate(['disabled']) and not visible(widgets['tools_line']) and
+        size = window.number(sum(r['size'] for r in rows + [library] + ([] if L.cached() else [tru_tools.loader_row()])) / 1e6)
+        c.check(all(map(visible, ticks)) and visible(button) and not button.instate(['disabled']) and not visible(widgets['tools_here']) and
+                widgets['tools_line'].cget('text') == tr.get('Gui.Tools.Head', 4, size) and
                 rows[0]['source'] in texts[0] and window.number(rows[0]['size'] / 1e6) in texts[0] and '3.1.0.5' in texts[1] and
                 'github.com/made-up' in texts[2] and 'ModLoader 1.2' in texts[3], '%s: tools: all missing, a tick with size and source each %s' % (code, texts))
         args = window.install_args()
@@ -4685,6 +4687,17 @@ def _tools_checks(window: SetupWindow, code: str, c: Checks) -> None:
                     widgets['install'].instate(['disabled']) and window.prefs['gui_tools_off'] == name, '%s: tools: %s off: NOT READY says so (%s)' % (code, name, state[1]))
             window.tool_ticks[name].set(True)
             box.on_tick(name)
+        show(window, dict(base, fetch=rows[:1], environment=dict(base['environment'], ffmpeg=empty['environment']['ffmpeg'])))
+        there = str(widgets['tools_here'].cget('text'))
+        c.check(visible(widgets['tools_here']) and tr.get('Gui.Tools.native') in there and 'ffmpeg' not in there and [visible(t) for t in ticks] == [True, False, False, True],
+                '%s: tools: two missing with a tick, under them what is there already (%s)' % (code, there))
+        window.tool_ticks['ffmpeg'].set(False)
+        box.on_tick('ffmpeg')
+        c.check(ticks[0].cget('text') == tr.get('Gui.Tools.Not', 'ffmpeg %s' % rows[0]['version'], window.number(rows[0]['size'] / 1e6), rows[0]['source']),
+                '%s: tools: a tick off says that it is not downloaded (%s)' % (code, ticks[0].cget('text')))
+        window.tool_ticks['ffmpeg'].set(True)
+        box.on_tick('ffmpeg')
+        show(window, empty)
         window.tool_ticks['loader'].set(False)
         box.on_tick('loader')
         c.check(window.status_state()[:2] == ('ready', tr.get('Gui.Tools.OffLoader')) and '--modloader' not in window.install_args() and

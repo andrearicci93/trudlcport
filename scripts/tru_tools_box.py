@@ -26,7 +26,7 @@ HERE, MISSING, MANUAL, UNNEEDED, UNKNOWN = 'here', 'missing', 'manual', 'unneede
 PROBLEMS = (tru_tools.Problem, tru_native.Problem, tru_modloader.Problem, OSError, ValueError, RuntimeError)
 VERSION = re.compile(r'version n?(\d[\d.]*\d|\S+)')
 FFMPEG_PAGE = 'ffmpeg.org/download.html'
-TICK, CROSS, DASH = '\u2714', '\u2716', '\u25cb'
+TICK, CROSS = '\u2714', '\u2716'
 
 
 def fetch(code: str, game: str, say: Callable[[str], None]) -> None:
@@ -60,6 +60,7 @@ class ToolBox:
             window.label(box, '', 'TLabel', 'tool_text_' + code, pack=False)
             window.label(box, '', 'Muted.TLabel', 'tool_note_' + code, pack=False)
         widgets['tools_button'] = ttk.Button(box, command=self.install)
+        window.label(box, '', 'Ok.TLabel', 'tools_here', pack=False)
 
     # ---------------------------------------------------------- what is there
     def wanted(self, code: str) -> bool:
@@ -160,7 +161,8 @@ class ToolBox:
 
     # ---------------------------------------------------------- on the screen
     def refresh(self) -> None:
-        """the rows in place: one short line when everything is there, else a line for each tool"""
+        """the rows in place: one short line when everything is there; else first what is missing with how much is to be downloaded, the
+        button, and last what is there already"""
         window, tr = self.window, self.window.tr
         self.rows = self.read()
         widgets, shown = window.widgets, []
@@ -170,11 +172,33 @@ class ToolBox:
             window.set_text('tools_line', '%s %s' % (TICK, text) if self.rows else text, 'Ok.TLabel' if self.rows else 'Muted.TLabel')
             window.arrange('tools', [widgets['tools_line']])
             return
-        for row in self.rows:
+        size = sum(r['fetch']['size'] for r in open_rows if r['state'] == MISSING and self.wanted(r['code']) and not self.loaded(r))
+        window.set_text('tools_line', tr.get('Gui.Tools.Head', len(open_rows), window.number(size / 1e6)) if size else
+                        tr.get('Gui.Tools.HeadNone', len(open_rows)), 'WarnText.TLabel')
+        shown.append(widgets['tools_line'])
+        for row in open_rows:
             shown += self.lines(row)
         if any(r['state'] == MISSING and not r['remote'] for r in self.rows):
             shown.append((widgets['tools_button'], dict(fill='none', anchor='w', pady=(6, 2))))
+        rest = [r for r in self.rows if r not in open_rows]
+        if rest:
+            window.set_text('tools_here', '%s %s' % (TICK, tr.get('Gui.Tools.Here', ', '.join(self.said(r) for r in rest))), 'Ok.TLabel')
+            shown.append((widgets['tools_here'], dict(pady=(4, 0))))
         window.arrange('tools', shown)
+
+    @staticmethod
+    def loaded(row: dict) -> bool:
+        """ModLoader was downloaded before: it only has to go into the game folder"""
+        return row['code'] == 'loader' and tru_modloader.cached()
+
+    def offer(self, row: dict) -> str:
+        """the text beside the tick of a missing tool: what the tick does"""
+        tr, fetch_row = self.window.tr, row['fetch']
+        name = '%s %s' % (self.name(row['code']), fetch_row['version'])
+        size, source = self.window.number(fetch_row['size'] / 1e6), fetch_row['source']
+        if not self.wanted(row['code']):
+            return tr.get('Gui.Tools.Not', name, size, source)
+        return tr.get('Gui.Tools.Loaded', name) if self.loaded(row) else tr.get('Gui.Tools.Missing', name, size, source)
 
     def said(self, row: dict) -> str:
         """a tool in the short form: 'ffmpeg 9.1', 'Steamless not needed'"""
@@ -186,22 +210,16 @@ class ToolBox:
         return ('%s %s' % (name, row['detail'])).strip() if row['code'] == 'ffmpeg' and row['detail'] != FFMPEG_PAGE else name
 
     def lines(self, row: dict) -> list:
-        """the widgets of one tool: the tick or a sign with its text, under a missing one what it is for or what went wrong"""
+        """the widgets of one tool that is not there: the tick or a sign with its text, under it what it is for or what went wrong"""
         window, tr, code = self.window, self.window.tr, row['code']
         text, tick, note = ('tool_%s_%s' % (part, code) for part in ('text', 'tick', 'note'))
-        if row['state'] not in (MISSING, MANUAL):
-            sign, style = (TICK, 'Ok.TLabel') if row['state'] == HERE else (DASH, 'Muted.TLabel')
-            window.set_text(text, '%s %s' % (sign, self.said(row)), style)
-            return [window.widgets[text]]
         why = tr.get('Gui.Tools.For.' + code)
         if row['state'] == MANUAL:
             window.set_text(text, '%s %s' % (CROSS, tr.get('Gui.Tools.Manual', self.name(code), row['detail']) if row['detail'] else
                                              tr.get('Gui.Tools.NoRelease', self.name(code))), 'WarnText.TLabel')
             window.set_text(note, why, 'Muted.TLabel')
             return [window.widgets[text], (window.widgets[note], dict(padx=(18, 0)))]
-        fetch_row = row['fetch']
-        window.set_text(tick, tr.get('Gui.Tools.Missing', self.name(code), fetch_row['version'], window.number(fetch_row['size'] / 1e6),
-                                     fetch_row['source']))
+        window.set_text(tick, self.offer(row))
         if row['remote']:
             why = '%s %s' % (why, tr.get('Gui.Tools.OnDevice'))
         failed = self.errors.get(code) if not row['remote'] else None

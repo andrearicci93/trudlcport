@@ -2162,6 +2162,7 @@ class SetupWindow:
                         relief='flat')
         style.map('Link.TButton', background=[('active', p['bg'])], foreground=[('active', p['fg'])])
         style.configure('TEntry', fieldbackground=p['field'], foreground=p['fg'], insertcolor=p['fg'])
+        style.map('TEntry', fieldbackground=[('readonly', p['field'])])
         style.configure('TCombobox', fieldbackground=p['field'], foreground=p['fg'], background=p['button'],
                         arrowcolor=p['fg'])
         style.map('TCombobox', fieldbackground=[('readonly', p['field'])], foreground=[('readonly', p['fg'])])
@@ -5204,6 +5205,8 @@ def _theme_switch_checks(window: SetupWindow, c: Checks) -> None:
                str(window.widgets['scroll'].cget('background')), str(window.root.cget('background')))
         c.check(got == (p['bg'], p['field'], p['bg'], p['bg']), 'design %s in place: label, log, scroll area, window '
                 '%s' % (theme, got))
+        field = str(window.style.lookup('TEntry', 'fieldbackground', ('readonly',)))
+        c.check(field == p['field'], 'design %s: a read-only field has the colour of the others (%s)' % (theme, field))
     window.more = False
     window.refresh()
 

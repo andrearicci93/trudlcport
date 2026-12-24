@@ -1515,7 +1515,7 @@ def render(report: dict, tr: Texts) -> list[str]:
     for row in ext['available']:
         out.append('  [%s] %s (%s, %s %s)' % ('x' if row['installed'] else ' ', row['title'],
                                             category_text(row['category'], tr), tr.get('Setup.Default'),
-                                            row['default']))
+                                            tr.get('Setup.Default.' + ('on' if row['default'] == 'on' else 'off'))))
     if ext['cheats_hidden']:
         out.append('  ' + tr.get('Setup.CheatsHidden', ext['cheats_hidden']))
     out.append(tr.get('Setup.FreeSpace', report['free_gb']['game'], report['free_gb']['out']))

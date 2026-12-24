@@ -235,7 +235,8 @@ size and its SHA-256. While `tag` is `null` there is no such release: nothing is
 
 - When no library is here, it stands in the one table of missing tools the guided mode asks about (section "Missing tools").
   `--fetch-tools` takes it too. `--native-library get` takes only this one without a question, `skip` leaves it out, also
-  with `--fetch-tools`. With `--yes` alone and with `--offline` nothing is downloaded.
+  with `--fetch-tools`. The window has a tick for it under the conversion line (on; only shown when none
+  works here and a release has one). It asks no extra question: the download starts with Install. With `--yes` alone and with `--offline` nothing is downloaded.
 - A file with another size or SHA-256 is not written. The new library must pass `tools/trufast.py --selftest`, else it is
   renamed to `trufast.dll.not_used_<time>` (`.so` on Linux) and the install goes on without it.
 - A library that is here and loads (built on this PC) is never replaced.

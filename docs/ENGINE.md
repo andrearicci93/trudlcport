@@ -721,6 +721,20 @@ Vtable slots (18): 7 Enter, 8 / 9 per frame, 10 message, 11 query, 12 Exit, 13 i
 | T-M2 Enter | slot 7 `0x65c7b0`: `0x65c9da` record+8 bit 24 -> `0x6224c0` (brain+8 \|= 0x800000), then `0x65c9ea` record+0x1f8 -> `0x618ee0` | `0x8232fb48`: plus `0x8232fd6c..0x8232fd8c` record+8 bit 2 clear -> brain+0xc \|= 1 (the bit of message 0xcb, PC `0x66670e`) | fork logs (plugin 0.6.4) |
 | T-M3 interruption | slot 13 `0x642f40`: record+8 bit 2, death states, Fall / Land / FinishAttack -> `0x670400`, else -1 | `0x82330830`: also Vaulted and, with the companion (`0x822da918`), RegenerateDeath -> `next ? [next+4] : 0` | fork logs (plugin 0.6.5 H5) |
 | Fix | exe chain stage 45 `melee` (`ours.melee`, on stage 44 `death`): code `0x1243960` (192 B, `.tucmb`), bits 14 / 15 of the mask `0x1243000` (default 0x3ffc -> 0xfffc, tested in byte `0x1243001`): jump table entries 0 / 5 -> `0x1243960` / `0x1243979`, `0x65c9ea` -> `0x1243997`, vtable `0x859160` -> `0x12439bf` (companion = stage 44 `0x12438b9`). Gates `check_melee.py` 35 / 35, `emu_melee.py` 71 / 71 | offline (exe not played) |
+### 13.13.1 Melee approach and the frame time (stage 56 `approach`)
+
+| Item | PC 1.1 | Title update | Level |
+|---|---|---|---|
+| Function | `0x647080(instance, target, step, stop)`, one direct caller: the MeleeAttack update at `0x6661b6`; step = melee record `+0x1e4` (yeti pounce 94.82) | `0x8230f3c8`, record `+0x1e4` (`0x823305d8`) | offline (code) |
+| Frame time | t = brain `+0x1254` `+0x9ec` (getter `0x6703a0`), in 1/30 s; t <= 0: no move | the same | offline |
+| Limit | v = distance to the stop point / t; if v > step the move is cut to `step`, whatever t is | the step is multiplied by t first (`fmuls` `0x8230f46c`) | offline; in game (60 fps: 94.8 units per picture) |
+| Effect | speed = step * fps: 2845 units per second at 30 fps, 5689 at 60, 13654 at 144 | 2845 at every rate | offline; in game at 60 fps (about 5660) |
+| Fix | stage 56 `approach` (`ours.approach`, B331 provisional): `0x647157` `d9` -> `da`, `0x64715e` `f1` -> `f9`: scale = step / v = step * t / distance. Bit for bit as before at t = 1 | - | offline: unicorn `emu_approach.py`; in game with the bytes in memory: about 2900 at 60 fps |
+| Difference kept | the PC compares v with step, the title update the distance / t with step * t. The PC form never passes the stop point, the title update's form can when t < 1 | - | offline (arithmetic of both) |
+
+Found by Sevastopol2269 (PR #163). The function is shared: every enemy whose melee record has a step is affected, checked in
+game only with `yeti_thrall_dlc2_`.
+
 ### 13.14 Difficulty: player tailoring and the fixed legacy table
 
 What each difficulty value changes, read on the unpatched PC exe and the TU image; values from the data. The resets

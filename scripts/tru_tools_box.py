@@ -60,6 +60,7 @@ class ToolBox:
             window.label(box, '', 'TLabel', 'tool_text_' + code, pack=False)
             window.label(box, '', 'Muted.TLabel', 'tool_note_' + code, pack=False)
         widgets['tools_button'] = ttk.Button(box, command=self.install)
+        window.label(box, '', 'Muted.TLabel', 'tools_hint', pack=False)
         window.label(box, '', 'Ok.TLabel', 'tools_here', pack=False)
 
     # ---------------------------------------------------------- what is there
@@ -159,6 +160,12 @@ class ToolBox:
         """what "Install now" installs: ticked, missing, for this PC"""
         return [r['code'] for r in self.rows if r['state'] == MISSING and not r['remote'] and self.wanted(r['code'])]
 
+    def coming(self) -> tuple[bool, float, bool]:
+        """what Install itself brings: (any ticked tool, the MB to download, ModLoader among them)"""
+        rows = [r for r in self.read() if r['state'] == MISSING and self.wanted(r['code'])]
+        size = sum(r['fetch']['size'] for r in rows if not self.loaded(r))
+        return bool(rows), size / 1e6, any(r['code'] == 'loader' for r in rows)
+
     # ---------------------------------------------------------- on the screen
     def refresh(self) -> None:
         """the rows in place: one short line when everything is there; else first what is missing with how much is to be downloaded, the
@@ -180,6 +187,8 @@ class ToolBox:
             shown += self.lines(row)
         if any(r['state'] == MISSING and not r['remote'] for r in self.rows):
             shown.append((widgets['tools_button'], dict(fill='none', anchor='w', pady=(6, 2))))
+            window.set_text('tools_hint', tr.get('Gui.Tools.Hint'))
+            shown.append(widgets['tools_hint'])
         rest = [r for r in self.rows if r not in open_rows]
         if rest:
             window.set_text('tools_here', '%s %s' % (TICK, tr.get('Gui.Tools.Here', ', '.join(self.said(r) for r in rest))), 'Ok.TLabel')

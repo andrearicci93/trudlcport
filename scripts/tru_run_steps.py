@@ -18,10 +18,12 @@ import time
 from typing import Callable
 
 OPEN, RUNNING, DONE, FAILED, SKIPPED = 'open', 'running', 'done', 'failed', 'skipped'
+# tools: the downloads of missing tools. They come where the installer needs them: here in the check before the install and at the start of
+# the install (ModLoader), in the two other runs after the build has started. The step lasts from the first one to the next real step
 KINDS = {
-    'this': ('check', 'prepare', 'files', 'credits', 'final', 'verify'),
-    'pc_copy': ('state', 'prepare', 'files', 'credits', 'final', 'export', 'copy', 'finish'),
-    'device': ('state', 'xbox', 'send', 'prepare', 'files', 'credits', 'final', 'finish'),
+    'this': ('check', 'tools', 'prepare', 'files', 'credits', 'final', 'verify'),
+    'pc_copy': ('state', 'prepare', 'tools', 'files', 'credits', 'final', 'export', 'copy', 'finish'),
+    'device': ('state', 'xbox', 'send', 'prepare', 'tools', 'files', 'credits', 'final', 'finish'),
 }
 # seconds of the short steps for the share of the whole run (a player's run 2026-12-21: 942 s; the build's own parts
 # come from the estimate). They only weigh the progress bar and the time left
@@ -34,6 +36,9 @@ STARTS = (('[1/5]', 'state'), ('[2/5]', 'prepare'), ('[3/5]', 'export'), ('[4/5]
           ('Installed: ', 'final'), ('Final check of the installed files', 'final'), ('Installed build ', 'verify'))
 FILES = re.compile(r'(\d+)/(\d+) files\s+(\d+)% of the work')
 COPY = re.compile(r'sent (\d+) MB of (\d+) MB(?:, ([\d.]+) MB/s)?')
+TOOLS = re.compile(r'(?:ffmpeg|Steamless) \S+: https?://|The release has it ready: |ModLoader \S+ from |Downloading ')     # a tool comes
+LOADER_IN = re.compile(r'ModLoader: (?:\S+ installed \(|there already)')     # in a run on this PC the last tool
+LOAD_MB_S = 8                                         # for the time a download of tools is given in the bar
 FETCH = re.compile(r'Downloading (\S+ \S+): (\d+) of (\d+) MB')
 THERE = re.compile(r'(\d+) of (\d+) files already on the device')
 CREDITS_FAILED = re.compile(r'NOTE: credits_DLC(\d)\.bik is missing|End credits not made:|End credits: ffmpeg not found')
@@ -58,9 +63,11 @@ def clock(seconds: float) -> str:
     return '%02d:%02d' % (whole // 60, whole % 60)
 
 
-def step_seconds(kind: str, build_s: float = 0, copy_s: float = 0) -> dict[str, float]:
-    """the estimated seconds of every step of a run: build_s = the build estimate, copy_s = the copy to the device"""
+def step_seconds(kind: str, build_s: float = 0, copy_s: float = 0, load_mb: float = 0) -> dict[str, float]:
+    """the estimated seconds of every step of a run: build_s = the build estimate, copy_s = the copy to the device, load_mb = the
+    downloads of tools"""
     out = {code: float(SECONDS.get(code, 0)) for code in KINDS[kind]}
+    out['tools'] = 2 + load_mb / LOAD_MB_S
     out['files'] = build_s or 600                      # the DLC files, the language files among them
     if 'credits' in out:
         out['credits'] = CREDITS_S
@@ -72,9 +79,9 @@ def step_seconds(kind: str, build_s: float = 0, copy_s: float = 0) -> dict[str, 
 
 
 def run_steps(kind: str, build_s: float = 0, copy_s: float = 0, leave_out: tuple[str, ...] = (),
-              now: Callable[[], float] = time.monotonic) -> 'RunSteps':
-    """the steps of a run without the ones the player's choices leave out (credits, Xbox files there)"""
-    seconds = step_seconds(kind, build_s, copy_s)
+              now: Callable[[], float] = time.monotonic, load_mb: float = 0) -> 'RunSteps':
+    """the steps of a run without the ones that do not apply (credits off, Xbox files there, no tool to download)"""
+    seconds = step_seconds(kind, build_s, copy_s, load_mb)
     return RunSteps(kind, [(code, seconds[code]) for code in KINDS[kind] if code not in leave_out], now)
 
 
@@ -132,9 +139,11 @@ class RunSteps:
         text = PREFIX.sub('', line, count=1)
         if not text:
             return False
+        moved = self.begin('tools') if TOOLS.match(text) else self.begin('prepare') if LOADER_IN.match(text) else False
         part = self._part(text)
         if part:
             self.part = part
+        if part or moved:
             return True
         failed = CREDITS_FAILED.search(text)
         if failed:

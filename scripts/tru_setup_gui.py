@@ -686,6 +686,7 @@ class SetupWindow:
         self.widgets: dict[str, object] = {}
         self.dialog: SettingsDialog | None = None
         self.login: tru_device_dialog.DeviceDialog | None = None
+        self.device_folder = work_dir()                # the last device is remembered here, also for a newer installer folder
         self.passwords: dict[tuple, str] = {}          # (host, port): password, only while this window is open
         self.missing_keys: set[tuple[str, str]] = set()      # (language, key) without a text: the self test reads it
         self.wrapped: list[tuple[object, int]] = []    # (label, pixels less than the sections' width): wraps with it
@@ -1262,7 +1263,7 @@ class SetupWindow:
         if self.blocked('quickcheck'):
             return None
         if self.login is None or not self.login.top.winfo_exists():
-            self.login = tru_device_dialog.DeviceDialog(self, lambda: PALETTES[self.theme]['bg'], show)
+            self.login = tru_device_dialog.DeviceDialog(self, lambda: PALETTES[self.theme]['bg'], self.device_folder, show)
         self.login.top.lift()
         return self.login
 
@@ -1272,7 +1273,8 @@ class SetupWindow:
         self.passwords.pop((target.host, target.port), None)
         if password:
             self.passwords[(target.host, target.port)] = password
-        if self.apply_settings(dict(gui_target='ssh', gui_ssh_host=host, gui_ssh_user=user, gui_ssh_key=key, gui_ssh_allow=True)):
+        if self.apply_settings(dict(gui_target='ssh', gui_ssh_host=host, gui_ssh_user=user, gui_ssh_key=key, gui_ssh_port=target.port or 0,
+                                    gui_ssh_allow=True)):
             self.on_quickcheck()
 
     def settle_way(self) -> None:
@@ -1935,7 +1937,7 @@ class SetupWindow:
         """the steps Install would take now (none started), for the list before a run"""
         if self.prefs['gui_target'] == 'ssh':
             return self.device_steps(self.way.get() or self.default_way(), bool(self.prefs['gui_device_dlc']))
-        return R.run_steps('this', (self.estimate or {}).get('seconds') or 0, leave_out=self.left_out_steps())
+        return self.steps_here()
 
     def refresh_steps(self) -> None:
         """the list of the steps of the install that runs or ran last: sign, step, time; the whole time, the bar and the
@@ -2881,11 +2883,12 @@ class SetupWindow:
                                    parent=self.root):
             return
         base, env, game = self.install_args(), self.child_env(), self.game.get()
+        start = 'tools' if self.tools.coming()[2] else 'prepare'     # the install begins with ModLoader when it is missing
 
         def work() -> Callable[[], str]:
             """--check, then the install, then --verify; each only after the one before passed"""
             code = 0
-            for step, args in (('check', base + ['--check']), ('prepare', base),
+            for step, args in (('check', base + ['--check']), (start, base),
                                ('verify', ['--game', game, '--verify'])):
                 self.event('step', step)
                 code = self.run_command(self.installer(*args), env)
@@ -2893,12 +2896,15 @@ class SetupWindow:
                     break
             self.event('done', code)
             return self.exit_result(code)
-        self.start_install(work, 'install', R.run_steps('this', (self.estimate or {}).get('seconds') or 0,
-                                                        leave_out=self.left_out_steps()))
+        self.start_install(work, 'install', self.steps_here())
 
     def left_out_steps(self) -> tuple[str, ...]:
-        """the steps of a build the ticks leave out: the end credits"""
-        return () if self.makes_credits() else ('credits',)
+        """the steps of a build that do not apply: the end credits without their tick, the tools when none has to come"""
+        return (() if self.makes_credits() else ('credits',)) + (() if self.tools.coming()[0] else ('tools',))
+
+    def steps_here(self) -> 'R.RunSteps':
+        """the steps of an install on this PC"""
+        return R.run_steps('this', (self.estimate or {}).get('seconds') or 0, leave_out=self.left_out_steps(), load_mb=self.tools.coming()[1])
 
     def start_install(self, work: Callable[[], Callable[[], str]], what: str, steps: 'R.RunSteps') -> None:
         """run an install with its step list (the list and the status are there before its first line)"""
@@ -2979,6 +2985,12 @@ class SetupWindow:
             base.append('--allow-cheats')
         return base
 
+    def copy_args(self) -> list[str]:
+        """install_dlc.py options for a build here that goes onto the device: the window's options without its three folders. The build
+        folder is new, so it is told when the device has both end credits already: they would be made again for nothing"""
+        more = self.install_args()[6:] + (['--allow-cheats'] if self.allow_cheats() else [])
+        return more + (['--no-credits'] if self.credits_state() == 'present' and '--no-credits' not in more else [])
+
     def on_install_remote(self) -> None:
         """install on the device from here: the way chosen (this PC builds and copies, or the device builds), every
         step with its output in the log and the progress, the device's own check at the end shown in the window"""
@@ -2999,7 +3011,7 @@ class SetupWindow:
         work, env = self.device_work(target), self.child_env()
         game, dlc, kit = self.game.get(), self.dlc.get(), self.kit()
         if way == 'pc_copy':                           # the window's options without its three folders
-            more = self.install_args()[6:] + (['--allow-cheats'] if self.allow_cheats() else [])
+            more = self.copy_args()
         else:
             more = self.remote_args()
         device_game = self.prefs['gui_device_game'] or None
@@ -3032,7 +3044,7 @@ class SetupWindow:
         parts = option.get('parts') or []
         build = sum(p['seconds'] for p in parts if p['what'].startswith('build '))
         copy = sum(p['seconds'] for p in parts if p['what'].startswith('copy '))
-        return R.run_steps(way, build, copy, self.left_out_steps() + (('xbox',) if xbox_there else ()))
+        return R.run_steps(way, build, copy, self.left_out_steps() + (('xbox',) if xbox_there else ()), load_mb=self.tools.coming()[1])
 
     def after_remote(self, result: dict) -> None:
         """the result of the run on the device into the window and the log"""
@@ -3851,14 +3863,17 @@ CREDITS_LINES = (
     (280, '  End credits: making 2 movie(s) from your Xbox files ...'),
     (320, '  End credits of DLC 1: 12271 frames, 146 MB'), (330, '  End credits: 49 s'))
 FINAL_LINE = (560, '  Installed: 494 files (0 DLC2 files skipped).')
+TOOL_LINES = ((1, '  ffmpeg 9.0.2: https://made-up (114.8 MB)'), (3, '  Downloading ffmpeg 9.0.2: 70 of 115 MB'),
+              (4, '  Steamless 3.1.0.5: https://made-up (0.6 MB)'), (5, '  tru.exe: tru.exe unlocked with Steamless 3.1.0.5, md5 right'))
 SAMPLE_RUNS = {
-    'this': (('check', 0), ('prepare', 8)) + BUILD_LINES + CREDITS_LINES + (FINAL_LINE, ('verify', 565)),
+    'this': (('check', 0),) + TOOL_LINES + (('tools', 6), (7, '  ModLoader v1.2 from https://made-up, SHA-256 right'),
+                                            (7, '  ModLoader: binkw32.dll installed (v1.2)'), (7.1, '  ModLoader: ModLoader.asi installed (v1.2)')) + BUILD_LINES + CREDITS_LINES + (FINAL_LINE, ('verify', 565)),
     'pc_copy': ((0, '[1/5] device state deck@<device address> ...'), (10, '[2/5] build on this PC into <folder> ...')) +
-    BUILD_LINES + CREDITS_LINES + (FINAL_LINE, (566, '[3/5] build export -> <folder>'), (590, '[4/5] copy to the device ...'),
+    tuple((10 + at, line) for at, line in TOOL_LINES) + BUILD_LINES + CREDITS_LINES + (FINAL_LINE, (566, '[3/5] build export -> <folder>'), (590, '[4/5] copy to the device ...'),
                                    (730, '  sent 1377 MB of 2754 MB, 10.1 MB/s (average 9.8)'), (863, '[5/5] finish on the device ...')),
     'device': ((0, '[1/5] device state deck@<device address> ...'), (10, 'the Xbox files of this PC -> ~/trudlc_xbox'),
                (60, '  sent 500 MB of 1000 MB, 10.0 MB/s'), (110, 'device: the installer (12 files) -> ~/trudlc_build'),
-               (140, 'device: install.sh --game <folder>')) +
+               (140, 'device: install.sh --game <folder>')) + tuple((141 + at, 'device: ' + line) for at, line in TOOL_LINES) +
     tuple((150 + at, 'device: ' + line) for at, line in BUILD_LINES) + ((560, 'device: End credits: making 2 movie(s) from your Xbox files ...'),
                                                                         (600, 'device:   Installed: 494 files.'),
                                                                         (610, 'device: setup check')),
@@ -3930,7 +3945,21 @@ def _steps_checks(c: Checks) -> None:
     c.check(steps.failed_credits() == [1] and steps.running() == 'credits' and steps.begin('final'),
             'end credits that fail do not stop the run: %s' % steps.failed_credits())
     steps, clock, _percents = played('this', leave_out=('credits',))
-    c.check(len(steps.steps) == 5 and steps.running() == 'verify', 'without the credits tick: no steps for them')
+    c.check(len(steps.steps) == 6 and steps.running() == 'verify', 'without the credits tick: no steps for them')
+    for kind in R.KINDS:
+        steps, clock, _percents = played(kind, leave_out=('tools',))
+        c.check([row['code'] for row in steps.rows()] == [code for code in R.KINDS[kind] if code != 'tools'] and
+                all(row['state'] in (R.DONE, R.RUNNING) for row in steps.rows()), '%s: no tool to download: no step for it, the others as before' % kind)
+        steps, clock, _percents = played(kind, until=dict(this=3, pc_copy=13, device=144)[kind])
+        c.check(steps.running() == 'tools' and steps.part.get('name') == 'ffmpeg 9.0.2', '%s: a download is the step tools: %s %s' % (
+            kind, steps.running(), steps.part))
+    steps, clock, _percents = played('this', until=0)
+    for step, line in (('tools', None), ('', 'ModLoader v1.2 from cache, SHA-256 right'), ('', 'ModLoader: ModLoader.asi installed (v1.2)')):
+        steps.feed(line) if line else steps.begin(step)
+    c.check([row['state'] for row in steps.rows()][:3] == [R.DONE, R.DONE, R.RUNNING], 'only ModLoader: check, tools, prepare: %s' % steps.rows()[:3])
+    slow, fast = (R.run_steps('this', 100, load_mb=mb).steps[1]['expected'] for mb in (117, 0))
+    c.check(slow > fast > 0, 'the time for the tools follows their size: %s %s' % (slow, fast))
+    steps, clock, _percents = played('this', leave_out=('credits',))
     c.check(not steps.begin('files') and not steps.feed('  something else'), 'never back, other lines change nothing')
     for code, line in (('kit', '  No manifest.json in <folder>'), ('ffmpeg', '  this step needs ffmpeg'),
                        ('space', "OSError: [WinError 112] There is not enough space on the disk"),
@@ -4055,8 +4084,8 @@ def _run_window_checks(window: SetupWindow, base: dict, c: Checks) -> None:
         show(window, ready)
         rows = [str(window.widgets['step_%d' % index].cget('text')) for index in range(len(R.KINDS['this']))]
         c.check(visible(window.widgets['steps']) and visible(window.widgets['step_%d' % (len(rows) - 1)]) and
-                rows[0] == '✓ %s · 00:08' % tr.get('Gui.Step.check') and
-                rows[3] == '▶ %s · 00:50' % tr.get('Gui.Step.credits') and rows[-1] == '○ ' + tr.get('Gui.Step.verify'),
+                rows[0] == '✓ %s · 00:01' % tr.get('Gui.Step.check') and rows[1] == '✓ %s · 00:06' % tr.get('Gui.Step.tools') and
+                rows[4] == '▶ %s · 00:50' % tr.get('Gui.Step.credits') and rows[-1] == '○ ' + tr.get('Gui.Step.verify'),
                 '%s: the step list: done with its time, running, open: %s' % (code, rows))
         c.check(tr.get('Gui.Steps.SoFar', '05:30') in str(window.widgets['step_total'].cget('text')) and
                 '01:0' in window.activity_text()[0], '%s: whole time and the line above the buttons as mm:ss: %s | %s' % (
@@ -4464,6 +4493,9 @@ def _login_checks(window: SetupWindow, path: Path, c: Checks) -> None:
     """Connect a device: the texts in every language, no host, a wrong password, the login with and without a key; the QuickCheck
     starts by itself and the password is in no file and no log (the login itself replaced: no ssh, no thread)"""
     saved = tru_login.connect, T.quickcheck, window.on_quickcheck, window.prefs, window.write
+    folder, ssh_folder = window.device_folder, tru_login.ssh_folder
+    window.device_folder = path.parent / 'device_test'
+    tru_login.ssh_folder = lambda: window.device_folder / 'ssh'
     started: list[object] = []
     lines: list[str] = []
     ends = [dict(ok=False, reason='denied', error='Permission denied', key='', key_error=''),
@@ -4504,12 +4536,37 @@ def _login_checks(window: SetupWindow, path: Path, c: Checks) -> None:
         dialog.finish(target, dialog.end)
         c.check(len(started) == 2 and started[1].password is None and started[1].key == 'own_key', 'logged in and the key set up: no password any more')
         c.check('sEcret-1' not in path.read_text(encoding='utf-8') + ''.join(lines), 'the password is not in the settings file and not in the log')
+        note = window.device_folder / tru_device_dialog.LAST
+        c.check(note.is_file() and 'sEcret-1' not in note.read_text(encoding='utf-8') and '<device address>' in note.read_text(encoding='utf-8'),
+                'the last device is remembered beside the installer folder, without the password')
+        device = dict(host='steam-box', user='deck', port=2222, key='')
+        before = window.prefs
+        for text, want in ((json.dumps(device), ('steam-box', 'deck', 2222)), ('{broken', ('', 'deck', None)), ('[1]', ('', 'deck', None)),
+                           (json.dumps(dict(device, host='-oProxyCommand=x')), ('', 'deck', None)), ('', ('', 'deck', None))):
+            note.write_text(text, encoding='utf-8')
+            window.prefs = gui_values({})
+            dialog = window.open_device(show=False)
+            got = (dialog.vars['host'].get(), dialog.vars['user'].get(), dialog.port)
+            hint = visible(dialog.key_hint)
+            dialog.close()
+            c.check(got == want and window.prefs['gui_target'] == 'this' and not window.prefs['gui_ssh_allow'] and not hint,
+                    'the last device %r fills the fields, nothing is switched on: %s' % (text[:24], got))
+        window.device_folder.joinpath('ssh').mkdir(exist_ok=True)
+        (window.device_folder / 'ssh' / tru_login.KEY_NAME).write_text('made-up', encoding='utf-8')
+        dialog = window.open_device(show=False)
+        dialog.vars['host'].set('steam-box')
+        c.check(dialog.key_hint.winfo_manager() == 'grid' and dialog.target().key.endswith(tru_login.KEY_NAME) and dialog.target().password is None,
+                'the key of the installer is there: the window says that no password is needed')
+        dialog.close()
+        window.prefs = before
         window.to_this()
         c.check(window.prefs['gui_target'] == 'this' and window.prefs['gui_ssh_host'] == '<device address>', 'back to this PC: the device stays known')
         window.to_device()
         c.check(window.prefs['gui_target'] == 'ssh', 'a known device is the target again with one click')
     finally:
         tru_login.connect, T.quickcheck, window.on_quickcheck, _prefs, window.write = saved
+        shutil.rmtree(path.parent / 'device_test', ignore_errors=True)
+        window.device_folder, tru_login.ssh_folder = folder, ssh_folder
         window.apply_settings({key: value for key, value in saved[3].items() if key in GUI_DEFAULTS})
         window.prefs, window.quick, window.place = saved[3], None, None
 
@@ -5010,6 +5067,20 @@ def _credits_checks(window: SetupWindow, base: dict, c: Checks) -> None:
     window.quick = dict(sample_quick(), game_credits=True)
     window.refresh()
     c.check(window.credits_state() == 'present', 'credits already on the device (QuickCheck)')
+    for way in ('this', 'pc_copy', 'device'):          # the command and the list of steps say the same
+        window.prefs = gui_values({}) if way == 'this' else dict(gui_values({}), **SAMPLE_DEVICE)
+        window.way.set('' if way == 'this' else way)
+        for case in ('make', 'present', 'no_wmv', 'off'):
+            window.quick = None if way == 'this' else dict(sample_quick(), game_credits=case == 'present')
+            show(window, without if case == 'no_wmv' else ready, credits_in_game=way == 'this' and case == 'present')
+            window.credits.set(case != 'off')
+            window.refresh()
+            args = window.install_args() if way == 'this' else window.copy_args() if way == 'pc_copy' else window.remote_args()
+            off = [a for a in args if a == '--no-credits']
+            listed = 'credits' in [step['code'] for step in window.planned_steps().steps]
+            c.check(len(off) == (case == 'off' or (way, case) == ('pc_copy', 'present')) and listed == (case == 'make'),
+                    'credits, %s, %s: command %s, step in the list %s' % (way, case, off or 'makes what is missing', listed))
+    window.credits.set(True)
     window.prefs, window.quick = gui_values({}), None
     window.way.set('')
     show(window, None)
@@ -5305,6 +5376,8 @@ def _install_flow_checks(window: SetupWindow, base: dict, c: Checks) -> None:
         """install_dlc.py: its lines into the log, its exit code"""
         name = next((flag for flag in ('--check', '--verify') if flag in command), 'install')
         calls.append(name)
+        if name == 'install':
+            window.write('  ModLoader: ModLoader.asi installed (v1.2)')
         for _at, line in (BUILD_LINES + CREDITS_LINES + (FINAL_LINE,) if name == 'install' and not codes[name] else ()):
             window.write(line)
         if codes[name]:

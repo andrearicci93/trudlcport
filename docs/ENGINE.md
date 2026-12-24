@@ -176,6 +176,31 @@ data steps, without the sound leaves (18.1):
 | Intro blocks by their first word, sound tree node of type 0 | `dlc2_hall_ceremony_goo`, `dlc_dungeon`; `dlc1_uo_raft_bridge_spawned` 21223 | 2 + 1 | 2.0 as nearly 0; a flag byte as 0; {0, 3} instead of {3, 0} | offline |
 | Table 25114 `+0x100` .. `+0x1ff`, single bytes | `doppelganger_casual` and the four thralls | 300 | 240 of the bytes are the curve of the base table PC 836. The Xbox bytes of these files are an even curve (41, 42) | offline; effect not known |
 
+### 5.2.2 Single words, found by comparing two conversions
+
+Two conversions of one Xbox file differ where one of them guessed. `tools/compared_words_fix.py` holds the places of such a
+comparison and reads from the base game what belongs there (`proof`: nothing against). Words that were wrong in B289 + the later
+data steps, without the ones of 5.2.1:
+
+| Place | Words | What the PC read | Evidence in the base game | Level |
+|---|---|---|---|---|
+| `doppelganger_casual` 20212 `+0x2e460` .. `+0x2e690`, first field {u16, 0} of ten 0x28-byte records | 10 | 0x5a00, 0x5c00, 0x3100 instead of 90, 92, 49 | 13 words with these values and at least 8 of 12 equal neighbours, all u16 | offline; what the records are is not known |
+| 20212 `+0x2e994`, `+0x2f254`, `+0x2f2d8` | 3 | {11, 0} instead of {0, 11}; two flag bytes one place too early | the same Xbox word at the same way of pointers in Lara's own table | offline |
+| 20212 `+0x33b30` | 1 | 0x8000 instead of 0x80000000 | 151 words with at least 6 equal neighbours | offline |
+| `doppelganger_casual` 26869 `+0x474` | 1 | first byte 0 instead of 5 | 12 words with at least 10 equal neighbours | offline |
+| `dlc1_uo_water_wheel` 20788 `+0x120` | 1 | the last two letters of a name turned round | 30 words with at least 8 equal neighbours | offline |
+| `fx_waterwheel_fsfx` 23464 `+0x20` | 1 | 1.0 as almost 0 | 251 words with at least 6 equal neighbours | offline |
+| `dlc2_uo_goo_upcolumn` 25235 `+0x420` | 1 | 0x70000 instead of 7 | 22 words with at least 8 equal neighbours | offline |
+| `dlc2_uo_runes_ceremony` 26600 `+0x134` | 1 | {7, 0} instead of {0, 7} | this place in the other models, all u16 pairs | offline |
+| Script 3581 ("skip the cutscene?") `+0xc88`, `+0xc98` in seven DLC 2 rooms: one-element UI paths {u16 Symbol, 0} | 14 | Symbol 0, and the Xbox number 303 | the PC game's own copy of the script has 305 there | offline |
+| Type name of `stdscreenmgr` (native script 95) in the objective / hint screens 24482, 24902, 25727, 26078, 26430, 26449, 26535, 26556, 26879 | 26 | Symbol 787, another name | the PC game writes 460 at all its places; none of its 136 native types has two names | offline; whether the game reads the name is not known |
+| Script 24967 `+0x1b4` in five DLC 2 rooms: the object of the start value of a member of the native type `animation` | 5 | 936 (`dlc2_uo_falling_rune_block`) instead of 931 (`yeti_thrall_dlc2_`) | 174 of 174 such start values name the same object on both sides, by the names in the two `objectlist.txt`; 149 of them have another number on the PC | offline; what the script does with it was not played |
+
+The start value of a member of the native type `animation` (script Xbox 54 / PC 53) begins with {u16 object, u16 number of the
+animation in that object}. It looks like {Symbol, u16} and is none: 936 is the PC Symbol for Xbox Symbol 931. Objects only the DLC
+has (822 and up) keep the number of the DLC's list. The rule reads every script: 285 such values in the 288 DLC DRMs with an Xbox
+file, 280 were right.
+
 ### 5.3 Record lists `+0x34` / `+0x38` (record length 0x24 -> 0x28)
 
 | Item | PC | Level |

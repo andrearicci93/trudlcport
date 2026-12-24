@@ -65,6 +65,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import tru_awake  # noqa: E402
+import tru_login  # noqa: E402
 import tru_net  # noqa: E402
 import tru_recv  # noqa: E402
 
@@ -95,15 +96,20 @@ class Target:
     port: int | None = None
     python: str | None = None          # Python on the device for the receiver (stdlib), default python3
     ssh: list[str] = field(default_factory=list)
+    password: str | None = field(default=None, repr=False)     # for this session only (tru_login.py), None = key or agent
 
     def argv(self, remote: str) -> list[str]:
         """the ssh command line for one remote shell line"""
-        cmd = list(self.ssh or [default_ssh()]) + ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10']
-        if self.key:
+        cmd = list(self.ssh or [default_ssh()]) + tru_login.options(self.password) + ['-o', 'ConnectTimeout=10']
+        if self.key and self.password is None:
             cmd += ['-i', self.key]
         if self.port:
             cmd += ['-p', str(self.port)]
         return cmd + [self.host, remote]
+
+    def env(self) -> dict[str, str] | None:
+        """the environment of its ssh (None = unchanged)"""
+        return tru_login.environment(self.password)
 
     def py(self) -> str:
         """the receiver's Python as a shell word"""
@@ -181,7 +187,7 @@ def run_remote(target: Target, remote: str, timeout: int = 120, data: bytes | No
         # without data stdin is empty, never inherited: Windows ssh.exe with a console as stdin (the window started
         # from install.bat) waits on it after the remote command ended (measured 2026-12-21: 'true' ran into the limit)
         feed = dict(input=data) if data is not None else dict(stdin=subprocess.DEVNULL)
-        out = subprocess.run(target.argv(remote), capture_output=True, timeout=timeout, **feed)
+        out = subprocess.run(target.argv(remote), capture_output=True, timeout=timeout, env=target.env(), **feed)
     except subprocess.TimeoutExpired:
         return dict(rc=98, out='', err='no end after %d s' % timeout, seconds=float(timeout))
     except OSError as exc:
@@ -217,7 +223,7 @@ class Stream:
             listing = Path(folder) / 'files.txt'
             listing.write_text('\n'.join(self.rels) + '\n', encoding='utf-8')
             ssh = subprocess.Popen(self.target.argv(self.remote), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE)
+                                   stderr=subprocess.PIPE, env=self.target.env())
             readers = [self._reader(ssh.stdout, self.out), self._reader(ssh.stderr, self.err)]
             tar = self._start_tar(listing)
             relay = threading.Thread(target=self._relay, args=(tar, ssh), daemon=True)
@@ -688,7 +694,7 @@ def remote_run(target: Target, command: str, step: str, log: Callable[[str], Non
     start = time.perf_counter()
     try:
         ssh = subprocess.Popen(target.argv(command), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT)
+                               stderr=subprocess.STDOUT, env=target.env())
     except OSError as exc:
         log('  %s: ssh did not start: %s' % (step, exc))
         return dict(rc=99, out='', seconds=0.0)

@@ -46,7 +46,7 @@ import sys, os, json, hashlib, time, argparse, glob, struct
 T =os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')).replace(os.sep, '/'); sys.path.insert(0, T + '/tools')   # repository root
 HERE = os.path.dirname(os.path.abspath(__file__)); KIT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(KIT, 'scripts')); sys.path.insert(0, os.path.join(KIT, '..', 'scripts')); sys.path.insert(0, HERE)   # kit_B269/scripts oppure repo/scripts
-import bsdiff4
+import bsdiff4, trudev
 import install_dlc as I
 import convert_dlc as C
 import map_sources_kit as M
@@ -824,7 +824,7 @@ def work(job):
         if 'layout' in e['aux'] and 'take' not in e['layout']:
             raw = I.cdrm_decode(sb, 'be'); I.tex_aux(raw, pieces); e['layout']['take'] = layout_plan(e, raw, new, pieces)
         old = I.build_old(e, sb, pb, xb, cb, pieces=pieces)
-        d, mv = BR.refine(old, new, bsdiff4.diff(old, new))   # literal stretches the source holds -> copies (gate of #106)
+        d, mv = BR.refine(old, new, trudev.diff(old, new))   # literal stretches the source holds -> copies (gate of #106)
         return old, d, mv, len(BR.parse(d)[2])
     old, d, mv, lit = make(e)
     if 'pcshd' in e['aux']:                                   # the PC donors help some files and mislead bsdiff in others:
@@ -914,7 +914,7 @@ def write_exe(plan, man, out):
     man['format'] = I.FORMAT_NO_EXE_PATCH if plan and not plan['patch'] else I.FORMAT
     pf = os.path.join(out, 'patches', 'tru.exe.bsdiff')
     if plan and plan['patch']:
-        sb, tb = plan['patch']; d = bsdiff4.diff(sb, tb)
+        sb, tb = plan['patch']; d = trudev.diff(sb, tb)
         if bsdiff4.patch(sb, d) != tb: sys.exit('STOP: tru.exe: the patch does not give the exe back')
         with open(pf + '.tmp', 'wb') as f: f.write(d)
         os.replace(pf + '.tmp', pf)

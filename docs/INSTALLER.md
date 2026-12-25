@@ -84,7 +84,7 @@ The last line is one of three verdicts:
 | `READY AFTER SETUP` | only the installer modules (bsdiff4 / numpy) are missing: the launcher `install.bat` / `./install.sh` sets them up in its venv before it builds | `ready: true`, `launcher_sets_up: [...]`, `build_ready: false` |
 | `READY` | a build can run here now | `ready: true`, `build_ready: true` |
 
-Way to the kit's `tru.exe` (`stages.exe_way`, the line "way to the kit exe"): the check asks `install_dlc.exe_way()`
+Way to the kit's `tru.exe` (`stages.exe_way`, the line "way to the port's tru.exe"): the check asks `install_dlc.exe_way()`
 the same question the install asks, in the same order ("Where tru.exe comes from" below; the migration is only
 planned). Without a way it is the problem `exe_no_way` with the install's own message (Steam: run Steamless; a port exe:
 clang for the migration; `--dlc1-only` without `pack11.000`; a damaged Steamless output; a kit newer than the installer).

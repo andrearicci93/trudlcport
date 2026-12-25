@@ -1370,7 +1370,7 @@ def exe_way(g, x, rec=None, exe_source=None, no_migrate=False, clang=None, run=T
     if not exe_source and not no_migrate:              # a chain-stage exe: migration steps
         mig_bytes, mig_info, mig_why = migrate_exe(g, x['md5'], clang, rec, run, only, blocked)
     if mig_info is not None:
-        if run: say('tru.exe: %s migrated to the kit exe in %d step(s) (%s), md5 checked after every step' % (
+        if run: say('tru.exe: %s migrated to the port\'s tru.exe in %d step(s) (%s), md5 checked after every step' % (
             mig_info['source'], len(mig_info['steps']), ', '.join(mig_info['steps'])))
         way.update(kind='migrate', mig=mig_bytes, info=mig_info); return way
     if mig_why: say('tru.exe: no migration steps (%s)' % mig_why)
@@ -1431,7 +1431,7 @@ EXE_MESSAGES = {
     'other_gog': 'tru.exe: your tru.exe is {0}, not the GOG original (MD5 {1}): changed, or another game version. Let GOG Galaxy put '
                  'the original back ("Verify / Repair") and start again, or use --no-exe.',
     'chain_clang': 'tru.exe: need the Steamless-unpacked v1.1 exe or the GOG exe (MD5 {1}). Your tru.exe is {2}; {3} '
-                   '(chain stage {4}) becomes the kit exe only with clang (stages {5}), which was not found: --clang DIR or '
+                   '(chain stage {4}) becomes the port\'s tru.exe only with clang (stages {5}), which was not found: --clang DIR or '
                    'CLANG_DIR. Without clang: put the Steam original (MD5 {6}) into the game folder, run Steamless on it with '
                    'default options and start again, or use --no-exe.',
     'exe_source': 'tru.exe: the file given with --exe-source ({0}) is neither the Steamless output of the Steam exe v1.1 nor the '
@@ -2589,7 +2589,7 @@ def main():
         if not okf and not a.ffmpeg and tools_module():        # winget's folder, the installer's own, or fetched (--fetch-tools)
             a.ffmpeg = tools_module().ffmpeg(a.fetch_tools, a.offline, lambda ln: print(ln, flush=True))
             if a.ffmpeg: AF.set_ffmpeg(a.ffmpeg); okf, why = AF.ffmpeg_ok()
-        if not okf: sys.exit('The DLC audio is converted on your PC and needs ffmpeg with the XMA decoder (not shipped with the kit): '
+        if not okf: sys.exit('The DLC audio is converted on your PC and needs ffmpeg with the XMA decoder (not part of the release): '
                              '%s; the game folder was not changed. %s' % (why, vendor_way('ffmpeg')))
         ffmpeg = why; print('ffmpeg for the audio:', ffmpeg)
     if any(k in f['aux'] for f in man['files'] for k in ('tex', 'img')):

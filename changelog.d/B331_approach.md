@@ -1,5 +1,0 @@
-## B331_approach - Dec 2026 (exe only; number provisional)
-
-| Build | Change | Status |
-|---|---|---|
-| B331 exe | B330 exe (stage 55 `releasewalk`) + exe chain stage 56 `approach` (`work/ws/stage_approach/patch_approach.py`, catalogue entry `ours.approach`): the step limit of the melee approach `0x647080` counts per 1/30 s as in the title update, not per picture. Above 30 fps enemies moved too far per second during a melee attack: the pounce of the DLC 2 yeti ran at 5689 units per second at 60 fps instead of 2845. Two bytes (`0x647157`, `0x64715e`), no section, no mask bit; nothing changes at 30 fps. Found by Sevastopol2269 (#163). md5 `b1b592f5603fd872095443edb3bd6e66` | offline: `check_approach.py` 9 / 9, `emu_approach.py` 15 / 15, gates of the stages 39 / 43 / 49 / 52 .. 55 on the new exe. In game (2026-12-24, Steam Machine, 60 fps, the two bytes switched on in memory of another exe): one long pounce of `yeti_thrall_dlc2_` about 5660 units per second without and about 2900 with them, it still attacks. This exe not played; other enemies not checked |

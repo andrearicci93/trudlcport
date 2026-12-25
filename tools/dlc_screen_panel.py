@@ -26,7 +26,8 @@ Modes (from the repository root; nothing is written except by `build`):
         byte-swapped as u32 (proof: the TU's other uibitmap inits of 134 equal the PC's of 104 word for word), its
         16 property path pointers retargeted to the target every PC uibitmap init of script 104 uses, instance size
         + 12. Members / sfi arrays are re-homed (appended copies, the old arrays stay orphaned with their
-        relocations) as rule tu134_tailoring does. Refuses when the member exists already.
+        relocations) as rule tu134_tailoring does. Refuses when the member exists already, or when script 104 is
+        neither the one of the PC game nor the one with the rule tailoring (KNOWN). Build step B336_missionpanel.
   python -I tools/dlc_screen_panel.py order SRC [SRC ...]
         read-only: how many member arrays are in ascending offset order and sfi lists in descending order
   python -I tools/dlc_screen_panel.py verify BEFORE AFTER [--tu TITLEUPDATE000]
@@ -40,10 +41,15 @@ import drm_write as DW
 import script_func_list as FL
 
 PC_ID, TU_ID = 104, 134
+PC_NAME = 1292              # PC name Symbol of the panel
 import locals as LC
 TU_ARCH = LC.SRC['tu'][0]   # the checkout's own path setting
 TU_NAME = 'xenon-w\\generalbank.drm'
 TU_PANEL = dict(off=4, name=1195, init_len=0xf0)
+# md5 of data + relocations of script 104 the panel may be added to
+KNOWN = {'5e9e7fdd100a65f654bf2936d3a8ca3b': 'the PC game (patch.000)',
+         '3a76dac33994e92fe5100e6dd6d6aea8': 'with the rule tailoring (build step B296_tailoring)',
+         'cb9bf54b2b4ea4dda8d9c1c1e8c4bcea': 'the same with the text elements of the title update'}
 # init data offsets (relative to the data the init's first pointer names)
 F_POS, F_SCALE, F_COL, F_COL2, F_COL3, F_TEX = 0x18, 0x34, 0x4c, 0x54, 0x58, 0x5c
 
@@ -233,6 +239,10 @@ def plan(raw_in, tusecs):
     k = ks[0]
     psecs = [(s.type, s.id, s.data, s.reloc) for s in D.sections]
     pnat = natives(psecs, 'le')
+    if any(m['name'] == PC_NAME for m in Sc(D.sections[k].data, D.sections[k].reloc, 'le').members()):
+        raise SystemExit('PC script 104 has the panel already')
+    found = md5(D.sections[k].data + D.sections[k].reloc)
+    if found not in KNOWN: raise SystemExit('PC script 104 is not known (md5 %s): neither %s' % (found, ' nor '.join(KNOWN.values())))
     P = Sc(D.sections[k].data, D.sections[k].reloc, 'le')
     T, tm, tsf, lo, hi, trel, uses = tu_panel(tusecs)
     tnat = natives(tusecs, 'be')

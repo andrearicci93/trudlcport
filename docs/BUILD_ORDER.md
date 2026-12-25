@@ -101,6 +101,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 40 | B333_startscene | B329 | 4 | `tools/start_scene_restore.py fix`: script 25699 in 4 DLC 2 DRMs back to the Xbox code, 3 words each; the workaround fix259 crashed together with the title update's loading screen script of B320 (D.startscene) |
 | 41 | B334_menuquit | B333 | 1 | `tools/menu_ring_quit.py fix`: generalbank script 7 (ring menu) has QUIT GAME on the free position at the bottom, in the main menu and in the pause menu, and DOWNLOADABLE CONTENT on slot 7 in both, as on the Xbox. The main menu had no QUIT GAME since B90 (D.menuquit) |
 | 42 | B335_hintbox | B334 | 1 | `tools/hint_box_port.py fix`: generalbank script 9 becomes the title update's hint script (TU script 10) and script 21239 (`dlc2data`) is added: a hint of DLC 2 is a box with picture and text that waits for A, all other hints stay a line. Needs an exe with chain stage 7 `dlc2data` (D.hintbox) |
+| 43 | B336_missionpanel | B335 | 1 | `tools/dlc_screen_panel.py build`: generalbank script 104 (DLC mission screen) gets the dark translucent box of the title update behind the picture, the text and the list, one data member with the values of TU script 134 (D.missionpanel) |
 <!-- end of the generated chain table -->
 
 The table is generated from the step files: `python -I tools/build_chain.py list --write-doc` writes it, `list

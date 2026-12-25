@@ -43,7 +43,7 @@
 # uso: python -I build_patches_kit.py --baseline B269_nativo --exe-md5 MD5 [--exe EXE --exe-source STEAMLESS_EXE] [--only a,b] [--jobs 3]
 #      python -I build_patches_kit.py --exe-only --out KIT --exe-md5 MD5      only the exe entry of an existing kit, seconds, no baseline
 import sys, os, json, hashlib, time, argparse, glob, struct
-T =os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')).replace(os.sep, '/'); sys.path.insert(0, T + '/tools')   # repository root
+T = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')).replace(os.sep, '/'); sys.path.insert(0, T + '/tools')   # repository root
 HERE = os.path.dirname(os.path.abspath(__file__)); KIT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(KIT, 'scripts')); sys.path.insert(0, os.path.join(KIT, '..', 'scripts')); sys.path.insert(0, HERE)   # kit_B269/scripts oppure repo/scripts
 import bsdiff4, trudev

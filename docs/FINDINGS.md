@@ -707,3 +707,8 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * **Check:** `work/ws/hair_x360/hair_parity_check.py` (read-only; base + optional DLC via `xbox_dlc_dir` / `--dlc`);
   report `work/ws/hair_x360/REPORT.md`. Gate note: `shader_role_check` on 69 -> 56 reports only the missing slot [1]
   (its synthetic baseline is below `SAME`), missing the code difference. Steam files scanned offline; GOG untested.
+* **Owner shots (Dec 2026, illustrative):** three base-game prologue pairs; PC captures are owner in-game Steam shots
+  (exe chain stage 57, per owner; mod state not recorded), Xbox images are internet reference captures (capture method
+  unknown). PC hair looks darker / cooler / flatter; Xbox hair warmer with stronger crown and ponytail sheen, in all
+  three pairs; the cabin pair's Xbox frame is also brighter overall. Not a controlled same-capture test; no DLC
+  footage; no shader causal measurement from the images.

@@ -201,9 +201,11 @@ one reproduced its step's md5 byte for byte, so B306 and #109 now match the repo
 wrap, setup sampler `s1`). Textures, geometry, blend and alpha match. DLC conversion maps lib 69 -> 56 and its learned
 3 -> 2 vec4 rule drops the tint and `[1].z` (visible in `natla_thrall`). Details and the read-only check:
 `work/ws/hair_x360/REPORT.md`, `work/ws/hair_x360/hair_parity_check.py`, FINDINGS "Hair lighting: PC vs Xbox".
-**Open (in game):** is the highlight difference visible on PC (base outfits and DLC 1 / DLC 2 doppelganger) next to an
-Xbox 360 capture, and how strong is it under sun vs lamp lights? Test proposal in the report; not run. Steam / GOG
-in-game comparison still to do.
+**Open (in game):** owner-provided base-game pairs (PC in-game Steam captures vs internet Xbox reference images, Dec
+2026) show PC hair darker / cooler / flatter and Xbox hair warmer with a stronger crown and ponytail sheen, consistent
+with the lobe difference, but sources/resolutions differ and there are no DLC captures. A controlled comparison (same
+scene, camera and lighting; base, DLC 1 and DLC 2) and the effect under sun vs lamp lights are still to do; GOG not
+tested. Test proposal in the report.
 **Open (port):** how to deliver the Xbox hair shader on PC: DLC conversion keeping lib 69 / 450 and 3-vec4 params,
 and for the base game a ModLoader DRM override or an exe/native shader substitution (maintainer decides). Also
 `shader_role_check` misses the hair pair (reports only the missing slot [1]; synthetic baseline below `SAME`).

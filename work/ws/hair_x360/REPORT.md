@@ -6,9 +6,13 @@ Xbox hair shaders and parameters into that same PC form. This report collects th
 in-game test that would confirm the visual attribution.
 
 Status:
-- **Offline only:** all findings below come from the retail PC files (Steam build) and the Xbox 360 base game / DLC
-  package data, read with the tools in this repository. No in-game comparison has been run for this report.
-- **Steam: offline checks run on the Steam PC files only. GOG: not tested.**
+- **Offline findings, plus illustrative owner comparison shots (Dec 2026):** the file-level facts come from the retail
+  PC files (Steam build) and the Xbox 360 base game / DLC package data, read with the tools in this repository. The
+  owner provided three base-game screenshot pairs: PC captures were taken in game on Steam (exe chain stage 57, per
+  owner; mod state not recorded); Xbox images are internet reference captures (capture method, resolution and
+  compression unknown). No DLC or doppelganger captures. This is not a controlled same-capture test and does not
+  measure the in-game effect.
+- **Steam: offline checks and owner visual captures on Steam; GOG: not tested.**
 - **Findings-only contribution:** no game file, converter, plugin or exe stage is changed. The offline check script
   reads files and writes nothing.
 
@@ -123,6 +127,18 @@ Gate note: `tools/shader_role_check.py` on the hair pair (69 -> 56) reports only
 synthetic colour-distance baseline is below `SAME = 0.001`, so it skips the MASK/UNUSED/VALUES checks and does not
 catch the anisotropic-vs-Phong code difference.
 
+## Owner-provided comparison shots (Dec 2026, illustrative)
+
+Three base-game prologue pairs (yacht close-up, yacht front view, cabin / laptop):
+- **PC captures:** taken in game by the owner on Steam (exe chain stage 57, per owner; mod state not recorded).
+- **Xbox images:** internet reference captures; capture method, resolution and compression are unknown.
+- **What they show:** PC hair reads darker, cooler and flatter; Xbox hair reads warmer / lighter with a much stronger
+  sheen on the crown and ponytail. The difference is consistent across all three pairs. In the cabin pair the Xbox
+  frame is also brighter overall (cabin wall), so scene-wide brightness is not attributed to hair.
+- **Limits:** different sources, resolutions and compression; not a controlled same-capture comparison; no DLC or
+  doppelganger footage; no measurement of shader causation. Evidence level: PC side in game (owner), Xbox side
+  reference images only; supports the offline lobe difference qualitatively.
+
 ## Reproduce (offline)
 
 ```
@@ -137,9 +153,10 @@ changing one expected parameter makes the check fail (exit 1), a missing DLC pat
 No converted `mods/` tree was present locally, so the DLC conversion result is a simulation of `material_convert` on the
 Xbox material sections, not a byte comparison against installed files.
 
-## In-game test proposal (not run)
+## Controlled in-game test proposal (not run)
 
-The human decides; no game folder was touched. Minimal comparison, no files changed:
+The human decides; no game folder was touched. A controlled comparison (same scene, camera, lighting and capture
+path) is still needed; the owner shots above are illustrative only. Minimal comparison, no files changed:
 1. Load a base-game scene with strong directional light and rotate the camera around Lara's hair, then do the same with
    a DLC 1 costume and the DLC 2 doppelganger.
 2. Note highlight shape/width, colour tint and response to view angle in the PC build. Compare against an Xbox 360

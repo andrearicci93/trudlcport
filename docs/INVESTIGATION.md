@@ -190,7 +190,8 @@ adrenaline switch (`dlc2_uo_capsuleadren_switch` DTP 25840 `+0x51c`, the second 
 both worked and DLC 2 was played to the credits. Stages 38..45 are not involved in this crash.
 **Next:** RC1 (any kit) must ship B306 and #109 together: a B289 install crashes on this switch, and its final-room
 switches cannot be targeted. Both are already merged in `main` (B306 with #75, #109 as `b618757`), so a build from
-`main` carries both. The white glow inside the punched column is visible with the #109 word and is cosmetic
+`main` carries both. The white glow inside the punched column (cause and fix: `tools/switch_glow_fix.py`, B338_switchglow: the stand-in shaders of
+material 22844 do not know the colours the game fades the light with) is visible with the #109 word and is cosmetic
 (another word of the switch file, not the bloom list). This test applied three files only (the bloom DRM and the two
 switches); afterwards the remaining 8 DRMs of #109 and the other 2 of B306 were applied on the same install and every
 one reproduced its step's md5 byte for byte, so B306 and #109 now match the repository on a real install.

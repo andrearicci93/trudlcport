@@ -39,6 +39,7 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 |---|---|---|---|
 | Command lists | A moving puzzle object (a machine with several parts) has a small list of commands; a switch sends one line of it, and each line tells each part which step to go to. Every number in that list is a plain 32-bit value, and the PC base game stores all of them turned round from the Xbox | offline | ENGINE 9.1 |
 | DLC 2 machine column | In the converted machine column one command was turned round the wrong way, so after the third switch one of the three column parts got a step number it does not know and stayed one stage down; the column was never complete and what follows it (energy pillars, light rays, a yeti) never came. A fix tool turns these numbers round as the base game does - in B281 4 numbers in this one file | offline | ENGINE 9.1 |
+| Light inside a switch | The punch switch and the capsule switch of DLC 2 have a light inside that the game fades in and out by giving that part of the model a colour. The shaders the converter had picked do not know this colour, so the light stayed on: the white glow in the column of the machine room. With the Xbox shaders it goes out after the hit (B338_switchglow) | in game | ENGINE 17.5 |
 | In game | With the fixed command list the column rose all the way, the room powered down when leaving it and DLC 2 could be played to the end (our build, same rule) | in game | ENGINE 9.1 |
 
 ## Saves and checkpoints

@@ -103,6 +103,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 42 | B335_hintbox | B334 | 1 | `tools/hint_box_port.py fix`: generalbank script 9 becomes the title update's hint script (TU script 10) and script 21239 (`dlc2data`) is added: a hint of DLC 2 is a box with picture and text that waits for A, all other hints stay a line. Needs an exe with chain stage 7 `dlc2data` (D.hintbox) |
 | 43 | B336_missionpanel | B335 | 1 | `tools/dlc_screen_panel.py build`: generalbank script 104 (DLC mission screen) gets the dark translucent box of the title update behind the picture, the text and the list, one data member with the values of TU script 134 (D.missionpanel) |
 | 44 | B337_missiontext | B336 | 7 | `tools/mission_text_style.py fix`: generalbank script 104 (DLC mission screen) has the title update's text elements (a description breaks its lines itself, titles light blue), `locals.bin` 456 / 457 are the title update's texts in six languages; the hard line breaks and the lowered descriptions are out again (D.missiontext) |
+| 45 | B338_switchglow | B337 | 2 | `tools/switch_glow_fix.py fix`: the light inside the DLC 2 switches (`dlc2_uo_punch_switch` 22844, `dlc2_uo_capsuleadren_switch` 26589) drawn with its Xbox pixel shaders (2476 -> 3670, 2473 -> 3671) and with vertex shader 3672 = 689 + the two colours that fade it, so it goes out after use (D.switchglow) |
 <!-- end of the generated chain table -->
 
 The table is generated from the step files: `python -I tools/build_chain.py list --write-doc` writes it, `list

@@ -110,7 +110,6 @@ Both chapters were played to their end credits during the development. What was 
 **Known issues**
 
 - In the throne room cutscene of Lara's Shadow ("Obey me now") one piece is missing.
-- In the machine room of Lara's Shadow a white glow stays inside a column after its switch was used.
 - Now and then the game crashes right at its start, a fault of the PC game. Start it again.
 
 The full list is in [docs/STATUS.md](docs/STATUS.md).

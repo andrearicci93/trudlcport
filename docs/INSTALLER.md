@@ -15,7 +15,8 @@ launchers only get a Python with the pinned modules and start it.
 | `scripts/tru_wizard.py` | guided mode, `install_dlc.py --wizard` (what the launchers start without arguments) |
 | `scripts/tru_find.py` | finds the game (Steam / GOG / Heroic, Proton prefix) and checks the setup (ModLoader, exe, ffmpeg + XMA) |
 | `scripts/tru_setup.py` | setup check, read only: game (incl. SD cards), exe stage, install record, running game, DLC, extras; text or JSON |
-| `scripts/lang/tru_setup.<code>.json` | its texts, one file per language (English is the reference) |
+| `scripts/tru_setup_gui.py`, `scripts/tru_device_dialog.py`, `scripts/tru_tools_box.py`, `scripts/tru_run_steps.py` | the window (Tk): small main window with status, steps and "Show more", settings window with tabs (stored as `gui_` keys in `trudlc.settings.json`), English / German / Italian, light / dark / like the system; the steps read from the lines the programs print |
+| `scripts/lang/tru_setup.<code>.json` | texts of the check and the window, one file per language (English is the reference) |
 | `scripts/tru_extras.py` | extras backend (`extras/README.md`, section Installer) |
 | `scripts/tru_platform.py` | has the game run once on this device, what hardware is it, how long would a build take, is it faster to build on the PC and copy; export and import of a finished build with md5 |
 | `scripts/tru_remote.py`, `scripts/tru_recv.py`, `scripts/tru_net.py`, `scripts/tru_login.py` | a device over ssh: QuickCheck, copy with md5 and resume, install there; the part that runs on the device; both ends of the connection |
@@ -29,7 +30,7 @@ launchers only get a Python with the pinned modules and start it.
 | `scripts/requirements-installer.txt` | the modules, pinned by version and SHA-256 (`tools/installer_pins.py` writes it) |
 | `docs/data/exe_hash_list_known.tsv` | exes the chain list does not have (Steamless without `--realign`, kit exes, test exes), with source |
 
-The first word after the launcher picks the front end: `install.bat check` / `./install.sh check` runs the setup check (on Linux and macOS with any Python 3.8+, no venv, no modules), `build-copy` builds for
+The first word after the launcher picks the front end: `install.bat gui` / `./install.sh gui` opens the window, `install.bat check` / `./install.sh check` runs the setup check (on Linux and macOS with any Python 3.8+, no venv, no modules), `build-copy` builds for
 another machine; anything else goes to `install_dlc.py` as before.
 
 ## Build plan instead of a kit (`docs/data/install_plan/`)
@@ -234,7 +235,8 @@ size and its SHA-256. While `tag` is `null` there is no such release: nothing is
 
 - When no library is here, it stands in the one table of missing tools the guided mode asks about (section "Missing tools").
   `--fetch-tools` takes it too. `--native-library get` takes only this one without a question, `skip` leaves it out, also
-  with `--fetch-tools`. With `--yes` alone and with `--offline` nothing is downloaded.
+  with `--fetch-tools`. The window has a tick for it under the conversion line (on; only shown when none
+  works here and a release has one). It asks no extra question: the download starts with Install. With `--yes` alone and with `--offline` nothing is downloaded.
 - A file with another size or SHA-256 is not written. The new library must pass `tools/trufast.py --selftest`, else it is
   renamed to `trufast.dll.not_used_<time>` (`.so` on Linux) and the install goes on without it.
 - A library that is here and loads (built on this PC) is never replaced.
@@ -252,7 +254,7 @@ these files: another compiler gives other bytes.
 
 ## Log files
 
-`install_dlc.py` (also the wizard) and `tru_setup.py` write one log per run:
+`install_dlc.py` (also the wizard), `tru_setup.py` and the window write one log per run:
 `<logs>/<tool>_<YYYYmmdd_HHMMSS>.log` with the command line, everything the tool printed and the exit code. `<logs>` is `TRU_INSTALLER_LOGS`, else
 `TRU_INSTALLER_HOME/logs`, else `%LOCALAPPDATA%\trudlcport\logs` (Windows) or
 `${XDG_DATA_HOME:-~/.local/share}/trudlcport/logs`; the last line of a run names the file. `TRU_RUN_LOG=off` writes
@@ -285,8 +287,8 @@ as before. Self-test without game data: `python -I tools/release/test_shdr_pools
 ## Missing tools (`scripts/tru_tools.py`)
 
 A tool that is there is used (PATH, the winget packages of the user, `--ffmpeg`). A missing one is downloaded only when the
-player allows it: `--fetch-tools` (`install_dlc.py`, the wizard, `build-copy ... -- --fetch-tools`) or the question of the wizard.
-`--offline` wins over it.
+player allows it: `--fetch-tools` (`install_dlc.py`, the wizard, `build-copy ... -- --fetch-tools`) or the question in the
+window. `--offline` / "never download" wins over it.
 
 | Tool | Release (fixed in the code: address, size, SHA-256) | Where from | Where |
 |---|---|---|---|
@@ -298,8 +300,8 @@ player allows it: `--fetch-tools` (`install_dlc.py`, the wizard, `build-copy ...
 
 The SHA-256 values are the ones GitHub shows for the files; for Steamless and ModLoader, where it shows none, the ones of
 the tested files. BtbN deletes its daily builds after 14 days and keeps the last one of a month for two years: this is one
-of those (until the end of November 2028), so a newer release has to replace it before. The decoder check below decides on
-the player's device. macOS: only explained.
+of those (until the end of November 2028), so a newer release has to replace it before. It is not the build the project
+tests with; the decoder check below decides on the player's device. macOS: only explained.
 
 What happens: download into `build/tools`, SHA-256, unpack only what is needed (`ffmpeg`, `ffprobe`; Steamless whole), try
 it (ffmpeg must have the decoder `xma1`), then the folder gets its name (`ffmpeg-9.0.2`). A wrong checksum, a broken
@@ -318,12 +320,14 @@ folder is only read. The Steamless of the PC is tried first, the fixed release w
 Linux it stays by hand: Steamless is a .NET Framework program and has not been tested under Wine.
 
 The question before a download is one for everything that is missing: name, version, size, source. The wizard asks once;
-`--yes` alone downloads nothing, `--yes --fetch-tools` does. The setup check gets `--fetch-tools` too: a tool the install
-downloads is a note (`fetch_tool`) and stands in `fetch[]`, not a problem.
+`--yes` alone downloads nothing, `--yes --fetch-tools` does. The window puts the lines into its question before the install;
+without the tick "ask before every download" (Settings → Tools, `gui_ask_download`) it downloads unasked. The setup check
+gets `--fetch-tools` too: a tool the install downloads is a note (`fetch_tool`) and stands in `fetch[]`, not a problem, so the
+window says READY with "ffmpeg is missing, will be downloaded (114.8 MB)".
 
 Tests never reach the network: `tru_find.test_lock()` (the self-tests of the installer scripts that download or install run
-inside it) sets `TRU_TEST_LOCK`, with which each download function refuses, and `TRU_TOOLS_DIR`, an empty folder in place of
-`build/tools`; child processes inherit both.
+inside it) sets `TRU_TEST_LOCK`, with which each download function and everything that writes a real registry refuses, and
+`TRU_TOOLS_DIR`, an empty folder in place of `build/tools`; child processes inherit both.
 
 ## End credits (`scripts/credits_convert.py`, `scripts/bink_write.py`)
 
@@ -389,6 +393,118 @@ id at the next start of the installer. With another kit only the files that diff
 Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `--no-extra`, `--jobs`, `--no-credits`,
 `--ffmpeg` ...) and `--yes` takes the default answers, so the same wizard runs unattended.
 
+## Window (`scripts/tru_setup_gui.py`)
+
+`install.bat gui` / `./install.sh gui` (or `python -I scripts/tru_setup_gui.py`): the setup check and the steps of
+`install_dlc.py` in one small window. It drives the same `install_dlc.py` flags as the wizard and holds no install
+step of its own; without tkinter it says so and names the terminal mode. The check runs at start (`--no-check`
+skips it, `--no-discover` searches no game and takes only `--game`).
+
+Main window, top to bottom (with a device over ssh the section "Install on" comes first and the game section is titled
+"Game on this PC (source for the build, nothing is installed here)", or "not needed for this way" when the device
+builds):
+
+- Title, flags English / German / Italian, the button "⚙ Settings".
+- Game: the folder with ✔ / ✖, one line (store, `tru.exe` state, DLC installed or not); "change" offers the games
+  found or a folder dialog.
+- Xbox 360 DLC: the folder and one line for DLC 1 / DLC 2 / title update / costumes.
+- Install on: this device with the time `tru_platform.build_estimate()` gives for the conversion (native library or numpy) and processes chosen
+  (plus the end credits when they are made, 00:49 measured), and what "automatic" picked (native C before numpy,
+  processes from cores + memory). With a device over ssh (Settings → Devices): the device, a warning when ssh is not allowed (then the installer does nothing there and the
+  log shows the manual way), the game there and whether the DLC is installed (from the last install of the session, else
+  the QuickCheck; before both "not read yet"), the button "QuickCheck" with its line (time, copy MB/s), after it a
+  small table (MB/s: write, small files, read, free space; a row for the network and one per drive the chosen way uses,
+  the one that holds the copy up in the warning colour), one short line what holds it up, a warning when the space does
+  not fit, and the ways as radio buttons: "The device builds itself" / "This PC builds, then copies the build to the
+  device" with the time of `tru_platform.place` and whether it is measured or estimated (adapter names and why something
+  was not measured: in the log), "(proposal)" behind the fastest one; "Both build a part" stays grey with its reason. Before a QuickCheck the
+  way is "this PC builds" when the Xbox files are only here, else "the device builds". After a run the device's own
+  check stands under the ways: INSTALLED with the build and the files right, or NOT INSTALLED with the step it stopped
+  at and the problems there. MB/s have a decimal comma in German and Italian. Every time in the window is `mm:ss`, from
+  an hour on `h:mm:ss` (`tru_run_steps.clock`). Beside a running copy stands its speed now; when files are already
+   right on the device, a line says how many are not sent again.
+- Credits: the tick is on, on every system and for both ways to a device; every install makes the missing movies. Without the tick
+  `--no-credits`. No `credits_DLC*.wmv` among the Xbox files: the section in the warning colour, the credits of the main game stand
+  in. Both movies already there: the tick is grey, they stay.
+- Extras (optional), only when the release offers some (`OFFERED` in `scripts/tru_extras.py`).
+- Status: INSTALLED (every recorded file right, or an install of this session: how long it took, how to start the game),
+  INSTALLING, NOT INSTALLED (the step the last install stopped in and why; until another target or folder is chosen or
+  the check is asked for), else READY / READY AFTER SETUP / NOT READY from `tru_setup.verdict()` with one reason line.
+  Without a kit (no `manifest.json`) it says NOT READY, what is missing, where it belongs (the folder `kit` next to the
+  port) and where another place is set (Settings → Expert → Kit folder); a click on Install says the same. When every problem is one that installing again repairs (Steam put files back, broken install record) the
+  status reads READY (INSTALL AGAIN) and the button "Install again" is on. Without a way to the kit exe a button
+  "Install DLC files only" ticks `--no-exe`.
+- Install (with a device: "Install on the device"), Show more / Show less, Close.
+- Steps, once an install runs: every step with ✓ done / ▶ running / ○ open / ✗ failed and its time, a bar over the whole
+  run (build, end credits, copy and the end on the device, weighted by their expected seconds), the running step and how
+  far it is, the time so far and about how much is left; at the end the total. Read by `scripts/tru_run_steps.py` from
+  the lines `install_dlc.py`, `tru_remote.py` and `credits_convert.py` print. This device: check, prepare, DLC files
+  (the language files among them), end credits, final check, verify. "This PC builds": read the device, the same build steps, pack,
+  copy, install and check there. "The device builds": read it, Xbox files, installer and kit, build, end credits, final check, check.
+  Steps the ticks leave out are not listed.
+
+The window keeps its size (it opens 760 px wide and at most 980 px high, less on a small screen) and can be pulled larger or
+smaller; what it shows never changes it. The status, the steps and the buttons stay at the bottom; the sections above them
+fill the rest and scroll when they need more. While the check runs a cover with a loading circle lies over the sections.
+
+An install, Verify, Restore and Apply extras end with a message window: "Installation successful", where, how long, how
+to start the game - or the step it stopped in, the reason in the player's words (`Gui.Reason.<code>`: kit, modules,
+ffmpeg, Xbox files, space, access, connection, exe) with the line the program ended with, and the path of the log. End
+credits that could not be built do not stop an install; the message names them. The window and its parts are built once
+at the start (step list and message window included); afterwards only their texts and states change.
+
+The reason lines use the window's own words where the check's text names a command line switch (`Gui.Problem.<code>`:
+"change" under Game / Xbox 360 DLC, Show more → Title Update, "Only the DLC files", Settings → Tools for ffmpeg); the
+log and the terminal keep the check's text.
+
+"Install on the device" (`tru_remote.pc_copy_run` or `device_run`, see "The end on the device" below) asks first,
+then runs in the background with its step list; every line of both sides goes into the log and the run's log file (lines
+from the device start with `device:`). The run's files (device state, build, export, `result.json`) are in
+`<work folder>/device_runs/<host>_<time>`; build and export (about 5.3 GB) are removed again when the whole run worked,
+the small files stay (see **pc-copy** below).
+
+"Show more" adds `--no-exe` ("Only the DLC files"), the language versions (all ticked = `--languages`, none =
+`--no-languages`), the title update path (`--xbox-tu`), the buttons Check / Verify install / Apply extras / Restore /
+Open log / Troubleshooting (Windows) and the log with every command and its output.
+
+Settings window (tabs General / Devices / Build / Tools / Locations / Expert): language and appearance (like the
+system / dark / light); Devices: "Install on" this device or a device over ssh (Steam Machine / Steam Deck), host,
+user, key file (stored as a path only, never its content; there is no password field: ssh logs in with the key or the
+ssh agent, `BatchMode=yes`), port (empty = 22), the tick "Allow ssh" (without it nothing runs on the device), the game
+folder there (empty = the one its check finds) and the Xbox files there (empty = copied from this PC), "Where to
+build" (as proposed after the QuickCheck / the device / this PC), the note that "Both build a part" is not built yet,
+and "Check connection" (one ssh round trip with the fields as they are, before OK); the conversion (automatic / numpy: numpy sets `TRU_NO_NATIVE=1` for the
+install process only) and the processes (automatic / a number = `--jobs`), the paths of ffmpeg, clang, the Steamless
+output (empty = the installer searches) and "ask before every download" (section "Missing tools"), the
+locations (settings file, logs, venv, work folder, backups, install record; display only) and the expert flags
+`--reinstall`, `--rebuild-all`, `--offline`, `--timing`, `--allow-cheats`, `--dlc1-only`, `--no-exe-migrate`,
+`--kit`. The device keys: `gui_target` (this / ssh), `gui_ssh_host`, `gui_ssh_user`, `gui_ssh_key`,
+`gui_ssh_port` (0 = 22), `gui_ssh_allow`, `gui_build_place` (proposal / device / pc_copy), `gui_device_game`,
+`gui_device_dlc`. `gui_tu` keeps the "Title Update" field of "Show more" (set when a check finds the file next to
+the DLC folder or the player chooses it; not in the dialog). OK writes them into `trudlc.settings.json` (`tools/settings.py`, `TRUDLC_SETTINGS` or
+`--settings` picks another file) under keys starting with `gui_`: the other keys stay as they are, the file before
+is kept as `<file>.before_gui_<time>` and it is written without a BOM (the same rule as the Windows converter
+window). Cancel writes nothing; `tools/settings.py --check` does not report the `gui_` keys as unknown.
+
+What the player chooses in the main window is written into the same file at once and set again at the next start:
+`gui_game`, `gui_dlc` (only when the folder is still there, else the window says under the section that it is gone),
+`gui_way` (the way for a device; empty = as proposed, and empty again when "Where to build" is changed), `gui_credits`
+(auto / on / off), `gui_speech`, `gui_extras`, `gui_no_exe`, `gui_more`. The file of before is kept once per session. An
+option on the command line (`--game`, `--dlc`) goes first.
+
+"Like the system" asks, in this order: the Windows registry (`AppsUseLightTheme`), macOS (`AppleInterfaceStyle`),
+KDE `kdeglobals` (SteamOS desktop mode is KDE Plasma: the colour scheme name, else the window background colour),
+`GTK_THEME`, `gsettings` (`color-scheme` prefer-dark / prefer-light); nothing found = dark.
+
+Steam put its files back: when the install record exists but `tru.exe` differs from the recorded one, or
+`binkw32.dll` is the RAD original while `ModLoader.asi` is there, the check reports `steam_restored` first and the
+window offers "Install again" (`--reinstall`). Measured: moving the game to another Steam library makes Steam
+restore `tru.exe` and `binkw32.dll`; `mods/`, the `.asi` / `.ini` files, the install record and the backups stay.
+"Verify integrity of game files" very likely does the same (not measured).
+
+`--shot <file.png>` (Windows) writes the window's own pixels as a PNG once the check is done; the selftest writes
+every state with `--shots <folder> --close-after <s>`.
+
 ## Linux and the Steam Deck
 
 - The game runs under Proton; the installer writes only into the game folder (`mods/`, `tru.exe`, extras files), which
@@ -414,7 +530,7 @@ Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `-
   With two prefixes the check takes the newer one (the new prefix: `config_info` 3 min after the move, `pfx.lock`
   from its first start) and adds the note `prefix_two` (both paths, the saves in each): Steam made a new prefix, the
   DirectX setup comes once on its first start and the player clicks it through (the installer cannot), saves and
-  language stay in the old prefix, nothing was copied. Copying the
+  language stay in the old prefix, nothing was copied. The window shows it as a warning under the game. Copying the
   saves / settings over is a later step.
 - Steam as a Flatpak sees an SD card or another drive only with a permission: the check names the command
   (`flatpak override --user --filesystem=<card> com.valvesoftware.Steam`, note `flatpak_cards`) and runs nothing.
@@ -566,7 +682,7 @@ runs them there with the installer's venv, else `python3`.
   raise its `tru.exe` to a new stage by itself. With `build-copy` it is part of the build export (role `original`, not in the
   install record); before the device builds itself `tru_recv.py --own-exe` asks whether an exe is there and writes the one of
   the PC (`--pc-game`) only when none is, never over another file. It never leaves the player's own devices.
-- **ModLoader**: with `--modloader` after `--`, `pc-copy` hands the option to the
+- **ModLoader**: the window passes `--modloader` unless "never download" is set. For "this PC builds" the option goes to the
   build only when the device's game folder has no ModLoader (its own version stays), then both files come with the build.
 - **Registry values of extras** belong to the device: `build-copy` passes `--registry-later`, so the build only notes them in
   the install record (`pending`) and the registry of the PC is not touched (before, the values were set on the PC).
@@ -583,7 +699,8 @@ runs them there with the installer's venv, else `python3`.
   writable, or when a `trudlc_build` there is not the installer's. The game folder changes only after the md5 check of the
   whole build, as before, and every replaced file is kept. Before the copy `tru_recv.py --same-files` compares the build
   with the game folder there (size, then md5); only files that differ are sent, and `build import --partial` accepts that
-  the others are missing in the export as long as the game folder still has them with the right md5. The upload folder goes again afterwards: before the copy
+  the others are missing in the export as long as the game folder still has them with the right md5. The window uses it for "This PC
+  builds, then copies the build to the device". The upload folder goes again afterwards: before the copy
   `tru_recv.py --mark-upload` writes the marker `.trudlc_upload` into it ("owned": the folder is made now, or was there
   with only a build export of an earlier run); after `build import --apply` with its md5 check of every file
   `tru_recv.py --remove-upload` removes the folder, only when its name is `trudlc_build`, it is no link, the path has
@@ -599,7 +716,7 @@ runs them there with the installer's venv, else `python3`.
 Every remote step prints its output live into the log (`device: ...`). After 30 s without output a line says what runs
 and for how long (`<step>: still running on the device, N s without output (M s in all)`); a step over its limit
 (check 5 - 15 min, import 30 min, the build on the device 6 h) stops only its own ssh and says that the step on the
-device may go on. `logged_main` writes one log file per run with both sides' lines.
+device may go on. The window and `logged_main` write one log file per run with both sides' lines.
 
 ## Keep awake (`scripts/tru_awake.py`)
 
@@ -632,6 +749,15 @@ device may go on. `logged_main` writes one log file per run with both sides' lin
                                                    tru.exe / binkw32.dll back (steam_restored)
     python -I scripts/tru_native.py --selftest     native library: a server on this PC; no release, no / yes, --yes, --offline, wrong
                                                    bytes, a library that does not load, one that works, the pins of this repository
+    python -I scripts/tru_setup_gui.py --selftest  the window built hidden in every language and theme: status, credits, the
+                                                   steps and times of the three kinds of runs, the message window, the
+                                                   kit missing, the choices at the next start, an install through the
+                                                   run thread with its programs replaced, "Show more", settings tabs,
+                                                   saving gui_ keys (a throw-away file),
+                                                   system theme order, install flags, a device over ssh (no host / not
+                                                   allowed / ways / QuickCheck / result, Install with the device
+                                                   functions replaced), the height with "Show more"; [--shots DIR
+                                                   --close-after S] PNGs
     python -I scripts/run_log.py --selftest        log folder choice, file name, output / exit message in the log
     python -I scripts/tru_platform.py --selftest   device kind by CPU name, encoder backend + reference, build estimate, place
     python -I scripts/tru_remote.py --selftest     receiver, copy + resume after a cut stream, stall, QuickCheck, state,

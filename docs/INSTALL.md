@@ -56,6 +56,19 @@ game folder. We have not tested it under Wine.
 
 It then checks your files, asks once more, installs, makes the end credits and checks the result.
 
+### With the window
+
+`install.bat gui` (Linux, Steam Deck: `./install.sh gui`) opens a window instead of the questions. Choose the game folder and the
+folder with the Xbox files. The status says **READY** or what is missing; then click **Install**.
+Under **Tools** every missing program has a tick with its size and source: **Install now** gets the ticked ones at once, **Install** gets them on the way.
+
+**Onto a Steam Machine or a Steam Deck in your network:**
+
+1. On the device: start the game once and close it. In Desktop Mode, Konsole: `passwd`, then `sudo systemctl enable --now sshd`.
+2. In the window: **Install on a Steam Deck / Steam Machine**, then its address, user `deck` and the password. **Connect**.
+3. The first time the window shows the fingerprint of the device and asks. With the tick it sets up a key, so the password is needed only once.
+4. **QuickCheck** starts by itself and proposes who builds, the PC or the device. You choose, then **Install on the device**. At the end the device checks itself.
+
 ### The end credits
 
 Each chapter ends with a credits movie. **Without it the game stays on a black screen after the final cutscene.** The installer

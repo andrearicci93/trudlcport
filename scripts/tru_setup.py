@@ -45,7 +45,8 @@ catalogue|patch|null, profile, problem, msg{code, args} or null} or null}, runni
 dlc{folder, layout, required_ok, files{name: {path, size, md5, state}}} or null, extras{available[{id, title, category, default, installed}],
 cheats_hidden}, free_gb{game, out}, problems[{code, args, text, parts}], notes[{code, args, text, parts}], ready (no
 problem: nothing the player must solve blocks an install), launcher_sets_up[module names this Python lacks], build_ready
-(ready and no module missing: a build can run with this Python now), no_exe (checked for an install with --no-exe)}.
+(ready and no module missing: a build can run with this Python now), no_exe (checked for an install with --no-exe),
+library (the native library a release has while none works here: name, version, size, source; else null)}.
 parts is null or the arguments of the translated text (an argument may be a text {key, args, text}: finding_text()).
 New keys may be added; existing keys keep their meaning.
 """
@@ -73,6 +74,7 @@ REPO = HERE.parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import tru_find  # noqa: E402  (scripts/ of this checkout)
+import tru_native  # noqa: E402
 import tru_tools  # noqa: E402
 
 SCHEMA = 'tru_setup/1'
@@ -535,6 +537,16 @@ def default_kit() -> Path | None:
     return Path(plan) if _installer().is_plan(plan) else next((Path(k) for k in tru_find.kits()), None)
 
 
+def recipe_folder(kit: str | None = None) -> str:
+    """what the install is built by: the kit named here, else default_kit(), else the folder where a kit is looked for first"""
+    return kit or str(default_kit() or REPO / 'kit')
+
+
+def recipe_there(folder: str) -> bool:
+    """the folder holds a kit or the build plan"""
+    return bool(folder) and os.path.isfile(_installer().recipe_head(folder))
+
+
 def read_manifest(kit: Path) -> dict:
     """manifest.json of a kit, or the build plan of the repository in the same form, parsed once per state of the file (about 0.6 s, one
     check asks four times); callers only read it. OSError or ValueError when it is missing or damaged"""
@@ -658,7 +670,7 @@ def read_kit(kit: Path | None, hashes: ExeHashes) -> dict | None:
         return None
     exe_md5 = (manifest.get('exe') or {}).get('md5')
     exe = hashes.classify('kit exe', exe_md5) if exe_md5 else None
-    return dict(path=str(kit), build=manifest.get('build'), build_id=_installer().build_id(manifest),
+    return dict(path=str(kit), plan=_installer().is_plan(str(kit)), build=manifest.get('build'), build_id=_installer().build_id(manifest),
                 format=manifest.get('format'), exe_md5=exe_md5,
                 exe_stage=exe.stage if exe else None, exe_stage_no=exe.stage_no if exe else None,
                 files=len(manifest.get('files', [])), exe_info=exe)
@@ -1383,6 +1395,7 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
     env = environment(ffmpeg_path)
     audio = bool(kit_builds_audio(kit_path))
     fetch = fetch_rows(env, (stages or {}).get('exe_way'), audio, no_exe, more, ffmpeg_path)
+    library = None if env['native']['native'] else tru_native.release_row()
     _env_findings(env, problems, notes, audio, [r['name'] for r in fetch])
     notes += [_finding('fetch_tool', r['name'], r['version'], round(r['size'] / 1e6, 1), r['source']) for r in fetch]
     space = dict(game=free_gb(chosen), out=free_gb(tempfile.gettempdir()))
@@ -1396,7 +1409,7 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
                 environment=env, games=[asdict(g) for g in games], game=chosen, stages=stages, running=running,
                 dlc=dlc_info, extras=extras_report(record, allow_cheats), free_gb=space, proton_launch=launch,
                 problems=[asdict(p) for p in problems], notes=[asdict(n) for n in notes], ready=not problems,
-                launcher_sets_up=setup, build_ready=not problems and not setup, no_exe=no_exe, fetch=fetch)
+                launcher_sets_up=setup, build_ready=not problems and not setup, no_exe=no_exe, fetch=fetch, library=library)
 
 
 def fetch_rows(env: dict, way: dict | None, audio: bool, no_exe: bool, more: Iterable[str], ffmpeg_path: str | None) -> list[dict]:
@@ -1616,7 +1629,7 @@ def _render_stages(stages: dict | None, tr: Texts) -> list[str]:
         out.append('  ' + exe_way_text(stages['exe_way'], tr))
     kit = stages.get('kit')
     if kit:
-        out.append(tr.get('Setup.Kit', kit['path'], kit['build'], kit['exe_stage'] or '?'))
+        out.append(tr.get('Setup.Plan' if kit.get('plan') else 'Setup.Kit', kit['path'], kit['build'], kit['exe_stage'] or '?'))
         out.append('  ' + tr.get('Setup.KitRel.' + (kit['relation'] or 'unknown'), exe['stage'] if exe else '?',
                                  kit['exe_stage'] or '?'))
         if kit.get('installed') is False:

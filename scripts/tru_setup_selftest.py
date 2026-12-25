@@ -1354,6 +1354,49 @@ def test_steam_restored(tmp: Path, c: Checks) -> None:
         c.ok('tru.exe' in text and not text.startswith('Setup.'), '%s: steam_restored text: %s' % (code, text))
 
 
+class FakeRad:
+    """a RAD process stand-in: ends on WM_CLOSE (hwnd given) or only when terminated"""
+
+    def __init__(self, stubborn: bool) -> None:
+        """still running"""
+        self.stubborn, self.returncode, self.terminated = stubborn, None, False
+
+    def poll(self) -> int | None:
+        """the exit code, None while it runs"""
+        return self.returncode
+
+    def wait(self, timeout: float) -> int:
+        """ends at once, or runs into the timeout"""
+        if self.stubborn and not self.terminated:
+            raise subprocess.TimeoutExpired('rad', timeout)
+        self.returncode = 0
+        return 0
+
+    def terminate(self) -> None:
+        """noted"""
+        self.terminated = True
+
+
+def test_plan(tmp: Path, c: Checks) -> None:
+    """what an install is built by: the kit named, else the build plan of the checkout or a kit near it, else the place where a kit
+    belongs, and that says it is not there"""
+    installer, kits = S._installer(), S.tru_find.kits
+    plan, near = installer.PLAN, tmp / 'near'
+    for folder, name in ((near, 'manifest.json'), (tmp / 'plan', 'plan.json')):
+        folder.mkdir()
+        (folder / name).write_text('{}', encoding='utf-8')
+    try:
+        installer.PLAN, S.tru_find.kits = str(tmp / 'gone'), lambda *_a, **_kw: []
+        c.ok(S.recipe_folder() == str(S.REPO / 'kit') and not S.recipe_there(str(tmp / 'gone')), 'no plan, no kit: where the kit belongs')
+        S.tru_find.kits = lambda *_a, **_kw: [str(near)]
+        c.ok(S.recipe_folder() == str(near) and S.recipe_there(S.recipe_folder()), 'no plan: the kit near the checkout')
+        installer.PLAN = str(tmp / 'plan')
+        c.ok(S.recipe_folder() == installer.PLAN and S.recipe_there(installer.PLAN), 'the build plan before a kit nobody named')
+        c.ok(S.recipe_folder('named') == 'named' and not S.recipe_there('named'), 'a named kit first')
+    finally:
+        installer.PLAN, S.tru_find.kits = plan, kits
+
+
 @S.tru_find.locked_test
 def run() -> int:
     """all tests; exit code 1 on a failure"""
@@ -1362,7 +1405,7 @@ def run() -> int:
                                                    test_extras,
                                                    test_proc, test_dummy, test_build_copy, test_exe_way,
                                                    test_exe_catalogue, test_missing_packs, test_verdict, test_texts, test_native, test_native_rule, test_exe_messages,
-                                                   test_reason_texts, test_steam_restored]
+                                                   test_reason_texts, test_steam_restored, test_plan]
     with tempfile.TemporaryDirectory() as tmp_name:
         for test in tests:
             folder = Path(tmp_name) / test.__name__

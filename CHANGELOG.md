@@ -2,13 +2,6 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
-## RC1, first release candidate - Dec 2026 (data B333_startscene, exe stage 57)
-
-| Part | Content | Status |
-|---|---|---|
-| Release | Both Xbox 360 DLCs, built on the player's PC from their own files. No kit and no game files in the release. Data `B333_startscene`, exe `c1f8684555ab4ed9efdf9a43d92fb500`, build id `8026b299`. No extras | What was played on this build: `docs/STATUS.md` |
-| Documentation | `README.md`, `docs/INSTALL.md`, `docs/STATUS.md` and `docs/TROUBLESHOOTING.md` written for the first release; new screenshots | |
-
 ## Audio encoder - Dec 2026 (no build change; #106 step 2)
 
 | Area | Change | Status |
@@ -77,6 +70,13 @@
 |---|---|---|
 | Tools | `tools/gates.py` (new): 32 data gates on a tree in one run, one DRM at a time, base proofs and results kept by content. `tools/trudev.py` + `tools/native/` (new, optional library, uses libsais): bsdiff patches of `build_patches_kit.py`. `tools/zblocks.py` (new): CDRM blocks compressed on threads. `tools/diskdict.py` (new): large tables read from disk. `typed_family_fix.py`: 6.9 GB of memory -> 1.6 GB. `tools/native/vcenv.cmd` (new): compiler environment kept for plugin builds | Offline, Windows laptop with 6 cores and 7 GB of RAM. All gates on B322: 3 038 s one after another (other jobs running) -> 450 s from an empty cache with 2 workers (948 s of processor time, 3.3 GB peak); B325 after it (24 changed files) 46 s; the same tree again 2 s. On B282 (28 of the 32 gates report findings): 2 641 s -> 123 s with the base proofs kept. Exit codes and findings equal to the tools run one by one on B322 and B282, and on a B322 tree with three old files put in (8 gates). Diff of 5 DRMs 407 s -> 89 s, same bytes as `bsdiff4`; CDRM encoding of 68 MB 7.7 s -> 1.6 s, same bytes |
 
+## Installer: the question for the Xbox files is asked again - Dec 2026 (installed content unchanged)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | Guided mode: Enter, a wrong path or a folder without the needed files no longer ends the installer. It says what is missing and asks again (`q` leaves). A path in quotes works, as the Explorer copies it. `TitleUpdate.000` is in the list of files and is asked for here when the build plan is used, no longer only by the check after it | Self test on Windows (Enter, wrong path, empty folder, quotes, `q`, no more input) |
+| Installer | `install_dlc.py --modloader`: ModLoader goes into the game folder after every check, before the build. A stop at the checks said that nothing was changed, but ModLoader was there already | A run with an unknown `tru.exe`: stops, the folder is unchanged |
+
 ## Installer: the content of a kit decides whether it is installed - Dec 2026
 
 | Area | Change | Status |
@@ -100,6 +100,24 @@
 |---|---|---|
 | Installer | `scripts/bink_write.py` (new): our own Bink 1 writer, Python and numpy. `scripts/credits_convert.py` makes both credits movies with it; every install does this at its end, no option needed (`--no-credits` leaves them out). RAD Video Tools and the 1.5 GB of work files are gone, `--rad` too. Without a `.wmv` the credits of the main game are copied, so that a chapter can be finished. The movies go into the movies folder that is there (`Movies`): on Linux a second one, `movies`, hides the game's own movies. A second folder that is there already is joined into the first: only the credits movies move, it is removed only when it is empty | Offline: both movies decoded to the end by the game's own `binkw32.dll`; picture 67 dB, sound 27 dB against the `.wmv`; both in 155 s on a 6-core laptop with the game open. Self test pass. Not yet seen in the game. Steam Machine: whole install 162 s, 35 s of it for both movies; folder name checked with Proton's wine, joining two folders in five cases with the real movies |
 
+## Installer: end credits play with ModLoader's `binkw32.dll` (#214) - Dec 2026 (DLC files unchanged)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | The end credits showed broken blocks in the game. `scripts/bink_write.py` put several rows of equal block types into one count. The game's own `binkw32.dll` and ffmpeg read that, but the game loads ModLoader's `binkw32.dll`, which holds a newer player with room for one row. Now each row has its own count; the movies are 2 to 3 % larger. Movies made before must be made again: `--redo-credits` | Offline: both whole movies with both dlls, all 24 452 frames equal to ffmpeg's to the last bit, sound tracks whole; the old DLC 2 movie with ModLoader's dll is wrong in all 12 181 frames. Self test with a new check of the rows. Not yet seen in the game |
+
+## Installer: a Steam Deck or Steam Machine from a PC over ssh - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `scripts/tru_platform.py`: has the game run once on this device, its hardware, an estimate of the build time, where to build; export and import of a finished build with md5, every replaced file kept | self-test; used on a Steam Machine from the fork |
+| Installer | `scripts/tru_remote.py`, `tru_recv.py`, `tru_net.py`: `quickcheck`, `copy` (md5, resume), `state`, `finish`, `install` (the device builds itself) and `pc-copy` (the PC builds) over ssh | self-test with a made-up ssh and device; used on a Steam Machine from the fork |
+| Installer | `scripts/tru_login.py` (new): first login with user and password, a new device is shown with its fingerprint first; the installer can set up a key of its own, so the password is needed once. The password is never stored | self-test; fingerprint and the way of the password with a real Steam Machine, not yet a login with the right one |
+| Installer | The player's own unlocked exe goes to the device once, as `tru.exe.unpacked.exe`, only when none is there: without it the device could not raise its `tru.exe` to a new stage by itself | offline with the real exes: stage 53 to 54 without clang; no real device |
+| Installer | `scripts/tru_awake.py`: a build keeps the device awake (systemd lock, Windows execution state); nothing in the power plan is changed | self-test; real runs on a PC |
+| Extras | Registry values of an extra are set in the Proton prefix of the game (`scripts/tru_proton_reg.py`); a build for another device only notes them, its import sets them there | self-test; once on a copy of a real prefix |
+| Installer | The setup check says what a build converts with: the native library or numpy | self-test |
+
 ## Installer: tru.exe from the player's exe and the patch catalogue - Dec 2026 (no build change)
 
 | Area | Change | Status |
@@ -120,6 +138,15 @@
 | Area | Change | Status |
 |---|---|---|
 | Installer | `docs/data/exe_range_recipe.json` has the profiles `b328` (stage 54 animcap), `b330` (stage 55 releasewalk), `b331` (stage 56 approach) and `b332` (stage 57 grenade), so a kit or a build plan can name it and the installer makes it from the player's own exe. The new section `.tuanm` has no bytes in the file, so the profile needs no new range | offline: the md5 of the exe chain comes out of the Steamless output with and without `--realign` and of the GOG exe |
+
+## Installer: ModLoader, missing tools, update check - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `--modloader [FILE]`: ModLoader v1.2 into a game folder that has none, from a given file, the cache or its GitHub release, used only with its SHA-256. The game's own `binkw32.dll` is kept under a new name | self-test with a made-up release; the real release downloaded, put into a copy of a game folder and taken out again; not started in the game |
+| Installer | `--fetch-tools`: a missing ffmpeg (Windows, Linux) or Steamless (Windows) as a fixed release, SHA-256 checked, into `build/tools`. With Steamless there the installer unlocks a copy of the Steam `tru.exe` itself. Nothing is downloaded without the option or the one question of the wizard | self-test with made-up archives; the three real releases downloaded, SHA-256 right; ffmpeg with the XMA1 decoder on Windows and in a Debian container; not on SteamOS |
+| Installer | `scripts/tru_update.py` compares the installer and its extras with a small feed. The feed is not published yet; until then nothing is asked or shown. `tools/extras_manifest.py` writes the list of the extras | offline self-test |
+| Installer | `--extras-only` together with `--no-extras` gives a message; it ended with a Python error | self-test |
 
 ## Installer: native kernels, shared results, one queue - Dec 2026 (no build change)
 
@@ -146,6 +173,13 @@
 |---|---|---|
 | Installer | RC1 is the DLC alone. `OFFERED` in `scripts/tru_extras.py` names the extras a release offers and is empty: the guided mode has no extras step, `--list-extras` says so, no extra is installed by default. `--extra <id>` still installs one by name, and an installed extra stays visible | Offline: self tests of `tru_extras.py`, `tru_wizard.py` and `tru_setup.py` (194 checks) pass |
 
+## Installer: the guided install builds every file once - Dec 2026 (installed content unchanged)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | Before an install the guided mode ran `--check`, which builds every file, and then the install built them again. It now runs the new `--check-inputs`: Xbox files, game archives, the way to `tru.exe`, tools and extras. The build is made beside `mods/` as before and goes live only when every file is right | Self test: one build per install, a changed pack still stops before it. Real run on a clean game copy with no tools on the PC: 567 files right, build 365 s, about 6.5 minutes in all with the downloads |
+| Texts | `README.md` and `docs/INSTALL.md` say that the installer downloads the missing tools after one question; the messages no longer speak of a kit | Self tests of the wizard, the check, the tools, ModLoader and the extras pass |
+
 ## Installer: setup check, problems before the build, install_dlc.py fixes - Dec 2026 (installed content unchanged, DRMs packed with zlib level 6; on top of #156, #159, #162)
 
 | Area | Change | Status |
@@ -164,6 +198,17 @@
 | Area | Change | Status |
 |---|---|---|
 | Tools | `tools/mul_audio_nch.py` (proposal on top of #140, = #158): beam search with unique integer keys + `np.partition`, back pointers, exact window pruning (`HALF`), `threads=`; `scripts/install_dlc.py`: encode threads on the CPUs `--jobs` leaves free, language files on every CPU, progress line with the time left; `tools/audio_fill.py`: Waves decoded by one ffmpeg per 48, FSB encode / SNR in one pass; `LazyCdrm` for `pc_sections`; zlib level 6 for DRMs whose audio was re-encoded | Offline, Windows laptop (Ryzen 5 4500U, `--jobs 3`): full install 14 715 s -> 5 355 s (files 11 644 -> 4 517 s, language files 3 056 -> 822 s), final check OK, 210 files re-encoded as before, peak private RAM 2.6 GB; encoder 2.4x per core with SNR equal to 0.01 dB; Waves and `pc_sections` same bytes as before; selftests 0 failed / 12 of 12 |
+
+## Installer: the window - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `scripts/tru_setup_gui.py` (Tk), started with `install.bat gui` / `./install.sh gui`: game, Xbox files, this device or one over ssh, end credits, extras, one status line, Install; every step with its time, progress and what is left. English / German / Italian, light / dark. It has no install step of its own, it starts the setup check, `install_dlc.py` and `tru_remote.py` | self-test builds every part hidden in every language; used on a Windows PC from the fork, not on Linux |
+| Installer | The settings of the window are `gui_` keys in `trudlc.settings.json`; the other keys stay as they are, the file before is kept | self-test |
+| Credits | The window has one tick for the end credits, on every system (`--no-credits` without it), and says when the Xbox movies are missing and the credits of the main game stand in | self test |
+| Installer | `scripts/tru_device_dialog.py` (new): "Connect a device" straight from the main window, with user and password or a key file; the QuickCheck starts by itself | self-test, pictures of the window; not yet a login with the right password by hand |
+| Installer | `scripts/tru_tools_box.py` (new): the section "Tools" of the window: ffmpeg, Steamless, the native library and ModLoader, there or missing, a tick for each with size and source, "Install now". A tool without its tick is not downloaded by the install either | self-test with made-up downloads; ffmpeg and ModLoader fetched for real on a Windows PC |
+| Installer | Downloads of missing tools are a step of their own in the list. The last device (address, user, port, path of the key, never a password) is remembered in the work folder of the installer, so a newer release knows it. A build for a device that has both end credits does not make them again | self-test |
 
 ## Kit without port shader instructions, sources by field type - Dec 2026 (kit format; installed bytes unchanged; on top of #162)
 
@@ -187,6 +232,13 @@
 | Area | Change | Status |
 |---|---|---|
 | Tools | `tools/path_audit.py` + `docs/data/path_audit_baseline.json`: every path written into the sources of `tools/`, `work/ws/` and `scripts/` (`/path/to/` placeholders, drive letters, home folders, absolute paths, `pc/` / `out/` / `mods/` relative to the current folder), each with the key of `tools/settings.py` that should replace it, and whether the file imports `settings`; `check` fails only on paths that are not in the baseline (gate for new tools); `docs/DEVELOPMENT.md` "Paths", `AGENTS.md` workflow step 7 | Offline: `--selftest` 16 / 16; on `main` (7d06a81d) 1 055 files, 575 with fixed paths, 1 484 fixed paths (`tools/`: 286 files, 72 / 209); `check` against its own baseline exit 0, with a new path in a copy exit 1; `import_audit.py` 0 missing |
+
+## RC1, first release candidate - Dec 2026 (data B333_startscene, exe stage 57)
+
+| Part | Content | Status |
+|---|---|---|
+| Release | Both Xbox 360 DLCs, built on the player's PC from their own files. No kit and no game files in the release. Data `B333_startscene`, exe `c1f8684555ab4ed9efdf9a43d92fb500`, build id `8026b299`. No extras | What was played on this build: `docs/STATUS.md` |
+| Documentation | `README.md`, `docs/INSTALL.md`, `docs/STATUS.md` and `docs/TROUBLESHOOTING.md` written for the first release; new screenshots | |
 
 ## Shell scripts always LF - Dec 2026 (no build change)
 

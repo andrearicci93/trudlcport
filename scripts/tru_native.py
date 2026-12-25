@@ -4,7 +4,8 @@
 The library is optional: without it the Python code gives the same files, many times slower. Not every PC can build it
 (SteamOS has no compiler), so a release of the port can carry it. docs/data/native_library.json names the release, the
 file per platform, its size and its SHA-256. While its "tag" is null there is no such release and nothing is offered.
-Rules: a download only after a yes (install_dlc.py --wizard asks; --native-library get says it up front); a file with
+Rules: a download only after a yes (install_dlc.py --wizard asks, together with the other missing tools; --fetch-tools or
+--native-library get say it up front); a file with
 another size or SHA-256 is not written; a library that is there and loads is never replaced; a new one must pass
 tools/trufast.py --selftest, else it is put aside under another name and the installer runs without it.
 
@@ -24,6 +25,7 @@ import sysconfig
 import time
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PINS = os.path.join('docs', 'data', 'native_library.json')
 FILES = {'win-amd64': 'trufast.dll', 'linux-x86_64': 'trufast.so'}      # sysconfig.get_platform() of the Python: name in tools/native/
@@ -96,7 +98,8 @@ def state(repo=REPO, key=None, check=loads):
 
 
 def _download(url, most):
-    """at most `most` bytes: a wrong file is not read to its end"""
+    """at most `most` bytes: a wrong file is not read to its end. In a self test (TRU_TEST_LOCK) only from this PC"""
+    if os.environ.get('TRU_TEST_LOCK') and not url.startswith('http://127.0.0.1:'): raise Problem('no download in a self test')
     with urllib.request.urlopen(url, timeout=60) as r: return r.read(most)
 
 
@@ -142,6 +145,20 @@ def offer(ui, choice='ask', offline=False, repo=REPO, st=None, getter=get):
     try: getter(st, repo)
     except Problem as e: ui.say('Not used: %s.\nThe install goes on without it.' % e); return False
     ui.say('Native library: downloaded, SHA-256 and self test are right, the fast way is used'); return True
+
+
+def release_row(key=None, repo=REPO):
+    """the line of the release file for a platform (tru_tools.row), whether a library is here or not; None: there is none"""
+    import tru_tools
+    try: pins = load_pins(repo); asset = offered(pins, key or sysconfig.get_platform())
+    except (OSError, ValueError, KeyError): return None
+    return asset and tru_tools.row('trufast', pins['tag'], asset['size'], pins['repo'].split('//')[-1])
+
+
+def row(repo=REPO):
+    """the line of the question about missing tools, None: nothing to offer"""
+    try: return None if loads(repo) else release_row(repo=repo)
+    except (Problem, OSError, subprocess.TimeoutExpired): return None
 
 
 def pin(tag, items, url=UPSTREAM, repo=REPO):
@@ -253,6 +270,8 @@ def selftest():
             chk('one that works: never replaced, no question, no download', refused(lambda: get(mine, repo), 'not replaced') and offer(ui, 'get', False, repo, mine) and not ui.asked and len(hits) == count)
             os.remove(path); ui = _Ui(True)
             chk('--yes with --native-library get: downloaded without a question', offer(ui, 'get', False, repo, st, lambda s, r: get(s, r, proof=no)) and not ui.asked and read(path) == good)
+            chk('the line for the question about missing tools', release_row(key, repo) == dict(name='trufast', version='v1', size=len(good), source=base.split('//')[-1]) and
+                release_row('macosx-11.0-arm64', repo) is None and release_row(key, t) is None)
             count = len(hits); os.makedirs(os.path.join(repo, 'tools'), exist_ok=True)
             with open(os.path.join(repo, 'tools', 'trufast.py'), 'w') as f: f.write('import no_such_module')
             chk('a Python without numpy: said before any download', refused(lambda: state(repo, key), 'this Python cannot use', 'install.bat') and len(hits) == count)

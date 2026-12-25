@@ -17,7 +17,8 @@ What it reports (text in English, German or Italian, or JSON with a stable schem
   dlc         pack10.000 / pack11.000 (+ pack1 / pack2 / credits) in a plain folder or in the Xenia layout
               (content/<profile>/534307EC/00000002/...), size and md5 against the known files; EmuDeck's Xenia
               content folder (<romsPath>/xbox360/content, romsPath from ~/.config/EmuDeck/settings.sh) is offered.
-  environment Python, venv, tkinter, the installer modules (bsdiff4, numpy), ffmpeg with the XMA decoders, free space.
+  environment Python, venv, tkinter, the installer modules (bsdiff4, numpy), ffmpeg with the XMA decoders, free space,
+              what a build here converts with (native C library, numpy = same bytes, slower, or none).
   extras      installed (install record) and available (extras/*/extra.json) with category; cheats only with
               --allow-cheats.
 
@@ -44,7 +45,8 @@ catalogue|patch|null, profile, problem, msg{code, args} or null} or null}, runni
 dlc{folder, layout, required_ok, files{name: {path, size, md5, state}}} or null, extras{available[{id, title, category, default, installed}],
 cheats_hidden}, free_gb{game, out}, problems[{code, args, text, parts}], notes[{code, args, text, parts}], ready (no
 problem: nothing the player must solve blocks an install), launcher_sets_up[module names this Python lacks], build_ready
-(ready and no module missing: a build can run with this Python now), no_exe (checked for an install with --no-exe)}.
+(ready and no module missing: a build can run with this Python now), no_exe (checked for an install with --no-exe),
+library (the native library a release has while none works here: name, version, size, source; else null)}.
 parts is null or the arguments of the translated text (an argument may be a text {key, args, text}: finding_text()).
 New keys may be added; existing keys keep their meaning.
 """
@@ -72,6 +74,8 @@ REPO = HERE.parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import tru_find  # noqa: E402  (scripts/ of this checkout)
+import tru_native  # noqa: E402
+import tru_tools  # noqa: E402
 
 SCHEMA = 'tru_setup/1'
 APP_ID = '8140'
@@ -93,6 +97,7 @@ MEDIA_ROOTS = ('/run/media', '/media')
 GAME_ARCHIVES = re.compile(r'^(bigfile|patch)\.\d{3}$', re.IGNORECASE)
 EXE_COPY_NAMES = ('tru.exe', 'tru.exe.unpacked.exe', 'tru.exe.steam_original', 'tru.exe.steam_original.unpacked.exe',
                   'tru.exe.steamless_original', 'ModLoader.asi', 'binkw32.dll')
+OWN_EXE = 'tru.exe.unpacked.exe'                # the name the player's own exe gets on another device
 # size and md5 of the Xbox 360 files, measured on the project's own copies
 DLC_REFERENCE: dict[str, tuple[int | None, str | None]] = {
     'pack10.000': (973111296, '5568bcf26ff41c37eb676805bb55da93'),
@@ -481,6 +486,42 @@ def _installer():
     return install_dlc
 
 
+def accepted_originals() -> list[str]:
+    """md5 of the player's exes the port's tru.exe can be made from (Steamless output, GOG), best first; [] in a
+    checkout without the exe catalogue"""
+    module = _installer().exe_book()[0]
+    return list(module.INPUTS) if module else []
+
+
+def own_original(game: Path | None) -> Path | None:
+    """the player's own exe the port's tru.exe is made from, found by its md5: in the game folder, else the copy an
+    earlier run unlocked (tru_tools.unlocked_file); None = neither is here"""
+    found: dict[str, Path] = {}
+    for path in exe_files(game) if game else []:
+        found.setdefault(md5_file(path), path)
+    best = next((found[md5] for md5 in accepted_originals() if md5 in found), None)
+    tools = _installer().tools_module()
+    if best is None and tools and tools.unlocked_before():
+        return tools.unlocked_file()
+    return best
+
+
+def keep_original(out: Path, game: Path, given: str | None = None) -> str | None:
+    """the player's own exe into a finished build-copy folder as OWN_EXE, so that it goes to the device with the build: a
+    later update there starts from it (Steamless is a Windows program). given: the file of --exe-source. None = it is
+    there already, or there is none"""
+    accepted = accepted_originals()
+    if any(p.name.lower().startswith('tru.exe') and md5_file(p) in accepted for p in exe_files(out)):
+        return None
+    own = own_original(game)
+    if own is None and given and Path(given).is_file() and md5_file(Path(given)) in accepted:
+        own = Path(given)
+    if own is None:
+        return None
+    _link_or_copy(own, out / OWN_EXE, 'copy')
+    return 'copy %s (your own exe, for updates on the device)' % OWN_EXE
+
+
 def raw_record(game: Path) -> dict | None:
     """the install record as written (None when missing or unreadable)"""
     try:
@@ -494,6 +535,16 @@ def default_kit() -> Path | None:
     """what the install is built by when no kit is named: the build plan of the repository when it has one, else a kit found near it"""
     plan = _installer().PLAN
     return Path(plan) if _installer().is_plan(plan) else next((Path(k) for k in tru_find.kits()), None)
+
+
+def recipe_folder(kit: str | None = None) -> str:
+    """what the install is built by: the kit named here, else default_kit(), else the folder where a kit is looked for first"""
+    return kit or str(default_kit() or REPO / 'kit')
+
+
+def recipe_there(folder: str) -> bool:
+    """the folder holds a kit or the build plan"""
+    return bool(folder) and os.path.isfile(_installer().recipe_head(folder))
 
 
 def read_manifest(kit: Path) -> dict:
@@ -541,9 +592,31 @@ def exe_way_report(game: Path, kit: Path | None, more: Iterable[str] = (), only:
     way = installer.exe_way(str(game), exe, raw_record(game), option_value(options, '--exe-source'),
                             '--no-exe-migrate' in options, option_value(options, '--clang'), run=False,
                             say=lambda line: None, only=set(only) if only is not None else None, pack11=pack11)
-    return dict(kind=way['kind'], tru_exe=way['cur'], source=(way['info'] or {}).get('source') or way['file'],
-                steps=(way['info'] or {}).get('steps', []), how=way['how'], profile=way['profile'], problem=way['problem'],
-                msg=way.get('msg'))
+    found = dict(kind=way['kind'], tru_exe=way['cur'], source=(way['info'] or {}).get('source') or way['file'],
+                 steps=(way['info'] or {}).get('steps', []), how=way['how'], profile=way['profile'], problem=way['problem'],
+                 msg=way.get('msg'), fetch=None)
+    if way['kind'] is None and option_value(options, '--exe-source') is None:
+        found.update(unlock_report(game, exe, options, only, pack11, installer))
+    return found
+
+
+def may_fetch(more: Iterable[str]) -> bool:
+    """these install_dlc.py options allow it to download a missing tool"""
+    options = list(more)
+    return '--fetch-tools' in options and '--offline' not in options
+
+
+def unlock_report(game: Path, exe: dict, options: list[str], only: Iterable[str] | None, pack11: str | None,
+                  installer: object) -> dict:
+    """the way of a game folder with only the Steam tru.exe when the install unlocks it itself (install_dlc.unlocked_way):
+    kind 'steamless', source = the file, fetch = Steamless when it has to be downloaded; {} when it cannot"""
+    if installer.exe_plan(exe, pack11)['code']:
+        return {}
+    original = tru_tools.steam_original(game, only)
+    way = tru_tools.unlock_way(may_fetch(options)) if original else None
+    if way is None:
+        return {}
+    return dict(kind='steamless', source=original.name, problem=None, msg=None, fetch=way['fetch'])
 
 
 def option_value(options: list[str], name: str) -> str | None:
@@ -597,7 +670,7 @@ def read_kit(kit: Path | None, hashes: ExeHashes) -> dict | None:
         return None
     exe_md5 = (manifest.get('exe') or {}).get('md5')
     exe = hashes.classify('kit exe', exe_md5) if exe_md5 else None
-    return dict(path=str(kit), build=manifest.get('build'), build_id=_installer().build_id(manifest),
+    return dict(path=str(kit), plan=_installer().is_plan(str(kit)), build=manifest.get('build'), build_id=_installer().build_id(manifest),
                 format=manifest.get('format'), exe_md5=exe_md5,
                 exe_stage=exe.stage if exe else None, exe_stage_no=exe.stage_no if exe else None,
                 files=len(manifest.get('files', [])), exe_info=exe)
@@ -627,6 +700,10 @@ def read_record(game: Path, hashed: bool = True) -> dict | None:
             changed.append('changed: %s' % file_path.relative_to(game).as_posix())
         else:
             counts['ok'] += 1
+    for name, extra in sorted((record.get('extras') or {}).items()):   # a build from another computer: not set here yet
+        waiting = [row['name'] for row in extra.get('registry') or [] if row.get('pending')]
+        counts['changed'] += len(waiting)
+        changed += ['registry %s not set (extra %s)' % (value, name) for value in waiting]
     return dict(build=record.get('build'), build_id=record.get('build_id'), time=record.get('time'), files=len(listed), hashed=hashed,
                 extras=sorted(record.get('extras') or {}), exe_md5=(record.get('extra') or {}).get('tru.exe'),
                 problems=changed[:50], **counts)
@@ -1161,12 +1238,12 @@ def tk_state() -> str:
 
 
 def environment(ffmpeg_path: str | None = None) -> dict:
-    """Python, venv, tkinter, installer modules, ffmpeg"""
+    """Python, venv, tkinter, installer modules, ffmpeg, what a build here converts with (native library or numpy)"""
     path, version, xma = tru_find.ffmpeg(ffmpeg_path)
     modules = {name: list(pair) for name, pair in tru_find.python_state()['modules'].items()}
     return dict(python=sys.version.split()[0], executable=sys.executable, venv=sys.prefix != sys.base_prefix,
                 tkinter=tk_state(), modules=modules, ffmpeg=dict(path=path, version=version, xma=xma),
-                platform_key=tru_find.platform_key())
+                native=tru_find.native_state(), platform_key=tru_find.platform_key())
 
 
 def extras_report(record: dict | None, allow_cheats: bool = False, folder: Path = REPO / 'extras') -> dict:
@@ -1316,7 +1393,11 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
     if os.name != 'nt' and flatpak_steam():
         notes += [_finding('flatpak_cards', str(m), FLATPAK_STEAM) for m in mounts]
     env = environment(ffmpeg_path)
-    _env_findings(env, problems, notes, audio=bool(kit_builds_audio(kit_path)))
+    audio = bool(kit_builds_audio(kit_path))
+    fetch = fetch_rows(env, (stages or {}).get('exe_way'), audio, no_exe, more, ffmpeg_path)
+    library = None if env['native']['native'] else tru_native.release_row()
+    _env_findings(env, problems, notes, audio, [r['name'] for r in fetch])
+    notes += [_finding('fetch_tool', r['name'], r['version'], round(r['size'] / 1e6, 1), r['source']) for r in fetch]
     space = dict(game=free_gb(chosen), out=free_gb(tempfile.gettempdir()))
     if space['game'] is not None and space['game'] < FREE_GB_NEEDED:
         problems.append(_finding('low_space', space['game'], FREE_GB_NEEDED))
@@ -1328,7 +1409,19 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
                 environment=env, games=[asdict(g) for g in games], game=chosen, stages=stages, running=running,
                 dlc=dlc_info, extras=extras_report(record, allow_cheats), free_gb=space, proton_launch=launch,
                 problems=[asdict(p) for p in problems], notes=[asdict(n) for n in notes], ready=not problems,
-                launcher_sets_up=setup, build_ready=not problems and not setup, no_exe=no_exe)
+                launcher_sets_up=setup, build_ready=not problems and not setup, no_exe=no_exe, fetch=fetch, library=library)
+
+
+def fetch_rows(env: dict, way: dict | None, audio: bool, no_exe: bool, more: Iterable[str], ffmpeg_path: str | None) -> list[dict]:
+    """the tools this install would download (tru_tools rows): ffmpeg when the kit converts audio and none here has the
+    decoder (not when the player named one himself), Steamless when only it opens the way to the kit's tru.exe"""
+    rows = []
+    if audio and not env['ffmpeg']['xma'] and not ffmpeg_path and may_fetch(more):
+        tool = tru_tools.tool_for(tru_tools.FFMPEG)
+        rows += [tru_tools.tool_row(tool)] if tool else []
+    if way and way.get('fetch') and not no_exe:
+        rows.append(way['fetch'])
+    return rows
 
 
 def launcher_sets_up(env: dict) -> list[str]:
@@ -1426,22 +1519,32 @@ def _tu_missing(needs: dict, problems: list[Finding], notes: list[Finding]) -> N
         notes.append(_finding('tu_optional'))
 
 
-def _env_findings(env: dict, problems: list[Finding], notes: list[Finding], audio: bool = False) -> None:
-    """modules, ffmpeg and tkinter. Missing modules stay notes (the check also runs with a system
+def _env_findings(env: dict, problems: list[Finding], notes: list[Finding], audio: bool = False,
+                  fetched: Iterable[str] = ()) -> None:
+    """modules, ffmpeg, the native library and tkinter. Missing modules stay notes (the check also runs with a system
     Python without modules, the launcher sets them up in its venv, and install_dlc.py stops before the build with the
     same advice: report['launcher_sets_up']). ffmpeg without XMA is a problem when the kit converts audio (audio=True:
-    the player has to get it, no launcher does), else a note."""""
+    the player has to get it, no launcher does), else a note; neither when the install downloads it (fetched). No note
+    about the conversion while numpy is among the missing modules (the 'modules' note says the launcher sets it up; the
+    conversion line says what runs then); no_numpy only when numpy is there but the converters still cannot run."""
     missing = launcher_sets_up(env)
     if missing:
         notes.append(_finding('modules', ', '.join(missing)))
     way = 'ffmpeg_way_' + env.get('platform_key', tru_find.platform_key())
     target = problems if audio else notes
-    if not env['ffmpeg']['path']:
+    if tru_tools.FFMPEG in fetched:
+        pass
+    elif not env['ffmpeg']['path']:
         target.append(_finding('no_ffmpeg'))
         notes.append(_finding(way))
     elif not env['ffmpeg']['xma']:
         target.append(_finding('no_xma'))
         notes.append(_finding(way))
+    native = env.get('native') or {}
+    if native.get('runs') == 'none' and 'numpy' not in missing:
+        notes.append(_finding('no_numpy'))             # numpy missing is said by 'modules' (the launcher sets it up)
+    if native.get('runs') == 'numpy':
+        notes.append(_finding('native_missing', native['reason']))
     if not env['tkinter'].startswith('yes'):
         notes.append(_finding('no_tk'))
 
@@ -1460,6 +1563,8 @@ def render(report: dict, tr: Texts) -> list[str]:
     ff = env['ffmpeg']
     out.append(tr.get('Setup.Ffmpeg', '%s (%s), XMA %s' % (ff['path'], ff['version'][:40], tr.get(
         'Setup.Yes' if ff['xma'] else 'Setup.No')) if ff['path'] else tr.get('State.missing')))
+    if env.get('native'):
+        out.append(tr.get('Setup.Conversion', native_text(env['native'], tr)))
     out.append('')
     out.append(tr.get('Setup.GamesFound', len(report['games'])))
     for game in report['games']:
@@ -1477,7 +1582,7 @@ def render(report: dict, tr: Texts) -> list[str]:
     for row in ext['available']:
         out.append('  [%s] %s (%s, %s %s)' % ('x' if row['installed'] else ' ', row['title'],
                                             category_text(row['category'], tr), tr.get('Setup.Default'),
-                                            row['default']))
+                                            tr.get('Setup.Default.' + ('on' if row['default'] == 'on' else 'off'))))
     if ext['cheats_hidden']:
         out.append('  ' + tr.get('Setup.CheatsHidden', ext['cheats_hidden']))
     out.append(tr.get('Setup.FreeSpace', report['free_gb']['game'], report['free_gb']['out']))
@@ -1491,6 +1596,18 @@ def render(report: dict, tr: Texts) -> list[str]:
     key, args = verdict(report)
     out.append(tr.get(key, *args))
     return out
+
+
+def native_text(state: dict | None, tr: Texts) -> str:
+    """'native (md5 ...)', 'numpy (slower, same result)' or, without numpy, 'needs numpy (the launcher sets it up)'
+    (with 'then native (md5 ...)' when the C library loads) in the language of tr"""
+    if not state:
+        return '-'
+    if state['runs'] == 'native':
+        return tr.get('Setup.Native.native', (state['md5'] or '')[:8])
+    if state['runs'] == 'none' and state.get('native'):
+        return tr.get('Setup.Native.none_native', (state['md5'] or '')[:8])
+    return tr.get('Setup.Native.' + state['runs'])
 
 
 def category_text(category: str, tr: Texts) -> str:
@@ -1512,7 +1629,7 @@ def _render_stages(stages: dict | None, tr: Texts) -> list[str]:
         out.append('  ' + exe_way_text(stages['exe_way'], tr))
     kit = stages.get('kit')
     if kit:
-        out.append(tr.get('Setup.Kit', kit['path'], kit['build'], kit['exe_stage'] or '?'))
+        out.append(tr.get('Setup.Plan' if kit.get('plan') else 'Setup.Kit', kit['path'], kit['build'], kit['exe_stage'] or '?'))
         out.append('  ' + tr.get('Setup.KitRel.' + (kit['relation'] or 'unknown'), exe['stage'] if exe else '?',
                                  kit['exe_stage'] or '?'))
         if kit.get('installed') is False:
@@ -1714,7 +1831,7 @@ def build_copy(game: Path, dlc: Path, kit: Path, out: Path, link_mode: str = 'au
         return 2
     before = _snapshot(game)
     command = [sys.executable, '-u', '-I', '-X', 'utf8', str(installer), '--game', str(out), '--dlc', str(dlc),
-               '--kit', str(kit)]
+               '--kit', str(kit), '--registry-later']  # an extra's registry values belong to the device, not to this PC
     command += list(more)
     if dry_run:
         print('would stage %s -> %s and run: %s' % (game, out, ' '.join(command)))
@@ -1733,6 +1850,9 @@ def build_copy(game: Path, dlc: Path, kit: Path, out: Path, link_mode: str = 'au
     if code or record is None:
         print('install_dlc.py ended with exit %d: nothing to copy' % code)
         return code or 1
+    kept = keep_original(out, game, option_value(command, '--exe-source'))
+    if kept:
+        print('  ' + kept)
     lines = copy_list(out, game.name, target)
     (out / 'COPY_TO_GAME.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
     print('\n'.join(lines))
@@ -1747,7 +1867,8 @@ TARGET_KNOWN = {'b36da327a320eab8b5c8464b27685840': 'the Steam original', '2f912
 
 
 def read_target_state(path: Path | None) -> dict | None:
-    """{relative path: md5} of the target game folder as measured there (the key "files"); None = not measured"""
+    """{relative path: md5} of the target game folder as measured there (tru_recv.py --md5 --names, tru_remote.py
+    state: the key "files"); None = not measured"""
     if path is None:
         return None
     data = json.loads(Path(path).read_text(encoding='utf-8'))
@@ -1778,11 +1899,19 @@ def copy_list(out: Path, game_name: str, target: dict | None = None) -> list[str
             same.append(rel)
             continue
         lines.append('  %s%s' % (rel, _target_reason(target, there)))
+    own = own_original(out)
+    if own and own.parent == out and own.name.lower() != 'tru.exe':
+        lines.append('  %s  (your own exe: a later update on the device starts from it)' % own.name)
     if target is None:
         lines.append('(the target game folder was not measured: %s listed in case it holds the Steam / RAD versions)'
                      % ', '.join(n for n in TARGET_FILES if (out / n).is_file()))
     elif same:
         lines.append('(the same md5 in the target already, not listed: %s)' % ', '.join(same))
+    waiting = [name for name, extra in sorted((raw.get('extras') or {}).items()) if any(
+        row.get('pending') for row in extra.get('registry') or [])]
+    if waiting:                                        # "build import" (tru_platform.py, tru_remote.py) does it by itself
+        lines.append('After copying by hand, on that device: install_dlc.py --game <game folder> --extras-only %s (their registry '
+                     'values are not set by a copy)' % ' '.join('--extra ' + name for name in waiting))
     return lines
 
 
@@ -1810,10 +1939,13 @@ def parser() -> argparse.ArgumentParser:
         if name == 'check':
             cmd.add_argument('--dlc')
             cmd.add_argument('--tu', help='the Xbox title update TitleUpdate.000 (or its folder) if not under --dlc')
-            cmd.add_argument('--kit')
+            cmd.add_argument('--kit', help='default: the build plan of the repository, when it has one, else a kit found near it')
             cmd.add_argument('--ffmpeg')
             cmd.add_argument('--quick', action='store_true', help='no md5 of the installed files and DLC packs')
             cmd.add_argument('--allow-cheats', action='store_true')
+            cmd.add_argument('--fetch-tools', action='store_true', help='the install will run with --fetch-tools: a tool it '
+                             'downloads itself is no problem (nothing is downloaded by the check)')
+            cmd.add_argument('--offline', action='store_true', help='the install will run with --offline')
             cmd.add_argument('--no-exe', action='store_true', help='the install will run with --no-exe: no way to '
                              'the kit\'s tru.exe needed (only the DLC files)')
             cmd.add_argument('--out', help='write the JSON report to this file as well')
@@ -1864,6 +1996,9 @@ def clean_argv(argv: list[str]) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     """command line entry"""
     argv = clean_argv(sys.argv[1:] if argv is None else list(argv))
+    if argv[:1] == ['platform']:                   # everything after it belongs to tru_platform.py (incl. --selftest)
+        import tru_platform
+        return tru_platform.main(argv[1:])
     args = parser().parse_args(argv)
     if args.selftest:
         import tru_setup_selftest
@@ -1883,8 +2018,9 @@ def main(argv: list[str] | None = None) -> int:
         procs = [asdict(p) for p in list_processes(game=args.game)]
         print(json.dumps(procs, indent=1) if args.json else '\n'.join(_render_running(dict(running=procs), tr)))
         return 0
+    more = [flag for flag, on in (('--fetch-tools', args.fetch_tools), ('--offline', args.offline)) if on]
     report = check(args.game, args.dlc, args.kit, not args.quick, args.allow_cheats, args.ffmpeg, tu=args.tu,
-                   no_exe=args.no_exe)
+                   no_exe=args.no_exe, more=more)
     text = json.dumps(report, indent=1, ensure_ascii=False)
     if args.out:
         Path(args.out).write_text(text + '\n', encoding='utf-8')

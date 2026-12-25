@@ -21,38 +21,53 @@ Put the Xbox files anywhere below one folder; the installer searches it. In a Xe
 
 You do not need the Xbox 360 disc of the game.
 
-**The tools**
+**Space:** 6 GB free on the drive of the game.
 
-| What | Details |
-|---|---|
-| [ModLoader](https://github.com/TombRaiderModding/ModLoader/releases) | lets the game read the `mods` folder |
-| [Steamless](https://github.com/atom0s/Steamless/releases) | Steam version only |
-| [ffmpeg](https://ffmpeg.org/download.html) with the XMA decoder | Windows: `winget install Gyan.FFmpeg` |
+## 2. The tools
+
+The installer uses the tools that are on your PC. It lists the missing ones, asks once and downloads them from the projects'
+own release pages. Each file is used only when its checksum is right.
+
+| Tool | What for | Windows | Linux, Steam Deck |
+|---|---|---|---|
+| [ModLoader](https://github.com/TombRaiderModding/ModLoader/releases) | lets the game read the `mods` folder | downloaded | downloaded |
+| [ffmpeg](https://ffmpeg.org/download.html) with the XMA decoder | reads the Xbox sound | downloaded | downloaded |
+| Native library of this project | makes the install many times faster | downloaded | downloaded |
+| [Steamless](https://github.com/atom0s/Steamless/releases) | unlocks a copy of the Steam `tru.exe`. GOG does not need it | downloaded | by hand, see below |
 
 Python is not on the list: the installer uses yours or sets up a private one.
 
-**Space:** 6 GB free on the drive of the game.
+**If you say no to the download,** get the tools yourself: copy `ModLoader.asi` and `binkw32.dll` into the game folder, install
+ffmpeg (Windows: `winget install Gyan.FFmpeg`), and for the Steam version run Steamless on `tru.exe` with the default options.
+It writes `tru.exe.unpacked.exe`, leave that file in the game folder.
 
-## 2. Prepare the game
+### Linux and the Steam version
 
-1. Copy the files of ModLoader (`ModLoader.asi` and `binkw32.dll`) into the game folder. On Steam this is usually
-   `C:\Program Files (x86)\Steam\steamapps\common\Tomb Raider Underworld`.
-2. Steam only: open `tru.exe` in Steamless and unpack it with the default options. Leave the new file
-   `tru.exe.unpacked.exe` in the game folder.
-
-On GOG there is nothing to unpack. If your game folder already has the Ultimate ASI Loader as `binkw32.dll`, copy only
-`ModLoader.asi`; the installer tells you when the wrong `binkw32.dll` is there.
+Steamless is a Windows program. Run it once on `tru.exe`, on a Windows PC or under Wine, and put `tru.exe.unpacked.exe` into the
+game folder. We have not tested it under Wine.
 
 ## 3. Install
 
 1. Download **Source code (zip)** of the newest [release](https://github.com/andrearicci93/trudlcport/releases) and unzip it.
 2. Close the game.
 3. Double-click `install.bat`. On Linux and the Steam Deck run `./install.sh`.
-4. Answer the questions: the game folder and the folder with your Xbox files.
-5. The installer offers to download a small native library. Say yes: the result is the same, and the install takes minutes
-   instead of up to half an hour.
+4. Answer the questions: what to do, the folder with your Xbox files, and whether it may download the missing tools.
+   In the Windows Explorer, *Copy as path* on the folder and a paste into the window are enough.
 
 It then checks your files, asks once more, installs, makes the end credits and checks the result.
+
+### With the window
+
+`install.bat gui` (Linux, Steam Deck: `./install.sh gui`) opens a window instead of the questions. Choose the game folder and the
+folder with the Xbox files. The status says **READY** or what is missing; then click **Install**.
+Under **Tools** every missing program has a tick with its size and source: **Install now** gets the ticked ones at once, **Install** gets them on the way.
+
+**Onto a Steam Machine or a Steam Deck in your network:**
+
+1. On the device: start the game once and close it. In Desktop Mode, Konsole: `passwd`, then `sudo systemctl enable --now sshd`.
+2. In the window: **Install on a Steam Deck / Steam Machine**, then its address, user `deck` and the password. **Connect**.
+3. The first time the window shows the fingerprint of the device and asks. With the tick it sets up a key, so the password is needed only once.
+4. **QuickCheck** starts by itself and proposes who builds, the PC or the device. You choose, then **Install on the device**. At the end the device checks itself.
 
 ### The end credits
 
@@ -69,6 +84,7 @@ with your Xbox files and start the installer again: it makes only the movies.
 | `mods\` | both DLCs | an existing `mods\`, as `mods_backup_<date>` |
 | `tru.exe` | made from your own exe | the old one, as `tru.exe.before_trudlcport_<date>` |
 | `Movies\credits_DLC1.bik`, `credits_DLC2.bik` | end credits | |
+| `ModLoader.asi`, `binkw32.dll` | ModLoader, only if it was missing | the game's own `binkw32.dll`, as `binkw32.dll.before_trudlcport_<date>` |
 | `trudlcport_install.json` | a list of every installed file | |
 
 ## 4. Play
@@ -90,7 +106,8 @@ Start the installer again and choose, or use a command:
 | Install again | `install.bat --game "<game folder>" --dlc "<Xbox files>" --reinstall` |
 | Undo the install | `install.bat --game "<game folder>" --restore` |
 
-The undo puts back the old `mods\` and `tru.exe` and renames the credits movies. It deletes nothing.
+The undo puts back the old `mods\` and `tru.exe` and renames the credits movies. It deletes nothing. ModLoader stays: to take it
+out, remove `ModLoader.asi` and `binkw32.dll` and give `binkw32.dll.before_trudlcport_<date>` its old name.
 
 ## 6. If something goes wrong
 
@@ -98,7 +115,7 @@ The undo puts back the old `mods\` and `tru.exe` and renames the credits movies.
 
 | Message | What to do |
 |---|---|
-| `need the Steamless-unpacked v1.1 exe` | run Steamless on the Steam `tru.exe` (step 2) |
+| `need the Steamless-unpacked v1.1 exe` | allow the download of Steamless, or run it yourself on the Steam `tru.exe` (step 2) |
 | `tru.exe.unpacked.exe is there, but it is not what Steamless makes` | delete that file and run Steamless again |
 | `your tru.exe is ..., not the GOG original` | repair the game in GOG Galaxy, then start again |
 | `pack11.000 (Lara's Shadow) not found` | put `pack11.000` below the folder with the Xbox files |
@@ -110,7 +127,7 @@ The undo puts back the old `mods\` and `tru.exe` and renames the credits movies.
 
 | What you see | What to do |
 |---|---|
-| The DLC is not in the menu | ModLoader is missing (step 2) |
+| The DLC is not in the menu | ModLoader is missing: start the installer again and allow the download (step 2) |
 | Black screen after a final cutscene | the credits movie is missing: start the installer again (step 3) |
 | Linux: a folder `movies` beside `Movies`, the movies of the main game do not play | start the installer again: it moves the credits movies into `Movies` and removes the second folder when it is empty. If other files are in it, it names them: move them into `Movies` yourself |
 | Crash right at the start, now and then | the sound system of the game failed to start. Start it again |
@@ -126,5 +143,5 @@ More: [TROUBLESHOOTING.md](TROUBLESHOOTING.md). All options of the installer: [I
 Open this repository in your agent (Claude Code, Codex, ...) and say:
 
 > Install the Tomb Raider: Underworld DLC port for me. Follow `docs/INSTALL.md`. My game is in `<folder>` and my Xbox files
-> are below `<folder>`. Run the installer with `--check` first, show me the result, and only then install. Do not delete
+> are below `<folder>`. Run the installer with `--check-inputs` first, show me the result, and only then install. Do not delete
 > anything.

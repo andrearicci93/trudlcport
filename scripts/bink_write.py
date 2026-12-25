@@ -11,6 +11,8 @@ game's own movies. The step size of each critical band follows the level of the 
 The bit stream was written from the public description of the format (https://wiki.multimedia.cx/index.php/Bink_Video and the
 behaviour of FFmpeg's decoder); this is our own code and holds no part of either. A plane starts with its Huffman trees (all
 tree 0 here: plain 4-bit symbols), then for each row of blocks the values that are not buffered yet: count, then values.
+The block types always come one row at a time. FFmpeg and the game's own binkw32.dll also read several rows in one count, but
+the binkw32.dll of ModLoader, which the game loads, holds a newer player with room for one row: the picture breaks up.
 The planes come in the order Y, V, U, each on a 32-bit boundary; the first word of the picture is the offset of the V plane.
 
   convert(src, dst, ffmpeg, pool=None)    one movie; pool = concurrent.futures pool: picture and sound in parallel
@@ -87,13 +89,9 @@ def plane_bits(types, data):
     """one plane: types (rows x blocks), data = the colours of each row as bytes (b'' = none)"""
     bh, bw = types.shape; n = count_bits(bw * 8, bw); o = Bits()
     o.put(0, 4 + 4 + 64 + 4 + 4 * 4)                          # trees: types, sub types, 16 + 1 for colours, patterns, x, y, runs
-    limit = (1 << n['types']) - 1; have = 0; rows = [y for y in range(bh) if data[y]]; rows.reverse(); read = -1; done = False
-    same = (types == types[:, :1]).all(1)
+    rows = [y for y in range(bh) if data[y]]; rows.reverse(); read = -1; done = False
     for y in range(bh):
-        if have <= y:                                         # as many rows of one type as the count allows, else one row
-            k = 1
-            while same[y] and y + k < bh and (k + 1) * bw <= limit and same[y + k] and types[y + k, 0] == types[y, 0]: k += 1
-            put_types(o, types[y:y + k].ravel(), n['types']); have = y + k
+        put_types(o, types[y], n['types'])                    # one row at a time: the player of ModLoader's binkw32.dll has room for one
         if y == 0: o.put(0, n['sub'])
         if read < y and not done:                             # a count of 0 ends the colours of the plane: read the next row ahead
             if rows:

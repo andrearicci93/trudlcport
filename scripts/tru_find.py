@@ -6,15 +6,17 @@
                    (Windows registry; Linux Heroic, ~/Games). On Linux the game runs under Proton: the prefix
                    (steamapps/compatdata/<appid>/pfx) is reported with the game.
   exe_state()      which tru.exe a folder holds (Steam original, GOG, Steamless output, a port build, unknown)
-  dlc_files()      the Xbox 360 files under a folder (pack10.000, pack11.000, pack1.000, pack2.000, credits_DLC*.wmv)
+  dlc_files()      the Xbox 360 files under a folder (pack10.000, pack11.000, TitleUpdate.000, pack1.000, pack2.000, credits_DLC*.wmv)
   ffmpeg()         ffmpeg and whether it has the XMA decoders (Xbox audio); hint() says how to get it on this OS
   python_state()   Python and the pinned modules (scripts/requirements-installer.txt)
+  native_state()   what a build here converts with: the native C library, numpy (same bytes, slower) or none
 Read only: nothing here writes.
 
   python -I scripts/tru_find.py                 print what it finds on this PC
   python -I scripts/tru_find.py --selftest      synthetic Steam / GOG / Heroic folders, no game data
 """
-import hashlib, json, os, re, shutil, subprocess, sys
+import contextlib, functools, glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -22,8 +24,9 @@ EXE_NAMES = {'b36da327a320eab8b5c8464b27685840': 'Steam original (needs Steamles
              '76b4da2fd9178299065bb83412f324ef': 'GOG original (used as it is)',
              '56d1ce2dffa62f16354063da2df44d5a': 'Steamless output of the Steam exe',
              '2d3d469f': 'Steamless output WITHOUT "Realign sections": run Steamless again with default options'}
-DLC_FILES = ('pack10.000', 'pack11.000', 'pack1.000', 'pack2.000', 'credits_DLC1.wmv', 'credits_DLC2.wmv')
+DLC_FILES = ('pack10.000', 'pack11.000', 'TitleUpdate.000', 'pack1.000', 'pack2.000', 'credits_DLC1.wmv', 'credits_DLC2.wmv')
 DLC_ROLE = {'pack10.000': 'Beneath the Ashes (DLC 1, required)', 'pack11.000': 'Lara\'s Shadow (DLC 2, required)',
+            'TitleUpdate.000': 'the title update of the Xbox game (required)',
             'pack1.000': 'Wetsuit Costume Pack (costume extra)', 'pack2.000': 'Classic Costumes (costume extra)',
             'credits_DLC1.wmv': 'end credits DLC 1', 'credits_DLC2.wmv': 'end credits DLC 2'}
 
@@ -101,14 +104,19 @@ def _acf(path):
     return dict(re.findall(r'"(appid|installdir|name)"\s+"([^"]*)"', t))
 
 
-def steam_games(roots):
+def steam_libraries(roots):
+    """every Steam library folder of these Steam roots (libraryfolders.vdf), the roots first"""
     libs = []
     for r in roots:
         for p in [r] + vdf_paths(_read(os.path.join(r, 'steamapps', 'libraryfolders.vdf'))):
             p = os.path.realpath(p)
             if p not in libs and os.path.isdir(os.path.join(p, 'steamapps')): libs.append(p)
+    return libs
+
+
+def steam_games(roots):
     out = []
-    for lib in libs:
+    for lib in steam_libraries(roots):
         apps = os.path.join(lib, 'steamapps')
         byname = {}
         for f in os.listdir(apps):
@@ -224,13 +232,97 @@ def dlc_files(folder):
 # The ffmpeg decoders a build needs: only xma1. Every XMA stream it decodes is a RIFF with format tag 0x165 (XMA1),
 # which ffmpeg hands to its xma1 decoder: the .mul channels are wrapped by tools/mul_audio.py riff_xma1_mono() with tag
 # 0x165, the Wave sections carry the Xbox RIFF as it is, and every Xbox Wave the kit fills is tag 0x165 (counted on the
-# DLC packs 21.12.2026; docs/INSTALLER.md). The same rule: tools/audio_fill.py ffmpeg_ok().
+# DLC packs 21.12.2026; docs/INSTALLER.md). The same rule: tools/audio_fill.py ffmpeg_ok(), scripts/tru_recv.py
+# ffmpeg_probe() (QuickCheck); tru_remote_selftest checks them against each other.
 XMA_DECODERS = ('xma1',)
 
 
+# ------------------------------------------------------------------ the installer's own tools, the lock of the self-tests
+TOOLS_ENV = 'TRU_TOOLS_DIR'                            # another folder than build/tools (self-tests)
+LOCK_ENV = 'TRU_TEST_LOCK'                             # set: no download function runs, no registry is written, no Steamless of
+                                                       # this PC is found
+
+
+class DownloadBlocked(OSError):
+    """a download was asked for while LOCK_ENV is set"""
+
+
+def guard_download(url):
+    """the first line of every download function: refuses while the lock is set"""
+    if os.environ.get(LOCK_ENV): raise DownloadBlocked('download blocked (%s is set): %s' % (LOCK_ENV, url))
+
+
+def guard_registry():
+    """the first line of whatever writes a real registry (Windows, a Proton prefix): refuses while the lock is set"""
+    if os.environ.get(LOCK_ENV): raise PermissionError('registry blocked (%s is set)' % LOCK_ENV)
+
+
+@contextlib.contextmanager
+def test_lock(folder):
+    """a self-test, and every process it starts: no download, no real registry written, the tools folder is folder (not the
+    real one)"""
+    want = {LOCK_ENV: '1', TOOLS_ENV: str(folder)}
+    kept = {k: os.environ.get(k) for k in want}
+    os.environ.update(want)
+    try: yield
+    finally:
+        for k, v in kept.items():
+            if v is None: os.environ.pop(k, None)
+            else: os.environ[k] = v
+
+
+def locked_test(run):
+    """decorator of a self-test: runs it with test_lock and an empty tools folder of its own"""
+    @functools.wraps(run)
+    def locked(*args, **kw):
+        with tempfile.TemporaryDirectory(prefix='trudlc_lock_') as folder, test_lock(folder): return run(*args, **kw)
+    return locked
+
+
+def tools_dir(env=None):
+    """where tru_tools.py puts what it fetches"""
+    return Path((os.environ if env is None else env).get(TOOLS_ENV) or os.path.join(REPO, 'build', 'tools'))
+
+
+def _winget_packages(pattern, env):
+    """programs of a winget package of this user (found also when PATH does not have them yet)"""
+    base = env.get('LOCALAPPDATA')
+    return sorted(glob.glob(os.path.join(base, 'Microsoft', 'WinGet', 'Packages', pattern))) if base else []
+
+
+def ffmpeg_places(env=os.environ):
+    """the ffmpeg programs here in the order they are tried: PATH, winget, the installer's own folder"""
+    name = 'ffmpeg.exe' if os.name == 'nt' else 'ffmpeg'
+    found = [shutil.which('ffmpeg')] + _winget_packages(os.path.join('Gyan.FFmpeg*', 'ffmpeg-*', 'bin', name), env)
+    return [p for p in found if p] + sorted(glob.glob(os.path.join(str(tools_dir(env)), 'ffmpeg-[0-9]*', name)))
+
+
+def steamless(env=None):
+    """Steamless.CLI.exe: PATH and winget (the program itself, a link does not find its DLLs), the installer's own folder;
+    None without one"""
+    env = os.environ if env is None else env
+    found = sorted(glob.glob(os.path.join(str(tools_dir(env)), 'steamless-[0-9]*', 'Steamless.CLI.exe')))
+    if not env.get(LOCK_ENV):
+        on_path = shutil.which('Steamless.CLI.exe')
+        found = ([os.path.realpath(on_path)] if on_path else []) + _winget_packages(
+            os.path.join('atom0s.Steamless*', '**', 'Steamless.CLI.exe'), env) + found
+    return next((p for p in found if os.path.isfile(p)), None)
+
+
 def ffmpeg(explicit=None, env=os.environ):
-    """(path or None, version line, has the XMA decoder the build needs: XMA_DECODERS)"""
-    p = explicit or env.get('TRU_FFMPEG') or shutil.which('ffmpeg')
+    """(path or None, version line, has the XMA decoder the build needs: XMA_DECODERS): the given one (or TRU_FFMPEG), else
+    the first of ffmpeg_places that has the decoder, else the first one there"""
+    given = explicit or env.get('TRU_FFMPEG')
+    if given: return _ffmpeg_state(given)
+    states = []
+    for p in ffmpeg_places(env):
+        states.append(_ffmpeg_state(p))
+        if states[-1][2]: return states[-1]
+    return next((s for s in states if s[0]), (None, '', False))
+
+
+def _ffmpeg_state(p):
+    """ffmpeg() of one program"""
     if not p or not os.path.isfile(p): return None, '', False
     try:
         v = subprocess.run([p, '-hide_banner', '-version'], capture_output=True, text=True, timeout=30).stdout.splitlines()
@@ -250,7 +342,8 @@ def platform_key(os_name=os.name, deck=None, sys_platform=sys.platform):
 
 # Where a missing ffmpeg comes from: the builds https://ffmpeg.org/download.html itself links (checked 2026-12-21:
 # Windows gyan.dev + BtbN, Linux packages Debian / Ubuntu / RPM Fusion + BtbN static builds, macOS evermeet.cx; the
-# winget id Gyan.FFmpeg is in microsoft/winget-pkgs manifests/g/Gyan/FFmpeg). Nothing here downloads.
+# winget id Gyan.FFmpeg is in microsoft/winget-pkgs manifests/g/Gyan/FFmpeg). Nothing here downloads: tru_tools.py does,
+# when the player allows it (--fetch-tools).
 FFMPEG_WAY = {
     'windows': 'Get a full build: "winget install Gyan.FFmpeg" in a terminal, or the zip from https://www.gyan.dev/ffmpeg/builds/ '
                '(then --ffmpeg <path to ffmpeg.exe>).',
@@ -271,12 +364,15 @@ NUMPY_WAY = ('numpy and bsdiff4 are not shipped with the port. The launcher (ins
 
 def hint(tool, os_name=os.name, deck=None, sys_platform=sys.platform):
     if tool == 'ffmpeg':
-        return ('ffmpeg is not shipped with the port. %s Its XMA1 decoder (xma1) reads the Xbox audio: check that '
-                '"ffmpeg -decoders" lists it.' % FFMPEG_WAY[platform_key(os_name, deck, sys_platform)])
+        key = platform_key(os_name, deck, sys_platform)
+        return ('ffmpeg is not shipped with the port. %s%s Its XMA1 decoder (xma1) reads the Xbox audio: check that '
+                '"ffmpeg -decoders" lists it.' % ('' if key == 'macos' else 'With --fetch-tools the installer downloads a tested or '
+                                                  'fixed release into its own folder. ', FFMPEG_WAY[key]))
     if tool == 'numpy':
         return NUMPY_WAY
     if tool == 'steamless':
-        return ('The Steam tru.exe is wrapped by SteamStub. Run Steamless (https://github.com/atom0s/Steamless, default options) on '
+        return ('The Steam tru.exe is wrapped by SteamStub. On Windows the installer unlocks it itself when Steamless is there or '
+                'may be downloaded (--fetch-tools). By hand: run Steamless (https://github.com/atom0s/Steamless, default options) on '
                 'tru.exe: it writes tru.exe.unpacked.exe next to it, which the installer uses. On Linux run Steamless.CLI.exe '
                 'under Wine or Mono, or unpack it once on a Windows PC. The GOG exe needs nothing.')
     if tool == 'modloader':
@@ -286,6 +382,7 @@ def hint(tool, os_name=os.name, deck=None, sys_platform=sys.platform):
 
 
 # ModLoader states (code: English text); tru_setup.py check shows them translated (Setup.ModLoader.<code>)
+MODLOADER_URL = 'https://github.com/TombRaiderModding/ModLoader/releases'
 MODLOADER_TEXTS = {
     'no_bink': 'binkw32.dll missing',
     'rad_bink': 'binkw32.dll is the original RAD DLL, not the ASI loader',
@@ -309,10 +406,56 @@ def modloader(game):
     return ok, MODLOADER_TEXTS[code]
 
 
+# ------------------------------------------------------------------ the native library (standard library only)
+# tools/native/trufast.c (audio, textures, zlib) is not in the repository as a library; without it the build runs the
+# numpy code with the same bytes, slower. Which one a build here would run is told without numpy (ctypes only), by the
+# rule of tools/trufast.py, which loads the library and needs numpy: tru_setup_selftest (test_native_rule) compares the
+# two for every case (library in tools/, in tools/native/, missing, not loadable, another ABI, switched off).
+NATIVE_ABI = 1           # ABI of tools/trufast.py
+NATIVE_NAME = 'trufast' + {'win32': '.dll', 'darwin': '.dylib'}.get(sys.platform, '.so')
+NATIVE_OFF = 'TRU_NO_NATIVE'   # =1: numpy although the library is there
+
+
+def native_places(here=HERE, tools=None):
+    """the places a build looks for the library, in this order: next to trufast.py and in native/ below it. here:
+    scripts/, tools: tools/ (default: next to here)"""
+    tools = tools or os.path.join(os.path.dirname(here), 'tools')
+    return [os.path.join(tools, NATIVE_NAME), os.path.join(tools, 'native', NATIVE_NAME)]
+
+
 def numpy_present():
     """numpy importable (found, not imported: the check stays fast)"""
     import importlib.util
     return importlib.util.find_spec('numpy') is not None
+
+
+def _library_problem(path):
+    """why the library at path cannot be used, None when it loads with the right ABI"""
+    try:
+        import ctypes
+        abi = ctypes.CDLL(path).tf_abi
+        abi.restype = ctypes.c_int32
+        version = abi()
+    except (OSError, AttributeError) as err:
+        return 'library not loadable: %s' % str(err)[:200]
+    return None if version == NATIVE_ABI else 'library ABI %d, this port needs %d' % (version, NATIVE_ABI)
+
+
+def native_state(env=os.environ, have_numpy=None, here=HERE, tools=None):
+    """dict(native, path, md5, reason, numpy, runs): runs = 'native' (the C library loads with the right ABI), 'numpy'
+    (same bytes, slower) or 'none' (numpy missing: the converters need it either way, the build cannot run); reason:
+    why not native (a missing library names every place searched)"""
+    places = native_places(here, tools); there = [p for p in places if os.path.isfile(p)]
+    out = dict(native=False, path=(there or places)[0], md5=None, reason=None, numpy=numpy_present() if have_numpy is None else have_numpy)
+    if env.get(NATIVE_OFF) == '1': out['reason'] = '%s=1' % NATIVE_OFF
+    elif not there: out['reason'] = 'no library at %s' % ' or '.join(places)
+    else:
+        problems = [_library_problem(p) for p in there]
+        good = next((p for p, why in zip(there, problems) if why is None), None)      # one that does not load: the next one
+        out.update(native=good is not None, path=good or there[0], reason=None if good else problems[0])
+        out['md5'] = md5_file(out['path'])
+    out['runs'] = ('native' if out['native'] else 'numpy') if out['numpy'] else 'none'
+    return out
 
 
 def pins(path=os.path.join(HERE, 'requirements-installer.txt')):
@@ -381,6 +524,17 @@ def selftest():
         if ('winget install Gyan.FFmpeg' not in ways['windows'] or 'BtbN' not in ways['steamos'] or 'apt install ffmpeg' not in ways['linux']
                 or 'evermeet.cx' not in ways['macos'] or 'johnvansickle' in ''.join(ways.values())): fails.append('ffmpeg hints %s' % ways)
         if 'requirements-installer.txt' not in hint('numpy'): fails.append('numpy hint')
+        scripts_dir, tools_dir = os.path.join(home, 'scripts'), os.path.join(home, 'tools')
+        off = native_state({NATIVE_OFF: '1'}, True)
+        if off['native'] or off['reason'] != 'TRU_NO_NATIVE=1' or off['runs'] != 'numpy': fails.append('native library switched off: %s' % off)
+        gone = native_state({}, True, scripts_dir)
+        if gone['native'] or gone['runs'] != 'numpy' or gone['reason'] != 'no library at %s or %s' % (
+                os.path.join(tools_dir, NATIVE_NAME), os.path.join(tools_dir, 'native', NATIVE_NAME)):
+            fails.append('native library missing: the reason names both places (%s)' % gone)
+        junk = os.path.join(tools_dir, NATIVE_NAME); os.makedirs(tools_dir); open(junk, 'wb').write(b'not a library')
+        bad = native_state({}, False, scripts_dir)
+        if bad['native'] or not bad['reason'].startswith('library not loadable') or bad['runs'] != 'none' or not bad['md5'] or bad['path'] != junk:
+            fails.append('native library not loadable / no numpy: %s' % bad)
         for name, decoders, want in (('both', ('xma1', 'xma2'), True), ('xma1', ('xma1',), True), ('xma2', ('xma2',), False)):
             fake = os.path.join(home, 'ffmpeg_%s%s' % (name, '.cmd' if os.name == 'nt' else ''))
             if os.name == 'nt':
@@ -407,8 +561,11 @@ def main():
     p, v, xma = ffmpeg()
     print('ffmpeg: %s' % ('%s, %s, XMA %s' % (p, v, 'yes' if xma else 'NO') if p else 'not found'))
     if not xma: print('  ' + hint('ffmpeg'))
+    st = native_state()
+    print('conversion: %s' % {'native': 'native library %s (md5 %s)' % (st['path'], st['md5']), 'numpy': 'numpy, slower, same result (%s)'
+                              % st['reason'], 'none': 'needs numpy: not with this Python, the launcher install.bat / install.sh sets it '
+                              'up in its venv'}[st['runs']])
     if not numpy_present(): print('  ' + hint('numpy'))
-    for k in kits(): print('kit:', k, kit_aux(k))
     return 0
 
 

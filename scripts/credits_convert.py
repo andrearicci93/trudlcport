@@ -11,7 +11,7 @@ be finished. Such a copy is replaced as soon as the .wmv is there.
   python credits_convert.py "<folder with the Xbox files>" --game "<game folder>" [--dlc 1] [--ffmpeg F] [--jobs N] [--redo]
   python credits_convert.py --selftest [--ffmpeg F]        a made-up movie, written and read back (no game data)
 """
-import argparse, filecmp, os, shutil, subprocess, sys, tempfile, time
+import argparse, filecmp, os, shutil, struct, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FRAMES = {'1': 12271, '2': 12181}                             # frames of the Xbox movies
@@ -73,8 +73,11 @@ def is_stand_in(game, n):
 
 
 def whole(path):
-    try: return bool(_bink().read_header(path)['frames'])
-    except (OSError, ValueError): return False
+    """a finished Bink movie: its header names the length of the file. Without bink_write.py: a device without numpy asks this too"""
+    try:
+        with open(path, 'rb') as f: head = f.read(12)
+        return len(head) == 12 and head[:3] == b'BIK' and struct.unpack('<I', head[4:8])[0] + 8 == os.path.getsize(path) and head[8:] != bytes(4)
+    except OSError: return False
 
 
 def find(folder, n):
@@ -177,6 +180,7 @@ def selftest(ffmpeg):
             if [x[1] for x in plan(game, dlc)] != [KEEP, KEEP]: fails.append('a finished movie stays: %s' % plan(game, dlc))
             open(out, 'r+b').truncate(5000)
             if plan(game, dlc)[0][1] != MAKE: fails.append('a cut movie is made again')
+        fails += selftest_rows(B)
         if os.listdir(game) != ['Movies']: fails.append('the movies must go into the folder that is there: %s' % os.listdir(game))
         if [f for f in os.listdir(os.path.join(game, 'Movies')) if not f.endswith('.bik')]: fails.append('files left over: %s' % os.listdir(os.path.join(game, 'Movies')))
         two = os.path.join(tmp, 'two'); os.makedirs(os.path.join(two, 'Movies')); open(os.path.join(two, 'Movies', 'credits.bik'), 'wb').close()
@@ -185,6 +189,17 @@ def selftest(ffmpeg):
         fails += selftest_join(two)
     for f in fails: print('FAIL', f)
     print('credits_convert selftest', 'FAIL' if fails else 'pass'); return 1 if fails else 0
+
+
+def selftest_rows(B):
+    """block types: one row in each count, also where many rows are alike (ModLoader's binkw32.dll has room for one row)"""
+    import numpy as np
+    types = np.full((90, 160), B.SKIP); types[40, 10:20] = B.FILL; types[60:70] = B.FILL
+    data = [bytes(int((r == B.FILL).sum())) for r in types]; sizes = []; put = B.put_types
+    B.put_types = lambda o, row, bits: (sizes.append(len(row)), put(o, row, bits))
+    try: B.plane_bits(types, data)
+    finally: B.put_types = put
+    return [] if sizes == [160] * 90 else ['block types: %d counts, the longest %d; wanted one row of 160 in each of 90' % (len(sizes), max(sizes))]
 
 
 def selftest_join(game):

@@ -56,29 +56,27 @@ The aim is the DLC **as on the Xbox 360 with its title update**:
 
 You do not need the Xbox 360 disc of the game: the DLCs are not on it.
 
-**The tools**
+**The tools** come with the install. The installer looks for [ModLoader](https://github.com/TombRaiderModding/ModLoader),
+[ffmpeg](https://ffmpeg.org/) and, for the Steam version, [Steamless](https://github.com/atom0s/Steamless). It asks once, then
+downloads what is missing from the projects' own release pages. Python is set up too if you have none.
 
-| What | Notes |
-|---|---|
-| [ModLoader](https://github.com/TombRaiderModding/ModLoader/releases) | copy its files into the game folder |
-| [Steamless](https://github.com/atom0s/Steamless/releases) | Steam version only: run it once on `tru.exe` and leave `tru.exe.unpacked.exe` in the game folder |
-| [ffmpeg](https://ffmpeg.org/download.html) with the XMA decoder | Windows: `winget install Gyan.FFmpeg` |
+*Linux and Steam Deck with the Steam version:* Steamless is a Windows program, so this one step is yours,
+see [docs/INSTALL.md](docs/INSTALL.md#linux-and-the-steam-version).
 
-Python is not on the list: the installer uses yours or sets up a private one. The install needs 6 GB of free space.
+The install needs 6 GB of free space.
 
 ## Install
 
 1. Download **Source code (zip)** of the newest [release](https://github.com/andrearicci93/trudlcport/releases) and unzip it.
 2. Close the game.
 3. Start `install.bat` (Windows) or `./install.sh` (Linux, Steam Deck).
-4. Answer its questions: the game folder, then the folder with your Xbox 360 files.
+4. Answer its questions: the game folder, the folder with your Xbox 360 files, and whether it may download the missing tools.
 5. In the game, go to **Downloadable Content** and start a **new** game in one of the two chapters.
 
 The installer checks all your files before it changes anything. It keeps your old `mods` folder and `tru.exe`, checks
 every file it wrote and can undo the install: start it again and choose *restore*.
 
-**How long it takes** depends on the native library. The installer offers to download it. Without it the result is the
-same, only slower.
+**How long it takes** depends on the native library, one of the downloads. Without it the result is the same, only slower.
 
 | Computer | With the library | Without |
 |---|---|---|

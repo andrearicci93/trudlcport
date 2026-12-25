@@ -194,3 +194,21 @@ switches cannot be targeted. Both are already merged in `main` (B306 with #75, #
 (another word of the switch file, not the bloom list). This test applied three files only (the bloom DRM and the two
 switches); afterwards the remaining 8 DRMs of #109 and the other 2 of B306 were applied on the same install and every
 one reproduced its step's md5 byte for byte, so B306 and #109 now match the repository on a real install.
+
+## 21. Hair lighting parity (PC Phong vs Xbox anisotropic lobe, open)
+**Facts (offline, Dec 2026):** base and DLC hair materials use PC shader lib 56 (2 vec4 `MaterialParams`, only
+`pow_pp`, no tint/wrap/tangent) while the Xbox uses lib 69 / lib 450 (3 vec4, `log2`/`exp2` anisotropic lobe, tint,
+wrap, setup sampler `s1`). Textures, geometry, blend and alpha match. DLC conversion maps lib 69 -> 56 and its learned
+3 -> 2 vec4 rule drops the tint and `[1].z` (visible in `natla_thrall`). Details and the read-only check:
+`work/ws/hair_x360/REPORT.md`, `work/ws/hair_x360/hair_parity_check.py`, FINDINGS "Hair lighting: PC vs Xbox".
+**Open (in game):** comparison images (Dec 2026, mixed sources): PC_2 / PC_3 are owner Steam captures (stage 57),
+PC_1 is an internet image from raidingtheglobe.com, Xbox images are internet reference captures. Pairs 1 and 2 have
+closely matching lighting (skin hue nearly equal); pair 3 lighting differs (cabin wall in shadow on PC, sun on Xbox)
+and is not matched. Xbox hair is warmer / redder in all three pairs (maintainer crown/fringe red/blue PC
+1.36 / 1.41 / 1.36, Xbox 1.89 / 1.77 / 2.30); in pairs 1 and 2 the PC crown/fringe is lighter, not darker. Consistent
+with the tinted lobe difference, but capture setups/resolutions differ and there are no DLC captures. A same-capture
+comparison (base, DLC 1 and DLC 2) and the effect under sun vs lamp lights are still to do; GOG not tested. Test
+proposal in the report.
+**Open (port):** how to deliver the Xbox hair shader on PC: DLC conversion keeping lib 69 / 450 and 3-vec4 params,
+and for the base game a ModLoader DRM override or an exe/native shader substitution (maintainer decides). Also
+`shader_role_check` misses the hair pair (reports only the missing slot [1]; synthetic baseline below `SAME`).

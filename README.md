@@ -90,10 +90,10 @@ Full guide: [docs/INSTALL.md](docs/INSTALL.md).
 
 ### With a window
 
-`install.bat gui` (Linux: `./install.sh gui`) opens a window instead of the questions, in English, German or Italian. It finds
+`install.bat gui` (Linux: `./install.sh gui`) opens a window instead of the questions, in English, German or Italian, light or dark. It finds
 the game, shows what is missing and gets the tools.
 
-![The installer window: game, Xbox files, status READY](docs/screenshots/installer_window.png)
+![The installer window, half light and half dark: game, Xbox files, tools, status READY](docs/screenshots/installer_window.png)
 
 ### Steam Deck and Steam Machine
 

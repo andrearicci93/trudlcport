@@ -1,0 +1,9 @@
+{
+  "parent": "B333_startscene",
+  "files": 1,
+  "what": "ring menu: QUIT GAME on the free position at the bottom, DOWNLOADABLE CONTENT on slot 7, the same in the main menu and the pause menu; the main menu had no QUIT GAME since B90",
+  "run": [
+    ["tools/menu_ring_quit.py", "fix", "{o}", "{cur}/generalbank.drm"]
+  ],
+  "table": "`tools/menu_ring_quit.py fix`: generalbank script 7 (ring menu) has QUIT GAME on the free position at the bottom, in the main menu and in the pause menu, and DOWNLOADABLE CONTENT on slot 7 in both, as on the Xbox. The main menu had no QUIT GAME since B90 (D.menuquit)"
+}

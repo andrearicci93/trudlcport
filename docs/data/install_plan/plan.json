@@ -1,7 +1,7 @@
 {
  "what": "how the installer makes the DLC files from the files of the player; what the parts are: tools/install_plan.py",
  "format": 5,
- "build": "B333_startscene",
+ "build": "B334_menuquit",
  "exe": {
   "rel": "tru.exe",
   "md5": "c1f8684555ab4ed9efdf9a43d92fb500",
@@ -41,11 +41,11 @@
  },
  "parts": {
   "files.json": {
-   "md5": "f89bf8ed1f134d8346deac11c6498f1c",
+   "md5": "39471075c7f10b374cebe723fdab98a7",
    "entries": 486
   },
   "corrections.json": {
-   "md5": "7218edc5cedf3ff9e79959a215d7f37c",
+   "md5": "a20ef945c330653931d480a4a31bdb41",
    "entries": 486
   },
   "places.json.xz": {

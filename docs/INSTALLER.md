@@ -37,7 +37,7 @@ another machine; anything else goes to `install_dlc.py` as before.
 
 When the repository has a build plan, the installer needs no kit: without `--kit` it uses the plan. Without a plan nothing changes, the
 kit is used as before. The plan belongs to one build and is made from the kit of that build with one script; the one in
-the repository is of `B333_startscene` with exe stage 57 (id `8026b299`).
+the repository is of `B334_menuquit` with exe stage 57 (id `e4a80f45`).
 
 | Part | What an entry means |
 |---|---|

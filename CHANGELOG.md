@@ -2,11 +2,11 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
-## RC1, first release candidate - Dec 2026 (data B333_startscene, exe stage 57)
+## RC1, first release candidate - Dec 2026 (data B334_menuquit, exe stage 57)
 
 | Part | Content | Status |
 |---|---|---|
-| Release | Both Xbox 360 DLCs, built on the player's PC from their own files. No kit and no game files in the release. Data `B333_startscene`, exe `c1f8684555ab4ed9efdf9a43d92fb500`, build id `8026b299`. No extras | What was played on this build: `docs/STATUS.md` |
+| Release | Both Xbox 360 DLCs, built on the player's PC from their own files. No kit and no game files in the release. Data `B334_menuquit`, exe `c1f8684555ab4ed9efdf9a43d92fb500`, build id `e4a80f45`. No extras | What was played on this build: `docs/STATUS.md` |
 | Documentation | `README.md`, `docs/INSTALL.md`, `docs/STATUS.md` and `docs/TROUBLESHOOTING.md` written for the first release; new screenshots | |
 
 ## Audio encoder - Dec 2026 (no build change; #106 step 2)
@@ -245,6 +245,19 @@
 | Area | Change | Status |
 |---|---|---|
 | Repository | `.gitattributes` (new): `*.sh text eol=lf`, nothing else (no `* text=auto`). The index already holds every `.sh` with LF, but a Windows clone with `core.autocrlf=true` (the Git for Windows default) writes them with CRLF, and a folder copied from there to Linux or a Steam Deck stops with `/bin/sh^M: bad interpreter` or `set: -: invalid option`. An older Windows clone gets LF copies with `git rm --cached -q -- '*.sh'` and `git checkout HEAD -- '*.sh'` | Offline: `git ls-files --eol '*.sh'` shows `eol=lf` for all 6 scripts, no index content changes. Fresh clone with `core.autocrlf=true`: 0 CR bytes in the scripts, 6 of 6 with CR before |
+
+## Build plan for B334_menuquit, and a quick way to update a plan - Dec 2026
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `docs/data/install_plan/` makes `B334_menuquit` (#217): `generalbank.drm` has new lines, the other 485 files and the exe (`c1f8684555ab4ed9efdf9a43d92fb500`) stay as they are. Build id `e4a80f45` | offline: install into a clean copy of the game 4 min 25 s without the end credits, `--verify` 567 files OK; the menu itself was played by LukasKurthRocks (#217) |
+| Tools | `make_build_plan.py --update`: only the files whose md5 is not the one of the plan are built, their lines are replaced. Refused when the tables or the game files are others, or when a file left the build. The indexes of the game archives are kept for the next run (`--index`) | offline: one changed file 50 s, the first run with the indexes 17 min, before 98 min; the same plan byte for byte twice; at the end every md5 of the plan is compared with the build; self tests |
+
+## B334_menuquit - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B334_menuquit | B333_startscene + `tools/menu_ring_quit.py fix`: generalbank script 7 (ring menu) has QUIT GAME on the free position at the bottom, in the main menu and in the pause menu, and DOWNLOADABLE CONTENT on slot 7 in both, as on the Xbox. The main menu had no QUIT GAME since B90, the pause menu got its own back in B132 | offline: 1 file, only script 7 changes (1264 other sections equal), a changed input is refused, a wrong word in the result is found. The same script 7, byte for byte, is in a fork build that was played. This file itself not started. Needs a new build plan |
 
 ## Installer: the build plan of B333_startscene - Dec 2026
 

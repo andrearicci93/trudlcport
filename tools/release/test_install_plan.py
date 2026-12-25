@@ -186,6 +186,24 @@ def kitting(tmp):
     finally: PB.K.ARC = PB.K.PCIDX = None; os.environ.pop('TRU_KIT_XBOX_TU', None); close_archives()
 
 
+def updating(tmp):
+    """a smaller kit replaces its files in the plan, the others keep their lines; another table, other game files or no exe: refused"""
+    m = Made(tmp); before = P.load(m.plan); parts = lambda *rows: {P.FILES: [dict(e, md5='new') for e in rows], P.FIXES: {e['rel']: dict(size=9) for e in rows}, **{n: {} for n in P.PACKED.values()}}
+    head = dict(P.read_part(m.plan, P.HEAD), build='NEXT', exe=dict(md5='x')); head.pop('parts'); old = head.pop('tables'); more = dict(m.files[0], rel='zoo.bin')
+    got, tables, new = PB.updated(m.plan, head, {}, parts(m.files[0], more)); out = os.path.join(tmp, 'next'); P.dump(out, dict(got, tables=tables), new); after = {e['rel']: e for e in P.load(out)['files']}
+    was = {e['rel']: e for e in before['files']}
+    check(sorted(after) == ['room.bin', 'suit.bin', 'zoo.bin'] and after['suit.bin'] == was['suit.bin'] and after['room.bin']['md5'] == 'new' and after['room.bin']['fix'] == dict(size=9) and tables == old,
+          'an update: the files of the kit replaced or added, the others as they were')
+
+    def refused(head, tables, word):
+        try: PB.updated(m.plan, head, tables, parts(m.files[0]))
+        except ValueError as e: return word in str(e)
+        return False
+    with mock.patch.object(P, 'read_part', lambda folder, name, read=P.read_part: dict(read(folder, name), tables=dict(orders='a')) if name == P.HEAD else read(folder, name)):
+        check(refused(head, dict(orders='b'), 'orders'), 'a kit made with another table: refused, the table is named')
+    check(refused(dict(head, archives='other'), {}, 'other game files') and refused(dict(head, exe=None), {}, 'tru.exe'), 'other game files or a kit without the exe: refused')
+
+
 def installing(tmp):
     m = Made(tmp); both = 'pack10.000', 'pack11.000'; there = lambda g, rel: os.path.isfile(os.path.join(g, 'mods', rel))
     g, dlc = m.game('costume', both); rc, text = m.install(g, dlc)
@@ -262,7 +280,7 @@ def repository():
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
-        for part, name in ((reading, 'r'), (correcting, None), (twinned, None), (building, 'b'), (kitting, 'k'), (installing, 'i'), (title_update, 't'), (packages, None), (pc_archive, 'p')):
+        for part, name in ((reading, 'r'), (correcting, None), (twinned, None), (building, 'b'), (kitting, 'k'), (updating, 'u'), (installing, 'i'), (title_update, 't'), (packages, None), (pc_archive, 'p')):
             if name: os.makedirs(os.path.join(tmp, name)); part(os.path.join(tmp, name))
             else: part()
     repository(); print('%d checks failed' % len(FAILS) if FAILS else 'all checks passed')

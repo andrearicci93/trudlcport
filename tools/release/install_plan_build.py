@@ -12,7 +12,9 @@ patches are not: every file is made once as the installer makes it, and what a p
 Then the plan is applied and must give the md5 of the finished file. What looks like a decimal number or a text among the own words is
 listed (--list shows all): the plan must hold no part of the game. The kit has to be made with the tables of this repository.
 usage: python -I install_plan_build.py --kit KIT --pc PC_FOLDER --dlc XBOX_FOLDER --xbox-tu FILE --index FOLDER [--jobs N] [--out FOLDER]
-       [--list]
+       [--list] [--update]
+--update: the kit holds only some files: they replace theirs in the plan that is there, all others stay as they are. Stops when the kit
+was made with other tables or other game files than this plan
 --index: folder for the PC-copy index (large, made from game files: not in the repository)
 """
 import argparse
@@ -268,6 +270,20 @@ def show(own, every):
         if every or kind in ('letters', 'decimal number'): print('  %-16s %s, %s +%#x: %#010x (%g)' % (kind, rel, name, o, v, struct.unpack('<f', struct.pack('<I', v))[0]))
 
 
+def updated(folder, head, tables, parts):
+    """(head, tables, parts) of the plan in folder with the files of a smaller kit in the place of theirs"""
+    old = P.read_part(folder, P.HEAD); P.load(folder); new = {e['rel'] for e in parts[P.FILES]}; merged = {}      # load(): a whole plan, nothing damaged
+    other = sorted(k for k, v in tables.items() if old['tables'].get(k, v) != v)
+    if other: raise ValueError('the kit was made with another table than the plan: %s' % ', '.join(other))
+    if old.get('archives') != head.get('archives'): raise ValueError('the plan was made with other game files')
+    if not head.get('exe'): raise ValueError('the kit does not name tru.exe')
+    for name, value in parts.items():
+        before = P.read_part(folder, name)
+        if isinstance(value, list): merged[name] = sorted([e for e in before if e['rel'] not in new] + value, key=lambda e: e['rel'])
+        else: merged[name] = dict(sorted({**{k: v for k, v in before.items() if k not in new}, **value}.items()))
+    return head, dict(old['tables'], **tables), merged
+
+
 AUTHORED = ('MD5.txt',)          # as in build_release_kit.py: a list of md5 the port wrote, copied into a kit as it is
 
 
@@ -275,6 +291,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     for k in ('--kit', '--pc', '--dlc', '--xbox-tu', '--index'): ap.add_argument(k, required=True)
     ap.add_argument('--jobs', type=int, default=4); ap.add_argument('--out', default=P.PATH); ap.add_argument('--list', action='store_true')
+    ap.add_argument('--update', action='store_true', help='the kit holds only some files: they replace theirs in the plan that is there')
     a = ap.parse_args(); t0 = time.time(); os.environ['TRU_KIT_XBOX_TU'] = a.xbox_tu; index = K.PCC.index(a.pc, a.index)
     man = I.read_manifest(a.kit); tables, fixes, own = {}, {}, []
     notes = [e['rel'] for e in man['files'] if e['rel'] in AUTHORED and not e.get('source')]
@@ -289,11 +306,16 @@ def main():
         fixes[rel] = fix; own += [(rel, *q) for q in words]
     parts = {P.FILES: listed, P.FIXES: dict(sorted(fixes.items()))}
     for key, name in P.PACKED.items(): parts[name] = {e['rel']: sound(e[key]) if key == 'audio' else e[key] for e in files if e.get(key)}
+    if a.update:
+        try: head, tables, parts = updated(a.out, head, tables, parts)
+        except ValueError as e: sys.exit('The plan is not changed: %s' % e)
+        print('%d files replaced in the plan' % len(files))
     P.dump(a.out, dict(head, tables=tables), parts); plan = P.load(a.out); counts = [P.count(e['fix']) for e in plan['files']]
-    if I.build_id(plan) != I.build_id(man): sys.exit('The plan does not name the result of the kit')
+    named = dict(plan, files=[e for e in plan['files'] if e['rel'] in fixes]) if a.update else plan
+    if I.build_id(named) != I.build_id(man): sys.exit('The plan does not name the result of the kit')
     show(sorted(own), a.list)
     print('%d files, id %s, %.0f s -> %s, %d bytes: %d own words, %d words taken from the files of the player, %d files without either' % (
-        len(files), I.build_id(plan)[:8], time.time() - t0, a.out, sum(os.path.getsize(os.path.join(a.out, n)) for n in (P.HEAD, *parts)),
+        len(plan['files']), I.build_id(plan)[:8], time.time() - t0, a.out, sum(os.path.getsize(os.path.join(a.out, n)) for n in (P.HEAD, *parts)),
         sum(c[0] for c in counts), sum(c[1] for c in counts), sum(not any(c) for c in counts)))
 
 

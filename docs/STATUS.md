@@ -1,10 +1,12 @@
 # Status
 
-Release candidate RC1: data `B333_startscene`, exe chain stage 57 `grenade` (`c1f8684555ab4ed9efdf9a43d92fb500`), build id
-`8026b299`.
+Release candidate RC1: data `B334_menuquit`, exe chain stage 57 `grenade` (`c1f8684555ab4ed9efdf9a43d92fb500`), build id
+`e4a80f45`.
 
 **In game** = played on this build. **Earlier** = played on an earlier state of the same data or exe, not again on this build.
 **Offline** = checked by tools only.
+
+The plays of 2026-12-24 were on `B333_startscene`. The only difference to this build is the ring menu script in `generalbank.drm`.
 
 ## Beneath the Ashes (DLC 1)
 
@@ -29,11 +31,12 @@ Release candidate RC1: data `B333_startscene`, exe chain stage 57 `grenade` (`c1
 
 | What | Level |
 |---|---|
+| QUIT GAME at the bottom of the main menu and the pause menu | in game by LukasKurthRocks (Steam Machine, 2026-12-25) |
 | Changing between the two chapters from the game, both ways | in game (2026-12-24) |
 | Windows with native Direct3D 9 | in game |
 | Linux / Steam Machine with Proton | in game |
 | GOG | the installer makes the same `tru.exe` from it (offline); played earlier, not on this build |
-| End credits made by the installer | offline: both movies play to the end in the Bink library of the game; not yet seen in the game |
+| End credits made by the installer | offline: every frame right in the Bink library of ModLoader, which the game loads, and in the game's own; not yet seen in the game |
 | Retail DVD | not supported |
 
 ## Known issues

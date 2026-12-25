@@ -15,7 +15,7 @@ launchers only get a Python with the pinned modules and start it.
 | `scripts/tru_wizard.py` | guided mode, `install_dlc.py --wizard` (what the launchers start without arguments) |
 | `scripts/tru_find.py` | finds the game (Steam / GOG / Heroic, Proton prefix) and checks the setup (ModLoader, exe, ffmpeg + XMA) |
 | `scripts/tru_setup.py` | setup check, read only: game (incl. SD cards), exe stage, install record, running game, DLC, extras; text or JSON |
-| `scripts/tru_setup_gui.py`, `scripts/tru_device_dialog.py`, `scripts/tru_tools_box.py`, `scripts/tru_run_steps.py` | the window (Tk): small main window with status, steps and "Show more", settings window with tabs (stored as `gui_` keys in `trudlc.settings.json`), English / German / Italian / French / Spanish, light / dark / like the system; the steps read from the lines the programs print |
+| `scripts/tru_setup_gui.py`, `scripts/tru_language_box.py`, `scripts/tru_device_dialog.py`, `scripts/tru_tools_box.py`, `scripts/tru_run_steps.py` | the window (Tk): small main window with status, steps and "Show more", settings window with tabs (stored as `gui_` keys in `trudlc.settings.json`), English / German / Italian / French / Spanish, light / dark / like the system; the steps read from the lines the programs print |
 | `scripts/lang/tru_setup.<code>.json` | texts of the check and the window, one file per language (English is the reference) |
 | `scripts/tru_extras.py` | extras backend (`extras/README.md`, section Installer) |
 | `scripts/tru_platform.py` | has the game run once on this device, what hardware is it, how long would a build take, is it faster to build on the PC and copy; export and import of a finished build with md5 |
@@ -404,8 +404,11 @@ Main window, top to bottom (with a device over ssh the section "Install on" come
 "Game on this PC (source for the build, nothing is installed here)", or "not needed for this way" when the device
 builds):
 
-- Title, flags English / German / Italian / French / Spanish (the languages with speech in the DLC packages), the button
-  "⚙ Settings". At the start the language of the system; a text missing in a language file is shown in English. The guided
+- Title, the language button, the button "⚙ Settings". The language button (`tru_language_box.py`) shows the flag of the current
+  language and an arrow; it opens a list with flag and name of each, the current one ticked: English, German, Italian, French,
+  Spanish (the languages with speech in the DLC packages). Mouse, or Tab, then Space / Enter / Down, the arrow keys or the first
+  letter, Enter, Esc. It switches the running window; the language of the next start is in the settings, as before. The list
+  opens above the button when there is no room below and stays on the screen the window is on. At the start the language of the system; a text missing in a language file is shown in English. The guided
   mode (`tru_wizard.py`) is English only. A new language: one file `scripts/lang/tru_setup.<code>.json`, its code in
   `tru_setup.LANGUAGES`, `DECIMAL_COMMA` and `windows_language()`, its file in the two lists of `tru_remote.py`; the self test
   of `tru_setup.py` compares keys, placeholders and the names of the buttons a text mentions.

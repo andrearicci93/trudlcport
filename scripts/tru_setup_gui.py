@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Window of the DLC port installer (Tk): a small main window, "Show more" and a settings dialog.
 
-Main window, top to bottom: title, language flags (tru_setup.LANGUAGES), Settings button . Game (the folder
+Main window, top to bottom: title, language button (tru_language_box.py: a list of tru_setup.LANGUAGES), Settings button . Game (the folder
 found with a tick or a cross, one state line, "change" = the games found or another folder) . Xbox 360 DLC (folder,
 one line DLC 1 / DLC 2 / title update / costumes) . Install on (this device, the minutes tru_platform estimates, the
 conversion "automatic") . Tools (tru_tools_box.py: there or missing, a tick for each, Install now) . Credits (ticked: every install makes the missing movies, on any device; without the Xbox movies the
@@ -84,6 +84,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import run_log  # noqa: E402
 import tru_device_dialog  # noqa: E402
+import tru_language_box  # noqa: E402
 import tru_login  # noqa: E402
 import tru_net as N  # noqa: E402
 import tru_platform as P  # noqa: E402
@@ -129,7 +130,6 @@ MAX_HEIGHT = 980                                      # the window opens at most
 SCREEN_REST = 60                                      # and leaves so much of the screen free (task bar)
 FRAME_HEIGHT = 40                                     # title bar and frame of the window around its content (pixels)
 GAME_NAME = 'Tomb Raider: Underworld'                 # the title of a window too narrow for Gui.Title
-GAME_SHORT = 'Underworld'                             # and of one too narrow for that
 START_WIDTH = 760                                     # the size the window opens with; its content never changes it
 MIN_SIZE = (620, 560)                                 # the player can pull it larger, and smaller down to this
 STATUS_LINES = 2                                      # room kept for the status reason, so the parts below stay put
@@ -514,27 +514,7 @@ def write_png(path: Path, width: int, height: int, rgb: bytes) -> None:
                      + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
 
 
-# ------------------------------------------------------------------ flags
-def draw_flag(canvas: 'tk.Canvas', flag: dict, width: int, height: int) -> None:
-    """a flag from the language file: stripes (horizontal / vertical, colours) or the union-jack pattern"""
-    if flag.get('pattern') == 'union-jack':
-        canvas.create_rectangle(0, 0, width, height, fill='#012169', outline='')
-        for coords, colour, size in (((0, 0, width, height), 'white', 5), ((0, height, width, 0), 'white', 5),
-                                     ((0, 0, width, height), '#c8102e', 2), ((0, height, width, 0), '#c8102e', 2),
-                                     ((width / 2, 0, width / 2, height), 'white', 7),
-                                     ((0, height / 2, width, height / 2), 'white', 7),
-                                     ((width / 2, 0, width / 2, height), '#c8102e', 4),
-                                     ((0, height / 2, width, height / 2), '#c8102e', 4)):
-            canvas.create_line(*coords, fill=colour, width=size)
-        return
-    colours = flag.get('colors', '#888888').split()
-    vertical = flag.get('stripes') == 'vertical'
-    for index, colour in enumerate(colours):
-        start, end = index / len(colours), (index + 1) / len(colours)
-        box = (start * width, 0, end * width, height) if vertical else (0, start * height, width, end * height)
-        canvas.create_rectangle(*box, fill=colour, outline='')
-
-
+# ------------------------------------------------------------------ files and folders
 def open_path(path: Path) -> None:
     """open a file or folder with the system's program (the log)"""
     if os.name == 'nt':
@@ -704,7 +684,6 @@ class SetupWindow:
         self.keyed: list[tuple[object, str, str, tuple]] = []         # (widget, option, key, args) of the bound texts
         self.painted: list[tuple[object, Callable[[], None]]] = []   # plain tk widgets coloured again on a design switch
         self.arranged: dict[str, list[object]] = {}    # the widgets shown in a frame, in order (arrange)
-        self.flags: dict[str, 'tk.Canvas'] = {}
         self.extra_boxes: dict[str, 'ttk.Checkbutton'] = {}
         self.run: dict | None = None                   # the run active now: what, the button pressed, its start
         self.run_lines: list[str] = []                 # the log lines of the run (the reason when it stops)
@@ -1076,7 +1055,7 @@ class SetupWindow:
         return widget
 
     def build_header(self, parent: 'ttk.Frame') -> None:
-        """title, language flags, Settings"""
+        """title, language button, Settings"""
         head = ttk.Frame(parent)
         head.grid(row=0, column=0, sticky='ew', pady=(0, 4))
         right = ttk.Frame(head)
@@ -1086,36 +1065,25 @@ class SetupWindow:
         self.bind(title, self.fit_title)
         for part in (head, right):                     # another width of the window, other words on the button
             part.bind('<Configure>', lambda _event: self.fit_title())
-        for code in self.tr.available():
-            self.flag_button(right, code)
+        texts = [S.Texts(code) for code in self.tr.available()]
+        self.languages = tru_language_box.LanguageBox(self, right, [
+            (tr.code, tr.meta('name', tr.code), tr.table.get('flag', {})) for tr in texts], lambda: PALETTES[self.theme])
+        self.languages.button.pack(side='left', fill='y')
         button = ttk.Button(right, command=self.open_settings)
         self.tx(button, 'Gui.Settings').pack(side='left', padx=(10, 0))
         self.widgets['settings'] = button
 
     def fit_title(self) -> None:
-        """the whole title where it fits beside the flags and the button, else the name of the game, else its last word (the title
-        bar has the whole one)"""
+        """the whole title where it fits beside the buttons, else the name of the game (the title bar has the whole one)"""
         title, full = self.widgets['title'], self.tr.get('Gui.Title')
         head = title.master
         room = head.winfo_width() - sum(part.winfo_reqwidth() for part in head.winfo_children() if part is not title)
         font = tkfont.Font(root=self.root, font=ttk.Style(self.root).lookup('Title.TLabel', 'font'))
-        fits = [text for text in (full, GAME_NAME) if head.winfo_width() <= 1 or font.measure(text) + 8 <= room]
-        title.configure(text=(fits + [GAME_SHORT])[0])
-
-    def flag_button(self, parent: 'ttk.Frame', code: str) -> None:
-        """one language flag (refresh_header frames the current language)"""
-        canvas = tk.Canvas(parent, width=30, height=20, highlightthickness=2, bd=0, cursor='hand2')
-        draw_flag(canvas, S.Texts(code).table.get('flag', {}), 30, 20)
-        canvas.pack(side='left', padx=2)
-        canvas.bind('<Button-1>', lambda _event, c=code: self.set_language(c))
-        self.flags[code] = canvas
+        title.configure(text=full if head.winfo_width() <= 1 or font.measure(full) + 8 <= room else GAME_NAME)
 
     def refresh_header(self) -> None:
-        """the frame around the flag of the current language"""
-        palette = PALETTES[self.theme]
-        for code, canvas in self.flags.items():
-            canvas.configure(highlightbackground=palette['accent'] if code == self.lang else palette['bg'],
-                             background=palette['bg'])
+        """the flag of the current language on its button"""
+        self.languages.refresh()
 
     def path_line(self, box: 'ttk.LabelFrame', name: str, command: Callable[[], None]) -> None:
         """tick / cross (name_mark), the path (name_path), and the "change" link on the right"""
@@ -2249,6 +2217,7 @@ class SetupWindow:
         style.configure('TButton', background=p['button'], foreground=p['fg'], padding=(10, 4))
         style.map('TButton', background=[('active', p['select']), ('disabled', p['bg'])],
                   foreground=[('disabled', p['muted'])])
+        style.configure('Flag.TButton', width=0, padding=(6, 2))          # the language button, as wide as its flag and arrow
         style.configure('Accent.TButton', background=p['accent'], foreground=p['bg'], padding=(16, 5))
         style.map('Accent.TButton', background=[('active', p['select']), ('disabled', p['button'])],
                   foreground=[('active', p['fg']), ('disabled', p['muted'])])
@@ -3796,6 +3765,7 @@ def selftest(args: argparse.Namespace) -> int:
             _tu_checks(window, base, find_tu, c)
             _browse_log_checks(window, c)
             _language_switch_checks(window, c)
+            _language_box_checks(window, path, c)
             _theme_switch_checks(window, c)
             if shots:
                 _shots(window, base, shots, c)
@@ -5039,7 +5009,7 @@ def _height_checks(window: SetupWindow, base: dict, c: Checks) -> None:
                 window.set_language(code)
                 root.update()
                 c.check(title.winfo_width() >= title.winfo_reqwidth() and
-                        title.cget('text') in (window.tr.get('Gui.Title'), GAME_NAME, GAME_SHORT)[:1 if width == 1400 else 3],
+                        title.cget('text') in (window.tr.get('Gui.Title'), GAME_NAME)[:1 if width == 1400 else 2],
                         '%d px, %s: the title is whole: %r, %d of %d px' % (
                             width, code, title.cget('text'), title.winfo_width(), title.winfo_reqwidth()))
         window.set_language(language)
@@ -5580,6 +5550,74 @@ def _language_switch_checks(window: SetupWindow, c: Checks) -> None:
                 '%s: the open settings dialog follows (choice and title)' % code)
     dialog.top.destroy()
     window.more = False
+    window.set_language('en')
+
+
+def _language_box_checks(window: SetupWindow, path: Path, c: Checks) -> None:
+    """one button for the language in the header, whatever their number; its list with flag and name of each, the current one
+    ticked; keys and clicks; a run and the settings file stay as they are; the place of the list at the edges of a screen"""
+    head = window.widgets['title'].master
+    parts = [w for frame in head.winfo_children() if frame.winfo_children() for w in frame.winfo_children()]
+    c.check(len(parts) == 2, 'the header has the language button and Settings beside the title, not one part per language: %s' % parts)
+    box = getattr(window, 'languages', None)
+    if box is None:
+        return
+    names = [S.Texts(code).meta('name') for code in S.LANGUAGES]
+    c.check(box.codes == list(S.LANGUAGES) and [str(row[2].cget('text')).strip() for row in box.rows] == names,
+            'the list: every language in its own words: %s' % box.names)
+    c.check(all(str(row[2].cget('image')) == str(box.flags[code]) for code, row in zip(box.codes, box.rows)), 'the list: a flag on every line')
+    saved, kept, steps = path.read_bytes(), (window.busy, window.steps, window.run), played('this', until=350)[0]
+    window.busy, window.steps, window.run = True, steps, dict(what='install', button='install', start=time.monotonic())
+    runs = steps.running()
+    ticks = lambda: [str(row[1].cget('text')) for row in box.rows]     # noqa: E731
+    select = PALETTES[window.theme]['select']
+    for number, code in enumerate(box.codes):
+        box.open()
+        box.on_key('Home')
+        for _step in range(number):
+            box.on_key('Down')
+        lit = [str(row[0].cget('background')) == select for row in box.rows]
+        box.on_key('Return' if number % 2 else 'space')
+        c.check(window.lang == code and not box.opened and lit == [n == number for n in range(len(names))], '%s: chosen with the keys, its '
+                'line was the marked one: %s, %s' % (code, window.lang, lit))
+        c.check(ticks() == [TICK if n == number else '' for n in range(len(names))] and str(box.flags[code]) in str(box.button.cget('image')),
+                '%s: its flag on the button, its tick in the list: %s' % (code, ticks()))
+        c.check(box.tip_text.cget('text') == '%s: %s' % (window.tr.get('Gui.Language'), names[number]), '%s: the tip names it: %s' % (
+            code, box.tip_text.cget('text')))
+    c.check(window.busy and window.steps is steps and steps.running() == runs and steps.ok is None, 'a run goes on while the language '
+            'changes: %s, %s, %s' % (runs, steps.running(), steps.ok))
+    window.busy, window.steps, window.run = kept
+    c.check(path.read_bytes() == saved, 'the button switches this session, the settings file stays as it is')
+    box.open()
+    box.on_key('Home')
+    box.on_key('Up')
+    last = box.chosen
+    box.on_key('d')
+    c.check((last, box.chosen, box.opened) == (len(names) - 1, box.codes.index('de'), True), 'the list: Up from the first line, a first letter')
+    before = window.lang
+    box.on_key('Escape')
+    c.check(not box.opened and window.lang == before, 'the list: Esc closes it and changes nothing')
+    box.button.invoke()
+    opened = box.opened
+    box.button.invoke()
+    c.check(opened and not box.opened, 'the button opens and closes the list')
+    box.open()
+    box.choose(box.codes.index('it'))
+    c.check(window.lang == 'it' and not box.opened and all('<ButtonRelease-1>' in part.bind() for row in box.rows for part in row),
+            'the list: a click on a line, wherever it is: %s' % window.lang)
+    c.check({'<Key-Return>', '<Key-Down>', '<Key-KP_Enter>'} <= set(box.button.bind()) and str(box.button.cget('takefocus')) != '0' and
+            {'<Key>', '<FocusOut>'} <= set(box.top.bind()), 'keys: the button is in the Tab order and opens with Enter and Down: %s %s' % (
+                box.button.bind(), box.top.bind()))
+    place, size, area = tru_language_box.place_list, (150, 140), (1920, 0, 3840, 1040)          # a second screen on the right
+    spots = {'room below': ((2000, 100, 50, 28), (2000, 128)), 'at the right edge': ((3780, 100, 50, 28), (3690, 128)),
+             'at the bottom': ((2000, 1000, 50, 28), (2000, 860)), 'in the corner': ((3800, 1010, 50, 28), (3690, 870)),
+             'half outside on the left': ((1900, 100, 50, 28), (1920, 128))}
+    for where, (button, wanted) in spots.items():
+        c.check(place(button, size, area) == wanted, 'the list %s: %s instead of %s' % (where, place(button, size, area), wanted))
+    c.check(place((0, 40, 50, 28), size, (0, 0, 800, 160)) == (0, 20), 'the list on a screen too low for it above and below: inside it')
+    colours = {code: tru_language_box.flag_colours(S.Texts(code).table['flag'], 30, 20) for code in box.codes}
+    points = [colours['fr'][10][0], colours['fr'][0][29], colours['es'][10][15], colours['en'][10][3], colours['en'][2][15], colours['en'][1][8]]
+    c.check(points == ['#002395', '#ED2939', '#F1BF00', '#c8102e', '#c8102e', '#012169'], 'the flags: colours at some points: %s' % points)
     window.set_language('en')
 
 

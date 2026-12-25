@@ -26,7 +26,23 @@ Needs the finished build as the game gets it (packed DRMs), the PC game, the Xbo
 
     python -I tools/release/make_build_plan.py --baseline <finished build> --exe-md5 <md5 of its tru.exe>
 
-It takes about an hour, most of it for two kits. These kits are only a step in between, they stay in the work folder and are not for players. If it stops, it names the step and how to go on (`--from <step>`).
+It takes about 1.5 hours, most of it for two kits. These kits are only a step in between, they stay in the work folder and are not for players. If it stops, it names the step and how to go on (`--from <step>`).
+
+### Only a few files changed
+
+Add `--update`. It compares the build with the plan in the repository, builds only the files whose md5 is another one, and replaces them in the plan. All other files keep their lines. At the end every md5 of the plan is compared with the build.
+
+    python -I tools/release/make_build_plan.py --update --baseline <finished build> --exe-md5 <md5 of its tru.exe>
+
+Measured for one changed file on a 6-core laptop: 50 seconds. The first run also makes the indexes of the game archives, 17 minutes in all. The whole plan takes 98 minutes there.
+
+| `--update` is right for | Make the whole plan for |
+|---|---|
+| a data step that changes some files | a change of the rules or of the installer code that builds files |
+| another exe stage | a change of `docs/data/section_*.json` or `vertex_formats.json` |
+| | a file that leaves the build |
+
+The indexes of the game archives stay in `out/build_plan_index` for the next run (`--index` names another folder). They are made from game files and never go into the repository.
 
 ## Before the commit
 

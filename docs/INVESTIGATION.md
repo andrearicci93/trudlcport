@@ -194,3 +194,16 @@ switches cannot be targeted. Both are already merged in `main` (B306 with #75, #
 (another word of the switch file, not the bloom list). This test applied three files only (the bloom DRM and the two
 switches); afterwards the remaining 8 DRMs of #109 and the other 2 of B306 were applied on the same install and every
 one reproduced its step's md5 byte for byte, so B306 and #109 now match the repository on a real install.
+
+## 21. Hair lighting parity (PC Phong vs Xbox anisotropic lobe, open)
+**Facts (offline, Dec 2026):** base and DLC hair materials use PC shader lib 56 (2 vec4 `MaterialParams`, only
+`pow_pp`, no tint/wrap/tangent) while the Xbox uses lib 69 / lib 450 (3 vec4, `log2`/`exp2` anisotropic lobe, tint,
+wrap, setup sampler `s1`). Textures, geometry, blend and alpha match. DLC conversion maps lib 69 -> 56 and its learned
+3 -> 2 vec4 rule drops the tint and `[1].z` (visible in `natla_thrall`). Details and the read-only check:
+`work/ws/hair_x360/REPORT.md`, `work/ws/hair_x360/hair_parity_check.py`, FINDINGS "Hair lighting: PC vs Xbox".
+**Open (in game):** is the highlight difference visible on PC (base outfits and DLC 1 / DLC 2 doppelganger) next to an
+Xbox 360 capture, and how strong is it under sun vs lamp lights? Test proposal in the report; not run. Steam / GOG
+in-game comparison still to do.
+**Open (port):** how to deliver the Xbox hair shader on PC: DLC conversion keeping lib 69 / 450 and 3-vec4 params,
+and for the base game a ModLoader DRM override or an exe/native shader substitution (maintainer decides). Also
+`shader_role_check` misses the hair pair (reports only the missing slot [1]; synthetic baseline below `SAME`).

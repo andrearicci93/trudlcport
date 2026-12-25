@@ -91,11 +91,7 @@ HASH_LIST = REPO / 'docs' / 'data' / 'exe_hash_list.tsv'
 HASH_LIST_KNOWN = REPO / 'docs' / 'data' / 'exe_hash_list_known.tsv'
 LANG_DIR = HERE / 'lang'
 LANGUAGES = ('en', 'de', 'it')
-FREE_GB_NEEDED = 6.0                            # a whole build: about 2.5 GB, its cache, the end credits and room to spare
-SPACE_REST_GB = 1.0                             # an update beside its files: the end credits (0.3), tru.exe, room to spare
-FILE_BYTES = 50 * 10**6                         # a file whose size the kit does not say (the biggest one has about as much)
-SPOKEN_BYTES = 10 * 10**6                       # a language file that is not there (3 MB each on average)
-LINK_DRIVES = ('ext2', 'ext3', 'ext4', 'btrfs', 'xfs', 'f2fs', 'zfs', 'overlay', 'tmpfs')
+FREE_GB_NEEDED = 6.0
 CLOSE_WAIT_S = 15.0
 MEDIA_ROOTS = ('/run/media', '/media')
 GAME_ARCHIVES = re.compile(r'^(bigfile|patch)\.\d{3}$', re.IGNORECASE)
@@ -731,6 +727,13 @@ def _kit_installed_old(game: str, _record_time: int, kit: str, _kit_time: int) -
     """kit_installed for a record without an id: it reads the packed files, so once per state of record and kit (whether
     the files are still the recorded ones is read_record's part)"""
     return _installer().record_is_kit(game, raw_record(Path(game)), read_manifest(Path(kit)))
+
+
+# FREE_GB_NEEDED is a whole build: about 2.5 GB, its cache, the end credits and room to spare
+SPACE_REST_GB = 1.0                             # an update beside its files: the end credits (0.3), tru.exe, room to spare
+FILE_BYTES = 50 * 10**6                         # a file whose size the kit does not say (the biggest one has about as much)
+SPOKEN_BYTES = 10 * 10**6                       # a language file that is not there (3 MB each on average)
+LINK_DRIVES = ('ext2', 'ext3', 'ext4', 'btrfs', 'xfs', 'f2fs', 'zfs', 'overlay', 'tmpfs')
 
 
 def space_needed(game: Path, kit: Path | None) -> float:

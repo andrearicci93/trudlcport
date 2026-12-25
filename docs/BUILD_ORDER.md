@@ -99,6 +99,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 38 | B326_matlanes | B327 | 3 | `tools/material_lane_fix.py fix`: 32 material values of `dlc1_uo_sluice_gate` 21084 / 23198 and `dlc1_health_pack` 21016 in the right lanes (D.matlanes); `tools/stand_in_shader_fix.py fix`: `dlc_costume_j` 24275 with its translated Xbox pixel shader 2097 -> 3659 (D.standin) |
 | 39 | B329_comparedwords | B326 | 19 | `tools/compared_words_fix.py fix`: 64 single words in 19 DRMs, found by comparing two conversions, each decided by the base game: 15 of the DLC 2 player's tables, 4 of a water wheel, its effect, a goo column and the runes, 14 UI path words of script 3581, 26 names of the type `stdscreenmgr`, 5 object numbers in script 24967 (D.comparedwords) |
 | 40 | B333_startscene | B329 | 4 | `tools/start_scene_restore.py fix`: script 25699 in 4 DLC 2 DRMs back to the Xbox code, 3 words each; the workaround fix259 crashed together with the title update's loading screen script of B320 (D.startscene) |
+| 41 | B334_menuquit | B333 | 1 | `tools/menu_ring_quit.py fix`: generalbank script 7 (ring menu) has QUIT GAME on the free position at the bottom, in the main menu and in the pause menu, and DOWNLOADABLE CONTENT on slot 7 in both, as on the Xbox. The main menu had no QUIT GAME since B90 (D.menuquit) |
 <!-- end of the generated chain table -->
 
 The table is generated from the step files: `python -I tools/build_chain.py list --write-doc` writes it, `list

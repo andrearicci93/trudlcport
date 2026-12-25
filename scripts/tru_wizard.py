@@ -614,7 +614,41 @@ def _selftest_same_build(wiz, lines, folders):
     p = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if p.returncode or 'nothing to do' not in p.stdout or json.load(open(os.path.join(g, RECORD)))['time'] != stamp:
         fails.append('install_dlc.py, same build again: rc %s, %s' % (p.returncode, (p.stdout + p.stderr)[-300:]))
-    return fails + _selftest_new_kit(g, kit, cmd) + _selftest_fallback_input(g, dlc)
+    return fails + _selftest_check_says_so(g, cmd) + _selftest_new_kit(g, kit, cmd) + _selftest_fallback_input(g, dlc)
+
+
+def _selftest_check_says_so(g, cmd):
+    """--check-inputs over the same build says what the install would: nothing to do; the end credits when only they can be made; a
+    build when a file is changed or missing, tru.exe is another one or --reinstall asks for it. It never writes"""
+    import install_dlc
+    movies, fails = os.path.join(g, 'Movies'), []
+
+    def says(what, wanted, *more):
+        p = subprocess.run(cmd + ['--check-inputs', *more], capture_output=True, text=True, encoding='utf-8', errors='replace')
+        got = 'nothing' if install_dlc.NOTHING_TO_DO in p.stdout else 'credits' if 'an install only makes the end credits' in p.stdout else \
+            'build' if 'files to build' in p.stdout else p.stdout[-300:]
+        if p.returncode or got != wanted: fails.append('--check-inputs, %s: rc %s, %s instead of %s' % (what, p.returncode, got, wanted))
+
+    def with_change(what, path, data):
+        kept = open(path, 'rb').read(); before = os.stat(path)
+        if data is None: os.remove(path)
+        else: open(path, 'wb').write(data)
+        try: says(what, 'build')
+        finally:
+            open(path, 'wb').write(kept); os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    record = open(os.path.join(g, RECORD), 'rb').read()
+    says('the same build', 'nothing')
+    says('the same build without the credits', 'nothing', '--no-credits')
+    says('--reinstall', 'build', '--reinstall')
+    with_change('a changed file', os.path.join(g, 'mods', 'pc-w', 'dlc1.drm'), b'changed')
+    with_change('a missing file', os.path.join(g, 'mods', 'pc-w', 'dlc2.drm'), None)
+    if not os.path.isdir(movies):                          # the main game's credits stand in for the ones of the DLCs
+        os.makedirs(movies); open(os.path.join(movies, 'credits.bik'), 'wb').write(b'BIKi' * 20)
+        says('the credits are missing', 'credits')
+        says('the credits are missing, --no-credits', 'nothing', '--no-credits')
+        os.remove(os.path.join(movies, 'credits.bik')); os.rmdir(movies)
+    if open(os.path.join(g, RECORD), 'rb').read() != record: fails.append('--check-inputs changed the install record')
+    return fails
 
 
 def _selftest_new_kit(g, kit, cmd):
@@ -656,6 +690,9 @@ def _selftest_fallback_input(g, dlc):
     rec = {'build': 'B', 'build_id': install_dlc.build_id(man), 'files': {}, 'extra': {}, 'fallback': ['x.drm']}
     fails = []
     if not install_dlc.same_install(a, man, rec, set(), g): fails.append('same_install without the TU must be True')
+    for had, asked, same in (([], {'EN'}, False), (['EN'], {'EN'}, True), (['EN'], set(), False)):
+        if install_dlc.same_install(a, man, dict(rec, languages=had), asked, g) is not same:
+            fails.append('same_install, languages %s installed, %s asked for: must be %s' % (had, asked, same))
     tu = os.path.join(dlc, 'TitleUpdate.000')
     open(tu, 'wb').write(b'tu')
     try:

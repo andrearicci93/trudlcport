@@ -23,6 +23,8 @@
                    (SPEED_MB, at most SPEED_S seconds) written with fsync and read back, then small files; its own files
                    and that folder are removed. {"drives": [{"path", "drive": {name, model, kind}, "free_mb",
                    "write_mb_s", "read_mb_s", "small_mb_s", "error", "same_as" (a drive measured before)}]}
+  --record GAME    the install record in a game folder as it was written, and whether both end credits are there (reads only):
+                   {"record": {...} or null, "credits": bool}
   --same-files GAME    stdin = the manifest of a build export: which of its files the game folder has already with their size
                    and md5 (any case; reads only): {"same": [rel, ...]}
   --own-exe GAME --accept MD5,...   does the game folder have an exe of the player the port's tru.exe can be made from (tru.exe
@@ -756,6 +758,7 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument('--cleanup', metavar='DEST')
     group.add_argument('--places', action='store_true')
     group.add_argument('--drives', metavar='FOLDER', nargs='+')
+    group.add_argument('--record', metavar='GAME')
     group.add_argument('--same-files', metavar='GAME')
     group.add_argument('--own-exe', metavar='GAME')
     group.add_argument('--mark-upload', metavar='DEST')
@@ -786,6 +789,9 @@ def main(argv: list[str] | None = None) -> int:
         result = places(args.game)
     elif args.drives:
         result = drive_speeds(args.drives)
+    elif args.record:
+        game = os.path.expanduser(args.record)
+        result = dict(record=read_json(os.path.join(game, RECORD)) or None, credits=has_credits(game))
     elif args.same_files:
         result = same_files(args.same_files, json.load(sys.stdin)['files'])
     elif args.own_exe:

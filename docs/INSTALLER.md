@@ -306,7 +306,7 @@ tests with; the decoder check below decides on the player's device. macOS: only 
 What happens: download into `build/tools`, SHA-256, unpack only what is needed (`ffmpeg`, `ffprobe`; Steamless whole), try
 it (ffmpeg must have the decoder `xma1`), then the folder gets its name (`ffmpeg-9.0.2`). A wrong checksum, a broken
 download or a program that does not work leaves nothing behind. An archive the player puts into `build/tools` himself is
-taken without a download, also with `--offline`. With `--check` the tools are downloaded too (the inputs are checked with
+taken without a download, also with `--offline`. With `--check` and `--check-inputs` the tools are downloaded too (the inputs are checked with
 them); the game folder is not touched.
 
 `python -I scripts/tru_tools.py` shows what is there and what would be downloaded, with `--fetch` it does that now.

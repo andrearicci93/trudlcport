@@ -128,6 +128,7 @@ FIXED_BY_INSTALL = {'steam_restored', 'record_bad'}  # NOT READY that installing
 MAX_HEIGHT = 980                                      # the window opens at most this high (with its title bar)
 SCREEN_REST = 60                                      # and leaves so much of the screen free (task bar)
 FRAME_HEIGHT = 40                                     # title bar and frame of the window around its content (pixels)
+GAME_NAME = 'Tomb Raider: Underworld'                 # the title of a window too narrow for Gui.Title
 START_WIDTH = 760                                     # the size the window opens with; its content never changes it
 MIN_SIZE = (620, 560)                                 # the player can pull it larger, and smaller down to this
 STATUS_LINES = 2                                      # room kept for the status reason, so the parts below stay put
@@ -1079,12 +1080,24 @@ class SetupWindow:
         head.grid(row=0, column=0, sticky='ew', pady=(0, 4))
         right = ttk.Frame(head)
         right.pack(side='right')                       # first: in a narrow window the title gives way, not the buttons
-        self.tx(ttk.Label(head, style='Title.TLabel'), 'Gui.Title').pack(side='left')
+        self.widgets['title'] = title = ttk.Label(head, style='Title.TLabel')
+        title.pack(side='left')
+        self.bind(title, self.fit_title)
+        for part in (head, right):                     # another width of the window, other words on the button
+            part.bind('<Configure>', lambda _event: self.fit_title())
         for code in self.tr.available():
             self.flag_button(right, code)
         button = ttk.Button(right, command=self.open_settings)
         self.tx(button, 'Gui.Settings').pack(side='left', padx=(10, 0))
         self.widgets['settings'] = button
+
+    def fit_title(self) -> None:
+        """the whole title where it fits beside the buttons, else the name of the game (the title bar has the whole one)"""
+        title, full = self.widgets['title'], self.tr.get('Gui.Title')
+        head = title.master
+        room = head.winfo_width() - sum(part.winfo_reqwidth() for part in head.winfo_children() if part is not title)
+        font = tkfont.Font(root=self.root, font=ttk.Style(self.root).lookup('Title.TLabel', 'font'))
+        title.configure(text=full if head.winfo_width() <= 1 or font.measure(full) + 8 <= room else GAME_NAME)
 
     def flag_button(self, parent: 'ttk.Frame', code: str) -> None:
         """one language flag (refresh_header frames the current language)"""
@@ -2780,7 +2793,7 @@ class SetupWindow:
         return flags
 
     def install_args(self) -> list[str]:
-        """install_dlc.py options of Install (also its --check): folders, extras, --no-exe, credits, languages,
+        """install_dlc.py options of Install (also its --check-inputs): folders, extras, --no-exe, credits, languages,
         title update, tool paths, processes and the expert flags of the settings"""
         defaults = {r['id'] for r in S.extras_report(None, True)['available'] if r['default'] == 'on'}
         base = ['--game', self.game.get(), '--dlc', self.dlc.get(), '--kit', self.kit()]
@@ -2871,7 +2884,7 @@ class SetupWindow:
         return dict(os.environ, TRU_NO_NATIVE='1') if self.prefs['gui_conversion'] == 'numpy' else None
 
     def on_install(self) -> None:
-        """close the game on request, confirm, then --check, the install and --verify with progress (a device over
+        """close the game on request, confirm, then --check-inputs, the install and --verify with progress (a device over
         ssh: on_install_remote)"""
         if self.prefs['gui_target'] == 'ssh':
             self.on_install_remote()
@@ -2886,9 +2899,10 @@ class SetupWindow:
         start = 'tools' if self.tools.coming()[2] else 'prepare'     # the install begins with ModLoader when it is missing
 
         def work() -> Callable[[], str]:
-            """--check, then the install, then --verify; each only after the one before passed"""
+            """--check-inputs (seconds; the build itself goes live only when every file of it is right), then the install, then
+            --verify; each only after the one before passed"""
             code = 0
-            for step, args in (('check', base + ['--check']), (start, base),
+            for step, args in (('check', base + ['--check-inputs']), (start, base),
                                ('verify', ['--game', game, '--verify'])):
                 self.event('step', step)
                 code = self.run_command(self.installer(*args), env)
@@ -5015,6 +5029,17 @@ def _height_checks(window: SetupWindow, base: dict, c: Checks) -> None:
             c.check(bottom <= root.winfo_height() and scroll.winfo_height() > 60 and
                     row.winfo_width() > root.winfo_width() - 40, '%d x %d: buttons at the bottom over the whole width, '
                     'sections %d px high (buttons end at %d)' % (width, height, scroll.winfo_height(), bottom))
+        language, title = window.lang, window.widgets['title']
+        for width in (MIN_SIZE[0], START_WIDTH, 1400):
+            root.geometry('%dx%d' % (width, MIN_SIZE[1]))
+            for code in window.tr.available():
+                window.set_language(code)
+                root.update()
+                c.check(title.winfo_width() >= title.winfo_reqwidth() and
+                        title.cget('text') in (window.tr.get('Gui.Title'), GAME_NAME)[:1 if width == 1400 else 2],
+                        '%d px, %s: the title is whole: %r, %d of %d px' % (
+                            width, code, title.cget('text'), title.winfo_width(), title.winfo_reqwidth()))
+        window.set_language(language)
         root.geometry(old)
         root.update()
     finally:
@@ -5375,13 +5400,13 @@ def _install_flow_checks(window: SetupWindow, base: dict, c: Checks) -> None:
     steps, the message, the check afterwards and the status, for an install that gets through and one that stops"""
     boxes: list[tuple] = []
     calls: list[str] = []
-    codes = {'--check': 0, '--verify': 0, 'install': 0}
+    codes = {'--check-inputs': 0, '--verify': 0, 'install': 0}
     saved = (messagebox.askyesno, messagebox.showwarning, S.check)
     after = ['ready']
 
     def program(command: list[str], _env: dict | None = None) -> int:
         """install_dlc.py: its lines into the log, its exit code"""
-        name = next((flag for flag in ('--check', '--verify') if flag in command), 'install')
+        name = next((flag for flag in ('--check-inputs', '--verify') if flag in command), 'install')
         calls.append(name)
         if name == 'install':
             window.write('  ModLoader: ModLoader.asi installed (v1.2)')
@@ -5413,12 +5438,12 @@ def _install_flow_checks(window: SetupWindow, base: dict, c: Checks) -> None:
             states = [row['state'] for row in window.steps.rows()] if window.steps else []
             status = window.widgets['status'].cget('text')
             if failing:
-                c.check(done and calls == ['--check', 'install'] and window.message['code'] == 'access' and
+                c.check(done and calls == ['--check-inputs', 'install'] and window.message['code'] == 'access' and
                         window.message['step'] == 'prepare' and status == window.tr.get('Gui.Status.failed'),
                         'Install that stops: no verify, the reason, the status after the check: %s %s %s' % (
                             calls, window.message, status))
             else:
-                c.check(done and grey and level == 'installing' and calls == ['--check', 'install', '--verify'] and
+                c.check(done and grey and level == 'installing' and calls == ['--check-inputs', 'install', '--verify'] and
                         set(states) == {R.DONE} and window.box.shown and window.message['ok'] and
                         status == window.tr.get('Gui.Status.installed') and not boxes,
                         'Install through the run thread: every step done, message, INSTALLED after the check: %s %s %s %s' % (

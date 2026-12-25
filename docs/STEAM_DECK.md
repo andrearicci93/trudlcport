@@ -6,7 +6,7 @@ What was tried with this port, on which device, and what nobody has tried yet.
 |---|---|---|
 | System | SteamOS 3.9.10, Proton 11.0 | SteamOS 3.9.8 |
 | Install | yes | yes, both ways, 567 of 567 files right |
-| Both DLCs | played | **not played yet** |
+| Both DLCs | played in parts, both end credits seen | **not played yet** |
 
 Desktop Linux: not tried yet.
 

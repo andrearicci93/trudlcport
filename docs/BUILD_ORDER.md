@@ -104,6 +104,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 43 | B336_missionpanel | B335 | 1 | `tools/dlc_screen_panel.py build`: generalbank script 104 (DLC mission screen) gets the dark translucent box of the title update behind the picture, the text and the list, one data member with the values of TU script 134 (D.missionpanel) |
 | 44 | B337_missiontext | B336 | 7 | `tools/mission_text_style.py fix`: generalbank script 104 (DLC mission screen) has the title update's text elements (a description breaks its lines itself, titles light blue), `locals.bin` 456 / 457 are the title update's texts in six languages; the hard line breaks and the lowered descriptions are out again (D.missiontext) |
 | 45 | B338_switchglow | B337 | 2 | `tools/switch_glow_fix.py fix`: the light inside the DLC 2 switches (`dlc2_uo_punch_switch` 22844, `dlc2_uo_capsuleadren_switch` 26589) drawn with its Xbox pixel shaders (2476 -> 3670, 2473 -> 3671) and with vertex shader 3672 = 689 + the two colours that fade it, so it goes out after use (D.switchglow) |
+| 46 | B339_camerashake | B338 | 1 (new) | `tools/camera_shake_add.py fix`: `camerashakes.drm` of the PC game with the 21st shake of pack11 (DTP 26087), which two movements of the DLC 2 player start (D.camerashake) |
 <!-- end of the generated chain table -->
 
 The table is generated from the step files: `python -I tools/build_chain.py list --write-doc` writes it, `list

@@ -51,7 +51,10 @@ def restore(pc, xbox):
 
 def packs(dlc):
     """the Xbox DLC packs, opened, in the order the converter searches them"""
-    if not dlc: return [CD.Archive(p, 'be') for p in CD.search_order() if os.path.isfile(p)]
+    if not dlc:
+        import settings                     # a checkout without scripts/set_root.sh: the folder of trudlc.settings.json
+        found = [CD.Archive(p, 'be') for p in CD.search_order() if os.path.isfile(p)]; dlc = settings.setting('xbox_dlc_dir', None, '--dlc', required=False)
+        if found or not dlc: return found
     order = ['pack%d.000' % n for n in (11, 10, 20, 2, 1)]
     here = {name.lower(): os.path.join(folder, name) for folder, _, names in os.walk(dlc) for name in names}
     return [CD.Archive(here[n], 'be') for n in order if n in here]

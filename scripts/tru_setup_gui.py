@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Window of the DLC port installer (Tk): a small main window, "Show more" and a settings dialog.
 
-Main window, top to bottom: title, language flags (English / German / Italian), Settings button . Game (the folder
+Main window, top to bottom: title, language flags (tru_setup.LANGUAGES), Settings button . Game (the folder
 found with a tick or a cross, one state line, "change" = the games found or another folder) . Xbox 360 DLC (folder,
 one line DLC 1 / DLC 2 / title update / costumes) . Install on (this device, the minutes tru_platform estimates, the
 conversion "automatic") . Tools (tru_tools_box.py: there or missing, a tick for each, Install now) . Credits (ticked: every install makes the missing movies, on any device; without the Xbox movies the
@@ -48,7 +48,7 @@ scheme name, else its window background), GTK_THEME, GNOME gsettings color-schem
 The check runs at start (read only). Install and Restore ask first; a running game is closed only after a question
 (and forced only after a second one). Without tkinter it says so and names the terminal mode (install_dlc.py --wizard).
 
-  python -I scripts/tru_setup_gui.py [--game G] [--dlc D] [--kit K] [--lang en|de|it] [--theme system|light|dark]
+  python -I scripts/tru_setup_gui.py [--game G] [--dlc D] [--kit K] [--lang en|de|it|fr|es] [--theme system|light|dark]
          [--settings FILE] [--allow-cheats] [--no-exe] [--no-check] [--no-discover] [--close-after S]
          [--geometry-out FILE] [--shot FILE]
   python -I scripts/tru_setup_gui.py --selftest [--settings FILE] [--shots DIR --close-after S]
@@ -129,6 +129,7 @@ MAX_HEIGHT = 980                                      # the window opens at most
 SCREEN_REST = 60                                      # and leaves so much of the screen free (task bar)
 FRAME_HEIGHT = 40                                     # title bar and frame of the window around its content (pixels)
 GAME_NAME = 'Tomb Raider: Underworld'                 # the title of a window too narrow for Gui.Title
+GAME_SHORT = 'Underworld'                             # and of one too narrow for that
 START_WIDTH = 760                                     # the size the window opens with; its content never changes it
 MIN_SIZE = (620, 560)                                 # the player can pull it larger, and smaller down to this
 STATUS_LINES = 2                                      # room kept for the status reason, so the parts below stay put
@@ -1092,12 +1093,14 @@ class SetupWindow:
         self.widgets['settings'] = button
 
     def fit_title(self) -> None:
-        """the whole title where it fits beside the buttons, else the name of the game (the title bar has the whole one)"""
+        """the whole title where it fits beside the flags and the button, else the name of the game, else its last word (the title
+        bar has the whole one)"""
         title, full = self.widgets['title'], self.tr.get('Gui.Title')
         head = title.master
         room = head.winfo_width() - sum(part.winfo_reqwidth() for part in head.winfo_children() if part is not title)
         font = tkfont.Font(root=self.root, font=ttk.Style(self.root).lookup('Title.TLabel', 'font'))
-        title.configure(text=full if head.winfo_width() <= 1 or font.measure(full) + 8 <= room else GAME_NAME)
+        fits = [text for text in (full, GAME_NAME) if head.winfo_width() <= 1 or font.measure(text) + 8 <= room]
+        title.configure(text=(fits + [GAME_SHORT])[0])
 
     def flag_button(self, parent: 'ttk.Frame', code: str) -> None:
         """one language flag (refresh_header frames the current language)"""
@@ -1401,7 +1404,7 @@ class SetupWindow:
         if not network:
             return ''
         found = network['verdict']
-        args = [str(arg).replace('.', ',') if self.lang in ('de', 'it') else arg for arg in found['args']]
+        args = [str(arg).replace('.', ',') if self.lang in S.DECIMAL_COMMA else arg for arg in found['args']]
         return self.tr.get('Gui.Net.' + found['code'], *args)
 
     def table_rows(self) -> list[dict]:
@@ -1476,9 +1479,9 @@ class SetupWindow:
         return self.tr.get('Gui.Dev.QuickShare', '%.0f' % (mb_s * 8), '%g' % min(ends))
 
     def number(self, value: float) -> str:
-        """a number with one decimal, a decimal comma in German and Italian"""
+        """a number with one decimal, a decimal comma in every language but English"""
         text = '%.1f' % value
-        return text.replace('.', ',') if self.lang in ('de', 'it') else text
+        return text.replace('.', ',') if self.lang in S.DECIMAL_COMMA else text
 
     def size(self, mb: float | None) -> str:
         """MB as '882 GB' / '58,9 GB' (one decimal under 100 GB) / '-'"""
@@ -4209,7 +4212,7 @@ def _device_run_checks(window: SetupWindow, ready: dict, c: Checks) -> None:
     window.place, window.measured = compute_place(window.quick, SAMPLE_HW, 'pc', True)
     show(window, ready)
     state, network = (str(window.widgets[name].cget('text')) for name in ('dev_state', 'dev_held'))
-    speed = '11,0 MB/s' if code in ('de', 'it') else '11.0 MB/s'
+    speed = '11,0 MB/s' if code in S.DECIMAL_COMMA else '11.0 MB/s'
     c.check('<SD card>' in state and tr.get('Gui.DlcNotInstalled') in state, '%s: the game on the device: %s' % (code, state))
     held_up = tr.get('Gui.Net.device_port', '100 Mbit/s', '1 Gbit/s', speed)
     c.check(held_up == network and visible(window.widgets['dev_table']) and '\n' not in network, '%s: what holds the copy up, one '
@@ -4488,7 +4491,7 @@ def _device_checks(window: SetupWindow, base: dict, c: Checks) -> None:
                 tr.get('Gui.Dev.Proposal') in radio.cget('text'), '%s: after QuickCheck: proposal %s chosen and marked' % (
                     code, best))
         detail = window.widgets['way_detail_pc_copy'].cget('text')
-        speed = '10,0' if code in ('de', 'it') else '10.0'
+        speed = '10,0' if code in S.DECIMAL_COMMA else '10.0'
         c.check(tr.get('Gui.Dev.Src.assumed', measured['pc_workers']) in detail and speed in window.widgets[
             'quick_line'].cget('text'), '%s: origin of the numbers with the copy speed (%s)' % (code, detail))
         _drive_checks(window, code, c)
@@ -4868,7 +4871,7 @@ def _drive_checks(window: SetupWindow, code: str, c: Checks) -> None:
     """the speed test in the window: network with large / small files, both drives, one drive for both, a drive that
     holds the copy up, one not measured, an older QuickCheck without the test"""
     tr, kept = window.tr, window.quick
-    dot = ',' if code in ('de', 'it') else '.'
+    dot = ',' if code in S.DECIMAL_COMMA else '.'
     c.check(tr.get('Gui.Dev.QuickShare', '80', '100') in window.quick_text(), '%s: copy speed also in the unit of the connection '
             '(%s)' % (code, window.quick_text()))
     window.quick = dict(kept, network=dict(pc=dict(error='x'), device=kept['network']['device']))
@@ -5036,7 +5039,7 @@ def _height_checks(window: SetupWindow, base: dict, c: Checks) -> None:
                 window.set_language(code)
                 root.update()
                 c.check(title.winfo_width() >= title.winfo_reqwidth() and
-                        title.cget('text') in (window.tr.get('Gui.Title'), GAME_NAME)[:1 if width == 1400 else 2],
+                        title.cget('text') in (window.tr.get('Gui.Title'), GAME_NAME, GAME_SHORT)[:1 if width == 1400 else 3],
                         '%d px, %s: the title is whole: %r, %d of %d px' % (
                             width, code, title.cget('text'), title.winfo_width(), title.winfo_reqwidth()))
         window.set_language(language)
@@ -5052,7 +5055,7 @@ def _height_checks(window: SetupWindow, base: dict, c: Checks) -> None:
 
 
 def _lang_file_checks(c: Checks) -> None:
-    """every window text (Gui.*) of the English file is in the German and Italian file, with the same placeholders"""
+    """every window text (Gui.*) of the English file is in every other language file, with the same placeholders"""
     english = S.Texts('en').english.get('texts', {})
     for code in S.LANGUAGES[1:]:
         table = S.Texts(code).table.get('texts', {})
@@ -5322,7 +5325,7 @@ def _no_rebuild_checks(window: SetupWindow, base: dict, c: Checks) -> None:
         measure('Show more', lambda: (window.toggle_more(), window.toggle_more()))
         window.prefs = dict(gui_values({}), **SAMPLE_DEVICE)
         measure('QuickCheck', window.on_quickcheck)
-        measure('language', lambda: [window.set_language(code) for code in ('de', 'en', 'it', 'de')])
+        measure('language', lambda: [window.set_language(code) for code in ('de', 'en', 'fr', 'de')])
         measure('design', lambda: [window.set_theme(theme) for theme in ('dark', 'light', 'dark')])
     finally:
         S.check, filedialog.askdirectory, T.quickcheck = saved
@@ -5550,14 +5553,14 @@ def _browse_log_checks(window: SetupWindow, c: Checks) -> None:
 
 
 def _language_switch_checks(window: SetupWindow, c: Checks) -> None:
-    """DE -> EN -> IT -> DE with Show more and an open settings dialog: every bound text in the new language, no text
+    """from language to language with Show more and an open settings dialog: every bound text in the new language, no text
     of the old language left anywhere in the window"""
     window.more = True
     window.refresh()
     dialog = window.open_settings(show=False)
     english = S.Texts('en').english.get('texts', {})
     plain = [key for key, text in english.items() if '{' not in text]
-    for code in ('de', 'en', 'it', 'de'):
+    for code in ('de', 'en', 'it', 'fr', 'es', 'de'):
         old_tr, new_tr = window.tr, S.Texts(code)
         window.set_language(code)
         wrong, changed = [], 0
@@ -5604,11 +5607,11 @@ def switch(window: SetupWindow, code: str, theme: str) -> None:
 
 
 def _shots(window: SetupWindow, base: dict, folder: Path, c: Checks) -> None:
-    """one PNG per state: DE / EN / IT x dark / light x main / more / settings, then credits and status variants"""
+    """one PNG per state: every language x dark / light x main / more / settings, then credits and status variants"""
     window.root.attributes('-topmost', True)
     ready, no_way = sample_report(base), sample_report(base, 'no_way')
     window.os_name = 'nt'
-    for code in ('de', 'en', 'it'):
+    for code in S.LANGUAGES:
         for theme in ('dark', 'light'):
             window.more = False
             switch(window, code, theme)

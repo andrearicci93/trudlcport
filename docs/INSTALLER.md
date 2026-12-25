@@ -15,7 +15,7 @@ launchers only get a Python with the pinned modules and start it.
 | `scripts/tru_wizard.py` | guided mode, `install_dlc.py --wizard` (what the launchers start without arguments) |
 | `scripts/tru_find.py` | finds the game (Steam / GOG / Heroic, Proton prefix) and checks the setup (ModLoader, exe, ffmpeg + XMA) |
 | `scripts/tru_setup.py` | setup check, read only: game (incl. SD cards), exe stage, install record, running game, DLC, extras; text or JSON |
-| `scripts/tru_setup_gui.py`, `scripts/tru_device_dialog.py`, `scripts/tru_tools_box.py`, `scripts/tru_run_steps.py` | the window (Tk): small main window with status, steps and "Show more", settings window with tabs (stored as `gui_` keys in `trudlc.settings.json`), English / German / Italian, light / dark / like the system; the steps read from the lines the programs print |
+| `scripts/tru_setup_gui.py`, `scripts/tru_device_dialog.py`, `scripts/tru_tools_box.py`, `scripts/tru_run_steps.py` | the window (Tk): small main window with status, steps and "Show more", settings window with tabs (stored as `gui_` keys in `trudlc.settings.json`), English / German / Italian / French / Spanish, light / dark / like the system; the steps read from the lines the programs print |
 | `scripts/lang/tru_setup.<code>.json` | texts of the check and the window, one file per language (English is the reference) |
 | `scripts/tru_extras.py` | extras backend (`extras/README.md`, section Installer) |
 | `scripts/tru_platform.py` | has the game run once on this device, what hardware is it, how long would a build take, is it faster to build on the PC and copy; export and import of a finished build with md5 |
@@ -68,7 +68,7 @@ stopped install of another build left are named with their size, never deleted.
 
 ## Setup check (`scripts/tru_setup.py`)
 
-    python -I scripts/tru_setup.py check [--game G] [--dlc D] [--tu T] [--kit K] [--json] [--lang en|de|it] [--quick] [--no-exe]
+    python -I scripts/tru_setup.py check [--game G] [--dlc D] [--tu T] [--kit K] [--json] [--lang en|de|it|fr|es] [--quick] [--no-exe]
 
 Read only. It finds the game like `tru_find.py` and also on SD cards (SteamOS 3.5+ mounts a card at
 `/run/media/<user>/<label>` or `/run/media/<user>/<uuid>` and keeps the old `/run/media/mmcblk0p1` as a link; a
@@ -97,7 +97,7 @@ clang for the migration; `--dlc1-only` without `pack11.000`; a damaged Steamless
 The Steamless output of the default options is as good as the one of `--realign`: only a note. `--no-exe`
 (the install then keeps `tru.exe` and installs only the DLC files) turns it into the note `exe_no_way_skipped`.
 The message is English in `install_dlc.py`'s output and in the JSON (`args`, `text`); the check shows it in its
-language (`--lang de|it`) from `stages.exe_way.msg` (code + arguments: md5 values and file names stay as they are,
+language (`--lang de|it|fr|es`) from `stages.exe_way.msg` (code + arguments: md5 values and file names stay as they are,
 texts `Setup.ExeMsg.<code>`; English is the fallback; finding field `parts`). A port exe of a chain stage whose
 migration only lacks clang, with no Steam original in the folder, gets its own message (code `chain_clang`: which
 stages need clang, `--clang DIR` / `CLANG_DIR`, or the Steam original with Steamless, or `--no-exe`) instead of the
@@ -164,7 +164,7 @@ kinds (counted 2026-12-21 on the current kit and the Xbox packages). The setup c
 `install_dlc.py` (`audio_fill.ffmpeg_ok()`) and the QuickCheck probe on a device (`tru_recv.ffmpeg_probe()`) ask for
 exactly this decoder; before, the setup check also demanded `xma2`.
 
-Text in German / Italian: the ModLoader state (`Setup.ModLoader.<code>`), the migration reasons (`Setup.MigReason.
+Text in the other languages: the ModLoader state (`Setup.ModLoader.<code>`), the migration reasons (`Setup.MigReason.
 <code>`: clang missing, input not in the hash list, steps that cannot run from this checkout, no path) and tkinter
 yes / no are translated in the check's text output; English stays the fallback and is word for word as before.
 
@@ -404,7 +404,11 @@ Main window, top to bottom (with a device over ssh the section "Install on" come
 "Game on this PC (source for the build, nothing is installed here)", or "not needed for this way" when the device
 builds):
 
-- Title, flags English / German / Italian, the button "⚙ Settings".
+- Title, flags English / German / Italian / French / Spanish (the languages with speech in the DLC packages), the button
+  "⚙ Settings". At the start the language of the system; a text missing in a language file is shown in English. The guided
+  mode (`tru_wizard.py`) is English only. A new language: one file `scripts/lang/tru_setup.<code>.json`, its code in
+  `tru_setup.LANGUAGES`, `DECIMAL_COMMA` and `windows_language()`, its file in the two lists of `tru_remote.py`; the self test
+  of `tru_setup.py` compares keys, placeholders and the names of the buttons a text mentions.
 - Game: the folder with ✔ / ✖, one line (store, `tru.exe` state, DLC installed or not); "change" offers the games
   found or a folder dialog.
 - Xbox 360 DLC: the folder and one line for DLC 1 / DLC 2 / title update / costumes.
@@ -420,7 +424,7 @@ builds):
   was not measured: in the log), "(proposal)" behind the fastest one; "Both build a part" stays grey with its reason. Before a QuickCheck the
   way is "this PC builds" when the Xbox files are only here, else "the device builds". After a run the device's own
   check stands under the ways: INSTALLED with the build and the files right, or NOT INSTALLED with the step it stopped
-  at and the problems there. MB/s have a decimal comma in German and Italian. Every time in the window is `mm:ss`, from
+  at and the problems there. MB/s have a decimal comma in every language but English. Every time in the window is `mm:ss`, from
   an hour on `h:mm:ss` (`tru_run_steps.clock`). Beside a running copy stands its speed now; when files are already
    right on the device, a line says how many are not sent again.
 - Credits: the tick is on, on every system and for both ways to a device; every install makes the missing movies. Without the tick

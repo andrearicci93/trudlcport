@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Setup check of the DLC port: what is on this machine, before and after an install. Read only, standard library only.
 
-What it reports (text in English, German or Italian, or JSON with a stable schema):
+What it reports (text in one of LANGUAGES, or JSON with a stable schema):
   game        Steam libraries (Windows registry + libraryfolders.vdf; Linux ~/.local/share/Steam, ~/.steam/steam,
               Flatpak, SD card libraries under /run/media; appmanifest_8140.acf) and GOG (registry id 1900745791,
               Heroic). On Linux the Proton prefix (steamapps/compatdata/8140/pfx). macOS has no game: it only builds,
@@ -22,7 +22,7 @@ What it reports (text in English, German or Italian, or JSON with a stable schem
   extras      installed (install record) and available (extras/*/extra.json) with category; cheats only with
               --allow-cheats.
 
-  python -I scripts/tru_setup.py check [--game G] [--dlc D] [--kit K] [--json] [--lang de|en|it] [--quick] [--no-exe]
+  python -I scripts/tru_setup.py check [--game G] [--dlc D] [--kit K] [--json] [--lang en|de|it|fr|es] [--quick] [--no-exe]
          verdict: NOT READY (a problem the player must solve: game, DLC files, ffmpeg with XMA when the kit converts
          audio, no way to the kit's tru.exe without --no-exe, ...), READY AFTER SETUP (only installer modules missing,
          which the launcher install.bat / install.sh sets up itself) or READY (a build can run here now); exit 0 unless
@@ -90,7 +90,8 @@ RECORD = 'trudlcport_install.json'
 HASH_LIST = REPO / 'docs' / 'data' / 'exe_hash_list.tsv'
 HASH_LIST_KNOWN = REPO / 'docs' / 'data' / 'exe_hash_list_known.tsv'
 LANG_DIR = HERE / 'lang'
-LANGUAGES = ('en', 'de', 'it')
+LANGUAGES = ('en', 'de', 'it', 'fr', 'es')
+DECIMAL_COMMA = ('de', 'it', 'fr', 'es')
 FREE_GB_NEEDED = 6.0
 CLOSE_WAIT_S = 15.0
 MEDIA_ROOTS = ('/run/media', '/media')
@@ -128,7 +129,7 @@ class Texts:
         self.missing: set[str] = set()
 
     def available(self) -> list[str]:
-        """language codes with a file, in the order en, de, it, then the others"""
+        """language codes with a file, in the order of LANGUAGES, then the others"""
         found = sorted(p.name.split('.')[1] for p in self.folder.glob('tru_setup.*.json'))
         return [c for c in LANGUAGES if c in found] + [c for c in found if c not in LANGUAGES]
 
@@ -1935,7 +1936,7 @@ def parser() -> argparse.ArgumentParser:
         cmd = sub.add_parser(name)
         cmd.add_argument('--game')
         cmd.add_argument('--json', action='store_true')
-        cmd.add_argument('--lang', default=None, help='en, de or it (default: the system language)')
+        cmd.add_argument('--lang', default=None, help='%s (default: the system language)' % ', '.join(LANGUAGES))
         if name == 'check':
             cmd.add_argument('--dlc')
             cmd.add_argument('--tu', help='the Xbox title update TitleUpdate.000 (or its folder) if not under --dlc')
@@ -1963,16 +1964,20 @@ def parser() -> argparse.ArgumentParser:
 
 
 def system_language() -> str:
-    """en / de / it from the environment (LANG, LC_ALL) or Windows' UI language"""
+    """one of LANGUAGES from the environment (LANG, LC_ALL) or Windows' UI language, else English"""
     for name in ('TRU_LANG', 'LC_ALL', 'LC_MESSAGES', 'LANG'):
         value = os.environ.get(name, '')[:2].lower()
         if value in LANGUAGES:
             return value
     if os.name == 'nt':
         import ctypes
-        lang_id = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3ff
-        return {0x07: 'de', 0x10: 'it'}.get(lang_id, 'en')
+        return windows_language(ctypes.windll.kernel32.GetUserDefaultUILanguage())
     return 'en'
+
+
+def windows_language(lang_id: int) -> str:
+    """one of LANGUAGES for a Windows language id (its low ten bits are the language, the rest is the region)"""
+    return {0x07: 'de', 0x0a: 'es', 0x0c: 'fr', 0x10: 'it'}.get(lang_id & 0x3ff, 'en')
 
 
 def clean_argv(argv: list[str]) -> list[str]:

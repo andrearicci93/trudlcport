@@ -157,7 +157,7 @@ def test_two_prefixes(tmp: Path, c: Checks) -> None:
     got = S.find_games(**args)
     c.ok(Path(got[0].proton_prefix) == old / 'pfx' and got[0].prefix_from == 'library',
          'the old prefix started again later: it wins (pfx.lock newest)')
-    for code in ('en', 'de', 'it'):
+    for code in S.LANGUAGES:
         text = S.finding_text(S.asdict(found[0]), S.Texts(code))
         c.ok('DirectX' in text and str(new / 'pfx') in text, 'prefix_two text in %s' % code)
     single = S.find_games(home=str(tmp / 'nohome2'), os_name='posix', mounts=[], extra_roots=[])
@@ -1100,22 +1100,63 @@ def test_verdict(tmp: Path, c: Checks) -> None:
 
 
 def test_texts(tmp: Path, c: Checks) -> None:
-    """every key of the English file in German and Italian with the same placeholders; render() without gaps"""
+    """every key of the English file in every other language with the same placeholders, no key English does not have;
+    a flag; render() without gaps; a text missing in one language is the English one; the language of the system"""
     english = S.Texts('en')
-    for code in ('de', 'it'):
+    wanted = english.table.get('texts', {})
+    c.ok(sorted(english.available()) == sorted(S.LANGUAGES), 'a file for every language: %s' % english.available())
+    for code in S.LANGUAGES[1:]:
         other = S.Texts(code)
-        c.ok(other.code == code, 'language file %s present' % code)
+        c.ok(other.code == code == other.meta('code') and other.meta('name') and other.table.get('flag', {}).get('colors'),
+             'language file %s present, with its name and flag' % code)
         texts = other.table.get('texts', {})
-        missing = sorted(set(english.table.get('texts', {})) - set(texts))
-        c.ok(not missing, '%s: keys missing: %s' % (code, missing[:8]))
-        wrong = [k for k, v in english.table.get('texts', {}).items()
-                 if k in texts and _placeholders(v) != _placeholders(texts[k])]
+        missing, unknown = sorted(set(wanted) - set(texts)), sorted(set(texts) - set(wanted))
+        c.ok(not missing and not unknown, '%s: keys missing: %s, not in English: %s' % (code, missing[:8], unknown[:8]))
+        wrong = [k for k, v in wanted.items() if k in texts and _placeholders(v) != _placeholders(texts[k])]
         c.ok(not wrong, '%s: placeholders differ: %s' % (code, wrong[:8]))
+        dashes = [k for k, v in texts.items() if chr(0x2013) in v or chr(0x2014) in v]
+        c.ok(not dashes, '%s: no long dashes: %s' % (code, dashes[:8]))
+        names = _named_buttons(texts)
+        c.ok(not names, '%s: a text names a button that is called something else: %s' % (code, names[:8]))
+        other.table = dict(other.table, texts={k: v for k, v in texts.items() if k != 'Check'})
+        c.ok(other.get('Check') == wanted['Check'] and other.get('Close') == texts['Close'], '%s: a missing text is the English one' % code)
+    _system_language(c)
     report = sample_report()
     for code in S.LANGUAGES:
         tr = S.Texts(code)
         lines = S.render(report, tr)
         c.ok(len(lines) > 20 and not tr.missing, '%s render: missing keys %s' % (code, sorted(tr.missing)[:8]))
+
+
+# texts that tell the player to use a button or a section, and the text of that button: (key, key of what it names)
+NAMED = (('Idle', 'Check'), ('Gui.ConfirmInstall', 'Restore'), ('Gui.NeedKit', 'Check'), ('Gui.DlcNotFound', 'Gui.Change'),
+         ('Gui.GameNotFound', 'Gui.Change'), ('Gui.Problem.no_dlc', 'Gui.Change'), ('Gui.Problem.no_dlc', 'Gui.DlcSection'),
+         ('Gui.Problem.no_game', 'Gui.Change'), ('Gui.Problem.no_game', 'Gui.GameSection'), ('Gui.Tools.Hint', 'Gui.Install'),
+         ('Gui.Tools.Off', 'Gui.Tools.Section'), ('Gui.Reason.ffmpeg', 'Gui.SettingsTitle'), ('Gui.Reason.ffmpeg', 'Gui.Tab.tools'),
+         ('Gui.Reason.dlc', 'Gui.DlcSection'), ('Gui.Dev.NoHost', 'Gui.Con.Title'), ('Gui.Dev.Note', 'Gui.Con.Title'),
+         ('Gui.ExeMsg.exe_source', 'Gui.Set.Tool.gui_exe_source'), ('Gui.ExeMsg.steam', 'Check'), ('Gui.WhereWhy.no_pc', 'Check'),
+         ('Gui.Tu.None', 'Gui.More'), ('Gui.Problem.tu_missing', 'Gui.More'), ('Gui.Why.more', 'Gui.More'))
+
+
+def _named_buttons(texts: dict) -> list[str]:
+    """the entries of NAMED whose text does not hold the name of the button as this language writes it (its arrow left out)"""
+    return ['%s: %s' % (key, texts[name]) for key, name in NAMED if key in texts and name in texts
+            and texts[name].rstrip(' ▾▴').lower() not in texts[key].lower()]
+
+
+def _system_language(c: Checks) -> None:
+    """the language of the environment before the one of Windows; a language without a file is English"""
+    names = ('TRU_LANG', 'LC_ALL', 'LC_MESSAGES', 'LANG')
+    kept = {name: os.environ.pop(name) for name in names if name in os.environ}
+    try:
+        for value, code in (('fr_FR.UTF-8', 'fr'), ('es_MX.UTF-8', 'es'), ('de_AT', 'de'), ('it', 'it'), ('en_GB.UTF-8', 'en')):
+            os.environ['LANG'] = value
+            c.ok(S.system_language() == code, 'LANG=%s: %s' % (value, S.system_language()))
+    finally:
+        os.environ.pop('LANG', None)
+        os.environ.update(kept)
+    found = [S.windows_language(lang_id) for lang_id in (0x040c, 0x0c0c, 0x0c0a, 0x080a, 0x0407, 0x0410, 0x0809, 0x0415)]
+    c.ok(found == ['fr', 'fr', 'es', 'es', 'de', 'it', 'en', 'en'], 'the language of Windows, any region: %s' % found)
 
 
 def _env(numpy_ok: bool, runs: str, ffmpeg_path: str | None, platform_key: str) -> dict:

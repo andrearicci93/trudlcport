@@ -9,6 +9,14 @@
 | Release | Both Xbox 360 DLCs, built on the player's PC from their own files. No kit and no game files in the release. Data `B334_menuquit`, exe `c1f8684555ab4ed9efdf9a43d92fb500`, build id `e4a80f45`. No extras | What was played on this build: `docs/STATUS.md` |
 | Documentation | `README.md`, `docs/INSTALL.md`, `docs/STATUS.md` and `docs/TROUBLESHOOTING.md` written for the first release; new screenshots | |
 
+## Installer window: one build instead of two - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Install | Install in the window runs `install_dlc.py --check-inputs` before the build, no longer `--check`, which built every file once more | real install from the window on a clean Steam copy: 567 of 567 files right, step "check" 4 s instead of 2:25 min; the total (8:11 min) is not comparable, another heavy job ran at the same time |
+| Title | The title is no longer cut in a narrow window or with a large display scaling: where the whole one does not fit, it says "Tomb Raider: Underworld" (the title bar has the whole one) | self test in every language and three widths |
+| Italian | Thirteen texts corrected ("Avanzate", "Rallentato da", "Wi-Fi" ...) | placeholders checked by the self test |
+
 ## Audio encoder - Dec 2026 (no build change; #106 step 2)
 
 | Area | Change | Status |

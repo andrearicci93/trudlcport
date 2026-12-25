@@ -1420,6 +1420,10 @@ def test_space(tmp: Path, c: Checks) -> None:
     c.ok(S.space_needed(game, kit) == S.FREE_GB_NEEDED, 'room: not installed yet: a whole build')
     write_record()
     c.ok(S.hard_links(game), 'the drive of the test folder gives a file two names')
+    base = tmp.as_posix()
+    table = 'a {0} btrfs rw 0 0\nb {0}/disk ext4 rw 0 0\nc {0}/my\\040card exfat rw 0 0\n'.format(base.replace(' ', '\\040'))
+    got = [S.drive_type(base + rest, table) for rest in ('/disk/game', '/disks', '/my card/game', '/disk')] + [S.drive_type(base, '')]
+    c.ok(got ==['ext4', 'btrfs', 'exfat', 'ext4', ''] and 'exfat' not in S.LINK_DRIVES, 'the file system of a folder: %s' % got)
     got = [S.space_needed(game, kit), S.space_needed(game, None)]
     c.ok(got == [1.8, S.FREE_GB_NEEDED], 'room: one file of 400 MB changes; without a kit a whole build: %s' % got)
     kept, S.hard_links = S.hard_links, lambda _folder: False

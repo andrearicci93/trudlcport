@@ -768,7 +768,7 @@ def space_needed(game: Path, kit: Path | None) -> float:
     return min(FREE_GB_NEEDED, round(SPACE_REST_GB + 2 * amount / 1e9, 1))
 
 
-def hard_links(folder: Path) -> bool:
+def hard_links(folder: Path, proc_root: str = '/proc') -> bool:
     """the drive of the folder can give one file two names (NTFS, the Linux file systems; not exFAT or FAT); False when unknown"""
     if os.name == 'nt':
         import ctypes
@@ -780,13 +780,18 @@ def hard_links(folder: Path) -> bool:
         return bool(kernel32.GetVolumeInformationW(drive, None, 0, None, None, ctypes.byref(flags), None, 0)) and bool(
             flags.value & 0x00400000)                  # FILE_SUPPORTS_HARD_LINKS
     try:
-        rows = [line.split() for line in Path('/proc/mounts').read_text(encoding='utf-8', errors='replace').splitlines()]
+        table = (Path(proc_root) / 'mounts').read_text(encoding='utf-8', errors='replace')
     except OSError:
         return False
-    place = os.path.realpath(folder)
-    mounts = [(row[1].replace('\\040', ' '), row[2]) for row in rows if len(row) > 2]
-    mounts = [(point, kind) for point, kind in mounts if (place + '/').startswith(point.rstrip('/') + '/')]
-    return bool(mounts) and max(mounts, key=lambda row: len(row[0]))[1] in LINK_DRIVES
+    return drive_type(os.path.realpath(folder), table) in LINK_DRIVES
+
+
+def drive_type(place: str, mounts: str) -> str:
+    """the file system a path lies on, from the text of the system's mount table ('' = none fits)"""
+    rows = [line.split() for line in mounts.splitlines()]
+    points = [(row[1].replace('\\040', ' '), row[2]) for row in rows if len(row) > 2]
+    points = [(point, kind) for point, kind in points if (place + '/').startswith(point.rstrip('/') + '/')]
+    return max(points, key=lambda row: len(row[0]))[1] if points else ''
 
 
 def steam_restored(game: Path, record: dict | None, loader_code: str) -> list[str]:

@@ -2,6 +2,13 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## RC1, first release candidate - Dec 2026 (data B333_startscene, exe stage 57)
+
+| Part | Content | Status |
+|---|---|---|
+| Release | Both Xbox 360 DLCs, built on the player's PC from their own files. No kit and no game files in the release. Data `B333_startscene`, exe `c1f8684555ab4ed9efdf9a43d92fb500`, build id `8026b299`. No extras | What was played on this build: `docs/STATUS.md` |
+| Documentation | `README.md`, `docs/INSTALL.md`, `docs/STATUS.md` and `docs/TROUBLESHOOTING.md` written for the first release; new screenshots | |
+
 ## Audio encoder - Dec 2026 (no build change; #106 step 2)
 
 | Area | Change | Status |
@@ -232,13 +239,6 @@
 | Area | Change | Status |
 |---|---|---|
 | Tools | `tools/path_audit.py` + `docs/data/path_audit_baseline.json`: every path written into the sources of `tools/`, `work/ws/` and `scripts/` (`/path/to/` placeholders, drive letters, home folders, absolute paths, `pc/` / `out/` / `mods/` relative to the current folder), each with the key of `tools/settings.py` that should replace it, and whether the file imports `settings`; `check` fails only on paths that are not in the baseline (gate for new tools); `docs/DEVELOPMENT.md` "Paths", `AGENTS.md` workflow step 7 | Offline: `--selftest` 16 / 16; on `main` (7d06a81d) 1 055 files, 575 with fixed paths, 1 484 fixed paths (`tools/`: 286 files, 72 / 209); `check` against its own baseline exit 0, with a new path in a copy exit 1; `import_audit.py` 0 missing |
-
-## RC1, first release candidate - Dec 2026 (data B333_startscene, exe stage 57)
-
-| Part | Content | Status |
-|---|---|---|
-| Release | Both Xbox 360 DLCs, built on the player's PC from their own files. No kit and no game files in the release. Data `B333_startscene`, exe `c1f8684555ab4ed9efdf9a43d92fb500`, build id `8026b299`. No extras | What was played on this build: `docs/STATUS.md` |
-| Documentation | `README.md`, `docs/INSTALL.md`, `docs/STATUS.md` and `docs/TROUBLESHOOTING.md` written for the first release; new screenshots | |
 
 ## Shell scripts always LF - Dec 2026 (no build change)
 

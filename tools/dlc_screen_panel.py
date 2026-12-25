@@ -435,6 +435,9 @@ def main(argv):
     if argv[0] == 'order': return order(argv[1:])
     tu = TU_ARCH
     if '--tu' in argv: j = argv.index('--tu'); tu = argv[j + 1]; del argv[j:j + 2]
+    elif not os.path.isfile(tu):    # a checkout without scripts/set_root.sh: the folder of trudlc.settings.json, as the other steps do
+        import settings as S
+        tu = os.path.join(S.setting('xbox_game_dir', None, '--tu'), 'TitleUpdate.000')
     if argv[0] == 'build' and len(argv) == 3:
         raw, was_cdrm = load_raw(argv[1])
         tusecs = read_tu(tu)

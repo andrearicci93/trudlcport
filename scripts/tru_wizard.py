@@ -5,7 +5,7 @@
                                            running and stops), ModLoader, tru.exe, ffmpeg with XMA, free space,
                                            the native library (tru_native.py)
   2. the game (Steam / GOG libraries)  6. extras, when the release offers some: what they do, defaults, cheats only when asked
-  3. what to do (install / verify /    7. install_dlc.py --check, then the install, then --verify; the install record
+  3. what to do (install / verify /    7. install_dlc.py --check-inputs, the install, --verify; the install record
      extras / restore)                    is written by install_dlc.py, and --restore undoes it
   4. the Xbox DLC folder and the kit
 Every step runs install_dlc.py as a process with the options a player could type, so the wizard holds no install logic
@@ -253,13 +253,13 @@ def exe_way_ok(a, ui, g, man, rec, pack11=None):
     import install_dlc
     way = install_dlc.exe_way(g, x, rec, run=False, say=lambda s: None, pack11=pack11)
     if way['kind']:
-        ui.say('Way to the kit exe: %s' % way_text(way)); return True
+        ui.say('Way to the port\'s tru.exe: %s' % way_text(way)); return True
     if a.no_exe:
-        ui.say('Way to the kit exe: none here; --no-exe: tru.exe stays as it is, only the DLC files are installed')
+        ui.say('Way to the port\'s tru.exe: none here; --no-exe: tru.exe stays as it is, only the DLC files are installed')
         return True
     if unlock_plan(g, x, rec, pack11, a.fetch):
-        ui.say('Way to the kit exe: the install unlocks a copy of the Steam tru.exe with Steamless'); return True
-    ui.say('Way to the kit exe: none here.\n-> %s\n-> Or start again with --no-exe: only the DLC files are installed, tru.exe '
+        ui.say('Way to the port\'s tru.exe: the install unlocks a copy of the Steam tru.exe with Steamless'); return True
+    ui.say('Way to the port\'s tru.exe: none here.\n-> %s\n-> Or start again with --no-exe: only the DLC files are installed, tru.exe '
            'stays as it is.' % way['problem'])
     return False
 
@@ -387,11 +387,11 @@ def wizard(a, ui):
     dlc, found = choose_dlc(a, ui)
     kit = choose_kit(a, ui)
     man = kit_manifest(kit)
-    ui.say('kit: %s (build %s, %d files)' % (kit, man.get('build'), len(man.get('files', []))))
+    ui.say('Build: %s, %d files%s' % (man.get('build'), len(man.get('files', [])), ' (kit: %s)' % kit if a.kit else ''))
     ui.step('Checks')
     ask_download(a, ui, missing_rows(a, g, man, rec, found.get('pack11.000')))
     if not checks(a, ui, g, man, writes=act != 'check'): raise Stop('Fix the problems above, then start again')
-    if not exe_way_ok(a, ui, g, man, rec, found.get('pack11.000')): raise Stop('No way to the kit\'s tru.exe (above); nothing was built or changed')
+    if not exe_way_ok(a, ui, g, man, rec, found.get('pack11.000')): raise Stop('No way to the port\'s tru.exe (above); nothing was built or changed')
     rows, on = [], set()
     if has_extras(a):
         ui.step('Extras')
@@ -411,7 +411,9 @@ def wizard(a, ui):
         if not same_build_again(ui, g, install_dlc.build_text(rec)):
             return 0 if a.no_credits or not credits_missing(g, dlc, a.dlc1_only) else run(base, ui, 'End credits')
         base.append('--reinstall')
-    if run(base + ['--check'], ui, 'Check (nothing written)'): raise Stop('The check found problems (listed above); nothing was changed')
+    # before an install only the inputs: the build is made beside mods/ and goes live only when every file is right, so a full
+    # --check would build everything twice
+    if run(base + ['--check' if act == 'check' else '--check-inputs'], ui, 'Check (nothing written)'): raise Stop('The check found problems (listed above); nothing was changed')
     if act == 'check': return 0
     if not ui.yesno('Install into %s now (the old mods/ and tru.exe are kept)?' % g, True): return 0
     if run(base, ui, 'Install'): raise Stop('The install failed (see above)')
@@ -513,6 +515,8 @@ def selftest():
                 or md5(open(os.path.join(g, 'tru.exe'), 'rb').read()) != md5(exe_b):
             fails.append('install (core + default extra): rc %s, record %s' % (rc, {k: rec.get(k) for k in ('files', 'extras')}))
         if not any('extra "Demo demo"' in ln and 'installed' in ln for ln in lines): fails.append('the extra install line is missing')
+        if sum('Processing' in ln for ln in lines) != 1 or not any('Inputs OK' in ln and 'extras ready: demo' in ln for ln in lines):
+            fails.append('an install checks the inputs and builds every file once: %s' % [ln for ln in lines if 'Processing' in ln or 'Inputs' in ln])
         if not any('Game running: no' in ln for ln in lines): fails.append('the checks step must say whether the game runs')
         if list(rec.get('extras', {}).get('demo', {}).get('backups', {})) != ['TruDemo.ini']:
             fails.append('the player ini must be kept as a backup')
@@ -555,7 +559,7 @@ def _selftest_no_exe_way(wiz, lines, g, dlc, kit):
     try:
         lines.clear()
         rc = wiz('--game', g, '--dlc', dlc, '--kit', kit, '--jobs', '1')
-        if rc == 0 or os.path.isfile(os.path.join(g, RECORD)) or not any('No way to the kit' in ln for ln in lines) \
+        if rc == 0 or os.path.isfile(os.path.join(g, RECORD)) or not any('No way to the port' in ln for ln in lines) \
                 or any('install_dlc.py' in ln and '--check' in ln for ln in lines):
             return ['no exe way: the wizard must stop before install_dlc.py runs (rc %s): %s' % (rc, lines[-4:])]
     finally:

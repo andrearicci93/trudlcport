@@ -84,7 +84,7 @@ The last line is one of three verdicts:
 | `READY AFTER SETUP` | only the installer modules (bsdiff4 / numpy) are missing: the launcher `install.bat` / `./install.sh` sets them up in its venv before it builds | `ready: true`, `launcher_sets_up: [...]`, `build_ready: false` |
 | `READY` | a build can run here now | `ready: true`, `build_ready: true` |
 
-Way to the kit's `tru.exe` (`stages.exe_way`, the line "way to the kit exe"): the check asks `install_dlc.exe_way()`
+Way to the kit's `tru.exe` (`stages.exe_way`, the line "way to the port's tru.exe"): the check asks `install_dlc.exe_way()`
 the same question the install asks, in the same order ("Where tru.exe comes from" below; the migration is only
 planned). Without a way it is the problem `exe_no_way` with the install's own message (Steam: run Steamless; a port exe:
 clang for the migration; `--dlc1-only` without `pack11.000`; a damaged Steamless output; a kit newer than the installer).
@@ -354,7 +354,8 @@ copy later. `--restore` renames the movies the installer made. Self-test with a 
    them (section "Missing tools"); every other problem comes with how to fix it on this OS (`tru_find.hint()`).
 6. Extras, only when the release offers some (`OFFERED` in `scripts/tru_extras.py`; RC1: none): title, description,
    category, authors, release state; the default ones ticked, cheats hidden unless `--allow-cheats`.
-7. `install_dlc.py --check`, a last question, the install, `install_dlc.py --verify`; how to undo. When the kit's
+7. `install_dlc.py --check-inputs` (seconds: Xbox files, archives, exe, tools, extras; the action "check only" runs `--check`,
+   which builds every file once), a last question, the install, `install_dlc.py --verify`; how to undo. When the kit's
    build is installed already, the wizard verifies it first: intact -> it asks whether to install it again (default
    no: "nothing to do"); a changed file -> it installs again.
 

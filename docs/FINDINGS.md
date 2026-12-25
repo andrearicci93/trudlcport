@@ -707,9 +707,11 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * **Check:** `work/ws/hair_x360/hair_parity_check.py` (read-only; base + optional DLC via `xbox_dlc_dir` / `--dlc`);
   report `work/ws/hair_x360/REPORT.md`. Gate note: `shader_role_check` on 69 -> 56 reports only the missing slot [1]
   (its synthetic baseline is below `SAME`), missing the code difference. Steam files scanned offline; GOG untested.
-* **Owner shots (Dec 2026, matched pairs):** three base-game pairs matched for location, pose and lighting; PC
-  captures are owner in-game Steam shots (exe chain stage 57, per owner; mod state not recorded), Xbox images are
-  internet reference captures (capture method unknown). PC hair looks darker / cooler / flatter; Xbox hair warmer with
-  stronger crown and ponytail sheen, in all three pairs; the cabin pair's Xbox frame is also brighter overall.
+* **Comparison images (Dec 2026, mixed sources):** three base-game pairs assembled by the owner. PC_2 / PC_3 are
+  owner in-game Steam captures (exe chain stage 57, per owner; mod state not recorded); PC_1 is an internet image from
+  raidingtheglobe.com (watermark); Xbox images are internet reference captures (capture method unknown). Pairs 1 and 2
+  have closely matching lighting (skin hue nearly equal); pair 3 lighting differs (cabin wall in shadow on PC, sun on
+  Xbox) and is not matched. Xbox hair is warmer / redder in all three: maintainer crown/fringe red/blue PC
+  1.36 / 1.41 / 1.36, Xbox 1.89 / 1.77 / 2.30; in pairs 1 and 2 the PC crown/fringe is lighter, not darker.
   Capture setups/resolutions differ (not a same-capture test); no DLC footage; no shader causal measurement from the
   images.

@@ -6,13 +6,15 @@ Xbox hair shaders and parameters into that same PC form. This report collects th
 in-game test that would confirm the visual attribution.
 
 Status:
-- **Offline findings, plus owner-provided matched comparison pairs (Dec 2026):** the file-level facts come from the
-  retail PC files (Steam build) and the Xbox 360 base game / DLC package data, read with the tools in this
-  repository. The owner provided three base-game pairs matched for location, pose and lighting: PC captures were
-  taken in game on Steam (exe chain stage 57, per owner; mod state not recorded); Xbox images are internet reference
-  captures (capture method, resolution and compression unknown). No DLC or doppelganger captures. Capture setups
-  differ (not a same-capture test) and the images do not measure the in-game effect.
-- **Steam: offline checks and owner visual captures on Steam; GOG: not tested.**
+- **Offline findings, plus comparison images (Dec 2026, mixed sources and limits):** the file-level facts come from
+  the retail PC files (Steam build) and the Xbox 360 base game / DLC package data, read with the tools in this
+  repository. Three base-game comparison pairs were assembled by the owner: pairs 1 and 2 have closely matching
+  lighting (skin hue nearly equal), pair 3 has different lighting (cabin wall in shadow on PC, sun on Xbox) and is
+  not matched. PC_2 and PC_3 are owner in-game Steam captures (exe chain stage 57, per owner; mod state not recorded);
+  PC_1 is an internet image from raidingtheglobe.com (watermark); the three Xbox images are internet reference
+  captures (capture method, resolution and compression unknown). No DLC or doppelganger captures. Not a same-capture
+  test and the images do not measure the in-game effect.
+- **Steam: offline checks and owner PC captures (PC_2, PC_3) on Steam; GOG: not tested.**
 - **Findings-only contribution:** no game file, converter, plugin or exe stage is changed. The offline check script
   reads files and writes nothing.
 
@@ -127,18 +129,22 @@ Gate note: `tools/shader_role_check.py` on the hair pair (69 -> 56) reports only
 synthetic colour-distance baseline is below `SAME = 0.001`, so it skips the MASK/UNUSED/VALUES checks and does not
 catch the anisotropic-vs-Phong code difference.
 
-## Owner-provided matched comparison pairs (Dec 2026)
+## Owner comparison images (Dec 2026, mixed sources and limits)
 
-Three base-game prologue pairs matched for location, pose and lighting (yacht close-up, yacht front view, cabin /
-laptop):
-- **PC captures:** taken in game by the owner on Steam (exe chain stage 57, per owner; mod state not recorded).
-- **Xbox images:** internet reference captures; capture method, resolution and compression are unknown.
-- **What they show:** PC hair reads darker, cooler and flatter; Xbox hair reads warmer / lighter with a much stronger
-  sheen on the crown and ponytail. The difference is consistent across all three pairs. In the cabin pair the Xbox
-  frame is also brighter overall (cabin wall), so scene-wide brightness is not attributed to hair.
-- **Limits:** different capture setups, resolutions and compression; not a same-capture test; no DLC or doppelganger
-  footage; no measurement of shader causation. Evidence level: PC side in game (owner), Xbox side reference images;
-  supports the offline lobe difference qualitatively.
+Three base-game prologue pairs assembled by the owner (yacht close-up, yacht front view, cabin / laptop):
+- **Sources:** PC_2 and PC_3 are owner in-game Steam captures (exe chain stage 57, per owner; mod state not recorded);
+  PC_1 is an internet image from raidingtheglobe.com (visible watermark); all three Xbox images are internet reference
+  captures (capture method, resolution and compression unknown).
+- **Lighting:** pairs 1 and 2 have closely matching lighting (maintainer measurement: skin hue nearly equal in pairs
+  1 and 2); pair 3 has different lighting (cabin wall in shadow on PC, in sun on Xbox) and is not a matched-light
+  pair.
+- **What they show:** the Xbox hair is warmer / redder in all three pairs. Crown/fringe red/blue measured by the
+  maintainer: PC 1.36 / 1.41 / 1.36, Xbox 1.89 / 1.77 / 2.30. In pairs 1 and 2 the PC crown/fringe is lighter, not
+  darker, than the Xbox; the PC hair is cooler / less red. Pair 3 lighting differs, so its luminance and tone
+  comparison is confounded. Visual inspection alone does not separate tint from specular sheen.
+- **Limits:** mixed sources, capture setups, resolutions and compression; not a same-capture test; no DLC or
+  doppelganger footage; no measurement of shader causation. Evidence level: PC_2/PC_3 in game (owner), PC_1 and Xbox
+  reference images; qualitatively consistent with the offline warm-tinted lobe difference.
 
 ## Reproduce (offline)
 

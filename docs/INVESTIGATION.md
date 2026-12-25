@@ -201,11 +201,14 @@ one reproduced its step's md5 byte for byte, so B306 and #109 now match the repo
 wrap, setup sampler `s1`). Textures, geometry, blend and alpha match. DLC conversion maps lib 69 -> 56 and its learned
 3 -> 2 vec4 rule drops the tint and `[1].z` (visible in `natla_thrall`). Details and the read-only check:
 `work/ws/hair_x360/REPORT.md`, `work/ws/hair_x360/hair_parity_check.py`, FINDINGS "Hair lighting: PC vs Xbox".
-**Open (in game):** owner-provided base-game pairs matched for location, pose and lighting (PC in-game Steam captures
-vs internet Xbox reference images, Dec 2026) show PC hair darker / cooler / flatter and Xbox hair warmer with a
-stronger crown and ponytail sheen, consistent with the lobe difference, but capture setups/resolutions differ and
-there are no DLC captures. A same-capture comparison (base, DLC 1 and DLC 2) and the effect under sun vs lamp lights
-are still to do; GOG not tested. Test proposal in the report.
+**Open (in game):** comparison images (Dec 2026, mixed sources): PC_2 / PC_3 are owner Steam captures (stage 57),
+PC_1 is an internet image from raidingtheglobe.com, Xbox images are internet reference captures. Pairs 1 and 2 have
+closely matching lighting (skin hue nearly equal); pair 3 lighting differs (cabin wall in shadow on PC, sun on Xbox)
+and is not matched. Xbox hair is warmer / redder in all three pairs (maintainer crown/fringe red/blue PC
+1.36 / 1.41 / 1.36, Xbox 1.89 / 1.77 / 2.30); in pairs 1 and 2 the PC crown/fringe is lighter, not darker. Consistent
+with the tinted lobe difference, but capture setups/resolutions differ and there are no DLC captures. A same-capture
+comparison (base, DLC 1 and DLC 2) and the effect under sun vs lamp lights are still to do; GOG not tested. Test
+proposal in the report.
 **Open (port):** how to deliver the Xbox hair shader on PC: DLC conversion keeping lib 69 / 450 and 3-vec4 params,
 and for the base game a ModLoader DRM override or an exe/native shader substitution (maintainer decides). Also
 `shader_role_check` misses the hair pair (reports only the missing slot [1]; synthetic baseline below `SAME`).

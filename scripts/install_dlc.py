@@ -2323,7 +2323,8 @@ def restore_problems(g, rec):
     return bad
 
 
-def verify(g, rec):
+def verify(g, rec, later=False):
+    """the files (and registry values of the extras) the record names; later: a build for another device (--registry-later)"""
     bad = []
     for rel, h in rec['files'].items():
         p = os.path.join(g, 'mods', rel)
@@ -2332,7 +2333,7 @@ def verify(g, rec):
     for rel, h in rec.get('extra', {}).items():
         p = os.path.join(g, rel)
         if not os.path.isfile(p) or md5_file(p) != h: bad.append('missing/changed: ' + rel)
-    if rec.get('extras'): bad += extras_module().verify(g, rec)
+    if rec.get('extras'): bad += extras_module().verify(g, rec, later=later)
     return bad
 
 
@@ -2352,6 +2353,10 @@ def restore(g, keep_exe=False):
     ts = time.strftime('%Y%m%d_%H%M%S')
     if rec.get('extras'):
         for ln in extras_module().remove(g, rec, sorted(rec['extras']), ts): print(ln)
+        if rec['extras'] and not keep_exe:                 # an extra whose registry values cannot be put back stays whole
+            json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
+            print('Restore stopped: %s still installed, mods/ and tru.exe are as before. --restore --keep-exe undoes the rest anyway.' % (
+                ', '.join(sorted(rec['extras'])))); sys.exit(1)
     mods = os.path.join(g, 'mods')
     if os.path.isdir(mods):
         os.rename(mods, os.path.join(g, 'mods_removed_' + ts)); print('installed mods/ moved to mods_removed_' + ts)
@@ -2435,7 +2440,8 @@ def plan_extras(a, exe_bytes, defaults=True):
         ids = {e['id'] for e in X.offered(ex, a.extras_manifests)}
         ex = [e if e['id'] in ids else dict(e, default='off') for e in ex]
         chosen = X.choose(ex, a.extra, a.no_extra, a.allow_cheats, defaults)
-        ready, notes, bad = X.prepare(chosen, set(a.extra), exe_bytes, a.extras_dir, download=not a.offline, dlc=a.dlc)
+        ready, notes, bad = X.prepare(chosen, set(a.extra), exe_bytes, a.extras_dir, download=not a.offline, dlc=a.dlc, game=a.game,
+                                      later=a.registry_later)
     except X.Problem as e:
         return X, [], [], [str(e)]
     return X, ready, notes, bad
@@ -2472,11 +2478,15 @@ def extras_only(a, g):
     if ready: add_modloader(a, g)                          # a plugin loads only through ModLoader's binkw32.dll
     if a.check: print('Extras OK: %s' % (', '.join(r['extra']['id'] for r in ready) or 'nothing to install')); return
     ts = time.strftime('%Y%m%d_%H%M%S')
-    for ln in X.remove(g, rec, [i for i in drop if i in rec.get('extras', {})], ts) + X.install(g, rec, ready, ts): print(ln)
+    for ln in X.remove(g, rec, [i for i in drop if i in rec.get('extras', {})], ts): print(ln)
+    stayed = [i for i in drop if i in rec.get('extras', {})]   # its registry values could not be put back
+    try:
+        for ln in X.install(g, rec, ready, ts): print(ln)
+    except OSError as e: print('EXTRAS FAILED: %s' % e)
     json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
     bad2 = verify(g, rec)
     print('Final check of the installed files:', 'OK' if not bad2 else '%d problems: %s' % (len(bad2), bad2[:5]))
-    sys.exit(1 if bad2 else 0)
+    sys.exit(1 if bad2 or stayed else 0)
 
 
 def main():
@@ -2539,6 +2549,8 @@ def main():
                     'only this one, skip = not with --fetch-tools either')
     ap.add_argument('--offline', action='store_true', help='never download, also not with --fetch-tools (extras only from --extras-dir or '
                     'the cache)')
+    ap.add_argument('--registry-later', action='store_true', help='this build goes to another device (tru_setup.py build-copy sets it): '
+                    'the registry values of the extras are only noted in the record, the import on the device sets them')
     ap.add_argument('--extras-manifests', help=argparse.SUPPRESS)          # tests: another folder of extra.json manifests
     ap.add_argument('--timing', metavar='FILE', help='write the seconds per file and phase as JSON lines to FILE (the summary '
                     'is in the log of every run)')
@@ -2563,6 +2575,7 @@ def main():
         for b in bad[:50]: print('  ' + b)
         sys.exit(1 if bad else 0)
     if not a.dlc: sys.exit('--dlc is required to install')
+    keep_awake()
     a.kit = recipe_folder(a.kit); plan = recipe_head(a.kit).endswith(PLAN_HEAD); man = read_manifest(a.kit)
     if not plan and man.get('format') not in FORMATS_READ:
         sys.exit('This installer reads kits of format %s (this kit: %s). Use the install_dlc.py that came with the kit.' % (
@@ -2831,10 +2844,12 @@ def main():
     json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
     if old and old.get('extras'):                          # the extras of the previous install are taken out, then this run's go in
         for ln in extras_module().remove(g, old, sorted(old['extras']), ts): print(ln)
+        if old['extras']:                                  # stayed whole (its registry values cannot be put back)
+            rec['extras'] = dict(old['extras']); json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
     if X and xready:
-        rec['extras'] = {}
+        rec.setdefault('extras', {})
         try:
-            for ln in X.install(g, rec, xready, ts): print(ln)
+            for ln in X.install(g, rec, xready, ts, later=a.registry_later): print(ln)
         except OSError as e: print('EXTRAS FAILED: %s (the core install is complete; --restore takes everything out)' % e)
         json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
     rec['credits'] = run_credits(a, g, old, ffmpeg)
@@ -2847,7 +2862,7 @@ def main():
           'reference (ffmpeg rounding; quality checked): fine.' % len(reenc)) if reenc else '') + ((' %d files use the port\'s own '
           'version of a part your Xbox files do not have (%s): see README.' % (len(fell), ', '.join(fell))) if fell else ''))
     wall.mark('install')
-    bad2 = verify(g, rec)
+    bad2 = verify(g, rec, a.registry_later)
     print('Final check of the installed files:', 'OK' if not bad2 else '%d problems: %s' % (len(bad2), bad2[:5]))
     wall.mark('final_check')
     wall.t['total'] = sum(wall.t.values())
@@ -2894,7 +2909,7 @@ def same_install(a, man, rec, langs, g):
     if a.extra or a.no_extra or a.exe_source or (a.no_extras and rec.get('extras')): return False
     if a.no_exe and 'tru.exe' in (rec.get('extra') or {}): return False
     if more_to_install(a, man, rec, g): return False
-    return record_is_kit(g, rec, man) and not verify(g, rec)
+    return record_is_kit(g, rec, man) and not verify(g, rec, getattr(a, 'registry_later', False))
 
 
 def more_to_install(a, man, rec, g):
@@ -2940,6 +2955,29 @@ def have_module(name):
     """the module can be imported (found; not imported here)"""
     import importlib.util
     return importlib.util.find_spec(name) is not None
+
+
+def keep_awake():
+    """the device stays awake until this run ends (scripts/tru_awake.py: Windows SetThreadExecutionState + a warning
+    when the AC standby time is shorter than the estimated build; SteamOS / Linux a systemd inhibitor lock - Steam puts
+    the device to sleep after 1 h without input on mains power); given back at the end (and by the OS at any exit)"""
+    sys.path.insert(0, HERE)
+    try: import tru_awake
+    except ImportError: print('keep awake: scripts/tru_awake.py not found, the device may fall asleep during the build'); return
+    awake = tru_awake.KeepAwake('building the Tomb Raider Underworld DLC', _estimate_s())
+    awake.__enter__()
+    import atexit
+    atexit.register(awake.__exit__, None, None, None)
+    for ln in awake.lines: print(ln)
+
+
+def _estimate_s():
+    """estimated seconds of a whole build on this device (tru_platform.build_estimate, not measured), None if unknown"""
+    try:
+        import tru_platform
+        return tru_platform.build_estimate(tru_platform.hardware())['seconds']
+    except (ImportError, OSError, ValueError, KeyError, AttributeError) as e:
+        print('keep awake: no build estimate (%s: %s)' % (type(e).__name__, e)); return None
 
 
 def logged(main):

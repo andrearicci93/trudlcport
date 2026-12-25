@@ -11,7 +11,7 @@ be finished. Such a copy is replaced as soon as the .wmv is there.
   python credits_convert.py "<folder with the Xbox files>" --game "<game folder>" [--dlc 1] [--ffmpeg F] [--jobs N] [--redo]
   python credits_convert.py --selftest [--ffmpeg F]        a made-up movie, written and read back (no game data)
 """
-import argparse, filecmp, os, shutil, subprocess, sys, tempfile, time
+import argparse, filecmp, os, shutil, struct, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FRAMES = {'1': 12271, '2': 12181}                             # frames of the Xbox movies
@@ -73,8 +73,11 @@ def is_stand_in(game, n):
 
 
 def whole(path):
-    try: return bool(_bink().read_header(path)['frames'])
-    except (OSError, ValueError): return False
+    """a finished Bink movie: its header names the length of the file. Without bink_write.py: a device without numpy asks this too"""
+    try:
+        with open(path, 'rb') as f: head = f.read(12)
+        return len(head) == 12 and head[:3] == b'BIK' and struct.unpack('<I', head[4:8])[0] + 8 == os.path.getsize(path) and head[8:] != bytes(4)
+    except OSError: return False
 
 
 def find(folder, n):

@@ -17,6 +17,10 @@ launchers only get a Python with the pinned modules and start it.
 | `scripts/tru_setup.py` | setup check, read only: game (incl. SD cards), exe stage, install record, running game, DLC, extras; text or JSON |
 | `scripts/lang/tru_setup.<code>.json` | its texts, one file per language (English is the reference) |
 | `scripts/tru_extras.py` | extras backend (`extras/README.md`, section Installer) |
+| `scripts/tru_platform.py` | has the game run once on this device, what hardware is it, how long would a build take, is it faster to build on the PC and copy; export and import of a finished build with md5 |
+| `scripts/tru_remote.py`, `scripts/tru_recv.py`, `scripts/tru_net.py`, `scripts/tru_login.py` | a device over ssh: QuickCheck, copy with md5 and resume, install there; the part that runs on the device; both ends of the connection |
+| `scripts/tru_awake.py` | the device stays awake during a build |
+| `scripts/tru_proton_reg.py` | registry values of the extras in the Proton prefix of the game (Linux, Steam Deck, Steam Machine) |
 | `scripts/tru_modloader.py` | `--modloader`: ModLoader v1.2 into a game folder that has none (given file, cache or download, SHA-256 checked; the game's own `binkw32.dll` is renamed, not lost) |
 | `scripts/tru_tools.py` | `--fetch-tools`: a missing ffmpeg / Steamless as a fixed release, SHA-256 checked, into `build/tools`; unlocks a copy of the Steam `tru.exe` (section "Missing tools") |
 | `scripts/tru_update.py` | is there a newer installer or extra? Reads the feed named in `docs/data/installer_version.json` (empty = no check) and compares it with `docs/data/extras_manifest.json` (written by `tools/extras_manifest.py`); installs nothing |
@@ -73,7 +77,8 @@ older build), checks the install record file by file, looks for `tru.exe` runnin
 process list with the full image path; Linux / Proton: `/proc/*/cmdline`, Wine `Z:\` paths included), checks the
 Xbox files (plain folder or the Xenia layout `content/<profile>/534307EC/00000002/...`; EmuDeck keeps it in
 `<romsPath>/xbox360/content`, `romsPath` from `~/.config/EmuDeck/settings.sh`, default `~/Emulation/roms`), the
-environment (Python, venv, tkinter, the pinned modules, ffmpeg with XMA, free space) and lists the extras. `--json` gives schema `tru_setup/1` (described at the top of the script; new keys may be added,
+environment (Python, venv, tkinter, the pinned modules, ffmpeg with XMA, free space, the native library)
+and lists the extras. `--json` gives schema `tru_setup/1` (described at the top of the script; new keys may be added,
 existing keys keep their meaning) - the interface for other front ends. Exit 0 = nothing blocks an install.
 
 The last line is one of three verdicts:
@@ -140,7 +145,13 @@ launcher's venv, or `pip install --require-hashes -r scripts/requirements-instal
 (a problem when the kit converts audio) followed by `ffmpeg_way_<platform>` (the builds
 https://ffmpeg.org/download.html links: Windows `winget install Gyan.FFmpeg` or the gyan.dev zip; Linux the
 distribution package or the BtbN static build; SteamOS the BtbN `linux64-gpl` archive into the home folder; macOS the
-evermeet.cx build).
+evermeet.cx build), `no_numpy` (numpy is there, yet the converters cannot run; numpy missing is said only by
+`modules`, because the launcher sets it up) and `native_missing` (the native library is not used, with the reason: same
+bytes, many times slower). The line "Conversion:" and `environment.native` (`native`, `path`, `md5`, `reason`, `numpy`,
+`runs` = native / numpy / none) come from `tru_find.native_state()`, which loads the library with ctypes and checks its
+ABI without importing numpy.
+Without numpy the line says "needs numpy (the launcher sets it up), then native (C library, md5 ...)" when the
+library loads, else "... then numpy".
 `install_dlc.py` stops before the build with the same advice when numpy, bsdiff4 or ffmpeg with XMA is missing (the
 game folder is not changed).
 
@@ -148,8 +159,9 @@ game folder is not changed).
 decodes is a RIFF with format tag 0x165 (XMA1): the `.mul` channels and the language files through
 `tools/mul_audio.py` `riff_xma1_mono()`, the Wave sections as the Xbox DRM carries them - all 20 148 Xbox Wave
 sections of the 137 kit files with Wave audio are tag 0x165 (none 0x166 = XMA2), and ffprobe reports `xma1` for both
-kinds (counted 2026-12-21 on the current kit and the Xbox packages). The setup check (`tru_find.XMA_DECODERS`) and
-`install_dlc.py` (`audio_fill.ffmpeg_ok()`) ask for exactly this decoder.
+kinds (counted 2026-12-21 on the current kit and the Xbox packages). The setup check (`tru_find.XMA_DECODERS`),
+`install_dlc.py` (`audio_fill.ffmpeg_ok()`) and the QuickCheck probe on a device (`tru_recv.ffmpeg_probe()`) ask for
+exactly this decoder; before, the setup check also demanded `xma2`.
 
 Text in German / Italian: the ModLoader state (`Setup.ModLoader.<code>`), the migration reasons (`Setup.MigReason.
 <code>`: clang missing, input not in the hash list, steps that cannot run from this checkout, no path) and tkinter
@@ -190,7 +202,7 @@ hard link is possible - so the install in `O` finds the same way to the kit exe,
 the game folder; `install_dlc.py` installs into `O`, and `O/COPY_TO_GAME.txt` lists what to copy into the real game folder:
 `mods/`, the install record, the extras' files and each of `tru.exe`, `binkw32.dll`, `ModLoader.asi` that the target
 game folder does not have with the same md5. The target's state comes from `--target-state <file>` (JSON
-`{"files": {path: md5}}`); with it each listed file says why (missing, or the
+`{"files": {path: md5}}`, e.g. `tru_remote.py state --out`); with it each listed file says why (missing, or the
 target's md5, named when it is the Steam original `b36da327` or the RAD `binkw32.dll` `2f912c88`), without it all three
 are listed and the file says the target was not measured. Before (21.12.2026) the list followed the source folder:
 its exe was the kit exe already, so only `mods/` and the record were named while the Steam Machine had the Steam
@@ -406,12 +418,20 @@ Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `-
   saves / settings over is a later step.
 - Steam as a Flatpak sees an SD card or another drive only with a permission: the check names the command
   (`flatpak override --user --filesystem=<card> com.valvesoftware.Steam`, note `flatpak_cards`) and runs nothing.
-- Steamless (Steam exe) is a Windows program: run it under Wine / Mono or on a Windows PC once; the GOG exe needs no
-  Steamless.
-- ffmpeg: `--fetch-tools` (section "Missing tools"), the distribution's package, or on SteamOS (read-only system) the static build ffmpeg.org links
+- Steamless (Steam exe) is a Windows program: run it on a Windows PC once; the GOG exe needs no Steamless.
+- ffmpeg: `--fetch-tools` (section "Missing tools"), the distribution's package, or the static build ffmpeg.org links
   (https://github.com/BtbN/FFmpeg-Builds/releases, `ffmpeg-master-latest-linux64-gpl.tar.xz`) unpacked in the home
-  folder; pass `--ffmpeg <path>/bin/ffmpeg`.
-- Extras that set registry values (TruDoF) are refused on Linux for now (the Proton prefix registry is not written).
+  folder and `--ffmpeg <path>/bin/ffmpeg`.
+- Extras that set registry values (TruDoF): `scripts/tru_proton_reg.py` reads them from the prefix's `user.reg` and writes
+  them with `proton runinprefix reg import <file>` inside the runtime environment the Proton version of the prefix names
+  (`toolmanifest.vdf` `require_tool_appid` → `appmanifest_<id>.acf` → folder with `_v2-entry-point`), all values of an extra
+  with one import. Measured 2026-12-22 on the Steam Machine, on a copy of the prefix: outside that environment the import also
+  changes 817 font paths of the prefix, inside nothing else. The game must be closed; `user.reg` is kept as
+  `user.reg.before_trudlcport_<time>`; then the file is read until it has the values (Wine writes it some seconds later).
+  When it does not, the old file is put back, the other one stays as `user.reg.failed_<time>`, and the run says why. Refused
+  before anything is written: no prefix yet (start the game once), that Proton version or its runtime not installed, Steam as
+  a Flatpak. Install, `--verify`, taking out and `--restore` use it; an extra whose old values cannot be put back stays
+  installed as a whole.
 - Line ends: `.gitattributes` keeps every `*.sh` at LF, so a folder cloned on Windows (Git for Windows defaults to
   `core.autocrlf=true`) or packed there with `git archive` runs `install.sh` after copying it to the Deck; with CRLF it
   stopped at line 18 (`set: -: invalid option`). A Windows clone made before keeps its CRLF copies after `git pull`
@@ -421,12 +441,186 @@ Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `-
   asks for a Python 3.12 - 3.14 instead; `scripts/requirements-installer.txt` has no macOS wheels yet. The setup check
   runs with any Python 3.8+. macOS builds only (`build-copy` from a copy of the game files).
 
+## Where to build: this device, the PC + copy (Steam Machine / Steam Deck)
+
+The build is CPU work; a Steam Machine or a Steam Deck can build itself, or a Windows PC builds and copies the result
+(`build-copy`) to it. Which is faster depends on both CPUs, the network and where the Xbox files are. The installer
+proposes, **the player chooses**.
+
+**Device kind.** `tru_platform.py hardware` reads the CPU name on the device: `AMD Custom APU 0932` = Steam Deck OLED,
+`AMD Custom APU 0405` = Steam Deck LCD, `AMD Custom CPU 1772` = Steam Machine; any other SteamOS device is
+`steamos_unknown` and nothing is assumed for it. The host name is never used (a Steam Machine may be called
+`steamdeck`). The DMI fields (`/sys/class/dmi/id`) are recorded for later checks.
+
+**Speed.** `--measure` runs the installer tree's audio encoder on a 1 s test signal, one process alone and all workers
+at once, and says which backend ran: `native` (the library `trufast`) or `numpy` (same bytes; `TRU_NO_NATIVE=1` forces
+it). The result is compared with the i9-9980XE on the **same** backend (native 0.20 s alone / 0.26 s with 18 at once;
+numpy 2.36 s / 4.95 s) and turned into an estimate of the whole build from the builds on that PC: native 94 s, of it 86 s
+in parallel (the files, the language files among them); numpy 1 353 s (1 345 s parallel), about 14x as long. A
+measurement made with an older native library is not compared. The parallel part scales with the device's throughput, the
+rest with one process alone. Unmeasured, the estimate takes the worker count as i9 cores and says so. No device has been
+built or measured with `trufast` yet; run the QuickCheck again before relying on its minutes.
+
+**Place.** `tru_platform.py place --device <hw.json> | --quickcheck <qc.json> [--copy-mb-s S] [--inputs pc|device|both]
+[--device-free-mb M] [--measure] [--json]` (schema `tru_platform_place/1`) lists the options with the minutes of every
+part and where each number comes from (measured / assumed):
+
+| Option | Parts | Offered when |
+|---|---|---|
+| `device` | copy the Xbox files to the device (only when they are on the PC only), build there | always |
+| `pc_copy` | build on this PC, copy the build (~2.7 GB) | the Xbox files are on the PC **and** a copy speed was measured |
+| `mix` | each side builds a part | computed, never selectable: the installer has no per-file split yet |
+
+The proposal is the fastest selectable option; it switches away from `device` only when another is at least 15 %
+faster. A device with less free space than 1.2 x the build gets a warning. Without a measured copy speed there is no
+`pc_copy` proposal.
+
+## QuickCheck and the copy over ssh (`scripts/tru_remote.py`)
+
+Only with the player's permission for ssh (`-AllowSsh`). **Without it there is no remote function**: the installer
+prints the manual way (`tru_remote.py manual [--game G]`): start the game once on the device, the game folder, the
+Proton prefix `steamapps/compatdata/8140/pfx`, the save folder `pfx/drive_c/users/steamuser/Documents/Eidos/Tomb
+Raider - Underworld`, build export / import, keep the device awake.
+
+    python -I scripts/tru_remote.py quickcheck --host <user@host> [--key K] [--port P] [--json] [--out F]
+    python -I scripts/tru_remote.py copy --host <user@host> --src <folder> --dest <folder on the device> [--rounds 3] [--stall-s 60]
+
+**First login** (`scripts/tru_login.py`): with a key, or with user and password. The password stays in the memory of the installer and in the
+environment of its own `ssh`, which asks `tru_askpass.cmd` / `.sh` for it (`SSH_ASKPASS`); it is never stored, logged or put on a command line.
+A device this PC has not seen is shown with its fingerprint and has to be accepted once; one whose key has changed is refused. With a password
+the installer can set up a key of its own (`~/.ssh/trudlcport_ed25519`, one line in the device's `~/.ssh/authorized_keys`), so the password is
+needed only once. Undo: delete that line and the two key files.
+
+**QuickCheck** (the installer's own small test, nothing of the game): ssh round trip; the device (links with the WLAN
+connection rate next to the measured speed, free space, Python, numpy, whether a sleep lock is possible); a 40 MB test
+package made on the PC (202 files) streamed and copied with md5; the scripts and the encoder sent to a work folder on
+the device and `tru_platform.py hardware --measure` run there. The result feeds `place --quickcheck`.
+
+**Speed test** (part of the QuickCheck): the network with few large and with many small files (`raw.large_mb_s`,
+`raw.small_mb_s`), and the drives of the device (`tru_recv.py --drives`, result key `drives`): the one of the work folder
+and the one the game lies on - internal storage, SD card (also in a USB reader), USB drive. Each one: a file of 256 MB (at
+most 5 s) written with `fsync` and read back past the memory, then 200 files of 50 KB written and brought to the drive
+together. It works in a new folder `.trudlc_speed_*` next to the game folder and in the work folder, and removes only its
+own files and that folder; the game folder is not touched. The test package of the QuickCheck goes again after its copy
+too (`tru_recv.py --remove-package`). A drive that writes slower than the network delivers is named
+as what holds the copy up (verdict `game_drive` / `work_drive`).
+
+**Both ends of the connection** (`scripts/tru_net.py`, read only, no further ssh call): `tru_recv.py --info` on the
+device names the interface of this ssh connection (`SSH_CONNECTION`, `ip -o addr`, `/sys/class/net/<if>/speed`, for
+WLAN `iw`: rate, signal, frequency) and the address the PC has there; on the PC the adapter that holds this address
+is read (Windows `GetAdaptersAddresses`, Linux the same way as on the device): name, LAN / WLAN, speed. The result key
+`network` = `pc`, `device`, `stream_mb_s`, `copy_mb_s`, `verdict` (`code` + `args`); the codes say where the copy is
+held up: `device_port` / `pc_port` / `both_ports` (that end runs at less than 1 Gbit/s), `between` (both ends 1 Gbit/s
+or more, measured at most 100 Mbit/s: switch, router or cable), `full` (the connection is used up), `wlan`, `storage`
+(the copy with writing is below 60 % of the bare stream), `slower`, `unknown` (an end is not known, e.g. a VPN).
+
+**Copy.** Windows `tar.exe` (bsdtar) streams the files through a small counting relay (progress every 2 s: MB, the speed since the last line, the average) into
+`ssh.exe`; Python `tarfile` is the fallback sender. On the device `scripts/tru_recv.py` (standard library, Python 3.8+,
+uploaded first) writes each file into `<dest>/.trudlc_partial/` and moves it to its place only when all its bytes
+arrived, so a half file never counts as done. After each round the md5 of every file on the device is compared with
+the source. When every md5 matched, the copy removes its two working folders on the device, `<dest>/.trudlc_partial/`
+and `<dest>/.trudlc_recv/` (`tru_recv.py --cleanup`: only these two, nothing else in `<dest>`) and says so in a log
+line; a broken copy keeps them, so the next run finds the partial files.
+
+**Network break.** A stream that ends early, a receiver error or a file with a wrong / missing md5 is detected; the
+next round (`--rounds`, default 3) sends only those files. If files are still missing the run ends with exit 1 and
+the list; the same command later sends only the missing or wrong files (complete ones are kept). No byte for
+`--stall-s` seconds stops the copy (only its own `tar` / `ssh`) and says so.
+
+### The end on the device (state, finish, install, pc-copy)
+
+Started on Windows, the player types nothing on the device. Every step first sends the installer's own scripts
+(`tru_recv.py`, `tru_setup.py`, `tru_find.py`, `tru_platform.py`, `tru_awake.py`, `run_log.py`, `install_dlc.py`,
+`tru_tools.py`, `tru_extras.py`, `tru_proton_reg.py`,
+`tools/exe_migrate.py`, the language files and the exe hash lists, ~1 MB) to `~/trudlc_tools/tree` on the device and
+runs them there with the installer's venv, else `python3`.
+
+    python -I scripts/tru_remote.py state   --host <user@host> [--game G] [--out STATE.json]
+    python -I scripts/tru_remote.py finish  --host <user@host> --src <export on the device> --game <game folder there>
+    python -I scripts/tru_remote.py install --host <user@host> --game G --dlc <Xbox files there> [--pc-game <game here>] [-- options]
+    python -I scripts/tru_remote.py pc-copy --host <user@host> --pc-game G --dlc D --work <folder here>
+                                            [--game <game folder there>] [--dest <folder there>] [--keep-build]
+                                            [-- options]
+
+- **state**: `tru_setup.py check --json --quick` on the device (the game found or given, its prefixes, `tru.exe`, the
+  install record, a running game, problems and notes) and the md5 of `tru.exe`, `binkw32.dll`, `ModLoader.asi` in its
+  game folder (`tru_recv.py --md5 --names`). Schema `tru_remote_state/1`; the key `files` is the input of
+  `build-copy --target-state`, so `COPY_TO_GAME.txt` and the export follow the device, not the PC.
+- **finish** (after `copy` of a `build export`): 1. the game must not run there (`tru_setup.py processes`; a running
+  `tru.exe` from the game folder stops the run before anything changes: "close it on the device"), 2. `build import`
+  plan (new / replace / same), 3. `build import --apply`: every replaced file is renamed first to
+  `<name>.before_trudlcport_build_<time>` (that is the backup; the import record `trudlcport_build_import_<time>.json`
+  lists them), then the md5 of every file is checked, 4. `tru_setup.py check --json` there: **INSTALLED** = an install
+  record with every listed file present with its md5, ModLoader in place, Steam put nothing back, no running game.
+  After `finish` alone the export stays on the device (`~/trudlc_build`) until the player deletes it. The notes about
+  building there (numpy, ffmpeg, native library: `tru_remote.BUILD_NOTES`) are left out, the device did not build; one log
+  line counts them. They still show when the device builds itself.
+- **install** (the device builds itself): the game must not run; the installer folders (`install.sh`, `LICENSE`,
+  `scripts`, `tools`, `extras`, `docs/data`, the shader translator in `work/ws/shader4` and `work/ws/xenos`, without
+  Windows binaries, caches or a single file over 50 MB) go to
+  `~/trudlc_installer` and the kit to `~/trudlc_installer/kit` (both with md5 and resume); then
+  `sh ./install.sh --game G --dlc D --kit <kit there> <options>` runs there (its own venv, its own keep-awake lock),
+  then the check as in finish. Xbox files only on the PC are copied to `~/trudlc_xbox` first (`device_run`).
+- **The player's own exe** (Steamless output or GOG, found by md5): goes to the device once, as `tru.exe.unpacked.exe` in the
+  game folder. Steamless is a Windows program and some stages of the exe need clang, so without it the device could not
+  raise its `tru.exe` to a new stage by itself. With `build-copy` it is part of the build export (role `original`, not in the
+  install record); before the device builds itself `tru_recv.py --own-exe` asks whether an exe is there and writes the one of
+  the PC (`--pc-game`) only when none is, never over another file. It never leaves the player's own devices.
+- **ModLoader**: with `--modloader` after `--`, `pc-copy` hands the option to the
+  build only when the device's game folder has no ModLoader (its own version stays), then both files come with the build.
+- **Registry values of extras** belong to the device: `build-copy` passes `--registry-later`, so the build only notes them in
+  the install record (`pending`) and the registry of the PC is not touched (before, the values were set on the PC).
+  `build import --apply` sets them there after the md5 check (`tru_extras.settle()`) and records the old value; over an
+  earlier build the first old value stays, and values only that build had are put back. When they cannot be set there (see
+  "Linux and the Steam Deck"), the import stops before it copies anything. After copying by hand
+  `install_dlc.py --game G --extras-only --extra ID` on the device sets them (`COPY_TO_GAME.txt` says so); until then the
+  check and `--verify` name them.
+- **pc-copy**: state → `tru_setup.py build-copy --target-state` into `<work>/build` (the PC's game folder is only
+  read) → `build export` into a new `<work>/export_<time>` → copy to the device → finish. Where the
+  build goes first on the device (`tru_recv.py --upload-place`, unless `--dest` is given): `trudlc_build` next to the game
+  folder, so it is written only once and `build import --apply --move` renames the files into place; the home folder
+  (`~/trudlc_build`) when an unfinished upload lies there, when the folder next to the game is on another drive or not
+  writable, or when a `trudlc_build` there is not the installer's. The game folder changes only after the md5 check of the
+  whole build, as before, and every replaced file is kept. Before the copy `tru_recv.py --same-files` compares the build
+  with the game folder there (size, then md5); only files that differ are sent, and `build import --partial` accepts that
+  the others are missing in the export as long as the game folder still has them with the right md5. The upload folder goes again afterwards: before the copy
+  `tru_recv.py --mark-upload` writes the marker `.trudlc_upload` into it ("owned": the folder is made now, or was there
+  with only a build export of an earlier run); after `build import --apply` with its md5 check of every file
+  `tru_recv.py --remove-upload` removes the folder, only when its name is `trudlc_build`, it is no link, the path has
+  no wildcard, the marker says owned and it holds only files the build export lists (checked again right before the
+  removal: a file somebody put there keeps the whole folder; the files of earlier exports, named in the marker, are the
+  installer's own). A log line says what happened (MB freed, or why it was kept). When the copy or
+  the import stops, the folder stays and the next run sends only what is missing. On the PC `<work>/build` and
+  `<work>/export_<time>` go too, but only after the whole run worked (import, md5 and the check there): only folders this
+  run made itself, listed right after they were finished; a folder from before the run, a file that came in later or a
+  linked folder inside keeps it, and a log line names the reason. The archives in `build` are hard links: only that name
+  goes, the game folder's files stay. After a stop, or with `--keep-build`, both stay.
+
+Every remote step prints its output live into the log (`device: ...`). After 30 s without output a line says what runs
+and for how long (`<step>: still running on the device, N s without output (M s in all)`); a step over its limit
+(check 5 - 15 min, import 30 min, the build on the device 6 h) stops only its own ssh and says that the step on the
+device may go on. `logged_main` writes one log file per run with both sides' lines.
+
+## Keep awake (`scripts/tru_awake.py`)
+
+- **SteamOS / Linux**: the build and the receiver run under an idle:sleep lock - `systemd-run --user ... systemd-inhibit
+  --what=idle:sleep` (works from an ssh session), else plain `systemd-inhibit`. Without systemd-inhibit a warning names
+  the cause: Steam puts the device to sleep after 1 h without input, also on mains power. The lock is given back when
+  the run ends (pipe closed, no process killed).
+- **Windows**: `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` while the build runs, reset at the end. The
+  power plan is only read (`powercfg`, standby on AC); when it is shorter than the estimated build a warning says so.
+  Nothing in the power plan is changed.
+- `install_dlc.py` holds the lock for the whole run and prints what it did; `TRU_KEEP_AWAKE=off` turns it off;
+  `python -I scripts/tru_awake.py status [--estimate-s S]` shows the state.
+
 ## Tests
 
     python -I scripts/tru_modloader.py --selftest  ModLoader step: made-up release file, no network
     python -I scripts/tru_tools.py --selftest      the download lock, ffmpeg / Steamless from made-up archives, unlocking on a
                                                    copy, the exe way and the check with them; no network, no real program
     python -I scripts/tru_update.py --selftest     made-up feeds, no network
+    python -I scripts/tru_proton_reg.py --selftest a made-up prefix, Proton and runtime: one import, read back, nothing else
+                                                   changed, every failure ends with the old user.reg; an extra with it
     python -I scripts/tru_extras.py --selftest     extras backend: choose / fetch / SHA-256 / gate / install / verify / remove, data kit
     python -I scripts/tru_find.py --selftest       Steam (two libraries, Proton prefix), Heroic GOG, DLC search, Deck, ffmpeg XMA
     python -I scripts/credits_convert.py --selftest   end credits: a made-up movie written and read back, the stand-in
@@ -439,3 +633,9 @@ Every question has a flag (`--game`, `--dlc`, `--kit`, `--action`, `--extra`, `-
     python -I scripts/tru_native.py --selftest     native library: a server on this PC; no release, no / yes, --yes, --offline, wrong
                                                    bytes, a library that does not load, one that works, the pins of this repository
     python -I scripts/run_log.py --selftest        log folder choice, file name, output / exit message in the log
+    python -I scripts/tru_platform.py --selftest   device kind by CPU name, encoder backend + reference, build estimate, place
+    python -I scripts/tru_remote.py --selftest     receiver, copy + resume after a cut stream, stall, QuickCheck, state,
+                                                   finish, install, pc-copy on a made-up game folder (fake ssh in Git
+                                                   Bash / sh; SKIPPED without one)
+    python -I scripts/tru_login.py --selftest      first login: the helper for the password, a new device, the key (made-up device)
+    python -I scripts/tru_awake.py --selftest      Windows execution state, powercfg standby, systemd lock and fallback

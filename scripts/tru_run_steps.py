@@ -100,7 +100,7 @@ class RunSteps:
         self.current = -1
         self.part: dict = {}                           # what the running step says about itself (files, copy, credits)
         self.best = 0                                  # the bar never goes back
-        self.checking = False                          # the check before an install here runs: it tries the whole build too
+        self.checking = False                          # the check before an install here runs
         self.no_credits: set[int] = set()              # the DLC numbers without end credits at the end
 
     # ---------------------------------------------------------- what happens
@@ -110,7 +110,7 @@ class RunSteps:
         return self._begin(code)
 
     def _begin(self, code: str) -> bool:
-        """the step code starts. The lines of the check can only start the downloads: its trial build is not the build"""
+        """the step code starts. The lines of the check can only start the downloads, not a step of the build"""
         if self.checking and code not in ('check', 'tools'):
             self.part = {}
             return False

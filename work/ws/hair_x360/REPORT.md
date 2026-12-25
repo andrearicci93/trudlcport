@@ -6,12 +6,12 @@ Xbox hair shaders and parameters into that same PC form. This report collects th
 in-game test that would confirm the visual attribution.
 
 Status:
-- **Offline findings, plus illustrative owner comparison shots (Dec 2026):** the file-level facts come from the retail
-  PC files (Steam build) and the Xbox 360 base game / DLC package data, read with the tools in this repository. The
-  owner provided three base-game screenshot pairs: PC captures were taken in game on Steam (exe chain stage 57, per
-  owner; mod state not recorded); Xbox images are internet reference captures (capture method, resolution and
-  compression unknown). No DLC or doppelganger captures. This is not a controlled same-capture test and does not
-  measure the in-game effect.
+- **Offline findings, plus owner-provided matched comparison pairs (Dec 2026):** the file-level facts come from the
+  retail PC files (Steam build) and the Xbox 360 base game / DLC package data, read with the tools in this
+  repository. The owner provided three base-game pairs matched for location, pose and lighting: PC captures were
+  taken in game on Steam (exe chain stage 57, per owner; mod state not recorded); Xbox images are internet reference
+  captures (capture method, resolution and compression unknown). No DLC or doppelganger captures. Capture setups
+  differ (not a same-capture test) and the images do not measure the in-game effect.
 - **Steam: offline checks and owner visual captures on Steam; GOG: not tested.**
 - **Findings-only contribution:** no game file, converter, plugin or exe stage is changed. The offline check script
   reads files and writes nothing.
@@ -127,17 +127,18 @@ Gate note: `tools/shader_role_check.py` on the hair pair (69 -> 56) reports only
 synthetic colour-distance baseline is below `SAME = 0.001`, so it skips the MASK/UNUSED/VALUES checks and does not
 catch the anisotropic-vs-Phong code difference.
 
-## Owner-provided comparison shots (Dec 2026, illustrative)
+## Owner-provided matched comparison pairs (Dec 2026)
 
-Three base-game prologue pairs (yacht close-up, yacht front view, cabin / laptop):
+Three base-game prologue pairs matched for location, pose and lighting (yacht close-up, yacht front view, cabin /
+laptop):
 - **PC captures:** taken in game by the owner on Steam (exe chain stage 57, per owner; mod state not recorded).
 - **Xbox images:** internet reference captures; capture method, resolution and compression are unknown.
 - **What they show:** PC hair reads darker, cooler and flatter; Xbox hair reads warmer / lighter with a much stronger
   sheen on the crown and ponytail. The difference is consistent across all three pairs. In the cabin pair the Xbox
   frame is also brighter overall (cabin wall), so scene-wide brightness is not attributed to hair.
-- **Limits:** different sources, resolutions and compression; not a controlled same-capture comparison; no DLC or
-  doppelganger footage; no measurement of shader causation. Evidence level: PC side in game (owner), Xbox side
-  reference images only; supports the offline lobe difference qualitatively.
+- **Limits:** different capture setups, resolutions and compression; not a same-capture test; no DLC or doppelganger
+  footage; no measurement of shader causation. Evidence level: PC side in game (owner), Xbox side reference images;
+  supports the offline lobe difference qualitatively.
 
 ## Reproduce (offline)
 

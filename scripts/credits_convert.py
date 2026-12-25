@@ -177,6 +177,7 @@ def selftest(ffmpeg):
             if [x[1] for x in plan(game, dlc)] != [KEEP, KEEP]: fails.append('a finished movie stays: %s' % plan(game, dlc))
             open(out, 'r+b').truncate(5000)
             if plan(game, dlc)[0][1] != MAKE: fails.append('a cut movie is made again')
+        fails += selftest_rows(B)
         if os.listdir(game) != ['Movies']: fails.append('the movies must go into the folder that is there: %s' % os.listdir(game))
         if [f for f in os.listdir(os.path.join(game, 'Movies')) if not f.endswith('.bik')]: fails.append('files left over: %s' % os.listdir(os.path.join(game, 'Movies')))
         two = os.path.join(tmp, 'two'); os.makedirs(os.path.join(two, 'Movies')); open(os.path.join(two, 'Movies', 'credits.bik'), 'wb').close()
@@ -185,6 +186,17 @@ def selftest(ffmpeg):
         fails += selftest_join(two)
     for f in fails: print('FAIL', f)
     print('credits_convert selftest', 'FAIL' if fails else 'pass'); return 1 if fails else 0
+
+
+def selftest_rows(B):
+    """block types: one row in each count, also where many rows are alike (ModLoader's binkw32.dll has room for one row)"""
+    import numpy as np
+    types = np.full((90, 160), B.SKIP); types[40, 10:20] = B.FILL; types[60:70] = B.FILL
+    data = [bytes(int((r == B.FILL).sum())) for r in types]; sizes = []; put = B.put_types
+    B.put_types = lambda o, row, bits: (sizes.append(len(row)), put(o, row, bits))
+    try: B.plane_bits(types, data)
+    finally: B.put_types = put
+    return [] if sizes == [160] * 90 else ['block types: %d counts, the longest %d; wanted one row of 160 in each of 90' % (len(sizes), max(sizes))]
 
 
 def selftest_join(game):

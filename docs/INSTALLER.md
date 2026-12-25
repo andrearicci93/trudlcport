@@ -324,9 +324,12 @@ as they are. Credits are still text on black, so this is enough; no motion searc
 |---|---|
 | Picture against the `.wmv` | 67 dB (12 s part) |
 | Sound against the `.wmv` | 27 dB (12 s part) |
-| `binkw32.dll` of the game (called by a test program) | all 12 271 and 12 181 frames decoded, 11 ms at most for one; sound of a 12 s part equal to ffmpeg's within 1 of 32 768 |
-| Size | 146 and 159 MB |
+| Both `binkw32.dll`, called by a test program: the one of ModLoader, which the game loads, and the game's own | all 12 271 and 12 181 frames equal to ffmpeg's to the last bit; both sound tracks whole, against ffmpeg's 0.2 of 32 768 (rms), single samples up to 308 |
+| Size | 150 and 162 MB |
 | Time | 155 s for both on a 6-core laptop with the game open; one alone 78 s |
+
+A change of the writer must be checked with **ModLoader's** `binkw32.dll`: it holds a newer Bink player that is stricter than
+the game's own and than ffmpeg. It has room for one row of block types, so each row has its own count (#214).
 
 Level: offline. Without a `.wmv` the main game's `movies/credits.bik` is copied under the missing name; the `.wmv` replaces the
 copy later. `--restore` renames the movies the installer made. Self-test with a made-up movie:

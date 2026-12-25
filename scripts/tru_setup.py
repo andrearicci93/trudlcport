@@ -91,7 +91,11 @@ HASH_LIST = REPO / 'docs' / 'data' / 'exe_hash_list.tsv'
 HASH_LIST_KNOWN = REPO / 'docs' / 'data' / 'exe_hash_list_known.tsv'
 LANG_DIR = HERE / 'lang'
 LANGUAGES = ('en', 'de', 'it')
-FREE_GB_NEEDED = 6.0
+FREE_GB_NEEDED = 6.0                            # a whole build: about 2.5 GB, its cache, the end credits and room to spare
+SPACE_REST_GB = 1.0                             # an update beside its files: the end credits (0.3), tru.exe, room to spare
+FILE_BYTES = 50 * 10**6                         # a file whose size the kit does not say (the biggest one has about as much)
+SPOKEN_BYTES = 10 * 10**6                       # a language file that is not there (3 MB each on average)
+LINK_DRIVES = ('ext2', 'ext3', 'ext4', 'btrfs', 'xfs', 'f2fs', 'zfs', 'overlay', 'tmpfs')
 CLOSE_WAIT_S = 15.0
 MEDIA_ROOTS = ('/run/media', '/media')
 GAME_ARCHIVES = re.compile(r'^(bigfile|patch)\.\d{3}$', re.IGNORECASE)
@@ -727,6 +731,59 @@ def _kit_installed_old(game: str, _record_time: int, kit: str, _kit_time: int) -
     """kit_installed for a record without an id: it reads the packed files, so once per state of record and kit (whether
     the files are still the recorded ones is read_record's part)"""
     return _installer().record_is_kit(game, raw_record(Path(game)), read_manifest(Path(kit)))
+
+
+def space_needed(game: Path, kit: Path | None) -> float:
+    """GB an install into this game folder should find free: FREE_GB_NEEDED for a whole build. With the port installed only the files
+    that are not this kit's yet are built, the others are hard links: twice their size and SPACE_REST_GB. A file it cannot be sure
+    about counts as built, and without a kit, an install record or hard links on the drive it is a whole build. It reads every
+    installed file: only asked when there is less than FREE_GB_NEEDED"""
+    record = raw_record(game) or {}
+    have = record.get('files') or {}
+    if not have or kit is None or not hard_links(game):
+        return FREE_GB_NEEDED
+    installer = _installer()
+    try:
+        manifest = read_manifest(kit)
+        files = {f['rel']: f for f in manifest['files']}
+        spoken = installer.language_list() if manifest.get('lang_variants') else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return FREE_GB_NEEDED
+    encoded = set(record.get('audio_reencoded') or [])
+
+    def built(rel: str) -> int:
+        """the bytes this file adds: 0 when the install takes the one that is there (install_dlc.reuse_present, reuse_languages)"""
+        path, f = str(game / 'mods' / rel), files.get(rel)
+        size = (f.get('size') or FILE_BYTES) if f else SPOKEN_BYTES
+        if not os.path.isfile(path):
+            return size
+        md5 = md5_file(Path(path))
+        known = have.get(rel) == md5
+        same = installer.installed_as(f, path, md5, known and rel in encoded) if f else known and installer.language_is(spoken[rel], path, md5)
+        return 0 if same else max(size, os.path.getsize(path))
+    amount = sum(installer.side_by_side(built, sorted(set(files) | set(spoken))))
+    return min(FREE_GB_NEEDED, round(SPACE_REST_GB + 2 * amount / 1e9, 1))
+
+
+def hard_links(folder: Path) -> bool:
+    """the drive of the folder can give one file two names (NTFS, the Linux file systems; not exFAT or FAT); False when unknown"""
+    if os.name == 'nt':
+        import ctypes
+        from ctypes import wintypes
+        kernel32 = ctypes.WinDLL('kernel32')           # an own copy: argtypes here do not change those of others
+        kernel32.GetVolumeInformationW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD, wintypes.LPDWORD, wintypes.LPDWORD,
+                                                   wintypes.LPDWORD, wintypes.LPWSTR, wintypes.DWORD]
+        flags, drive = wintypes.DWORD(), os.path.splitdrive(os.path.abspath(folder))[0] + '\\'
+        return bool(kernel32.GetVolumeInformationW(drive, None, 0, None, None, ctypes.byref(flags), None, 0)) and bool(
+            flags.value & 0x00400000)                  # FILE_SUPPORTS_HARD_LINKS
+    try:
+        rows = [line.split() for line in Path('/proc/mounts').read_text(encoding='utf-8', errors='replace').splitlines()]
+    except OSError:
+        return False
+    place = os.path.realpath(folder)
+    mounts = [(row[1].replace('\\040', ' '), row[2]) for row in rows if len(row) > 2]
+    mounts = [(point, kind) for point, kind in mounts if (place + '/').startswith(point.rstrip('/') + '/')]
+    return bool(mounts) and max(mounts, key=lambda row: len(row[0]))[1] in LINK_DRIVES
 
 
 def steam_restored(game: Path, record: dict | None, loader_code: str) -> list[str]:
@@ -1400,7 +1457,9 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
     notes += [_finding('fetch_tool', r['name'], r['version'], round(r['size'] / 1e6, 1), r['source']) for r in fetch]
     space = dict(game=free_gb(chosen), out=free_gb(tempfile.gettempdir()))
     if space['game'] is not None and space['game'] < FREE_GB_NEEDED:
-        problems.append(_finding('low_space', space['game'], FREE_GB_NEEDED))
+        needed = space_needed(Path(chosen), kit_path) if stages and hashed else FREE_GB_NEEDED
+        if space['game'] < needed:
+            problems.append(_finding('low_space', space['game'], needed))
     record = (stages or {}).get('record')
     setup = launcher_sets_up(env)
     return dict(schema=SCHEMA, time=time.strftime('%Y-%m-%dT%H:%M:%S'),

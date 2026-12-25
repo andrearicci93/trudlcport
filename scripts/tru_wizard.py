@@ -208,6 +208,13 @@ def ask_download(a, ui, rows):
     else: a.fetch = ui.yesno('Download them?', True)
 
 
+def space_needed(a, g):
+    """GB the install should find free: less than FREE_GB for an update of the installed port (tru_setup.space_needed)"""
+    from pathlib import Path
+    import tru_setup
+    return tru_setup.space_needed(Path(g), Path(a.kit) if a.kit else tru_setup.default_kit())
+
+
 def checks(a, ui, g, man, writes=True):
     """environment checks before the install; returns False when something blocks (a running game only when the
     step writes)"""
@@ -221,7 +228,8 @@ def checks(a, ui, g, man, writes=True):
     ui.say('tru.exe: %s (md5 %s)' % (state, h))
     free = F.free_gb(g)
     if free is not None:
-        ui.say('Free space on the game drive: %.1f GB%s' % (free, '' if free >= FREE_GB else '  (LOW: about %d GB are needed)' % FREE_GB))
+        need = FREE_GB if free >= FREE_GB else space_needed(a, g)
+        ui.say('Free space on the game drive: %.1f GB%s' % (free, '' if free >= need else '  (LOW: about %g GB are needed)' % need))
     ff, ver, xma = F.ffmpeg(a.ffmpeg)
     need = builds_audio(man)
     ui.say('ffmpeg: %s%s' % ('%s (%s), XMA decoder %s' % (ff, ver.split(' Copyright')[0], 'yes' if xma else 'NO') if ff else 'not found',

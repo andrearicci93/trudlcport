@@ -791,7 +791,10 @@ def state_lines(state: dict) -> list[str]:
                  (state['files'].get('tru.exe') or '-')[:8], exe.get('kind') or '?',
                  (state['files'].get('binkw32.dll') or '-')[:8], (state['files'].get('ModLoader.asi') or '-')[:8])]
     lines += ['  running: PID %s %s' % (p['pid'], p['path']) for p in report.get('running') or [] if p.get('under_game')]
-    lines += ['  - ' + f['text'] for f in (report.get('problems') or []) + (report.get('notes') or []) if f.get('code') not in CHECK_NOTES]
+    installed = ((report.get('stages') or {}).get('record') or {}).get('files')
+    update = {'low_space': ' for a whole build; an update of the installed DLC takes much less'} if installed else {}      # no kit there to count
+    lines += ['  - ' + f['text'] + update.get(f.get('code'), '') for f in (report.get('problems') or []) + (report.get('notes') or [])
+              if f.get('code') not in CHECK_NOTES]
     return lines
 
 
@@ -902,7 +905,7 @@ def final_check(target: Target, remote_dir: str, game: str, log: Callable[[str],
     for text in out['notes']:
         log('  note: ' + text)
     if left_out and not device_built:
-        log('  %d note(s) about building on the device left out (%s): this PC built, the device only imported' % (
+        log('  %d note(s) about building on the device left out (%s)' % (
             len(left_out), ', '.join(out['notes_left_out'])))
     return out
 

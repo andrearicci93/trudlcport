@@ -51,7 +51,8 @@ The first four rows were played by LukasKurthRocks on a Steam Machine (2026-12-2
 | Linux / Steam Machine with Proton | in game |
 | GOG | the installer makes the same `tru.exe` from it (offline); played earlier, not on this build |
 | End credits made by the installer | in game by LukasKurthRocks: the start of both movies (Steam Machine, 2026-12-25). Offline: every frame right in the Bink library of ModLoader, which the game loads, and in the game's own |
-| Install on a Steam Deck OLED from a PC, both ways | 567 of 567 files right (SteamOS 3.9.8, 2026-12-25, `B333`). Not played there |
+| Install on a Steam Deck OLED from a PC, both ways | 567 of 567 files right (SteamOS 3.9.8, 2026-12-25, `B333`) |
+| Both DLCs on a Steam Deck OLED | seven rooms loaded and measured with a test plugin, 59 to 60 fps at 1280x800 (SteamOS 3.9.8, Proton 11.0, 2026-12-26, release candidate 1). Not played by hand |
 | Retail DVD | not supported |
 
 ## Known issues

@@ -4,11 +4,21 @@ What was tried with this port, on which device, and what nobody has tried yet.
 
 | | Steam Machine | Steam Deck OLED |
 |---|---|---|
-| System | SteamOS 3.9.10, Proton 11.0 | SteamOS 3.9.8 |
+| System | SteamOS 3.9.10, Proton 11.0 | SteamOS 3.9.8, Proton 11.0 |
 | Install | yes | yes, both ways, 567 of 567 files right |
-| Both DLCs | played in parts, both end credits seen | **not played yet** |
+| Both DLCs | played in parts, both end credits seen | started, seven rooms with 60 fps, see below. **Not played by hand yet** |
 
 Desktop Linux: not tried yet.
+
+**Release candidate 1 on the Steam Deck OLED** (2026-12-26, 1280x800 at 60 Hz, on the charger). A test plugin loaded the rooms, moved Lara and fired:
+
+| Room | Frames per second | GPU load |
+|---|---|---|
+| Lara's Shadow: start, goo room, machine room, ceremony room | 60 | 27 to 43 %, with 8x anti-aliasing 38 to 61 % |
+| Lara's Shadow: hall behind the machine room, two thralls attacking | 59 | 78 % |
+| Beneath the Ashes: water wheel, dungeon | 59 to 60 | 41 to 45 %, dungeon with 8x anti-aliasing 64 % |
+
+The picture fills the screen, no crash. Mean values over 15 to 20 seconds: short stutters do not show in them.
 
 ## Install
 
@@ -48,5 +58,5 @@ old library, [INSTALL.md](INSTALL.md#6-if-something-goes-wrong) says how to copy
 
 ## Please report
 
-- both DLCs on a Steam Deck: picture and HUD at 1280x800, frame rate, the built-in controls
+- both DLCs on a Steam Deck, played by hand: the built-in controls, sound, battery, sleep and wake-up
 - desktop Linux: distribution, graphics card, Proton version

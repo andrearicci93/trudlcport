@@ -32,7 +32,7 @@ SAME = 0.001                    # mean colour distance below which both sides dr
 OC0 = (A.RT_COLOROUT, 0)
 # (Xbox library, PC library): the PC game has the same difference in its own materials of this shader pair
 NIXXES = 'changed by the PC game itself'
-KNOWN = {k: NIXXES for k in ((57, 74), (61, 64), (73, 52), (125, 141), (439, 491), (630, 29), (672, 712), (938, 1825))}
+KNOWN = {k: NIXXES for k in ((57, 74), (61, 64), (73, 52), (125, 141), (277, 333), (439, 491), (630, 29), (672, 712), (938, 1825))}
 # base-game shaders whose own PC twin has no fade slot (1): the PC game draws its materials with the same library
 KNOWN_SLOT = {(2, 2), (12, 217), (31, 21), (69, 56), (81, 45), (127, 143), (156, 199), (188, 252), (277, 333), (746, 778), (1026, 1448), (1452, 1081)}
 RING = 'on purpose: base ring material 16637 (tools/rule_owned.py)'
@@ -59,9 +59,19 @@ def pairs(PS, XS):
 
 
 # ------------------------------------------------------------------------------------------------ one material
+def roles(recs):
+    """{sampler register: texture}: per-instance records by kind, the others by their use (word 2) and their place among the records of that use.
+    Not by the place in the whole list: a PC shader of the base game often comes with its list in another order"""
+    out, seen = {}, collections.Counter()
+    for r in recs:
+        key = ('inst', r[2]) if r[4] else ('ord', r[1], seen[r[1]], r[2]); seen[r[1]] += not r[4]
+        out.setdefault(r[3], key)
+    return out
+
+
 def runners(PS, XS, pm, xm, pblob, xblob):
     """(Xbox, PC): run(role, channel) -> colour with that channel of that texture raised, and the roles each side samples"""
-    pro, xro = S.roles(E.records_all(PS[(10, pm)], 'le')), S.roles(E.records_all(XS[(10, xm)], 'be'))
+    pro, xro = roles(E.records_all(PS[(10, pm)], 'le')), roles(E.records_all(XS[(10, xm)], 'be'))
     xd = {r[3] for r in E.records_all(XS[(10, xm)], 'be') if E.is_dxn(XS, r[0])}; pd = {p for p, ro in pro.items() if ro in {xro[r] for r in xd}}
     XP, PP = E.mparams(XS[(10, xm)], 'be'), E.mparams(PS[(10, pm)], 'le')
     T = F9.decode_pc(pblob); opts = {'dxn': set(xd), 'dxn_full': set(xd)} if xd else {}
@@ -111,7 +121,7 @@ def findings(PS, XS, pm, xm):
     miss = sorted(occ(xl) - occ(pl)); both = sorted(occ(xl) & occ(pl))
     if miss: out.append(('SLOT', 'slot %s of the Xbox shader is missing' % miss))
     if both:
-        k = both[0]; tid = {ro: r[0] for r, ro in zip(E.records_all(PS[(10, pm)], 'le'), S.roles(E.records_all(PS[(10, pm)], 'le')).values())}
+        k = both[0]; recs = E.records_all(PS[(10, pm)], 'le'); place = roles(recs); tid = {place[r[3]]: r[0] for r in reversed(recs)}
         (rx, sx), (rp, sp) = runners(PS, XS, pm, xm, pl['entries'][pl['slots'][k]]['blob'], xl['entries'][xl['slots'][k]]['blob'])
         bx, bp = rx(), rp(); d = float(np.minimum(np.abs(bx - bp), 10).mean())
         for ro in sorted(sx | sp, key=str) if d >= SAME else ():

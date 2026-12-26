@@ -18,7 +18,7 @@ import drm_reloc as R, drm_write as DW
 LIBRARY, MATERIAL, TYPES = 9, 10, (5, 9, 10)
 KNOWN = {'dlc_doppel_costume_a.drm', 'doppelganger_casual.drm', 'player_tru_dlc2_extension.drm'}
 
-OPEN = {(MATERIAL, 21164)}      # dlc1_ei_grapple_wall against dlc1_uo_dragon_slider: listed, no error yet
+OPEN = set()                    # (type, number) that is listed, but no error yet; 21164 was one until B346_dlc1walls
 
 
 def names(s):

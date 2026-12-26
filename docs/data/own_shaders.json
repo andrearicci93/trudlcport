@@ -144,6 +144,26 @@
    "streamgroups/dlc_dungeon_dungeon_main.drm": [20262],
    "streamgroups/dlc_dungeon_dungeon_sewer.drm": [20262]}},
   {"step": "dlc1water", "what": "water of the caverns 23253", "xlib": 2216, "old": [2748], "new": 3747, "vertex": "water_2216", "donor": 2783, "md5": "477a14aba2e90f81daf45556ffa69e5e", "copies": {
-   "dlc_caverns.drm": [23253]}}
+   "dlc_caverns.drm": [23253]}},
+  {"step": "dlc1walls", "what": "dungeon hall, wall 20167", "xlib": 2048, "old": [529], "new": 3750, "md5": "0a4a65fcccde73a1a4cfe006dcd2f02a", "copies": {
+   "streamgroups/dlc_dungeonhalla_dungeonhalla_a.drm": [20167],
+   "streamgroups/dlc_dungeonhalla_dungeonhalla_b.drm": [20167]}},
+  {"step": "dlc1walls", "what": "dungeon hall, wall 20211", "xlib": 2280, "old": [529], "new": 3751, "md5": "0383c2c6a32d5f9176662677fd15db48", "copies": {
+   "streamgroups/dlc_dungeonhallb_dungeonhallb_b.drm": [20211]}},
+  {"step": "dlc1walls", "what": "pillory and water wheel, wall 20547", "xlib": 2068, "old": [1429], "new": 3752, "md5": "0cea081a18ff3924ec4a18da0d4e37b0", "copies": {
+   "streamgroups/dlc_pillory_pillorymain.drm": [20547],
+   "streamgroups/dlc_water_wheel_waterwheel_main.drm": [20547]}},
+  {"step": "dlc1walls", "what": "pillory and water wheel, wall 21214", "xlib": 2137, "old": [1429], "new": 3753, "md5": "c70e8a8f23b48649c47338fa262481bb", "copies": {
+   "streamgroups/dlc_pillory_pillorymain.drm": [21214],
+   "streamgroups/dlc_water_wheel_waterwheel_main.drm": [21214]}},
+  {"step": "dlc1walls", "what": "water tunnel, wall 20201", "xlib": 2054, "old": [1348], "new": 3754, "md5": "dd87f52a8121d0a1aa6d2f16168dd870", "copies": {
+   "streamgroups/dlc_watertunnel_watertunnel_main.drm": [20201]}},
+  {"step": "dlc1walls", "what": "walls 20773, 23462", "xlib": 2134, "old": [2892, 2893], "new": 3755, "donor": 1429, "md5": "02fc67980d6ae87243e91f0194cb01ac", "copies": {
+   "streamgroups/dlc_dungeonhalla_dungeonhalla_a.drm": [23462],
+   "streamgroups/dlc_dungeonhalla_dungeonhalla_b.drm": [23462],
+   "streamgroups/dlc_watertunnel_watertunnel_main.drm": [20773]}},
+  {"step": "dlc1walls", "what": "dragon slider", "xlib": 2254, "old": [207], "new": 3756, "md5": "e46c28fead67e7246950a700e1410ba9",
+   "renumber": {"10": {"21164": 27008}}, "copies": {
+   "dlc1_uo_dragon_slider.drm": [21164]}}
  ]
 }

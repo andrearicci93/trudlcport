@@ -106,6 +106,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 45 | B338_switchglow | B337 | 2 | `tools/switch_glow_fix.py fix`: the light inside the DLC 2 switches (`dlc2_uo_punch_switch` 22844, `dlc2_uo_capsuleadren_switch` 26589) drawn with its Xbox pixel shaders (2476 -> 3670, 2473 -> 3671) and with vertex shader 3672 = 689 + the two colours that fade it, so it goes out after use (D.switchglow) |
 | 46 | B339_camerashake | B338 | 1 (new) | `tools/camera_shake_add.py fix`: `camerashakes.drm` of the PC game with the 21st shake of pack11 (DTP 26087), which two movements of the DLC 2 player start (D.camerashake) |
 | 47 | B340_dlc2streams | B339 | 2 (new) | `tools/dlc_streams_add.py fix`: the two DLC 2 streams script 26727 plays and no build had, from pack11: `dlc2_machine_room_second_bridge_reveal.mul` and `entering_hellheim(1).mul` (D.dlc2streams) |
+| 48 | B341_machineroom | B340 | 3 | `tools/own_shader_fix.py fix .. machineroom`: machine room terrain 26622 and goo grinder / goo converter 25165 with their Xbox pixel shaders (2694 -> 3700, 2464 -> 3701) and the matching vertex shaders of the PC game (1595 -> 233, 71 -> 75) (D.ownshaders) |
 <!-- end of the generated chain table -->
 
 The table is generated from the step files: `python -I tools/build_chain.py list --write-doc` writes it, `list

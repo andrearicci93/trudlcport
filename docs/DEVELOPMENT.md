@@ -53,8 +53,8 @@ DRM, the source of the tool and the data files it reads. The cache is outside th
 `%LOCALAPPDATA%/tru-gates`), holds data derived from the game (about 2 GB, at most 5 GB of base results),
 and can be deleted at any time; a run stops when the disk has less than 3 GB free. `--fresh` ignores it.
 
-Six checks compare files with each other and are **not** part of the run; start them as before: `compared_words_fix.py`,
-`material_lane_fix.py`, `texture_number_fix.py`, `shader_role_check.py`, `shared_number_check.py`, `stand_in_shader_fix.py`.
+Seven checks compare files with each other and are **not** part of the run; start them as before: `compared_words_fix.py`,
+`material_lane_fix.py`, `own_shader_fix.py`, `texture_number_fix.py`, `shader_role_check.py`, `shared_number_check.py`, `stand_in_shader_fix.py`.
 A new gate that judges file by file gets an entry in `GATES`.
 
 `tools/native/build_dev.cmd` builds the optional `trudev.dll` (not in the repository): `build_patches_kit.py` then computes the bsdiff

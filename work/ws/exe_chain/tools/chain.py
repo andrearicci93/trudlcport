@@ -66,4 +66,5 @@ CHAIN = [
  ('shadowbar', '628efba8a08a7fcea0c4522d683eb177', 'ws/stage_shadowbar/59_shadowbar.exe', 'work/ws/stage_shadowbar/patch_shadowbar.py', []),
  ('startguard', '9d12a21dca2d0637cf2832ad54c4e3e6', 'ws/stage_startguard/60_startguard.exe', 'work/ws/stage_startguard/patch_startguard.py', []),
  ('nodiag',   '318e5595aa0bcb578ffb219e033621ca', 'ws/stage_nodiag/61_nodiag.exe', 'work/ws/stage_nodiag/patch_nodiag.py', []),
+ ('notify',   '074981bd0556ba1fc59d1fbfc68cb049', 'ws/stage_notify/62_notify.exe', 'work/ws/stage_notify/patch_notify.py', []),
 ]

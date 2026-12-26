@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 61 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 62 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`. The MD5 of every exe the chain
@@ -36,7 +36,8 @@ produced over the git history (stage branches and mask variants included) is in 
 | B347 (number provisional, camera played 2026-12-25): the cameras run at normal speed while the shadow power slows the world, and the doppelganger's model knows that a cinematic runs, both as the title update, in `.tucmb` | `ddc07aaaee3b2d6e8ed6fb301e845245` | 58 `slowcam` |
 | B348 (number provisional, colours played 2026-12-25): three questions of the title update's HUD script about the DLC 2 shadow power (strike ready, can start, refill delay) get real answers, in `.tuext`; the script comes with the data step B349_shadowhud | `628efba8a08a7fcea0c4522d683eb177` | 59 `shadowbar` |
 | B356 (number provisional, played 2026-12-26): the game starts without sound when the sound system does not start, instead of crashing, in `.tuclb` | `9d12a21dca2d0637cf2832ad54c4e3e6` | 60 `startguard` |
-| current (B357, number provisional, played 2026-12-26): the diagnostic loggers of the stages 20 `log` and 22 `logf` are no longer called, four sites in `.text` back to the code before them | `318e5595aa0bcb578ffb219e033621ca` | 61 `nodiag` |
+| B357 (number provisional, played 2026-12-26): the diagnostic loggers of the stages 20 `log` and 22 `logf` are no longer called, four sites in `.text` back to the code before them | `318e5595aa0bcb578ffb219e033621ca` | 61 `nodiag` |
+| current (B350, number provisional, played 2026-12-26 at a corkscrew): Lara's chart also sends the notification 0 to the unit scripts, as the title update, so the corkscrews of the DLC 2 machine room stop when she stops, in `.tucmb` | `074981bd0556ba1fc59d1fbfc68cb049` | 62 `notify` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -165,6 +166,11 @@ detail: `work/ws/stage_startguard/README_startguard.md`). Its script assembles w
 Stage 61 `nodiag` has a static gate `check_nodiag.py IN60.exe NEW.exe NEW.json` and a unicorn gate `emu_nodiag.py IN60.exe
 NEW.exe` (the three functions that had a logger, on both exes; GATES `nodiag` / `nodiagemu`; the gates with `61` at the end of
 their name run the earlier gates on the stage 61 output; detail: `work/ws/stage_nodiag/README_nodiag.md`).
+Stage 62 `notify` has a static gate `check_notify.py IN61.exe NEW.exe NEW.json` and a unicorn gate
+`emu_notify.py IN61.exe NEW.exe [--chart PLAYER.drm]` (the handler, and the game's own activities of a record on a small chart
+or on the converted DLC 2 player's; GATES `notify` / `notifyemu`; the gates with `62` at the end of their name run the
+earlier gates on the stage 62 output; detail: `work/ws/stage_notify/README_notify.md`). Its script assembles with clang
+(`asmx.py`).
 
 ## Stage scripts
 

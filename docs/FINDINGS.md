@@ -569,6 +569,18 @@ in the exe `074981bd` with one more proposed stage 64 rooms load. The crash of t
 * The animation logger can crash where the retail code does not: it reads through `ebp`, and one of the three callers passes the
   track's last argument in it, which may be 0. Emulated (`0x1240e54` reads address 8); no dump of it is known.
 
+## The corkscrew that does not stop (stage 62 `notify`, Dec 2026)
+Detail: `docs/ENGINE.md` 7.10, `docs/EXE_PATCHES.md` `ours.notify`, `work/ws/stage_notify/README_notify.md`. The fault was
+seen in game on the PC, the right behaviour on the Xbox version. The cause was found offline. The stage 62 exe was played at
+corkscrew 11674 on 2026-12-26 (Steam Deck, Proton): it stops when she stops, in both directions.
+* DLC 2 machine room: Lara turns a corkscrew by climbing along it with the shadow power. When she stops, it stops on the
+  Xbox and runs to its end on the PC. The data of the corkscrew are the same.
+* Her moves tell the scripts a number. The script of the room turns the corkscrew at 23 and 24 and stops it at any other
+  number. A move without a number of its own stands for 0. The title update sends that 0, the PC (like the first Xbox
+  version) drops it, so the stop never arrives.
+* The game's own code run in an emulator on the DLC 2 player's chart: without the stage the corkscrew goes on turning in 20 of
+  the 24 records the two moves can go to, with it in none.
+
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and

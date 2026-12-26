@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Window of the DLC port installer (Tk): a small main window, "Show more" and a settings dialog.
 
-Main window, top to bottom: title, language flags (English / German / Italian), Settings button . Game (the folder
+Main window, top to bottom: title, language button (tru_language_box.py: a list of tru_setup.LANGUAGES), Settings button . Game (the folder
 found with a tick or a cross, one state line, "change" = the games found or another folder) . Xbox 360 DLC (folder,
 one line DLC 1 / DLC 2 / title update / costumes) . Install on (this device, the minutes tru_platform estimates, the
 conversion "automatic") . Tools (tru_tools_box.py: there or missing, a tick for each, Install now) . Credits (ticked: every install makes the missing movies, on any device; without the Xbox movies the
@@ -48,7 +48,7 @@ scheme name, else its window background), GTK_THEME, GNOME gsettings color-schem
 The check runs at start (read only). Install and Restore ask first; a running game is closed only after a question
 (and forced only after a second one). Without tkinter it says so and names the terminal mode (install_dlc.py --wizard).
 
-  python -I scripts/tru_setup_gui.py [--game G] [--dlc D] [--kit K] [--lang en|de|it] [--theme system|light|dark]
+  python -I scripts/tru_setup_gui.py [--game G] [--dlc D] [--kit K] [--lang en|de|it|fr|es] [--theme system|light|dark]
          [--settings FILE] [--allow-cheats] [--no-exe] [--no-check] [--no-discover] [--close-after S]
          [--geometry-out FILE] [--shot FILE]
   python -I scripts/tru_setup_gui.py --selftest [--settings FILE] [--shots DIR --close-after S]
@@ -84,6 +84,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import run_log  # noqa: E402
 import tru_device_dialog  # noqa: E402
+import tru_language_box  # noqa: E402
 import tru_login  # noqa: E402
 import tru_net as N  # noqa: E402
 import tru_platform as P  # noqa: E402
@@ -513,27 +514,7 @@ def write_png(path: Path, width: int, height: int, rgb: bytes) -> None:
                      + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
 
 
-# ------------------------------------------------------------------ flags
-def draw_flag(canvas: 'tk.Canvas', flag: dict, width: int, height: int) -> None:
-    """a flag from the language file: stripes (horizontal / vertical, colours) or the union-jack pattern"""
-    if flag.get('pattern') == 'union-jack':
-        canvas.create_rectangle(0, 0, width, height, fill='#012169', outline='')
-        for coords, colour, size in (((0, 0, width, height), 'white', 5), ((0, height, width, 0), 'white', 5),
-                                     ((0, 0, width, height), '#c8102e', 2), ((0, height, width, 0), '#c8102e', 2),
-                                     ((width / 2, 0, width / 2, height), 'white', 7),
-                                     ((0, height / 2, width, height / 2), 'white', 7),
-                                     ((width / 2, 0, width / 2, height), '#c8102e', 4),
-                                     ((0, height / 2, width, height / 2), '#c8102e', 4)):
-            canvas.create_line(*coords, fill=colour, width=size)
-        return
-    colours = flag.get('colors', '#888888').split()
-    vertical = flag.get('stripes') == 'vertical'
-    for index, colour in enumerate(colours):
-        start, end = index / len(colours), (index + 1) / len(colours)
-        box = (start * width, 0, end * width, height) if vertical else (0, start * height, width, end * height)
-        canvas.create_rectangle(*box, fill=colour, outline='')
-
-
+# ------------------------------------------------------------------ files and folders
 def open_path(path: Path) -> None:
     """open a file or folder with the system's program (the log)"""
     if os.name == 'nt':
@@ -704,7 +685,6 @@ class SetupWindow:
         self.keyed: list[tuple[object, str, str, tuple]] = []         # (widget, option, key, args) of the bound texts
         self.painted: list[tuple[object, Callable[[], None]]] = []   # plain tk widgets coloured again on a design switch
         self.arranged: dict[str, list[object]] = {}    # the widgets shown in a frame, in order (arrange)
-        self.flags: dict[str, 'tk.Canvas'] = {}
         self.extra_boxes: dict[str, 'ttk.Checkbutton'] = {}
         self.run: dict | None = None                   # the run active now: what, the button pressed, its start
         self.run_lines: list[str] = []                 # the log lines of the run (the reason when it stops)
@@ -1076,7 +1056,7 @@ class SetupWindow:
         return widget
 
     def build_header(self, parent: 'ttk.Frame') -> None:
-        """title, language flags, Settings"""
+        """title, language button, Settings"""
         head = ttk.Frame(parent)
         head.grid(row=0, column=0, sticky='ew', pady=(0, 4))
         right = ttk.Frame(head)
@@ -1086,8 +1066,10 @@ class SetupWindow:
         self.bind(title, self.fit_title)
         for part in (head, right):                     # another width of the window, other words on the button
             part.bind('<Configure>', lambda _event: self.fit_title())
-        for code in self.tr.available():
-            self.flag_button(right, code)
+        texts = [S.Texts(code) for code in self.tr.available()]
+        self.languages = tru_language_box.LanguageBox(self, right, [
+            (tr.code, tr.meta('name', tr.code), tr.table.get('flag', {})) for tr in texts], lambda: PALETTES[self.theme])
+        self.languages.button.pack(side='left', fill='y')
         button = ttk.Button(right, command=self.open_settings)
         self.tx(button, 'Gui.Settings').pack(side='left', padx=(10, 0))
         self.widgets['settings'] = button
@@ -1100,20 +1082,9 @@ class SetupWindow:
         font = tkfont.Font(root=self.root, font=ttk.Style(self.root).lookup('Title.TLabel', 'font'))
         title.configure(text=full if head.winfo_width() <= 1 or font.measure(full) + 8 <= room else GAME_NAME)
 
-    def flag_button(self, parent: 'ttk.Frame', code: str) -> None:
-        """one language flag (refresh_header frames the current language)"""
-        canvas = tk.Canvas(parent, width=30, height=20, highlightthickness=2, bd=0, cursor='hand2')
-        draw_flag(canvas, S.Texts(code).table.get('flag', {}), 30, 20)
-        canvas.pack(side='left', padx=2)
-        canvas.bind('<Button-1>', lambda _event, c=code: self.set_language(c))
-        self.flags[code] = canvas
-
     def refresh_header(self) -> None:
-        """the frame around the flag of the current language"""
-        palette = PALETTES[self.theme]
-        for code, canvas in self.flags.items():
-            canvas.configure(highlightbackground=palette['accent'] if code == self.lang else palette['bg'],
-                             background=palette['bg'])
+        """the flag of the current language on its button"""
+        self.languages.refresh()
 
     def path_line(self, box: 'ttk.LabelFrame', name: str, command: Callable[[], None]) -> None:
         """tick / cross (name_mark), the path (name_path), and the "change" link on the right"""
@@ -1406,7 +1377,7 @@ class SetupWindow:
         if not network:
             return ''
         found = network['verdict']
-        args = [str(arg).replace('.', ',') if self.lang in ('de', 'it') else arg for arg in found['args']]
+        args = [str(arg).replace('.', ',') if self.lang in S.DECIMAL_COMMA else arg for arg in found['args']]
         return self.tr.get('Gui.Net.' + found['code'], *args)
 
     def table_rows(self) -> list[dict]:
@@ -1481,9 +1452,9 @@ class SetupWindow:
         return self.tr.get('Gui.Dev.QuickShare', '%.0f' % (mb_s * 8), '%g' % min(ends))
 
     def number(self, value: float) -> str:
-        """a number with one decimal, a decimal comma in German and Italian"""
+        """a number with one decimal, a decimal comma in every language but English"""
         text = '%.1f' % value
-        return text.replace('.', ',') if self.lang in ('de', 'it') else text
+        return text.replace('.', ',') if self.lang in S.DECIMAL_COMMA else text
 
     def size(self, mb: float | None) -> str:
         """MB as '882 GB' / '58,9 GB' (one decimal under 100 GB) / '-'"""
@@ -2270,6 +2241,7 @@ class SetupWindow:
         style.configure('TButton', background=p['button'], foreground=p['fg'], padding=(10, 4))
         style.map('TButton', background=[('active', p['select']), ('disabled', p['bg'])],
                   foreground=[('disabled', p['muted'])])
+        style.configure('Flag.TButton', width=0, padding=(6, 2))          # the language button, as wide as its flag and arrow
         style.configure('Accent.TButton', background=p['accent'], foreground=p['bg'], padding=(16, 5))
         style.map('Accent.TButton', background=[('active', p['select']), ('disabled', p['button'])],
                   foreground=[('active', p['fg']), ('disabled', p['muted'])])
@@ -3827,6 +3799,7 @@ def selftest(args: argparse.Namespace) -> int:
             _tu_checks(window, base, find_tu, c)
             _browse_log_checks(window, c)
             _language_switch_checks(window, c)
+            _language_box_checks(window, path, c)
             _theme_switch_checks(window, c)
             if shots:
                 _shots(window, base, shots, c)
@@ -4243,7 +4216,7 @@ def _device_run_checks(window: SetupWindow, ready: dict, c: Checks) -> None:
     window.place, window.measured = compute_place(window.quick, SAMPLE_HW, 'pc', True)
     show(window, ready)
     state, network = (str(window.widgets[name].cget('text')) for name in ('dev_state', 'dev_held'))
-    speed = '11,0 MB/s' if code in ('de', 'it') else '11.0 MB/s'
+    speed = '11,0 MB/s' if code in S.DECIMAL_COMMA else '11.0 MB/s'
     c.check('<SD card>' in state and tr.get('Gui.DlcNotInstalled') in state, '%s: the game on the device: %s' % (code, state))
     held_up = tr.get('Gui.Net.device_port', '100 Mbit/s', '1 Gbit/s', speed)
     c.check(held_up == network and visible(window.widgets['dev_table']) and '\n' not in network, '%s: what holds the copy up, one '
@@ -4561,7 +4534,7 @@ def _device_checks(window: SetupWindow, base: dict, c: Checks) -> None:
                 tr.get('Gui.Dev.Proposal') in radio.cget('text'), '%s: after QuickCheck: proposal %s chosen and marked' % (
                     code, best))
         detail = window.widgets['way_detail_pc_copy'].cget('text')
-        speed = '10,0' if code in ('de', 'it') else '10.0'
+        speed = '10,0' if code in S.DECIMAL_COMMA else '10.0'
         c.check(tr.get('Gui.Dev.Src.assumed', measured['pc_workers']) in detail and speed in window.widgets[
             'quick_line'].cget('text'), '%s: origin of the numbers with the copy speed (%s)' % (code, detail))
         _drive_checks(window, code, c)
@@ -4941,7 +4914,7 @@ def _drive_checks(window: SetupWindow, code: str, c: Checks) -> None:
     """the speed test in the window: network with large / small files, both drives, one drive for both, a drive that
     holds the copy up, one not measured, an older QuickCheck without the test"""
     tr, kept = window.tr, window.quick
-    dot = ',' if code in ('de', 'it') else '.'
+    dot = ',' if code in S.DECIMAL_COMMA else '.'
     c.check(tr.get('Gui.Dev.QuickShare', '80', '100') in window.quick_text(), '%s: copy speed also in the unit of the connection '
             '(%s)' % (code, window.quick_text()))
     window.quick = dict(kept, network=dict(pc=dict(error='x'), device=kept['network']['device']))
@@ -5125,7 +5098,7 @@ def _height_checks(window: SetupWindow, base: dict, c: Checks) -> None:
 
 
 def _lang_file_checks(c: Checks) -> None:
-    """every window text (Gui.*) of the English file is in the German and Italian file, with the same placeholders"""
+    """every window text (Gui.*) of the English file is in every other language file, with the same placeholders"""
     english = S.Texts('en').english.get('texts', {})
     for code in S.LANGUAGES[1:]:
         table = S.Texts(code).table.get('texts', {})
@@ -5395,7 +5368,7 @@ def _no_rebuild_checks(window: SetupWindow, base: dict, c: Checks) -> None:
         measure('Show more', lambda: (window.toggle_more(), window.toggle_more()))
         window.prefs = dict(gui_values({}), **SAMPLE_DEVICE)
         measure('QuickCheck', window.on_quickcheck)
-        measure('language', lambda: [window.set_language(code) for code in ('de', 'en', 'it', 'de')])
+        measure('language', lambda: [window.set_language(code) for code in ('de', 'en', 'fr', 'de')])
         measure('design', lambda: [window.set_theme(theme) for theme in ('dark', 'light', 'dark')])
     finally:
         S.check, filedialog.askdirectory, T.quickcheck = saved
@@ -5638,14 +5611,14 @@ def _browse_log_checks(window: SetupWindow, c: Checks) -> None:
 
 
 def _language_switch_checks(window: SetupWindow, c: Checks) -> None:
-    """DE -> EN -> IT -> DE with Show more and an open settings dialog: every bound text in the new language, no text
+    """from language to language with Show more and an open settings dialog: every bound text in the new language, no text
     of the old language left anywhere in the window"""
     window.more = True
     window.refresh()
     dialog = window.open_settings(show=False)
     english = S.Texts('en').english.get('texts', {})
     plain = [key for key, text in english.items() if '{' not in text]
-    for code in ('de', 'en', 'it', 'de'):
+    for code in ('de', 'en', 'it', 'fr', 'es', 'de'):
         old_tr, new_tr = window.tr, S.Texts(code)
         window.set_language(code)
         wrong, changed = [], 0
@@ -5665,6 +5638,74 @@ def _language_switch_checks(window: SetupWindow, c: Checks) -> None:
                 '%s: the open settings dialog follows (choice and title)' % code)
     dialog.top.destroy()
     window.more = False
+    window.set_language('en')
+
+
+def _language_box_checks(window: SetupWindow, path: Path, c: Checks) -> None:
+    """one button for the language in the header, whatever their number; its list with flag and name of each, the current one
+    ticked; keys and clicks; a run and the settings file stay as they are; the place of the list at the edges of a screen"""
+    head = window.widgets['title'].master
+    parts = [w for frame in head.winfo_children() if frame.winfo_children() for w in frame.winfo_children()]
+    c.check(len(parts) == 2, 'the header has the language button and Settings beside the title, not one part per language: %s' % parts)
+    box = getattr(window, 'languages', None)
+    if box is None:
+        return
+    names = [S.Texts(code).meta('name') for code in S.LANGUAGES]
+    c.check(box.codes == list(S.LANGUAGES) and [str(row[2].cget('text')).strip() for row in box.rows] == names,
+            'the list: every language in its own words: %s' % box.names)
+    c.check(all(str(row[2].cget('image')) == str(box.flags[code]) for code, row in zip(box.codes, box.rows)), 'the list: a flag on every line')
+    saved, kept, steps = path.read_bytes(), (window.busy, window.steps, window.run), played('this', until=350)[0]
+    window.busy, window.steps, window.run = True, steps, dict(what='install', button='install', start=time.monotonic())
+    runs = steps.running()
+    ticks = lambda: [str(row[1].cget('text')) for row in box.rows]     # noqa: E731
+    select = PALETTES[window.theme]['select']
+    for number, code in enumerate(box.codes):
+        box.open()
+        box.on_key('Home')
+        for _step in range(number):
+            box.on_key('Down')
+        lit = [str(row[0].cget('background')) == select for row in box.rows]
+        box.on_key('Return' if number % 2 else 'space')
+        c.check(window.lang == code and not box.opened and lit == [n == number for n in range(len(names))], '%s: chosen with the keys, its '
+                'line was the marked one: %s, %s' % (code, window.lang, lit))
+        c.check(ticks() == [TICK if n == number else '' for n in range(len(names))] and str(box.flags[code]) in str(box.button.cget('image')),
+                '%s: its flag on the button, its tick in the list: %s' % (code, ticks()))
+        c.check(box.tip_text.cget('text') == '%s: %s' % (window.tr.get('Gui.Language'), names[number]), '%s: the tip names it: %s' % (
+            code, box.tip_text.cget('text')))
+    c.check(window.busy and window.steps is steps and steps.running() == runs and steps.ok is None, 'a run goes on while the language '
+            'changes: %s, %s, %s' % (runs, steps.running(), steps.ok))
+    window.busy, window.steps, window.run = kept
+    c.check(path.read_bytes() == saved, 'the button switches this session, the settings file stays as it is')
+    box.open()
+    box.on_key('Home')
+    box.on_key('Up')
+    last = box.chosen
+    box.on_key('d')
+    c.check((last, box.chosen, box.opened) == (len(names) - 1, box.codes.index('de'), True), 'the list: Up from the first line, a first letter')
+    before = window.lang
+    box.on_key('Escape')
+    c.check(not box.opened and window.lang == before, 'the list: Esc closes it and changes nothing')
+    box.button.invoke()
+    opened = box.opened
+    box.button.invoke()
+    c.check(opened and not box.opened, 'the button opens and closes the list')
+    box.open()
+    box.choose(box.codes.index('it'))
+    c.check(window.lang == 'it' and not box.opened and all('<ButtonRelease-1>' in part.bind() for row in box.rows for part in row),
+            'the list: a click on a line, wherever it is: %s' % window.lang)
+    c.check({'<Key-Return>', '<Key-Down>', '<Key-KP_Enter>'} <= set(box.button.bind()) and str(box.button.cget('takefocus')) != '0' and
+            {'<Key>', '<FocusOut>'} <= set(box.top.bind()), 'keys: the button is in the Tab order and opens with Enter and Down: %s %s' % (
+                box.button.bind(), box.top.bind()))
+    place, size, area = tru_language_box.place_list, (150, 140), (1920, 0, 3840, 1040)          # a second screen on the right
+    spots = {'room below': ((2000, 100, 50, 28), (2000, 128)), 'at the right edge': ((3780, 100, 50, 28), (3690, 128)),
+             'at the bottom': ((2000, 1000, 50, 28), (2000, 860)), 'in the corner': ((3800, 1010, 50, 28), (3690, 870)),
+             'half outside on the left': ((1900, 100, 50, 28), (1920, 128))}
+    for where, (button, wanted) in spots.items():
+        c.check(place(button, size, area) == wanted, 'the list %s: %s instead of %s' % (where, place(button, size, area), wanted))
+    c.check(place((0, 40, 50, 28), size, (0, 0, 800, 160)) == (0, 20), 'the list on a screen too low for it above and below: inside it')
+    colours = {code: tru_language_box.flag_colours(S.Texts(code).table['flag'], 30, 20) for code in box.codes}
+    points = [colours['fr'][10][0], colours['fr'][0][29], colours['es'][10][15], colours['en'][10][3], colours['en'][2][15], colours['en'][1][8]]
+    c.check(points == ['#002395', '#ED2939', '#F1BF00', '#c8102e', '#c8102e', '#012169'], 'the flags: colours at some points: %s' % points)
     window.set_language('en')
 
 
@@ -5692,11 +5733,11 @@ def switch(window: SetupWindow, code: str, theme: str) -> None:
 
 
 def _shots(window: SetupWindow, base: dict, folder: Path, c: Checks) -> None:
-    """one PNG per state: DE / EN / IT x dark / light x main / more / settings, then credits and status variants"""
+    """one PNG per state: every language x dark / light x main / more / settings, then credits and status variants"""
     window.root.attributes('-topmost', True)
     ready, no_way = sample_report(base), sample_report(base, 'no_way')
     window.os_name = 'nt'
-    for code in ('de', 'en', 'it'):
+    for code in S.LANGUAGES:
         for theme in ('dark', 'light'):
             window.more = False
             switch(window, code, theme)

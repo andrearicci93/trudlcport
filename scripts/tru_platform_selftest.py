@@ -733,11 +733,11 @@ def sample_check_report() -> dict:
 
 
 def test_texts(tmp: Path, c: Checks) -> None:
-    """Platform texts in English, German and Italian with the same placeholders; the report renders without gaps"""
+    """Platform texts in every language with the same placeholders; the report renders without gaps"""
     english = tru_setup.Texts('en')
     keys = [k for k in english.table.get('texts', {}) if k.startswith('Platform.')]
     c.ok(len(keys) >= 49, 'English Platform texts: %d' % len(keys))
-    for code in ('de', 'it'):
+    for code in tru_setup.LANGUAGES[1:]:
         texts = tru_setup.Texts(code).table.get('texts', {})
         missing = [k for k in keys if k not in texts]
         wrong = [k for k in keys if k in texts and _placeholders(english.table['texts'][k]) != _placeholders(texts[k])]

@@ -82,7 +82,8 @@ QC_LARGE = (2, 15 * 1000 * 1000)
 QC_BUNDLE = ('scripts/tru_recv.py', 'scripts/tru_platform.py', 'scripts/tru_find.py', 'scripts/tru_setup.py', 'scripts/tru_tools.py',
              'scripts/tru_native.py', 'docs/data/native_library.json',
              'scripts/tru_awake.py', 'scripts/lang/tru_setup.en.json', 'scripts/lang/tru_setup.de.json',
-             'scripts/lang/tru_setup.it.json', 'tools/mul_audio_nch.py', 'tools/mul_audio.py', 'tools/mul_convert.py',
+             'scripts/lang/tru_setup.it.json', 'scripts/lang/tru_setup.fr.json', 'scripts/lang/tru_setup.es.json',
+             'tools/mul_audio_nch.py', 'tools/mul_audio.py', 'tools/mul_convert.py',
              'tools/wave_convert.py', 'tools/audio_parse.py', 'tools/run_cache.py', 'tools/trufast.py',
              'tools/native/trufast.so')
 # the installer's venv on a Linux device (install.sh), else python3
@@ -649,7 +650,8 @@ DEVICE_BUNDLE = ('scripts/tru_recv.py', 'scripts/tru_setup.py', 'scripts/tru_fin
                  'scripts/tru_extras.py', 'scripts/tru_proton_reg.py', 'scripts/credits_convert.py', 'tools/exe_migrate.py',
                  'tools/exe_from_catalogue.py', 'tools/exe_patches.py', 'tools/exe_range_recipe.py',
                  'docs/data/exe_patches.json', 'docs/data/exe_range_recipe.json', 'scripts/lang/tru_setup.en.json',
-                 'scripts/lang/tru_setup.de.json', 'scripts/lang/tru_setup.it.json', 'docs/data/exe_hash_list.tsv',
+                 'scripts/lang/tru_setup.de.json', 'scripts/lang/tru_setup.it.json', 'scripts/lang/tru_setup.fr.json',
+                 'scripts/lang/tru_setup.es.json', 'docs/data/exe_hash_list.tsv',
                  'docs/data/exe_hash_list_known.tsv')
 DEVICE_DIR = '~/trudlc_tools'                  # those scripts on the device (small; sent again before every use)
 TARGET_NAMES = ('tru.exe', 'binkw32.dll', 'ModLoader.asi')   # = tru_setup.TARGET_FILES: Steam has its own versions

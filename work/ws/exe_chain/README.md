@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 57 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 58 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`. The MD5 of every exe the chain
@@ -32,7 +32,8 @@ produced over the git history (stage branches and mask variants included) is in 
 | B328 (number provisional, not played): room for 6000 loaded animations instead of 3000, against the crash when a save of the other DLC is loaded from the game, in the new section `.tuanm` | `6d3a3a2a4997ba9f9a5d59c005d6ca5e` | 54 `animcap` |
 | B330 (number provisional, this exe not played): the render device deletes its released resources by index, against the crash at `0x47abb7` while the area loads again after a death, 45 bytes in `.text` | `d65cfb6295763611d09e2ce53b6b0797` | 55 `releasewalk` |
 | B331 (number provisional, this exe not played): the melee approach of enemies limits its move per 1/30 s as the title update, so the yeti pounce is no longer twice as fast at 60 fps, two bytes in `.text` | `b1b592f5603fd872095443edb3bd6e66` | 56 `approach` |
-| current (B332, number provisional, played 2026-12-24): a grenade or spear no longer touches the equipment its own thrower carries (sticky grenade that stayed in the air next to Lara with the golden shotgun on her back), in `.tucmb` | `c1f8684555ab4ed9efdf9a43d92fb500` | 57 `grenade` |
+| B332 (number provisional, played 2026-12-24): a grenade or spear no longer touches the equipment its own thrower carries (sticky grenade that stayed in the air next to Lara with the golden shotgun on her back), in `.tucmb` | `c1f8684555ab4ed9efdf9a43d92fb500` | 57 `grenade` |
+| current (B347, number provisional, camera played 2026-12-25): the cameras run at normal speed while the shadow power slows the world, and the doppelganger's model knows that a cinematic runs, both as the title update, in `.tucmb` | `ddc07aaaee3b2d6e8ed6fb301e845245` | 58 `slowcam` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -143,6 +144,12 @@ launch and the stick path; GATES `grenade` / `grenadeemu`; `releasewalkemu57` / 
 `missionemu57` / `veincamemu57` and the single-exe gates `k2fix57` / `fin1008emu57` run the earlier gates on the stage 57
 output; `emu_threadcap.py` and `emu_continue.py` pass on it except their own check of the mask default; detail:
 `work/ws/stage_grenade/README_grenade.md`). Its script assembles with clang (`asmx.py`).
+Stage 58 `slowcam` has a static gate `check_slowcam.py IN57.exe NEW.exe NEW.json` and a unicorn gate
+`emu_slowcam.py IN57.exe NEW.exe` (the five camera functions with world time scales from 0.001 to 2, the stage 28 code with
+the game's own model setter; GATES `slowcam` / `slowcamemu`; `grenadeemu58` / `approachemu58` / `releasewalkemu58` /
+`animcapemu58` / `heap512emu58` / `missionemu58` / `veincamemu58` and the single-exe gates `k2fix58` / `fin1008emu58` run
+the earlier gates on the stage 58 output; `emu_threadcap.py` and `emu_continue.py` pass on it except their own check of the
+mask default; detail: `work/ws/stage_slowcam/README_slowcam.md`). Its script assembles with clang (`asmx.py`).
 
 ## Stage scripts
 

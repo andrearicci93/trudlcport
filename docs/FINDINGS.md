@@ -522,6 +522,19 @@ The fault seen in game (fork build, DLC 1). The stage 57 exe was played on 2026-
 * The retail Xbox exe and the title update have the same filter, query and stick code. Stage 57 is a protection of our own:
   a projectile does not touch its thrower or what the thrower carries.
 
+## Camera in the slow motion of the shadow power (stage 58 `slowcam`, Dec 2026)
+Detail: `docs/ENGINE.md` 22.2, `docs/EXE_PATCHES.md` `ours.slowcam`, `work/ws/stage_slowcam/README_slowcam.md`. Code of the
+title update, the retail Xbox exe and the PC read side by side; static and unicorn gates. The camera part was played on
+2026-12-25, the cinematic part not looked at.
+* The title update divides the frame time of four camera classes and of the camera shake by the world time scale. Retail
+  and PC do not, so while the shadow power slows the world to 0.3 the PC camera runs at 0.3 of its speed too. Measured in
+  game over 1.5 s: 70 degrees without the division, 233 with it.
+* In a cinematic the title update sets InstanceParams[1].x of the player's model to 1, and the doppelganger's shaders then
+  drop their rim light. The PC never sets it.
+* Two more parts of the title update's power start have no effect with the shipped game: a camera bit whose only reader
+  is a camera class that never runs, and the messages 0x1f4 / 0x1f5, which only move two DLC 2 switches between nodes
+  that nothing leads to.
+
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and

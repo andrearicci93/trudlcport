@@ -26,7 +26,8 @@ DIRS = ['tools', 'work/ws/giro10/out_b117/exe', 'work/ws/dlc2_prot/attach', 'wor
         'work/ws/b246_crash', 'work/ws/b247_chunk', 'work/ws/b262_hairdump', 'work/ws/b265_sap', 'work/ws/b269_crash', 'work/ws/b274_tu616',
         'work/ws/b289_hudicon', 'work/ws/stage_combat', 'work/ws/b293_finisher', 'work/ws/stage_k2fix', 'work/ws/stage_climb',
         'work/ws/stage_padshadow', 'work/ws/stage_continue', 'work/ws/stage_threadcap', 'work/ws/stage_veincam',
-        'work/ws/stage_heap512', 'work/ws/stage_animcap', 'work/ws/stage_releasewalk', 'work/ws/stage_approach', 'work/ws/stage_grenade']
+        'work/ws/stage_heap512', 'work/ws/stage_animcap', 'work/ws/stage_releasewalk', 'work/ws/stage_approach', 'work/ws/stage_grenade',
+        'work/ws/stage_slowcam']
 TOOLS_ONLY = ['fmod_init_guard.py', 'light_tex_guard.py', 'soundplex_guard.py', 'fmod_empty_guard.py', 'camerashakes_guard.py']
 
 

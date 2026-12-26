@@ -535,6 +535,16 @@ title update, the retail Xbox exe and the PC read side by side; static and unico
   is a camera class that never runs, and the messages 0x1f4 / 0x1f5, which only move two DLC 2 switches between nodes
   that nothing leads to.
 
+## Colour of the DLC 2 shadow meter (stage 59 `shadowbar`, Dec 2026)
+Detail: `docs/ENGINE.md` 21.3, `docs/EXE_PATCHES.md` `ours.shadowbar`, `work/ws/stage_shadowbar/README_shadowbar.md`.
+Played on 2026-12-25 together with the data step: every colour seen, the pulse not.
+* The title update's HUD script asks the exe three questions about the shadow power before it colours the meter. Stage 7
+  binds the three functions, but they always answer 0. With the script alone the meter would be red all the time.
+* Xbox rule: red from the moment the meter is empty until it is above 150 of 1000 again; white above 750; orange to yellow
+  in between. During the 6 second refill delay after a costly move the colour pulses.
+* Stage 59 gives the three functions the title update's rules on the shadow power the exe already has. Without the new
+  script (data step B349_shadowhud) nothing calls them.
+
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and

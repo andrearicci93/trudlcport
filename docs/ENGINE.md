@@ -444,7 +444,7 @@ Code word = `opcode << 24 | operand`; interpreter and member operands in 7.1. Ha
 | Exe-awarded achievements | the PC keeps each function without its award block: chapter end `0x5561e0` (flags game block `+0x424` + 20k), reward pickup `0x5db6a0` (counts game block `+0x3ee90` + (kind x 16 + chapter) x 4), enemy hit `0x63aaa0`, chimney jump `0x75e350` (counter `+0x4ec`) | chapter end `0x821ff9b8`, rewards `0x8229fc08` (TU) | offline (code) |
 | `dlcsystem` | f0 = `0x54dc20` (always false); f1 -> `0x776cd0` -> file system `0x472b50` method `+8` (file exists); f1 decides which DLC mission slots and outfits are offered | | offline (code) |
 | `uigamedata` f34 | `0x7a0e10` (binder `0x7af0c0`): unit name | | offline (code) |
-| `larabase` | binder `0x7b5490`, 70 natives (0 .. 0x45); f36 = `0x79a290` -> `0x777dc0` reads GameTracker `+0x1244` | adds f70 .. f73 | offline (code) |
+| `larabase` | binder `0x7b5490`, 70 natives (0 .. 0x45); f36 = `0x79a290` -> `0x777dc0` reads GameTracker `+0x1244` | adds f70 .. f73 (binder `0x824a7d28`); in the exe chain bound since stage 7, with the TU's answers for f71 .. f73 since stage 59 (21.3) | offline (code) |
 | `instanceref` | `InstanceRef::Birth` `0x4ac0d0` | | offline (code) |
 | Music stop | `0x4aa490` (`push 0` -> `0x594320`) | `0x824ae8c8`, the same | offline (code) |
 | Group fade | native `0x79c6b0` -> `0x4aa7b0` -> `0x587770` | | offline (code) |
@@ -1173,6 +1173,23 @@ these blocks are exactly the listed fixes is inferred). None of them has a DLC t
 | PC pad read | `0x484b70` calls XInputGetState (`[0xa02b8c]`, resolved at `0x4824f0`) per pad with no focus test; GetForegroundWindow is not imported, only the shadow module's `sh_held` resolves it | offline (code) |
 | Port before | shadow_update (stage s2, `.tuext`) asks `sh_held` `0x123dc2d`: `[0x8ab4e6]` (input enabled, Xbox `0x8275422a`) != 0, own process window in front, GetAsyncKeyState(VK_SHIFT) bit 15; nothing reads the pad | offline (code) |
 | Fix | stage 47 `padshadow` (`ours.padshadow`): call `0x123df5c` -> `ps_held` `.tufin` `0x1242f80` (67 B) = `sh_held` OR (`[0x8ab4e6]` != 0, three non-null levels, record 22 or 21 bit 4); the focus test stays on the Shift path only; gates `check_padshadow.py` 25 / 25, `emu_padshadow.py` 25 / 25 | offline (exe); the fork plays the same logic on the chain (review of #47) |
+
+### 21.3 Colour of the shadow meter (stage 59 `shadowbar`)
+
+| Item | Xbox TU / PC | Level |
+|---|---|---|
+| Who colours it | TU generalbank script 38 (PC script 37) function 15 `DisplayHUDGroup` through `uimeter` f25 (red, green, blue, alpha). `larabase` f36 (byte tracker `+0x1244`) decides between the old rule and the block for the shadow meter. The PC script has only the old rule: white, or 1 / fill / 0 | offline (script code) |
+| TU rule | 1. f72 no -> 1 / 0 / 0 = red. 2. else f71 yes -> 1 / 1 + p / 1 + p = white. 3. else 1 / (fill + 0.4 + p, kept in 0 .. 1) / 0 = orange to yellow. The colour goes to the meter (member 504) and, while `dlc2data` f0 says yes, to a second element (member 16) | the colours in game 2026-12-25, the rest offline (script code) |
+| Pulse | p is member 2624, moved by function 37: while f73 > 0 it runs between 0 and -0.7 and back, else it is 0. So the meter pulses **during the refill delay**, not because it is above 75 % | offline (script code) |
+| f71 strike ready | TU `0x824aa0a0`: meter flag 8 and value > tuning `+0x70` x 0.01 x tuning `+0x10` = 750. Flag 8 comes at 300 while the meter fills and goes below 300 | offline (TU code) |
+| f72 can start | TU `0x824aa120` -> CanActivate `0x823d8120`: flag 0x200 (the meter was empty) and value <= tuning `+0x28` = 150 -> no; else the flag is cleared, yes. The power itself asks the same function before it starts | offline (TU code) |
+| f73 delay left | TU `0x824aa150`: meter `+0x10`, never below 0.0. A move that costs power sets it to tuning `+0x24` = 6 s; the meter fills with 75 per second then instead of 200 | offline (TU code) |
+| f70 | TU `0x824aa060` sets the delay to 6 s; no script calls it | offline (TU code, scripts of generalbank) |
+| Meter object | TU tracker `+0x508`, made with the tracker with flags 0 (`0x82409c9c`). Exe chain: S' `0x123d710` in `.tuext`, made in the first shadow_update of a new tracker; tuning `0x123d790` | offline (code) |
+| Port before | stage 7 binds f70 .. f73 (`0x7b5d23` -> `0x83dc80`) to placeholders `0x83dcd0` / `0x83dce0` / `0x83dcf0` / `0x83dd00`: nothing / 0 / 0 / 0.0. With the TU script the meter would be red in every picture | in game 2026-12-25 (mask cell 0: red with a nearly full meter) |
+| Fix | stage 59 `shadowbar` (`ours.shadowbar`, B348 provisional, on stage 58): the three push operands name `0x123d9c0` / `0x123da16` / `0x123da5b` (211 B, `.tuext`): the TU's rules on `sh_gets` `0x123db1f` and `sh_canact` `0x123dcf1`. Own mask cell `0x123d9b8`, default 1. Before the meter of a tracker is made f72 says yes, as a new TU meter does. Gates `check_shadowbar.py` 30 / 30, `emu_shadowbar.py` 29981 / 29981 | in game 2026-12-25 with the data step |
+| Data | step B349_shadowhud (`tools/shadow_meter_port.py`): TU scripts 38 / 211 as PC scripts 37 / 213, script 21239, textures 7899 / 7036. Script and exe stage belong together: `pair EXE DRM` checks them | in game 2026-12-25 |
+| Red after an empty meter | 23 pictures at 30 fps (0.8 s) without a delay, 60 (2 s) with one; measured in the fork build about 0.7 s and 2.4 s | offline (emulation); in game (fork build) |
 
 ## 22. Camera
 

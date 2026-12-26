@@ -63,4 +63,5 @@ CHAIN = [
  ('approach', 'b1b592f5603fd872095443edb3bd6e66', 'ws/stage_approach/56_approach.exe', 'work/ws/stage_approach/patch_approach.py', []),
  ('grenade',  'c1f8684555ab4ed9efdf9a43d92fb500', 'ws/stage_grenade/57_grenade.exe', 'work/ws/stage_grenade/patch_grenade.py', []),
  ('slowcam',  'ddc07aaaee3b2d6e8ed6fb301e845245', 'ws/stage_slowcam/58_slowcam.exe', 'work/ws/stage_slowcam/patch_slowcam.py', []),
+ ('shadowbar', '628efba8a08a7fcea0c4522d683eb177', 'ws/stage_shadowbar/59_shadowbar.exe', 'work/ws/stage_shadowbar/patch_shadowbar.py', []),
 ]

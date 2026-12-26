@@ -17,6 +17,9 @@ import argparse, collections, hashlib, os, re, struct, sys
 import capstone
 
 W = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(W, 'tools'))
+from settings import shown
+
 IB = 0x400000
 EXE_MD5 = '56d1ce2dffa62f16354063da2df44d5a'      # Steamless unpacked tru.exe of the Steam build (b36da327)
 TEXT = (0x1000, 0x43d000)                          # RVA, size (file offset == RVA: FileAlign == SectionAlign)
@@ -111,7 +114,7 @@ def main():
             f.write('%s\t%#x\t%#x\t%s\t%d\t%d\t%s\n' % (ch, va, ret, kind, clean, fidx, fmt.replace('\t', ' ').replace('\n', '\\n')))
     c = collections.Counter((r[0], r[3]) for r in rows)
     import json
-    json.dump({'exe': os.path.relpath(a.exe, W), 'exe_md5': h, 'sites_md5': hashlib.md5(open(os.path.join(a.out, 'sites.tsv'), 'rb').read()).hexdigest(),
+    json.dump({'exe': shown(a.exe, W), 'exe_md5': h, 'sites_md5': hashlib.md5(open(os.path.join(a.out, 'sites.tsv'), 'rb').read()).hexdigest(),
                'counts': {'%s/%s' % k: v for k, v in sorted(c.items())}, 'jmp_tail': dict(jmps),
                'note': '0x6457a0 = funzione vuota condivisa (riferimenti assoluti in .rdata/.data): NON patcharla, riscrivere solo le call dei siti fmt*'},
               open(os.path.join(a.out, 'sites.meta.json'), 'w'), indent=1)

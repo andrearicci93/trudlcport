@@ -45,6 +45,7 @@ import sys, os, struct, collections, json, hashlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import drm_write as DW, drm_reloc as R
+from settings import shown
 
 AIR = 4000                  # s16 P+0xf8 of every player block
 BLOCK = 0x1034              # player block length of the base pairs
@@ -189,7 +190,7 @@ def run_tree(tree, write, report, out_dir=None):
         print('%s: written, md5 %s (before %s)' % (rel, hashlib.md5(out).hexdigest(), hashlib.md5(raw).hexdigest()))
     for k in sorted(st): print('  %-60s %d' % (k, st[k]))
     if report:
-        json.dump(dict(tree=os.path.relpath(tree), write=write, out=out_dir and os.path.relpath(out_dir), stats=dict(st),
+        json.dump(dict(tree=shown(tree), write=write, out=out_dir and shown(out_dir), stats=dict(st),
                        rows=rows), open(report, 'w'), indent=1)
     return st, bad, written
 

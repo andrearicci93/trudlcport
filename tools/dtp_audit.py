@@ -29,6 +29,7 @@ Pipeline hook: fix_strings(xd, xreloc, pd, sec_type) -> (bytes, log)  (dlc_gener
 import sys, os, struct, collections, bisect, pickle, zlib, re, json, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R, drm_write as DW
+from settings import shown
 
 W = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'work')
 RULES = os.path.join(W, 'generic', 'dtp_audit_rules.pkl')
@@ -384,7 +385,7 @@ def cmd_scan(dirs, out_json=None, verbose=False, names=None):
     rl = rules(); allf = []; perfile = collections.Counter()
     for rel, path in sorted(overlay(dirs, names).items()):
         _, f = audit_file(rel, path, rl)
-        for x in f: x['src'] = os.path.relpath(path, W)
+        for x in f: x['src'] = shown(path, W)
         allf += f
         for x in f: perfile[rel, x['det']] += 1
     by = collections.Counter(x['det'] for x in allf)
@@ -450,7 +451,7 @@ def cmd_fix(out, dirs, names):
             if a0.data != a2.data: diff += [(k, j) for j in range(len(a0.data)) if a0.data[j] != a2.data[j]]
         assert D0.names == D2.names and len(D0.sections) == len(D2.sections)
         h = hashlib.md5(o).hexdigest(); md5.append('%s  %s' % (h, rel))
-        print(rel, '<-', os.path.relpath(path, W), 'recheck', again, 'bytes changed', len(diff), h)
+        print(rel, '<-', shown(path, W), 'recheck', again, 'bytes changed', len(diff), h)
         for t, sid, kind, a, old, new in logs: print('   type %d id %d %s @%#x %r -> %r' % (t, sid, kind, a, old, new))
     return md5
 

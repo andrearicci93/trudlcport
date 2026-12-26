@@ -393,7 +393,7 @@ def cmd_build(out, dlc, jobs, only, replace, list_path):
     res = gate(rows, have, mods, walk=True)
     passed = print_gate(res, mods)
     summary = dict(files=len(reps), processes=jobs, seconds=round(seconds, 1), passed=passed,
-                   list=os.path.relpath(list_path, REPO).replace('\\', '/'),
+                   list=S.shown(list_path, REPO).replace('\\', '/'),
                    stub_container_same=sum(r['stub_container_same'] for r in reps))
     with open(os.path.join(out, 'lang_variants_report.json'), 'w', encoding='utf-8') as f:
         json.dump(dict(summary=summary, files=reps, gate=res), f, indent=1)

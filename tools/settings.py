@@ -25,7 +25,8 @@ Usage (from the repository root):
         print the value (for shell scripts); exit 1 when it is not set
   python -I tools/settings.py --selftest
         lookup order, placeholders, relative paths and messages on a temporary settings file (no real paths)
-Library: setting(key, cli_value=None, flag=None, required=True) -> str or None; lookup(key, cli_value=None)
+Library: setting(key, cli_value=None, flag=None, required=True) -> str or None; lookup(key, cli_value=None);
+shown(path, base=None): a path for a message or a report, also when it is on another drive than base
 """
 import importlib.util
 import json
@@ -166,6 +167,15 @@ def setting(key, cli_value=None, flag=None, required=True, settings_file=None):
     raise SystemExit(missing_message(key, flag, settings_file, why))
 
 
+def shown(path, base=None):
+    """path for a message or a report: relative to base (default: the working directory), absolute when it is on
+    another drive (Windows; os.path.relpath raises ValueError there)"""
+    try:
+        return os.path.relpath(path, base)
+    except ValueError:
+        return os.path.abspath(path)
+
+
 def state_of(key, value):
     """found / path does not exist / will be created"""
     if os.path.exists(value):
@@ -304,6 +314,11 @@ def selftest():
             case('20 --check: game_dir missing -> exit 1 (the only required key)',
                  check((), path, lines.append) == 1 and
                  any(ln.startswith('game_dir') and ' missing ' in ln for ln in lines))
+            case('20b shown: relative to the base folder', shown(os.path.join(game, 'x.drm'), tmp) == os.path.join('game', 'x.drm'))
+            here = os.path.splitdrive(os.getcwd())[0].upper()
+            other = os.sep.join([next(d + ':' for d in 'XYZ' if d + ':' != here), 'build', 'mods'])   # the drive need not exist
+            case('20c shown: another drive -> absolute (Windows only)',
+                 os.name != 'nt' or (shown(other) == other and shown(other, tmp) == other))
         example = os.path.join(REPO, EXAMPLE_NAME)
         if os.path.isfile(example):
             with open(example, encoding='utf-8') as handle:

@@ -68,6 +68,7 @@ c1f8684555ab4ed9efdf9a43d92fb500	57 grenade	origin:stage-grenade	e9229ee9	2026-1
 ddc07aaaee3b2d6e8ed6fb301e845245	58 slowcam	origin:rc2-shadow-and-camera	e6353e4a	2026-12-26	c1f8684555ab4ed9efdf9a43d92fb500	work/ws/stage_slowcam/patch_slowcam.py	expected md5; 1 commit (proposed)
 628efba8a08a7fcea0c4522d683eb177	59 shadowbar	origin:rc2-shadow-and-camera	f5b9b86b	2026-12-26	ddc07aaaee3b2d6e8ed6fb301e845245	work/ws/stage_shadowbar/patch_shadowbar.py	expected md5; 1 commit (proposed)
 9d12a21dca2d0637cf2832ad54c4e3e6	60 startguard	origin:rc2-start-guard-3	3e34f08e	2026-12-26	628efba8a08a7fcea0c4522d683eb177	work/ws/stage_startguard/patch_startguard.py	expected md5; 1 commit (proposed)
+318e5595aa0bcb578ffb219e033621ca	61 nodiag	origin:rc2-no-diagnostics-3	6f4be69f	2026-12-26	9d12a21dca2d0637cf2832ad54c4e3e6	work/ws/stage_nodiag/patch_nodiag.py	expected md5; 1 commit (proposed)
 fdf6d126f6e1d337d95c1e58ecb3e2c0	mask	-	-	-	1148411a7f5e0c3210b1e01b08bce30b	mask word 0x62d000 = 0x0 (default 0x7c)	not a chain output: the run-time mask word changed in the file
 86aae2462b7f3fb7bf9a3f81ae15bd11	mask	-	-	-	1148411a7f5e0c3210b1e01b08bce30b	mask word 0x62d000 = 0x3c (default 0x7c)	not a chain output: the run-time mask word changed in the file
 a7207c440f4f194428d961526bfc1779	mask	-	-	-	1148411a7f5e0c3210b1e01b08bce30b	mask word 0x62d000 = 0x5c (default 0x7c)	not a chain output: the run-time mask word changed in the file

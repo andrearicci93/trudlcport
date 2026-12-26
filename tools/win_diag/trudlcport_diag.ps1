@@ -89,7 +89,7 @@ $KnownExe = @{
 }
 # signatures expected in the release exe (VA, expected bytes, description)
 $ExeMarkers = @(
-    @{ Va = 0x441fb0; Hex = 'e94beedf00'; Name = 'hook @0x441fb0 (native-script 0 guard)' },
+    @{ Va = 0x785dc6; Hex = 'e9a499ab00'; Name = 'hook @0x785dc6 (null action key guard)' },
     @{ Va = 0x1240f80; Hex = '8d83a7fdffff83f8070f85012053ff'; Name = 'vein attach cave (case 608) @0x1240f80' }
 )
 

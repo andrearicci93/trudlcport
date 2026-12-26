@@ -122,6 +122,14 @@ def entry_map(cat):
     return {entry['id']: entry for entry in cat['patches']}
 
 
+def chain_key(cat, name):
+    """sort key of the profiles in chain order: the newest entry (highest `order`), then the number of entries. The
+    number alone does not do: a stage can take entries out (`nodiag`)."""
+    order = {entry['id']: entry['order'] for entry in cat['patches']}
+    ids = cat['profiles'][name]['ids']
+    return max((order[ident] for ident in ids), default=0), len(ids), name
+
+
 def matches(have, hexval, md5val):
     if have is None:
         return False

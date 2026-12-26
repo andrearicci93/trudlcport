@@ -559,8 +559,8 @@ that in the exe `276ff49e` with one more proposed stage). A real one is not know
 
 ## The diagnostic loggers in the exe (stages 20 `log` and 22 `logf`, taken out by stage 61 `nodiag`, Dec 2026)
 Detail: `docs/ENGINE.md` 12.4, `docs/EXE_PATCHES.md` `ours.nodiag`, `work/ws/stage_nodiag/README_nodiag.md`.
-In game (26 December, Proton, in the exe `074981bd` with one more proposed stage): 64 rooms load, the counters stay 0. The
-crash of the logger is only emulated.
+In game (26 December, Proton): the stage 61 exe runs in the main menu, DLC 2, DLC 1 and the main game, the counters stay 0;
+in the exe `074981bd` with one more proposed stage 64 rooms load. The crash of the logger is only emulated.
 * They write into memory, never into a file: three small rings in `.tuext`. No tool of this repository reads the rings; the wall
   run report (`work/ws/vena_ledge/REPORT.md`) used the condition ring by hand.
 * They are cheap: 29 instructions per condition, 52 per wall test, 64 per animation start (emulated). Four dumps of the

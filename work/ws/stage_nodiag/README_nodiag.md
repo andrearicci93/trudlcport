@@ -1,8 +1,9 @@
 # Stage 61 `nodiag`: the diagnostic loggers are no longer called (B357, number provisional)
 
 Input stage 60 `startguard` `9d12a21d`, output `318e5595aa0bcb578ffb219e033621ca`. 19 bytes change at four sites. This exe was
-not played; its bytes were, on 2026-12-26 (Proton) in the exe `074981bd` with one more proposed stage (`notify`): 64 rooms
-loaded without a crash, the counters of the loggers stay 0. A wall run and a fight were not played.
+played on 2026-12-26 (Proton): main menu, DLC 2, DLC 1 and the main game, the counters of the loggers stay 0. Its bytes also ran
+in the exe `074981bd` with one more proposed stage (`notify`): 64 rooms loaded without a crash, the counters stay 0. A wall
+run and a whole fight were not played.
 
 ## What the loggers do
 

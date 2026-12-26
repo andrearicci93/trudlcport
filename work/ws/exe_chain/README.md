@@ -36,7 +36,7 @@ produced over the git history (stage branches and mask variants included) is in 
 | B347 (number provisional, camera played 2026-12-25): the cameras run at normal speed while the shadow power slows the world, and the doppelganger's model knows that a cinematic runs, both as the title update, in `.tucmb` | `ddc07aaaee3b2d6e8ed6fb301e845245` | 58 `slowcam` |
 | B348 (number provisional, colours played 2026-12-25): three questions of the title update's HUD script about the DLC 2 shadow power (strike ready, can start, refill delay) get real answers, in `.tuext`; the script comes with the data step B349_shadowhud | `628efba8a08a7fcea0c4522d683eb177` | 59 `shadowbar` |
 | B356 (number provisional, played 2026-12-26): the game starts without sound when the sound system does not start, instead of crashing, in `.tuclb` | `9d12a21dca2d0637cf2832ad54c4e3e6` | 60 `startguard` |
-| current (B357, number provisional, its bytes played 2026-12-26 in another exe): the diagnostic loggers of the stages 20 `log` and 22 `logf` are no longer called, four sites in `.text` back to the code before them | `318e5595aa0bcb578ffb219e033621ca` | 61 `nodiag` |
+| current (B357, number provisional, played 2026-12-26): the diagnostic loggers of the stages 20 `log` and 22 `logf` are no longer called, four sites in `.text` back to the code before them | `318e5595aa0bcb578ffb219e033621ca` | 61 `nodiag` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.

@@ -569,10 +569,10 @@ in the exe `074981bd` with one more proposed stage 64 rooms load. The crash of t
 * The animation logger can crash where the retail code does not: it reads through `ebp`, and one of the three callers passes the
   track's last argument in it, which may be 0. Emulated (`0x1240e54` reads address 8); no dump of it is known.
 
-## The corkscrew that does not stop (stage 62 `notify`, offline, Dec 2026)
+## The corkscrew that does not stop (stage 62 `notify`, Dec 2026)
 Detail: `docs/ENGINE.md` 7.10, `docs/EXE_PATCHES.md` `ours.notify`, `work/ws/stage_notify/README_notify.md`. The fault was
-seen in game on the PC, the right behaviour on the Xbox version. The cause and the fix are offline: the stage 62 exe was
-played on 2026-12-26, but not at a corkscrew.
+seen in game on the PC, the right behaviour on the Xbox version. The cause was found offline. The stage 62 exe was played at
+corkscrew 11674 on 2026-12-26 (Steam Deck, Proton): it stops when she stops, in both directions.
 * DLC 2 machine room: Lara turns a corkscrew by climbing along it with the shadow power. When she stops, it stops on the
   Xbox and runs to its end on the PC. The data of the corkscrew are the same.
 * Her moves tell the scripts a number. The script of the room turns the corkscrew at 23 and 24 and stops it at any other

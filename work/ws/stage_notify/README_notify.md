@@ -1,8 +1,8 @@
 # Stage 62 `notify`: a move without a number tells the scripts 0 (B350, number provisional)
 
 Input stage 61 `nodiag` `318e5595`, output `074981bd0556ba1fc59d1fbfc68cb049`. 102 bytes change. This exe was played on
-2026-12-26 (Proton, 64 rooms loaded) without a crash, its bytes also on 2026-12-25 in the exe `4372ec81` (stage 59 with this
-stage alone; Proton, DLC 2). The corkscrew itself is not tested yet.
+2026-12-26 (Proton): the corkscrew stops with Lara, and 64 rooms loaded without a crash. Its bytes were also played on
+2026-12-25 in the exe `4372ec81` (stage 59 with this stage alone; Proton, DLC 2).
 
 ## Fault
 
@@ -66,7 +66,20 @@ shorter than that start (0.25 s on 2026-11-30) can therefore still run on.
 The fork's TruShadowCombat before 0.6.32 does not know the new bytes at `0x768a20` and leaves its own notifications 33 / 34 / 38
 off. 0.6.32 knows them.
 
-## To test in game
+## Tested in game
 
-DLC 2 machine room, first corkscrew: climb along it with the power on, then let the stick go. The corkscrew stops at once.
-`0x1243fdc` shows 24 or 23 while she moves and 0 when she stops.
+2026-12-26 (Steam Deck, Proton 11), corkscrew 11674 of the DLC 2 machine room. Lara hangs under the cobra head, the shadow
+power is held, the stick is pushed sideways for a moment and let go. The ends of the corkscrew are at -92 and +92 degrees.
+
+| Exe | Push | Angle when she stops | Five seconds later |
+|---|---|---|---|
+| stage 61 `318e5595` | right, 350 ms | -23, still turning | +92, at the end |
+| stage 62 `074981bd` | right, 350 ms | -36 | -36 |
+| stage 62 | right, 500 ms | -7 | -7 |
+| stage 62 | left from the middle, 250 ms | -44 | -44 |
+| stage 62 | 1 second, either way | at the end | at the end |
+
+- `0x1243fdc` shows 23 or 24 while she climbs and 0 when she stops.
+- The controls were pressed by a test plugin, not by hand.
+- Not tested: the other six corkscrews of the room (the same object with the same script), the four units of the base game that
+  read the numbers, Windows.

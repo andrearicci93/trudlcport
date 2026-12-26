@@ -78,7 +78,7 @@ Detail: `docs/ENGINE.md` 5.3, 5.4, 18.2; catalogue `docs/DATA_FIXES.md` D.reclis
 | `FUN_00582200` | audio init | FMOD `System::init` failure leaves three locals uninitialised → AV `0x7b92fb`; `fmod_init_guard` zeroes them |
 | `FUN_0050a5f0` / `FUN_005076e0` | projected light binding | `X+0x418` sometimes holds a pointer to a render view instead of the texture → AV `0x5076fa`; `light_tex_guard` restores it when it differs from the invariant of `FinalizeInitialization` |
 | `FUN_005920b0` | SoundPlex node walker (jump table `0x5923cc`, 14 node types) | type 0 reads a float via `[edi+4]`; null data → AV `0x592218`; `soundplex_guard` hooks `0x5920D5` and returns NULL for null-data nodes (not for types 2 and 8, which handle it) |
-| `FUN_007c493d` | D3D device creation | boot crash `0x3c4984` = infrastructure (driver/VM), not data |
+| `FUN_007c493d` | FMOD, adds an effect to a channel group (not D3D device creation) | boot crash `0x7c4984` (module offset `0x3c4984`) when FMOD did not start; `fmod_empty_guard` |
 | `FUN_004d7680`, `FUN_004d4be0`, `FUN_004d4a00` | UberObject command list / transition | used to trace gate/bridge logic |
 | `FUN_0057ce50` (PC) / `FUN_82223398` (Xbox) | script interpreter, 133 cases | same structure on both |
 
@@ -522,6 +522,65 @@ The fault seen in game (fork build, DLC 1). The stage 57 exe was played on 2026-
 * The retail Xbox exe and the title update have the same filter, query and stick code. Stage 57 is a protection of our own:
   a projectile does not touch its thrower or what the thrower carries.
 
+## Camera in the slow motion of the shadow power (stage 58 `slowcam`, Dec 2026)
+Detail: `docs/ENGINE.md` 22.2, `docs/EXE_PATCHES.md` `ours.slowcam`, `work/ws/stage_slowcam/README_slowcam.md`. Code of the
+title update, the retail Xbox exe and the PC read side by side; static and unicorn gates. The camera part was played on
+2026-12-25, the cinematic part not looked at.
+* The title update divides the frame time of four camera classes and of the camera shake by the world time scale. Retail
+  and PC do not, so while the shadow power slows the world to 0.3 the PC camera runs at 0.3 of its speed too. Measured in
+  game over 1.5 s: 70 degrees without the division, 233 with it.
+* In a cinematic the title update sets InstanceParams[1].x of the player's model to 1, and the doppelganger's shaders then
+  drop their rim light. The PC never sets it.
+* Two more parts of the title update's power start have no effect with the shipped game: a camera bit whose only reader
+  is a camera class that never runs, and the messages 0x1f4 / 0x1f5, which only move two DLC 2 switches between nodes
+  that nothing leads to.
+
+## Colour of the DLC 2 shadow meter (stage 59 `shadowbar`, Dec 2026)
+Detail: `docs/ENGINE.md` 21.3, `docs/EXE_PATCHES.md` `ours.shadowbar`, `work/ws/stage_shadowbar/README_shadowbar.md`.
+Played on 2026-12-25 together with the data step: every colour seen, the pulse not.
+* The title update's HUD script asks the exe three questions about the shadow power before it colours the meter. Stage 7
+  binds the three functions, but they always answer 0. With the script alone the meter would be red all the time.
+* Xbox rule: red from the moment the meter is empty until it is above 150 of 1000 again; white above 750; orange to yellow
+  in between. During the 6 second refill delay after a costly move the colour pulses.
+* Stage 59 gives the three functions the title update's rules on the shadow power the exe already has. Without the new
+  script (data step B349_shadowhud) nothing calls them.
+
+## Start without sound (stage 60 `startguard`, Dec 2026)
+Detail: `docs/ENGINE.md` 18.8, `docs/EXE_PATCHES.md` `ours.startguard`, `work/ws/stage_startguard/README_startguard.md`.
+Found in the code and emulated, then seen in game with a forced error (26 December, Proton, with the stage 60 exe and before
+that in the exe `276ff49e` with one more proposed stage). A real one is not known.
+* The guards of the stages 2 and 17 hold. The game's sound start, run in an emulator with FMOD's own code and a device that
+  cannot be opened, crashes without them at `0x7b92fb` / `0x7c4984`, the two addresses of the old dumps, and runs through with
+  them.
+* A third way was open: the device opens but does not start. FMOD then takes its output down, and the game's channel group
+  "music" writes into it: crash at `0x7bdfe0`, at every such start.
+* Without a sound device the game has always started silent, with FMOD's NoSound output. Stage 60 does the same after any error
+  of the sound start.
+
+## The diagnostic loggers in the exe (stages 20 `log` and 22 `logf`, taken out by stage 61 `nodiag`, Dec 2026)
+Detail: `docs/ENGINE.md` 12.4, `docs/EXE_PATCHES.md` `ours.nodiag`, `work/ws/stage_nodiag/README_nodiag.md`.
+In game (26 December, Proton): the stage 61 exe runs in the main menu, DLC 2, DLC 1 and the main game, the counters stay 0;
+in the exe `074981bd` with one more proposed stage 64 rooms load. The crash of the logger is only emulated.
+* They write into memory, never into a file: three small rings in `.tuext`. No tool of this repository reads the rings; the wall
+  run report (`work/ws/vena_ledge/REPORT.md`) used the condition ring by hand.
+* They are cheap: 29 instructions per condition, 52 per wall test, 64 per animation start (emulated). Four dumps of the
+  running game (129 to 279 s after its start) hold 54 to 84 logged animation starts and 1 171 to 3 328 changed conditions. No gain in frame rate is
+  measured or claimed.
+* The animation logger can crash where the retail code does not: it reads through `ebp`, and one of the three callers passes the
+  track's last argument in it, which may be 0. Emulated (`0x1240e54` reads address 8); no dump of it is known.
+
+## The corkscrew that does not stop (stage 62 `notify`, Dec 2026)
+Detail: `docs/ENGINE.md` 7.10, `docs/EXE_PATCHES.md` `ours.notify`, `work/ws/stage_notify/README_notify.md`. The fault was
+seen in game on the PC, the right behaviour on the Xbox version. The cause was found offline. The stage 62 exe was played at
+corkscrew 11674 on 2026-12-26 (Steam Deck, Proton): it stops when she stops, in both directions.
+* DLC 2 machine room: Lara turns a corkscrew by climbing along it with the shadow power. When she stops, it stops on the
+  Xbox and runs to its end on the PC. The data of the corkscrew are the same.
+* Her moves tell the scripts a number. The script of the room turns the corkscrew at 23 and 24 and stops it at any other
+  number. A move without a number of its own stands for 0. The title update sends that 0, the PC (like the first Xbox
+  version) drops it, so the stop never arrives.
+* The game's own code run in an emulator on the DLC 2 player's chart: without the stage the corkscrew goes on turning in 20 of
+  the 24 records the two moves can go to, with it in none.
+
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and
@@ -713,6 +772,11 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   including `co_natla.drm`, which disambiguates `[1].y` from `[1].z`). It keeps `natla_thrall`'s `[1].z = 0.6` as PC
   `[0].y` (`(1,0.6,1,0.65),(1,0.5,0,0)`); lost are the Xbox tint, exponent and setup-texture `s1` shift. No
   DLC-specific extra degradation found.
+* **Fix for the DLC files:** step B361_hair (`tools/own_shader_fix.py`, group `hair`) puts lib 69 with its three vec4
+  into the light code of the PC (lib 3757) after the conversion: 12 files, 27 material copies, every slot and light equal
+  to the Xbox shader. The base game keeps lib 56, so the changed materials have numbers of their own (27001 - 27006).
+  The formula of both lights: `docs/ENGINE.md` 17.5. `shader_role_check` reports 69 -> 56 as an error now; it cannot
+  pair the six copies in `doppelganger` and `lara_doppelganger`, whose hair mesh has another number on the Xbox.
 * **Check:** `work/ws/hair_x360/hair_parity_check.py` (read-only; base + optional DLC via `xbox_dlc_dir` / `--dlc`);
   report `work/ws/hair_x360/REPORT.md`. Gate note: `shader_role_check` on 69 -> 56 measures a mean colour distance of
   0.0017 to 0.0023, above `SAME = 0.001`, so it compares the texture roles; it stays silent because `s1` changes the

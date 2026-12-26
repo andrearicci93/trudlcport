@@ -37,7 +37,7 @@ another machine; anything else goes to `install_dlc.py` as before.
 
 When the repository has a build plan, the installer needs no kit: without `--kit` it uses the plan. Without a plan nothing changes, the
 kit is used as before. The plan belongs to one build and is made from the kit of that build with one script; the one in
-the repository is of `B340_dlc2streams` with exe stage 57 (id `8c5c1bef`).
+the repository is of `B361_hair` with exe stage 62 (id `f25e1ab3`).
 
 | Part | What an entry means |
 |---|---|

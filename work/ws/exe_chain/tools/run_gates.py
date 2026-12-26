@@ -31,6 +31,11 @@ ANIMCAP = WS + 'stage_animcap/54_animcap.exe'  # stage 54 on stage 53
 RELEASEWALK = WS + 'stage_releasewalk/55_releasewalk.exe'  # stage 55 on stage 54
 APPROACH = WS + 'stage_approach/56_approach.exe'  # stage 56 on stage 55
 GRENADE = WS + 'stage_grenade/57_grenade.exe'  # stage 57 on stage 56
+SLOWCAM = WS + 'stage_slowcam/58_slowcam.exe'  # stage 58 on stage 57
+SHADOWBAR = WS + 'stage_shadowbar/59_shadowbar.exe'  # stage 59 on stage 58
+STARTGUARD = WS + 'stage_startguard/60_startguard.exe'  # stage 60 on stage 59
+NODIAG = WS + 'stage_nodiag/61_nodiag.exe'  # stage 61 on stage 60
+NOTIFY = WS + 'stage_notify/62_notify.exe'  # stage 62 on stage 61
 LOGF = WS + 'b234/tru_s8n_logf_cs.exe'; ATT = WS + 'b236/tru_s8n_att_cs.exe'; G0 = WS + 'b236/tru_s8n_g0_cs.exe'; FX = WS + 'b236/tru_s8n_fx_cs.exe'
 FX2 = WS + 'b236/tru_s8n_fx2_cs.exe'; KEEP = WS + 'b236/tru_s8n_keep_cs.exe'; GP7 = WS + 'b245_fx/tru_s8n_gp7_cs.exe'; DMG = WS + 'b245_qe/tru_s8n_dmg_cs.exe'
 B245 = WS + 'b245_all/tru_s8n_b245_cs.exe'; FIN = WS + 'b245_fin/tru_s8n_fin_cs.exe'; DTPG = WS + 'b246_crash/tru_s8n_dtpg_cs.exe'
@@ -125,6 +130,64 @@ GATES = [
  ('heap512emu57', 'stage_heap512/emu_heap512.py', VEINCAM, GRENADE, None, []),  # unicorn: the stage 53 heap still as stage 53 on stage 57
  ('missionemu57', 'stage_combat/emu_mission.py', HIT, GRENADE, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 57
  ('veincamemu57', 'stage_veincam/emu_veincam.py', THREADCAP, GRENADE, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 57
+ ('slowcam', 'stage_slowcam/check_slowcam.py', GRENADE, SLOWCAM, WS + 'stage_slowcam/58_slowcam.json', []),  # static (capstone); input = stage 57
+ ('slowcamemu', 'stage_slowcam/emu_slowcam.py', GRENADE, SLOWCAM, None, []),  # unicorn: the five camera functions on stage 57 and 58 with world scales 0.001 .. 2, bits 27 / 28 on / off, InstanceParams[1]
+ ('grenadeemu58', 'stage_grenade/emu_grenade.py', APPROACH, SLOWCAM, None, []),  # unicorn: the projectile filter still as stage 57 on stage 58
+ ('approachemu58', 'stage_approach/emu_approach.py', RELEASEWALK, SLOWCAM, None, []),  # unicorn: the melee approach still as stage 56 on stage 58
+ ('releasewalkemu58', 'stage_releasewalk/emu_releasewalk.py', ANIMCAP, SLOWCAM, None, []),  # unicorn: the release list still as stage 55 on stage 58
+ ('animcapemu58', 'stage_animcap/emu_animcap.py', HEAP512, SLOWCAM, None, []),  # unicorn: the animation table still as stage 54 on stage 58
+ ('heap512emu58', 'stage_heap512/emu_heap512.py', VEINCAM, SLOWCAM, None, []),  # unicorn: the stage 53 heap still as stage 53 on stage 58
+ ('missionemu58', 'stage_combat/emu_mission.py', HIT, SLOWCAM, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 58
+ ('veincamemu58', 'stage_veincam/emu_veincam.py', THREADCAP, SLOWCAM, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 58
+ ('shadowbar', 'stage_shadowbar/check_shadowbar.py', SLOWCAM, SHADOWBAR, WS + 'stage_shadowbar/59_shadowbar.json', []),  # static (capstone); input = stage 58
+ ('shadowbaremu', 'stage_shadowbar/emu_shadowbar.py', SLOWCAM, SHADOWBAR, None, []),  # unicorn: the larabase binder, f71 / f72 / f73 in every state, one use of the shadow power frame by frame
+ ('slowcamemu59', 'stage_slowcam/emu_slowcam.py', GRENADE, SHADOWBAR, None, []),  # unicorn: the cameras still as stage 58 on stage 59
+ ('grenadeemu59', 'stage_grenade/emu_grenade.py', APPROACH, SHADOWBAR, None, []),  # unicorn: the projectile filter still as stage 57 on stage 59
+ ('approachemu59', 'stage_approach/emu_approach.py', RELEASEWALK, SHADOWBAR, None, []),  # unicorn: the melee approach still as stage 56 on stage 59
+ ('releasewalkemu59', 'stage_releasewalk/emu_releasewalk.py', ANIMCAP, SHADOWBAR, None, []),  # unicorn: the release list still as stage 55 on stage 59
+ ('animcapemu59', 'stage_animcap/emu_animcap.py', HEAP512, SHADOWBAR, None, []),  # unicorn: the animation table still as stage 54 on stage 59
+ ('heap512emu59', 'stage_heap512/emu_heap512.py', VEINCAM, SHADOWBAR, None, []),  # unicorn: the stage 53 heap still as stage 53 on stage 59
+ ('missionemu59', 'stage_combat/emu_mission.py', HIT, SHADOWBAR, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 59
+ ('veincamemu59', 'stage_veincam/emu_veincam.py', THREADCAP, SHADOWBAR, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 59
+ ('startguard', 'stage_startguard/check_startguard.py', SHADOWBAR, STARTGUARD, WS + 'stage_startguard/60_startguard.json', []),  # static (capstone); input = stage 59
+ ('startguardemu', 'stage_startguard/emu_startguard.py', SHADOWBAR, STARTGUARD, None, []),  # unicorn: the sound start 0x586db0 with the exe's FMOD code and an output that fails, on stage 59 and 60
+ ('shadowbaremu60', 'stage_shadowbar/emu_shadowbar.py', SLOWCAM, STARTGUARD, None, []),  # unicorn: the shadow meter functions still as stage 59 on stage 60
+ ('slowcamemu60', 'stage_slowcam/emu_slowcam.py', GRENADE, STARTGUARD, None, []),  # unicorn: the cameras still as stage 58 on stage 60
+ ('grenadeemu60', 'stage_grenade/emu_grenade.py', APPROACH, STARTGUARD, None, []),  # unicorn: the projectile filter still as stage 57 on stage 60
+ ('approachemu60', 'stage_approach/emu_approach.py', RELEASEWALK, STARTGUARD, None, []),  # unicorn: the melee approach still as stage 56 on stage 60
+ ('releasewalkemu60', 'stage_releasewalk/emu_releasewalk.py', ANIMCAP, STARTGUARD, None, []),  # unicorn: the release list still as stage 55 on stage 60
+ ('animcapemu60', 'stage_animcap/emu_animcap.py', HEAP512, STARTGUARD, None, []),  # unicorn: the animation table still as stage 54 on stage 60
+ ('heap512emu60', 'stage_heap512/emu_heap512.py', VEINCAM, STARTGUARD, None, []),  # unicorn: the stage 53 heap still as stage 53 on stage 60
+ ('missionemu60', 'stage_combat/emu_mission.py', HIT, STARTGUARD, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 60
+ ('veincamemu60', 'stage_veincam/emu_veincam.py', THREADCAP, STARTGUARD, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 60
+ ('climbemu60', 'stage_climb/emu_climb.py', MELEE, STARTGUARD, None, []),  # unicorn: the climbing fixes still as stage 46 on stage 60 (same section .tuclb)
+ ('nodiag', 'stage_nodiag/check_nodiag.py', STARTGUARD, NODIAG, WS + 'stage_nodiag/61_nodiag.json', []),  # static (capstone); input = stage 60
+ ('nodiagemu', 'stage_nodiag/emu_nodiag.py', STARTGUARD, NODIAG, None, []),  # unicorn: conditions, wall test and animation start on stage 60 and 61
+ ('startguardemu61', 'stage_startguard/emu_startguard.py', SHADOWBAR, NODIAG, None, []),  # unicorn: the sound start still as stage 60 on stage 61
+ ('shadowbaremu61', 'stage_shadowbar/emu_shadowbar.py', SLOWCAM, NODIAG, None, []),  # unicorn: the shadow meter functions still as stage 59 on stage 61
+ ('slowcamemu61', 'stage_slowcam/emu_slowcam.py', GRENADE, NODIAG, None, []),  # unicorn: the cameras still as stage 58 on stage 61
+ ('grenadeemu61', 'stage_grenade/emu_grenade.py', APPROACH, NODIAG, None, []),  # unicorn: the projectile filter still as stage 57 on stage 61
+ ('approachemu61', 'stage_approach/emu_approach.py', RELEASEWALK, NODIAG, None, []),  # unicorn: the melee approach still as stage 56 on stage 61
+ ('releasewalkemu61', 'stage_releasewalk/emu_releasewalk.py', ANIMCAP, NODIAG, None, []),  # unicorn: the release list still as stage 55 on stage 61
+ ('animcapemu61', 'stage_animcap/emu_animcap.py', HEAP512, NODIAG, None, []),  # unicorn: the animation table still as stage 54 on stage 61
+ ('heap512emu61', 'stage_heap512/emu_heap512.py', VEINCAM, NODIAG, None, []),  # unicorn: the stage 53 heap still as stage 53 on stage 61
+ ('missionemu61', 'stage_combat/emu_mission.py', HIT, NODIAG, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 61
+ ('veincamemu61', 'stage_veincam/emu_veincam.py', THREADCAP, NODIAG, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 61
+ ('climbemu61', 'stage_climb/emu_climb.py', MELEE, NODIAG, None, []),  # unicorn: the climbing fixes still as stage 46 on stage 61
+ ('notify', 'stage_notify/check_notify.py', NODIAG, NOTIFY, WS + 'stage_notify/62_notify.json', []),  # static (capstone); input = stage 61
+ ('notifyemu', 'stage_notify/emu_notify.py', NODIAG, NOTIFY, None, []),  # unicorn: constructor / reset, the handler 0x768a20 and the activities of a record on stage 61 and 62, bit 29 on / off
+ ('nodiagemu62', 'stage_nodiag/emu_nodiag.py', STARTGUARD, NOTIFY, None, []),  # unicorn: conditions, wall test and animation start still as stage 61 on stage 62
+ ('startguardemu62', 'stage_startguard/emu_startguard.py', SHADOWBAR, NOTIFY, None, []),  # unicorn: the sound start still as stage 60 on stage 62
+ ('shadowbaremu62', 'stage_shadowbar/emu_shadowbar.py', SLOWCAM, NOTIFY, None, []),  # unicorn: the shadow meter functions still as stage 59 on stage 62
+ ('slowcamemu62', 'stage_slowcam/emu_slowcam.py', GRENADE, NOTIFY, None, []),  # unicorn: the cameras still as stage 58 on stage 62
+ ('grenadeemu62', 'stage_grenade/emu_grenade.py', APPROACH, NOTIFY, None, []),  # unicorn: the projectile filter still as stage 57 on stage 62
+ ('approachemu62', 'stage_approach/emu_approach.py', RELEASEWALK, NOTIFY, None, []),  # unicorn: the melee approach still as stage 56 on stage 62
+ ('releasewalkemu62', 'stage_releasewalk/emu_releasewalk.py', ANIMCAP, NOTIFY, None, []),  # unicorn: the release list still as stage 55 on stage 62
+ ('animcapemu62', 'stage_animcap/emu_animcap.py', HEAP512, NOTIFY, None, []),  # unicorn: the animation table still as stage 54 on stage 62
+ ('heap512emu62', 'stage_heap512/emu_heap512.py', VEINCAM, NOTIFY, None, []),  # unicorn: the stage 53 heap still as stage 53 on stage 62
+ ('missionemu62', 'stage_combat/emu_mission.py', HIT, NOTIFY, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 62
+ ('veincamemu62', 'stage_veincam/emu_veincam.py', THREADCAP, NOTIFY, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 62
+ ('climbemu62', 'stage_climb/emu_climb.py', MELEE, NOTIFY, None, []),  # unicorn: the climbing fixes still as stage 46 on stage 62
 ]
 SINGLE = [  # single-exe gates (patched exe)
  ('sap',  'b265_sap/emu_sapctor.py', SAP),
@@ -159,6 +222,16 @@ SINGLE = [  # single-exe gates (patched exe)
  ('fin1008emu56', 'b293_finisher/emu_fin1008.py', APPROACH),  # unicorn: the stage 39 finisher handlers still run on stage 56
  ('k2fix57', 'stage_k2fix/check_k2fix.py', GRENADE),  # static (capstone), NEW only: the same on stage 57
  ('fin1008emu57', 'b293_finisher/emu_fin1008.py', GRENADE),  # unicorn: the stage 39 finisher handlers still run on stage 57
+ ('k2fix58', 'stage_k2fix/check_k2fix.py', SLOWCAM),  # static (capstone), NEW only: the same on stage 58
+ ('fin1008emu58', 'b293_finisher/emu_fin1008.py', SLOWCAM),  # unicorn: the stage 39 finisher handlers still run on stage 58
+ ('k2fix59', 'stage_k2fix/check_k2fix.py', SHADOWBAR),  # static (capstone), NEW only: the same on stage 59 (its code begins right behind K2)
+ ('fin1008emu59', 'b293_finisher/emu_fin1008.py', SHADOWBAR),  # unicorn: the stage 39 finisher handlers still run on stage 59
+ ('k2fix60', 'stage_k2fix/check_k2fix.py', STARTGUARD),  # static (capstone), NEW only: the same on stage 60
+ ('fin1008emu60', 'b293_finisher/emu_fin1008.py', STARTGUARD),  # unicorn: the stage 39 finisher handlers still run on stage 60
+ ('k2fix61', 'stage_k2fix/check_k2fix.py', NODIAG),  # static (capstone), NEW only: the same on stage 61
+ ('fin1008emu61', 'b293_finisher/emu_fin1008.py', NODIAG),  # unicorn: the stage 39 finisher handlers still run on stage 61
+ ('k2fix62', 'stage_k2fix/check_k2fix.py', NOTIFY),  # static (capstone), NEW only: the same on stage 62
+ ('fin1008emu62', 'b293_finisher/emu_fin1008.py', NOTIFY),  # unicorn: the stage 39 finisher handlers still run on stage 62
 ]
 
 

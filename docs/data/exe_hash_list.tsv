@@ -65,6 +65,11 @@ c2b13f5faef10b10eae89ae202085c47	52 veincam	origin:stage-veincam-52 (#128)	8dc29
 d65cfb6295763611d09e2ce53b6b0797	55 releasewalk	origin:stage-releasewalk	2089f420	2026-12-24	6d3a3a2a4997ba9f9a5d59c005d6ca5e	work/ws/stage_releasewalk/patch_releasewalk.py	expected md5; 1 commit (proposed)
 b1b592f5603fd872095443edb3bd6e66	56 approach	origin:approach	ff505954	2026-12-24	d65cfb6295763611d09e2ce53b6b0797	work/ws/stage_approach/patch_approach.py	expected md5; 1 commit (proposed)
 c1f8684555ab4ed9efdf9a43d92fb500	57 grenade	origin:stage-grenade	e9229ee9	2026-12-24	b1b592f5603fd872095443edb3bd6e66	work/ws/stage_grenade/patch_grenade.py	expected md5; 1 commit (proposed)
+ddc07aaaee3b2d6e8ed6fb301e845245	58 slowcam	origin:rc2-shadow-and-camera	e6353e4a	2026-12-26	c1f8684555ab4ed9efdf9a43d92fb500	work/ws/stage_slowcam/patch_slowcam.py	expected md5; 1 commit (proposed)
+628efba8a08a7fcea0c4522d683eb177	59 shadowbar	origin:rc2-shadow-and-camera	f5b9b86b	2026-12-26	ddc07aaaee3b2d6e8ed6fb301e845245	work/ws/stage_shadowbar/patch_shadowbar.py	expected md5; 1 commit (proposed)
+9d12a21dca2d0637cf2832ad54c4e3e6	60 startguard	origin:rc2-start-guard-3	3e34f08e	2026-12-26	628efba8a08a7fcea0c4522d683eb177	work/ws/stage_startguard/patch_startguard.py	expected md5; 1 commit (proposed)
+318e5595aa0bcb578ffb219e033621ca	61 nodiag	origin:rc2-no-diagnostics-3	6f4be69f	2026-12-26	9d12a21dca2d0637cf2832ad54c4e3e6	work/ws/stage_nodiag/patch_nodiag.py	expected md5; 1 commit (proposed)
+074981bd0556ba1fc59d1fbfc68cb049	62 notify	origin:rc2-corkscrew-3	d5d6d228	2026-12-26	318e5595aa0bcb578ffb219e033621ca	work/ws/stage_notify/patch_notify.py	expected md5; 1 commit (proposed)
 fdf6d126f6e1d337d95c1e58ecb3e2c0	mask	-	-	-	1148411a7f5e0c3210b1e01b08bce30b	mask word 0x62d000 = 0x0 (default 0x7c)	not a chain output: the run-time mask word changed in the file
 86aae2462b7f3fb7bf9a3f81ae15bd11	mask	-	-	-	1148411a7f5e0c3210b1e01b08bce30b	mask word 0x62d000 = 0x3c (default 0x7c)	not a chain output: the run-time mask word changed in the file
 a7207c440f4f194428d961526bfc1779	mask	-	-	-	1148411a7f5e0c3210b1e01b08bce30b	mask word 0x62d000 = 0x5c (default 0x7c)	not a chain output: the run-time mask word changed in the file
@@ -302,3 +307,61 @@ c8d1f090ec809c5deb5a418a647c121e	mask	-	-	-	c1f8684555ab4ed9efdf9a43d92fb500	mas
 89005edb713830aae8ee2761010b999c	mask	-	-	-	c1f8684555ab4ed9efdf9a43d92fb500	mask word 0x62d000 = 0x7ffffec (default 0x7fffffc)	not a chain output: the run-time mask word changed in the file
 f67aa0a2b159c3b63e905ecd22ddc81a	mask	-	-	-	c1f8684555ab4ed9efdf9a43d92fb500	mask word 0x62d000 = 0x7fffff4 (default 0x7fffffc)	not a chain output: the run-time mask word changed in the file
 39638d4a10577c523212d2ad63a88501	mask	-	-	-	c1f8684555ab4ed9efdf9a43d92fb500	mask word 0x62d000 = 0x7fffff8 (default 0x7fffffc)	not a chain output: the run-time mask word changed in the file
+0768f9c0d21cc22a72dcedd827edb366	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x0 (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+c852618bcd23bef069d6e1a1d3e23650	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0xffffffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+fdba4bfb692e1acdc314dade7d5c3d4e	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x17fffffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+b45abdae7001d7cfb83137e4bc51b37b	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1bfffffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+35045b0efd4b5f74df1e3f4005ee1d53	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1dfffffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+69f1404d743928a203152fb93e081ccb	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1efffffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+1d7a9e93fafc397160aa70d4e395cb72	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1f7ffffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+d4b58d368cd3ebc49cac403068bb3f36	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1fbffffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+3fa067a67a61a52dd953c0d14374e9d3	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1fdffffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+d22334284c307cffec76abdcb344ec11	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1feffffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+273f3b7d00265853315d3ccdad34430d	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1ff7fffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+b48dc9dc02344a50d1abf53eadbdc929	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1ffbfffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+28f3faee397f4ed79dce65060804bc7c	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1ffdfffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+7b1877f96b2c0b98ed499aa8d23d5a49	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1ffefffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+d6ce987385b920f7a04a6ca4cde6e6eb	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1fff7ffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+c53c9b6d3901e287ad48a85388d956b7	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1fffbffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+fc6d80784073255fc17c1db11aec3af7	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1fffdffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+c60071d93f3bfce837441e9e803bbe4a	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1fffeffc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+3c5a6d10fea389a4ef5a297559d16767	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1ffff7fc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+b06ef4bde32e0ba0927ec1aed1745a5e	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1ffffbfc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+9555ef44e39285f5766b10fba58c7705	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1ffffdfc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+64f91272606f82ba9445a8c30130bed3	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1ffffefc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+c213b0edb357649ea1e3ae8038bc6d3c	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1fffff7c (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+04ef26e668626cfada3c3548438dd784	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1fffffbc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+d42a50fdf2668a13abc265890d6af7c7	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1fffffdc (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+6ac2303479bbad7c0e028b76b45e8554	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1fffffec (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+f6eb41cd227adb0cd050172b6a5a8d8c	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1ffffff4 (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+26248e2aaad97b5ff98b76d9ba8426f4	mask	-	-	-	ddc07aaaee3b2d6e8ed6fb301e845245	mask word 0x62d000 = 0x1ffffff8 (default 0x1ffffffc)	not a chain output: the run-time mask word changed in the file
+fd83ffcd9ee476d4b62fd15b37f519b3	mask	-	-	-	628efba8a08a7fcea0c4522d683eb177	mask word 0x6279b8 = 0x0 (default 0x1)	not a chain output: the run-time mask word changed in the file
+24ef5d1f716ee703b38aa189d99fb0af	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x0 (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+893c426a18f055472c662f4819db858f	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x1ffffffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+92e1823f5399620f07661ae3d968cb32	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x2ffffffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+d64e382b946612cd07e3731638edde5a	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x37fffffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+5ea28ddf560a1d54958f734d07230a1f	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3bfffffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+d427e14e27a73565871b25aef7cf64b3	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3dfffffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+d8453ca7fb8c7500b33c8e1d6af65dbf	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3efffffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+fe05b9cd700ba314b397431db08dcc2e	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3f7ffffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+b7977c16a2db677853ce7ce10211d279	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3fbffffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+11c1f6b106b95eef600e3ec03e3d8ebd	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3fdffffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+fb8c7e312deb9078c7c49b7ab4e2d468	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3feffffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+c2af73e6f9d55ea014ac40f1a0da9aa7	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3ff7fffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+4b99455d9580c38d5163ae3c5d77a9d0	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3ffbfffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+6f4113c74cb954e974fc230b2d6e6175	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3ffdfffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+24f72d6a20cd9eb687aa61f20d98797e	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3ffefffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+1644f4a4c2b862a7a2ccf2307005e01c	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3fff7ffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+14b16920f6bb105cca17617c324727a0	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3fffbffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+c8c066649df60515b3557f9d5997677b	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3fffdffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+a640ef10c654c686cb7fdf36d045b71a	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3fffeffc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+502648544170ee7dc6b6657141923698	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3ffff7fc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+bfbfb9a830148f8fe92f4ef173b54f8b	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3ffffbfc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+119e6d8434d84577f747de51e70dd092	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3ffffdfc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+d0594c4dc2af262f63e37b9f1803a9bf	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3ffffefc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+f981b2d2777f5536b81f3b67d3ecc284	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3fffff7c (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+cb3979be13320c5f0988961121f873dd	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3fffffbc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+612d4b5ea7f82ba41196ccb7559ef4c7	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3fffffdc (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+f85e30641adcc30ec416dbc6354b0a54	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3fffffec (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+40aa36c34e873e534f123454a74fbe54	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3ffffff4 (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file
+d6107450a26e87de1457f355be90051c	mask	-	-	-	074981bd0556ba1fc59d1fbfc68cb049	mask word 0x62d000 = 0x3ffffff8 (default 0x3ffffffc)	not a chain output: the run-time mask word changed in the file

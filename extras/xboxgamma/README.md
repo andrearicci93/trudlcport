@@ -58,6 +58,15 @@ slightly darker (compressed shadows, near-linear highlights).
   (`ToggleKey`, default `0` = off) is polled with `GetAsyncKeyState` (press edge, 50 ms) and only acts while the
   foreground window belongs to `tru.exe` (`GetForegroundWindow` + `GetWindowThreadProcessId`), so pressing the key
   in another application does nothing. It works in the front end and in gameplay (the D3D9 device exists in both).
+- Diagnostic build `0.2.2-diag` (not released; `extra.json` still pins the released `v0.2.1`):
+  - logs the D3D9/CreateDevice/Reset/SetGammaRamp module paths (wrapper detection), the adapter identifier and
+    display mode, the monitor device, and the `CreateDevice` / `Reset` presentation parameters (`Windowed`, size,
+    format, swap effect, flags, interval);
+  - adds `GdiFallback` (default `0`, same behaviour as `0.2.1`). With `GdiFallback=1`, `ApplyRamp` also sets the
+    same table with `SetDeviceGammaRamp` on the game monitor's display DC (`CreateDC("DISPLAY", monitor, ...)`),
+    logs `GDI ApplyRamp(...) SetDeviceGammaRamp=ok|FAIL ... read[0,64,128,192,255]=...`, and restores the original
+    desktop ramp on foreground loss and process exit. This targets hybrid/Optimus laptops where the panel is driven
+    by the iGPU and the D3D9 ramp set on the dGPU device never reaches it.
 
 ## Controls (`src/TruXboxGamma.ini`)
 
@@ -72,6 +81,9 @@ slightly darker (compressed shadows, near-linear highlights).
   that hook is used. Avoid F12 (Steam).
 - `extra.json` declares the `enabled` option for the installer settings panel (proposal in #156): id `enabled`,
   title `Xbox 360 colour`, type `bool`, default `false`, writing `TruXboxGamma.ini` section `Gamma` key `Enabled`.
+- `GdiFallback=0` (default; diagnostic option): `1` also applies the selected ramp with GDI `SetDeviceGammaRamp` on
+  the game monitor's display DC and logs the call and read-back. An optional troubleshooting setting for hybrid
+  laptops; off in the release.
 
 ## Build / install
 
@@ -100,6 +112,16 @@ slightly darker (compressed shadows, near-linear highlights).
   `d3d9.dll` (copied bytes not whole instructions) and with the system `d3d9.dll` plus Steam overlay on the owner's
   PC (crash inside the trampoline). The plugin now replaces the exe's `GetProcAddress` import slot (`0x83e08c`)
   instead and never writes to the export.
+
+### Diagnostic build `0.2.2-diag` (offline)
+
+- `src\build.bat` (`/W4 /WX /std:c++17`, x86) clean; the ASI imports `GDI32.dll` (`SetDeviceGammaRamp`,
+  `GetDeviceGammaRamp`). `GdiFallback=0` keeps the `0.2.1` ramp path.
+- Not tested in game yet. A player log (RTX 5050 laptop, `0.2.1`) showed the plugin loaded, hooks installed,
+  `CreateDevice hr=0`, `ApplyRamp(on)` read-back `0,12428,29661,47534,65535`, the hotkey toggling between the
+  captured ramp and identity, and no visible change on screen: D3D9 accepted the ramp, the hybrid display path did
+  not show it. The diagnostic build logs adapter/presentation/module details and the optional GDI fallback so the
+  next log separates plugin state, wrapper/module, presentation mode and GDI result.
 
 ### In game (v0.2.1, Steam 1.1, stage-52 core exe `c2b13f5f`, 2026-12-18, joeyxo-rgb)
 

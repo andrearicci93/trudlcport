@@ -120,7 +120,7 @@ main game play instead. Without any credits movie the game would stay on a black
 - **"A problem has occurred with your display driver"** on Windows: use
   [DXVK](https://github.com/doitsujin/dxvk/releases) and copy `x32\d3d9.dll` next to `tru.exe`.
 
-More help: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+More help: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md), or ask on our [Discord server](https://discord.gg/ZtXYS2Qjvd).
 
 ### Playing the doppelganger
 
@@ -131,6 +131,9 @@ More help: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 This is the first public version. Please [report](https://github.com/andrearicci93/trudlcport/issues) what does not work, with
 your game version (Steam or GOG) and the place in the game.
+
+**Discord:** questions, pictures and talk about the game: <https://discord.gg/ZtXYS2Qjvd>. Please read the rules first: nobody there
+shares game files.
 
 Both chapters were played to their end credits during the development. What was played on this exact build:
 [docs/STATUS.md](docs/STATUS.md).

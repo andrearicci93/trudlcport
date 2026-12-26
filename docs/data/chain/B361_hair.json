@@ -1,0 +1,9 @@
+{
+  "parent": "B349_shadowhud",
+  "files": 12,
+  "what": "hair of Lara (six costumes, two cutscene models), the doppelganger and the Natla thrall: 27 copies of 10 materials get the Xbox hair light (pixel shader 69, new library 3757) instead of PC 56 with its plain light; the ones with a base game number get their own (2404, 2406, 7070 - 7072 -> 27001 - 27005, mesh 7067 -> 27006)",
+  "run": [
+    ["tools/own_shader_fix.py", "fix", "{cur}", "{o}", "hair"]
+  ],
+  "table": "`tools/own_shader_fix.py fix .. hair`: hair of Lara in the six DLC costumes and two cutscene models, of the doppelganger and of the Natla thrall with the hair light of the Xbox (69 -> 3757) instead of PC 56; materials 2404, 2406, 7070 - 7072 and mesh 7067 as 27001 - 27006, because the base game has the same numbers (D.hairlight)"
+}

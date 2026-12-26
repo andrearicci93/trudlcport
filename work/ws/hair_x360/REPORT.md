@@ -25,7 +25,7 @@ Status:
 
 Lara's hair textures, geometry and blend setup are the same on PC and Xbox. The difference is in the lit pixel shader:
 the Xbox hair shader (`lib 69`, or `lib 450` for Amanda) evaluates an anisotropic Kajiya-Kay style lobe with `log2` /
-`exp2`, an olive-brown specular tint, a highlight exponent, a highlight strength and a setup-texture `s1` shift, in an
+`exp2`, a reddish-brown specular tint, a highlight exponent, a highlight strength and a setup-texture `s1` shift, in an
 extra 3-vec4 `MaterialParams` block. The PC hair shader (`lib 56`; `lib 502` for Amanda) has only the stock per-light
 Phong `pow_pp`, and its materials carry 2 vec4 parameters. A software emulation of both shaders on the same interpolants
 and textures shows a modest mean difference but pixel-level differences on 15-18 % of the hair pixels, concentrated
@@ -74,11 +74,15 @@ Xbox pixel shader lib 69 (occupied slots 0, 1):
 - CTAB `MaterialParams` is `(set=2, reg=100, count=3)`; it also names `MaterialOpacity` (reg 1), `p_Lights` (reg 140,
   count 87) and the setup sampler `p_default_Setup_#_Texture` on s1.
 - Both slots contain 14 `log2` and 14 `exp2` instructions and sample the setup texture `s1`.
-- `MaterialParams` swizzles implement the hair lobe: `(0).zxy` olive-brown specular tint, `(1).x/.y` tangent rotation
-  inputs, `(1).w` tangent sign, `(1).z` diffuse multiplier, `(2).xx` exponent (50), `(2).y` highlight strength (0.65),
-  `(2).z` highlight shift factor (0.5). In the translated code `(2).z` scales the `s1.w` sample that offsets the two
-  lobe vectors, `(2).y` scales the final specular term, `(2).x` multiplies the `log2` lobe and `(1).z` multiplies the
-  base diffuse texture sample.
+- `MaterialParams` swizzles implement the hair lobe: `(0)` reddish-brown specular tint (RGB order: `.x` red, `.y`
+  green, `.z` blue; raising `.x` changes only red; `.zxy` is only the order of the registers), `(1).x/.y` tangent
+  rotation inputs, `(1).w` sign of the normal (multiplied with all three parts of the normal from the normal map),
+  `(1).z` diffuse multiplier, `(2).xx` exponent (50), `(2).y` highlight strength (0.65), `(2).z` highlight shift
+  factor (0.5). In the translated code `(2).z` scales the `s1.w` sample that offsets the two lobe vectors, `(2).y`
+  scales the final specular term, `(2).x` multiplies the `log2` lobe and `(1).z` multiplies the base diffuse texture
+  sample.
+- Lib 69 also has a soft diffuse light, `(1 + N.L) / 2`, where lib 56 has `max(N.L, 0)`. That one is fixed in the
+  shader and is not one of the `MaterialParams`.
 - The lit/Xbox light xref also resolves the hair light slots used by the Xbox code.
 
 Amanda / other outfits:
@@ -108,7 +112,7 @@ the same synthetic interpolants/scene:
 - **Alpha:** identical to 1e-5 in every case (0.6901 env-default, 0.7075 controlled); perturbing opacity or texture
   alpha scales both identically.
 - **Perturbation checks:** changing PC `c100.y` 1 -> 0.5, PC `c101.x` 1 -> 50, Xbox `[2].x` 50 -> 1, Xbox `[0]` tint
-  to white, or shift/tangent values each changes the relevant light output as expected. The Xbox setup texture `s1` is
+  to white, or shift/normal-sign values each changes the relevant light output as expected. The Xbox setup texture `s1` is
   stubbed, so its contribution is not measured; engine texture slots `s11-s15` are stubbed to defaults.
 - **Caveat:** this is an offline emulation with synthetic interpolants and a partial environment. It proves the shader
   code difference and shows it can matter at pixel level; it does not prove how visible it is in the game.
@@ -138,9 +142,11 @@ So with the current conversion path DLC hair ends up with the same simplified PC
 DLC-specific extra degradation was found beyond the Xbox tint, exponent and `s1` shift that the PC lib 56 path already
 drops (`natla_thrall`'s 0.6 is kept).
 
-Gate note: `tools/shader_role_check.py` on the hair pair (69 -> 56) reports only the missing Xbox slot [1]; its
-synthetic colour-distance baseline is below `SAME = 0.001`, so it skips the MASK/UNUSED/VALUES checks and does not
-catch the anisotropic-vs-Phong code difference.
+Gate note: `tools/shader_role_check.py` on the hair pair (69 -> 56) measures a mean colour distance of 0.0017 to
+0.0023, above `SAME = 0.001`, so it does compare the texture roles. It stays silent because `s1` changes the colour by
+less than `REACH = 0.004` (no MASK/UNUSED finding) and the distance is below `FAR = 0.05` (no VALUES warning); the
+missing Xbox slot [1] is in `KNOWN_SLOT` (the PC twin has no fade slot either). It therefore does not catch the
+anisotropic-vs-Phong code difference.
 
 ## In-game comparison (Dec 25, 2026, reported on #221)
 
@@ -153,7 +159,7 @@ field of view: PC RC1, PC with the DLC-only Xbox lib 69 hair shader, and Xbox in
 | From behind | 1.28 | 2.64 | 2.24 |
 | From the front and the side | 1.44 | 2.50 | 4.38 |
 
-- With the Xbox hair shader the grey PC sheen is gone and the light bands follow the strands as on the Xbox; the dark
+- With the Xbox hair shader the grey PC sheen is gone and the light bands run across the strands as on the Xbox; the dark
   area above the hair tie is present on both.
 - Caveats: the Xbox frame is darker in shadows overall (also on the stone), so overall brightness is not compared;
   the inside of the hair tie is still orange on PC and dark on Xbox.

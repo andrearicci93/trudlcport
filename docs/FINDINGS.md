@@ -691,9 +691,11 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   2605 (`(67,68,69,70)`, pass 2 lib 69). PC lib 56 occupied slots (0, 2, 4, 6): `MaterialParams` count 2, 7 `pow_pp` with
   `c101.x` (exponent 1.0), no `log`/`exp`/`crs`, no setup sampler `s1`. Xbox lib 69 occupied slots (0, 1):
   `MaterialParams` count 3, 14 `log2` / 14 `exp2`, setup sampler `s1`, swizzles for the anisotropic hair lobe (tint
-  `(0).zxy`, tangent `(1).x/.y`, exponent `(2).xx = 50`, highlight strength `(2).y = 0.65`, setup-texture shift
-  factor `(2).z = 0.5`; in the translated code `(2).z` scales the `s1.w` sample that offsets the two lobe vectors,
-  `(2).y` scales the final specular term and `(1).z` multiplies the diffuse texture). PC params 2 vec4
+  `(0)` reddish brown, RGB order; `.zxy` is only the register order, tangent `(1).x/.y`, normal sign `(1).w`,
+  exponent `(2).xx = 50`, highlight strength `(2).y = 0.65`, setup-texture shift factor `(2).z = 0.5`; in the
+  translated code `(2).z` scales the `s1.w` sample that offsets the two lobe vectors, `(2).y` scales the final
+  specular term and `(1).z` multiplies the diffuse texture). Lib 69 also has a soft diffuse light `(1 + N.L) / 2`
+  where lib 56 has `max(N.L, 0)`; that is fixed in the shader, not a `MaterialParams` value. PC params 2 vec4
   `(1,1,-1/+1,0.65),(1,0.5,0,0)`; Xbox 3 vec4 `(0.1098,0.04314,0.04314,1),(0,1,1,-1/+1),(50,0.65,0.5,0)`. All PC base
   outfits/characters scanned use the PC tuple except Amanda (`amanda.drm`, `co_amanda.drm`: PC tuple
   `(500,501,502,503)` / lib 502, params `(1,1,1,0.65)` with `(1,1,0,0)` / `(1,2,0,0)`; Xbox tuple
@@ -712,12 +714,15 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   `[0].y` (`(1,0.6,1,0.65),(1,0.5,0,0)`); lost are the Xbox tint, exponent and setup-texture `s1` shift. No
   DLC-specific extra degradation found.
 * **Check:** `work/ws/hair_x360/hair_parity_check.py` (read-only; base + optional DLC via `xbox_dlc_dir` / `--dlc`);
-  report `work/ws/hair_x360/REPORT.md`. Gate note: `shader_role_check` on 69 -> 56 reports only the missing slot [1]
-  (its synthetic baseline is below `SAME`), missing the code difference. Steam files scanned offline; GOG untested.
+  report `work/ws/hair_x360/REPORT.md`. Gate note: `shader_role_check` on 69 -> 56 measures a mean colour distance of
+  0.0017 to 0.0023, above `SAME = 0.001`, so it compares the texture roles; it stays silent because `s1` changes the
+  colour by less than `REACH = 0.004` and the distance is below `FAR = 0.05`, and the missing slot [1] is in
+  `KNOWN_SLOT` (PC twin has no fade slot either), so it misses the code difference. Steam files scanned offline; GOG
+  untested.
 * **In game (Dec 25, 2026, reported on #221):** start of Lara's Shadow, doppelganger at the same coordinates, camera
   and FOV: PC RC1, PC with the DLC-only Xbox lib 69 hair shader, and Xbox in Xenia. Hair red/blue in three views:
   PC 1.24 / 1.28 / 1.44, PC + Xbox hair 2.21 / 2.64 / 2.50, Xbox 2.79 / 2.24 / 4.38. The grey PC sheen is gone and
-  light bands follow the strands as on the Xbox; the dark area above the hair tie is on both. Caveats: the Xbox frame
+  light bands run across the strands as on the Xbox; the dark area above the hair tie is on both. Caveats: the Xbox frame
   is darker in shadows overall (also on stone), so brightness is not compared; the inside of the hair tie is still
   orange on PC and dark on Xbox. Steam Machine: 60 fps, GPU load within 1 %, no picture faults or crash; DLC 1 outfit
   changes little and a base-game outfit is unchanged. The fix (DLC-only lib 69 shader with 3 vec4, 12 files / 27

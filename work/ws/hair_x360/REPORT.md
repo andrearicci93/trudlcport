@@ -1,9 +1,9 @@
 # Hair lighting on PC vs Xbox 360 (offline findings)
 
 The Xbox 360 version gives Lara's hair a distinct anisotropic, tinted specular highlight. On PC the same hair materials use
-standard Phong lighting, with no hair lobe, tint, tangent rotation or wrap term, and the DLC conversion pipeline turns the
-Xbox hair shaders and parameters into that same PC form. This report collects the offline evidence and proposes the
-in-game test that would confirm the visual attribution.
+standard Phong lighting, without the Xbox hair lobe's specular tint, anisotropic exponent or setup-texture highlight shift,
+and the DLC conversion pipeline turns the Xbox hair shaders and parameters into that same PC form. This report collects
+the offline evidence and proposes the in-game test that would confirm the visual attribution.
 
 Status:
 - **Offline findings, plus comparison images (Dec 2026, mixed sources and limits):** the file-level facts come from
@@ -22,12 +22,13 @@ Status:
 
 Lara's hair textures, geometry and blend setup are the same on PC and Xbox. The difference is in the lit pixel shader:
 the Xbox hair shader (`lib 69`, or `lib 450` for Amanda) evaluates an anisotropic Kajiya-Kay style lobe with `log2` /
-`exp2`, a rotated tangent, an olive-brown specular tint, a wrap term and an extra 3-vec4 `MaterialParams` block. The PC
-hair shader (`lib 56`) has only the stock per-light Phong `pow_pp`, and its materials carry 2 vec4 parameters. A
-software emulation of both shaders on the same interpolants and textures shows a modest mean difference but pixel-level
-differences on 15-18 % of the hair pixels, concentrated where the specular lobe is visible. DLC hair uses the same Xbox
-library 69 and the existing DLC conversion maps it to PC library 56 with a learned 3 -> 2 vec4 parameter rule that
-drops the tint and wrap values.
+`exp2`, an olive-brown specular tint, a highlight exponent, a highlight strength and a setup-texture `s1` shift, in an
+extra 3-vec4 `MaterialParams` block. The PC hair shader (`lib 56`; `lib 502` for Amanda) has only the stock per-light
+Phong `pow_pp`, and its materials carry 2 vec4 parameters. A software emulation of both shaders on the same interpolants
+and textures shows a modest mean difference but pixel-level differences on 15-18 % of the hair pixels, concentrated
+where the specular lobe is visible. DLC hair uses the same Xbox library 69 and the existing DLC conversion maps it to
+PC library 56 with a learned 3 -> 2 vec4 parameter rule; the converted material keeps `natla_thrall`'s `[1].z = 0.6`
+(PC `[0].y`), while the Xbox tint, exponent and `s1` shift are not represented in the PC shader.
 
 Evidence levels: material/shader/parameter facts are **offline**; the rendered magnitude is **offline** (software VM)
 and its in-game visibility is a **hypothesis** until checked in game.
@@ -70,16 +71,21 @@ Xbox pixel shader lib 69 (occupied slots 0, 1):
   count 87) and the setup sampler `p_default_Setup_#_Texture` on s1.
 - Both slots contain 14 `log2` and 14 `exp2` instructions and sample the setup texture `s1`.
 - `MaterialParams` swizzles implement the hair lobe: `(0).zxy` olive-brown specular tint, `(1).x/.y` tangent rotation
-  inputs, `(1).zzz` / `(1).z` normal scale, `(2).xx` exponent (50), `(2).y` wrap/specular scale (0.65), `(2).z` wrap
-  (0.5).
+  inputs, `(1).w` tangent sign, `(1).z` diffuse multiplier, `(2).xx` exponent (50), `(2).y` highlight strength (0.65),
+  `(2).z` highlight shift factor (0.5). In the translated code `(2).z` scales the `s1.w` sample that offsets the two
+  lobe vectors, `(2).y` scales the final specular term, `(2).x` multiplies the `log2` lobe and `(1).z` multiplies the
+  base diffuse texture sample.
 - The lit/Xbox light xref also resolves the hair light slots used by the Xbox code.
 
 Amanda / other outfits:
-- All PC base outfits and characters scanned (`lara`, `lara_casual`, `lara_bikini`, `lara_jungle_a/b`,
-  `lara_snow_light`, `lara_wetsuit_cold`, `co_doppelganger`, `alister`, `amanda`, `co_amanda`, `co_natla`) use the
-  PC tuple `(54,55,56,57)` / pass 2 lib 56 with 2-vec4 params; the Xbox counterparts use `(67,68,69,70)` / lib 69
-  (Amanda uses its own lib 450 with tint `(0.678,0.678,0.557)`, exponent 60, wrap 0.5). `natla` hair variants use tint
-  `(0.3608,0.3569,0.3294,1)` and `[1].z = 0.6` on Xbox.
+- All PC base outfits and characters scanned except Amanda (`lara`, `lara_casual`, `lara_bikini`, `lara_jungle_a/b`,
+  `lara_snow_light`, `lara_wetsuit_cold`, `co_doppelganger`, `alister`, `co_natla`) use the PC tuple
+  `(54,55,56,57)` / pass 2 lib 56 with 2-vec4 params; their Xbox counterparts use `(67,68,69,70)` / lib 69.
+  `amanda.drm` and `co_amanda.drm` use PC tuple `(500,501,502,503)` / pass 2 lib 502 with 2-vec4 params
+  `(1,1,1,0.65)` and `(1,1,0,0)` / `(1,2,0,0)`, and Xbox tuple `(448,449,450,451)` / lib 450 with 3-vec4 params
+  (tint `(0.678,0.678,0.557)`, exponent 60, highlight strength 0.65, highlight shift `(2).z = 1 / 2`). `natla` hair
+  variants use tint `(0.3608,0.3569,0.3294,1)`, `[1].z = 0.6`, exponent 50, highlight strength 0.65 and shift
+  `(2).z = 0.5` on Xbox; on PC `co_natla.drm` 7133 / 7134 / 7137 keep `[1].z = 0.6` as `[0].y` with lib 56.
 - Scan of 2 046 PC DRM type-9 sections: every entry of lib 56 has `MaterialParams` count 2 and only `pow_pp`; 109
   unique shader entries elsewhere use `MaterialParams` >= 8 registers or `log/exp/crs`, but the disassembled candidates
   are generic multi-layer materials, not a PC hair-lobe shader. No PC hair material uses them.
@@ -98,7 +104,7 @@ the same synthetic interpolants/scene:
 - **Alpha:** identical to 1e-5 in every case (0.6901 env-default, 0.7075 controlled); perturbing opacity or texture
   alpha scales both identically.
 - **Perturbation checks:** changing PC `c100.y` 1 -> 0.5, PC `c101.x` 1 -> 50, Xbox `[2].x` 50 -> 1, Xbox `[0]` tint
-  to white, or wrap/tangent values each changes the relevant light output as expected. The Xbox setup texture `s1` is
+  to white, or shift/tangent values each changes the relevant light output as expected. The Xbox setup texture `s1` is
   stubbed, so its contribution is not measured; engine texture slots `s11-s15` are stubbed to defaults.
 - **Caveat:** this is an offline emulation with synthetic interpolants and a partial environment. It proves the shader
   code difference and shows it can matter at pixel level; it does not prove how visible it is in the game.
@@ -109,21 +115,24 @@ Xbox DLC hair uses the same library 69 (slot hashes match base `lara.drm` lib 69
 - Pack 10: `dlc_costume_b/c/e/f/j/o.drm` materials 2603 / 2605; `doppelganger.drm` 6731-6733, both with lib 69.
 - Pack 11: `co_dlc_lara.drm`, `co_dlc_lara_f.drm` 2603 / 2605; `lara_doppelganger.drm` 6731-6733;
   `doppelganger_casual.drm` (the archive entry behind the `dlc_doppel_costume_a.drm` name) 26344 / 26345;
-  `natla_thrall.drm` 26382-26384 with tint `(0.3608,0.3569,0.3294)`, `[1] = (0,1,0.6,1)` and the same exponent 50 /
-  wrap 0.65/0.5; all use lib 69.
+  `natla_thrall.drm` 26382-26384 with tint `(0.3608,0.3569,0.3294)`, `[1] = (0,1,0.6,1)` (diffuse multiplier 0.6)
+  and the same exponent 50 / highlight strength 0.65 / shift 0.5; all use lib 69.
 
 Current conversion path (`tools/shader_map.py`, `tools/material_dlc.py`, `tools/material_convert.py`):
 - Xbox lib 69 is mapped to PC lib 56. Base-id hair materials are replaced by the real PC materials (2603/2605 ->
   2404/2406, 6731-6733 -> 7070-7072).
-- New DLC hair materials are converted with lib 56 and the learned parameter rule from the base hair pairs:
-  `(2, [('x',3),('x',5),('x',7),('x',9),('x',3),('x',10),('x',4),('x',11)])`, giving PC
-  `(1,1,+-1,0.65),(1,0.5,0,0)` and a 16-byte shorter section (3 -> 2 vec4).
-- That rule reads `[0].w`, `[1].y`, `[1].w`, `[2].y`, `[0].w`, `[2].z`, `[1].x`, `[2].w`. It ignores the Xbox tint
-  `[0].x/.y/.z` and `[1].z`; for `natla_thrall` the converted material therefore loses tint
-  `(0.3608,0.3569,0.3294)` and `[1].z = 0.6` and becomes the plain base-style PC tuple.
+- New DLC hair materials are converted with lib 56 and the learned parameter rule from all base hair pairs:
+  `(2, [('x',3),('x',6),('x',7),('x',9),('x',3),('x',10),('x',4),('x',11)])`, giving PC
+  `(1,1,+-1,0.65),(1,0.5,0,0)` and a 16-byte shorter section (3 -> 2 vec4). The two base `lara.drm` pairs alone cannot
+  tell `[1].y` from `[1].z` (both 1.0); `co_natla.drm` (`.y = 1.0`, `.z = 0.6`) selects `[1].z`.
+- That rule reads `[0].w`, `[1].z`, `[1].w`, `[2].y`, `[0].w`, `[2].z`, `[1].x`, `[2].w`. It ignores the Xbox tint
+  `[0].x/.y/.z`, exponent `[2].x` (and the constant `[1].y = 1`). For `natla_thrall` the converted material keeps
+  `[1].z = 0.6` as PC `[0].y`, giving `(1,0.6,1,0.65),(1,0.5,0,0)`; the tint `(0.3608,0.3569,0.3294)`, exponent 50
+  and the setup-texture `s1` highlight shift are lost with the PC lib 56 shader.
 
 So DLC hair ends up with the same simplified PC hair lighting as the base game; no DLC-specific extra degradation was
-found beyond the missing param values (`natla_thrall` tint/wrap) that the rule already drops.
+found beyond the Xbox tint, exponent and `s1` shift that the PC lib 56 path already drops (`natla_thrall`'s 0.6 is
+kept).
 
 Gate note: `tools/shader_role_check.py` on the hair pair (69 -> 56) reports only the missing Xbox slot [1]; its
 synthetic colour-distance baseline is below `SAME = 0.001`, so it skips the MASK/UNUSED/VALUES checks and does not
@@ -154,11 +163,12 @@ python -I work/ws/hair_x360/hair_parity_check.py \
 ```
 
 Paths come from `tools/settings.py` when the options are omitted; without `xbox_dlc_dir` / `--dlc` the DLC part is
-skipped with a note. Output on the current data: 248 checks PASS with base + DLC (47 base-only), exit 0. Sanity checks:
+skipped with a note. Output on the current data: 266 checks PASS with base + DLC (65 base-only), exit 0. Sanity checks:
 changing one expected parameter makes the check fail (exit 1), a missing DLC path is rejected.
 
-No converted `mods/` tree was present locally, so the DLC conversion result is a simulation of `material_convert` on the
-Xbox material sections, not a byte comparison against installed files.
+The check script simulates `material_convert` on the Xbox material sections rather than reading an installed `mods/`
+tree; the resulting `natla_thrall` params `(1,0.6,1,0.65),(1,0.5,0,0)` match the converted `natla_thrall.drm`
+materials 26382-26384 (offline).
 
 ## Controlled in-game test proposal (not run)
 
@@ -174,9 +184,9 @@ path) is still needed; the owner shots above are illustrative only. Minimal comp
 
 ## Next steps (not in this contribution)
 
-- Port the Xbox lib 69 / lib 450 hair shader (and 3-vec4 parameter mapping without dropping tint/wrap) through the
-  conversion/port path; decide base-game delivery (base DRM override via ModLoader or native/exe shader substitution)
-  with the maintainer.
+- Port the Xbox lib 69 / lib 450 hair shader (and 3-vec4 parameter mapping without dropping tint, exponent or the
+  `s1` shift) through the conversion/port path; decide base-game delivery (base DRM override via ModLoader or
+  native/exe shader substitution) with the maintainer.
 - Fix `shader_role_check` so the hair pair is judged on code/values, not only on the missing slot.
 - Confirm in game on Steam (and GOG if desired) that the highlight difference is visible and matches the offline lobe.
 

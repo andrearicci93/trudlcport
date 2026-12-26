@@ -1,8 +1,8 @@
 # Stage 60 `startguard`: no sound instead of a crash at the start (B356, number provisional)
 
-Input stage 59 `shadowbar` `628efba8`, output `9d12a21dca2d0637cf2832ad54c4e3e6`. 87 bytes change. This exe was not played; its
-bytes were, on 2026-12-26 (Proton) in the exe `276ff49e` with one more proposed stage (`notify`). No dump of the crash that is
-left is known: it was found in the code and emulated.
+Input stage 59 `shadowbar` `628efba8`, output `9d12a21dca2d0637cf2832ad54c4e3e6`. 87 bytes change. This exe was played on
+2026-12-26 (Proton): main menu, DLC 2, DLC 1 and the main game, with sound and with a forced sound error. No dump of the crash
+that is left is known: it was found in the code and emulated.
 
 ## Fault
 
@@ -48,11 +48,11 @@ Without any sound device nothing goes wrong: the game asks for the number of dev
 
 ## In game
 
-2026-12-26 (Proton), with the exe `276ff49e` = this stage and `notify`:
+2026-12-26 (Steam Machine, Proton 11), with the exe of this stage, and with the exe `276ff49e` = this stage and `notify`:
 
 1. Normal start: main menu, DLC 2, DLC 1 and the main game, with sound.
 2. The same exe with an output that always counts as not started: 6 bytes at `0x7c18bd`, `8bf83bfb75a2` -> `6a3a5feba390` (error
    0x3a, then FMOD's own cleanup). NoSound does not come this way. The same places, silent. The stage 57 exe with these bytes
    crashes at `0x7bdfe0` before the main menu.
 
-To test: the exe of this stage itself, both ways.
+Not tested: a real driver error, Windows, a longer session (about 20 seconds per level).

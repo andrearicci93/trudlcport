@@ -547,8 +547,8 @@ Played on 2026-12-25 together with the data step: every colour seen, the pulse n
 
 ## Start without sound (stage 60 `startguard`, Dec 2026)
 Detail: `docs/ENGINE.md` 18.8, `docs/EXE_PATCHES.md` `ours.startguard`, `work/ws/stage_startguard/README_startguard.md`.
-Found in the code and emulated, then seen in game with a forced error (26 December, Proton, in the exe `276ff49e` with one more
-proposed stage). A real one is not known.
+Found in the code and emulated, then seen in game with a forced error (26 December, Proton, with the stage 60 exe and before
+that in the exe `276ff49e` with one more proposed stage). A real one is not known.
 * The guards of the stages 2 and 17 hold. The game's sound start, run in an emulator with FMOD's own code and a device that
   cannot be opened, crashes without them at `0x7b92fb` / `0x7c4984`, the two addresses of the old dumps, and runs through with
   them.
@@ -559,8 +559,8 @@ proposed stage). A real one is not known.
 
 ## The diagnostic loggers in the exe (stages 20 `log` and 22 `logf`, taken out by stage 61 `nodiag`, Dec 2026)
 Detail: `docs/ENGINE.md` 12.4, `docs/EXE_PATCHES.md` `ours.nodiag`, `work/ws/stage_nodiag/README_nodiag.md`.
-In game (26 December, Proton, in the exe `074981bd` with one more proposed stage): 64 rooms load, the counters stay 0. The
-crash of the logger is only emulated.
+In game (26 December, Proton): the stage 61 exe runs in the main menu, DLC 2, DLC 1 and the main game, the counters stay 0;
+in the exe `074981bd` with one more proposed stage 64 rooms load. The crash of the logger is only emulated.
 * They write into memory, never into a file: three small rings in `.tuext`. No tool of this repository reads the rings; the wall
   run report (`work/ws/vena_ledge/REPORT.md`) used the condition ring by hand.
 * They are cheap: 29 instructions per condition, 52 per wall test, 64 per animation start (emulated). Four dumps of the

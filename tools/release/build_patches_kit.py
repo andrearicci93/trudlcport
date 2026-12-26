@@ -542,7 +542,8 @@ def loc_plan(rel, tb, dirs):
     """'loc' entry for local/locals.bin_NNN (issue #106): every string of the baseline table that differs from the
     player's PC table of that language is looked up in the Xbox packs' tables of the same language (pack11 first, then
     pack10, then another id of the PC table), as it is or word-wrapped (tools/locals_wrap_desc.py widths 20..120, with
-    and without rewrap; or its line breaks joined, LOC_UNWRAP); the zero offsets as a difference to the PC table;
+    and without rewrap; or its line breaks joined, LOC_UNWRAP); one button picture is named by its number (I.LOC_SIGN);
+    the zero offsets as a difference to the PC table;
     strings a later rule re-pointed to the end of the file (tools/locals.py rule_dir) as 'append'. Returns the entry or
     None; the caller checks the result byte for byte (a string found nowhere stays for the patch)."""
     sfx = rel.rsplit('_', 1)[-1]
@@ -573,7 +574,7 @@ def loc_plan(rel, tb, dirs):
                 for rw in (False, True):
                     if I.loc_wrap(tabs[an][1][x], w, rw) == v: return [an, x, w, rw]
             if I.loc_wrap(tabs[an][1][x], LOC_UNWRAP, True) == v: return [an, x, LOC_UNWRAP, True]
-        return None
+        return next(([I.LOC_SIGN, n, 0, False] for n in I.LOC_SIGNS if chr(n).encode('utf-8') == v), None)
     # ids a later rule_dir step re-pointed: in offset order after the highest id, ascending; their first string is the
     # one left unreferenced at their place in the write_pc body
     first = sorted((o, i) for i, o in enumerate(offs) if o and offs.index(o) == i)
@@ -605,7 +606,7 @@ def loc_plan(rel, tb, dirs):
         h = source(st[i])
         if h: append.append([i] + h)                            # else the patch carries it
     pz = {i for i, o in enumerate(poffs) if o == 0}; bz = {i for i, o in enumerate(offs) if o == 0}
-    used = {r[1] for r in ids + append}
+    used = {r[1] for r in ids + append} - {I.LOC_SIGN}
     return dict(pc=meta['patch.000'], packs={an: meta[an] for an in sorted(used)}, n=len(st),
                 zero_add=sorted(bz - pz), zero_del=sorted(pz - bz), ids=ids, append=append)
 

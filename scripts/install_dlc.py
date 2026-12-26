@@ -1002,12 +1002,23 @@ def loc_wrap(s, width, rewrap):
     return '\n'.join(textwrap.wrap(t, width=width, break_long_words=False, break_on_hyphens=False)).encode('utf-8')
 
 
+LOC_SIGN = 'sign'                                       # a 'loc' row with this instead of an archive: the text is one button picture of the
+LOC_SIGNS = range(0x1800, 0x18b0)                       # game's font, its character number stands in place of the index
+
+
+def loc_text(tabs, an, x, width, rewrap):
+    """the string of a 'loc' row, None when there is none"""
+    if an == LOC_SIGN: return chr(x).encode('utf-8') if x in LOC_SIGNS else None
+    if an not in tabs or x >= len(tabs[an][1]): return None
+    return loc_wrap(tabs[an][1][x], width, rewrap) if width else tabs[an][1][x]
+
+
 def loc_build(entry, arcs, skip=()):
     """'loc' (issue #106): one language table of the port's local/locals.bin_NNN rebuilt on this PC from the player's PC
     table of that language (patch.000) and the DLC strings of the Xbox packs' tables (pack11 = the title update text,
     pack10): entry['loc'] = {pc: {archive, spec, md5}, packs: {archive: {spec, md5}}, n, zero_add, zero_del,
     ids: [[id, archive, Xbox index, wrap width, rewrap], ...], append: [rows like ids]}: the PC strings, the ids rows
-    replaced by the Xbox string (wrapped by loc_wrap when width > 0), written like tools/locals.py write_pc (offset 0
+    replaced by the Xbox string (wrapped by loc_wrap when width > 0) or a button picture (LOC_SIGN), written like tools/locals.py write_pc (offset 0
     for the ids of the PC table's zero list plus zero_add minus zero_del, equal strings shared), then each append row's
     string added at the end and its id pointed at it (tools/locals.py rule_dir). Our metadata only: no text in the kit.
     skip: optional archives the player does not have (fallback(): their rows are left out). Returns (bytes, None) or
@@ -1024,8 +1035,8 @@ def loc_build(entry, arcs, skip=()):
     st = list(pc) + [b''] * (q['n'] - len(pc))
     for i, an, x, width, rewrap in q['ids']:
         if an in skip: continue                         # left out like the append rows: the id keeps the PC string
-        if an not in tabs or x >= len(tabs[an][1]): return None, 'text %d: Xbox string %d missing in %s' % (i, x, an)
-        st[i] = loc_wrap(tabs[an][1][x], width, rewrap) if width else tabs[an][1][x]
+        st[i] = loc_text(tabs, an, x, width, rewrap)
+        if st[i] is None: return None, 'text %d: Xbox string %d missing in %s' % (i, x, an)
     zero = ({i for i, o in enumerate(offs) if o == 0} | set(q['zero_add'])) - set(q['zero_del'])
     hdr = 8 + 4 * len(st); body = bytearray(); out = []; seen = {}
     for i, s in enumerate(st):
@@ -1034,8 +1045,9 @@ def loc_build(entry, arcs, skip=()):
         out.append(hdr + len(body)); seen[s] = out[-1]; body += s + b'\0'
     for i, an, x, width, rewrap in q.get('append', []):  # tools/locals.py rule_dir: a later text rule appends the string
         if an in skip: continue
-        if an not in tabs or x >= len(tabs[an][1]): return None, 'text %d: Xbox string %d missing in %s' % (i, x, an)
-        out[i] = hdr + len(body); body += (loc_wrap(tabs[an][1][x], width, rewrap) if width else tabs[an][1][x]) + b'\0'
+        s = loc_text(tabs, an, x, width, rewrap)
+        if s is None: return None, 'text %d: Xbox string %d missing in %s' % (i, x, an)
+        out[i] = hdr + len(body); body += s + b'\0'
     return struct.pack('<II', lang, len(st)) + struct.pack('<%dI' % len(st), *out) + bytes(body), None
 
 

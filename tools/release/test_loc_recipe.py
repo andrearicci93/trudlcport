@@ -3,7 +3,9 @@
 #     longer than the word-wrap widths 20..120) is found by build_patches_kit.loc_plan as a LOC_UNWRAP row and rebuilt
 #     byte for byte by scripts/install_dlc.py loc_build;
 #  2. a row from an optional archive (pack1, tools/locals.py unfilled_from_packs) is left out when the player does not
-#     have it - in 'ids' as in 'append' (#161) - and the fallback differs from the baseline in that id only.
+#     have it - in 'ids' as in 'append' (#161) - and the fallback differs from the baseline in that id only;
+#  3. a text that is one button picture (tools/pad_glyph_names.py) and stands in no table is named by its number, and is
+#     there in the fallback too; a number outside the pictures is refused.
 # usage: python -I tools/release/test_loc_recipe.py   (exit 0 = all checks passed)
 import os, sys, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -33,10 +35,11 @@ class Fake:
 def main():
     words = b' '.join(b'word%02d' % k for k in range(40))                   # 279 characters, no game text
     broken = words[:50] + b'\n' + words[51:110] + b'\n' + words[111:]        # Xbox style: a hard break every ~50
-    pc = [b'', b'one', b'placeholder', b'slot', b'four']
-    xbox = [b'', b'one', broken, b'', b'four']
-    pack1 = [b'', b'one', b'old', b'filled from the costume pack', b'four']
-    base = [b'', b'one', broken.replace(b'\n', b' '), b'filled from the costume pack', b'four']
+    picture = '\u1810'.encode()
+    pc = [b'', b'one', b'placeholder', b'slot', b'a button', b'five']
+    xbox = [b'', b'one', broken, b'', b'four', b'five']
+    pack1 = [b'', b'one', b'old', b'filled from the costume pack', b'four', b'five']
+    base = [b'', b'one', broken.replace(b'\n', b' '), b'filled from the costume pack', picture, b'five']
     tb = table(base, 'le')
     K.ARC = {'patch.000': Fake(table(pc, 'le')), 'pack11.000': Fake(table(xbox, 'be')), 'pack1.000': Fake(table(pack1, 'be'))}
     fails = []
@@ -52,6 +55,9 @@ def main():
     rows = {r[0]: r[1:] for r in q['ids']}
     check(rows.get(2) == ['pack11.000', 2, K.LOC_UNWRAP, True], 'id 2: pack11 row with LOC_UNWRAP')
     check(rows.get(3, [None])[0] == 'pack1.000', 'id 3: from the optional pack1')
+    check(rows.get(4) == [I.LOC_SIGN, 0x1810, 0, False] and I.LOC_SIGN not in q['packs'], 'id 4: a button picture, named by its number')
+    odd = dict(q, ids=[[4, I.LOC_SIGN, 0x41, 0, False]])
+    check(I.loc_build(dict(loc=odd), K.ARC)[0] is None, 'a number that is no button picture is refused')
     b, why = I.loc_build(dict(loc=q), K.ARC)
     check(b == tb, 'loc_build gives the baseline byte for byte (%s)' % why)
     fb, why = I.loc_build(dict(loc=q), {k: v for k, v in K.ARC.items() if k != 'pack1.000'}, skip={'pack1.000'})

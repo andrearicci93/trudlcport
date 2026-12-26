@@ -605,17 +605,19 @@ def test_own_exe(tmp: Path, c: Checks, target: T.Target) -> None:
         c.ok(result['check']['record_files'] == 3, 'own exe: not a file of the install record')
         pc, device = fake_games(tmp / 'built')
         lines, log = quiet()
-        c.ok(T.send_own_exe(target, tools, device.as_posix(), pc, log) is None and 'none on this PC' in lines[-1] and
-             not (device / tru_setup.OWN_EXE).exists(), 'own exe: this PC has none, said so (%s)' % lines)
+        c.ok(T.exe_for_device(target, tools, device.as_posix(), pc, [], log) is None and 'none on this PC' in lines[-1],
+             'own exe: this PC has none and the device no Steam original: said so, the install there decides (%s)' % lines)
         write_files(pc, {'some name.unpacked.exe': own})
         before = T.manifest(device)
-        code = T.send_own_exe(target, tools, device.as_posix(), pc, log)
+        found = T.exe_for_device(target, tools, device.as_posix(), pc, [], log)
+        c.ok(found == pc / 'some name.unpacked.exe' and T.manifest(device) == before, 'own exe: found by its md5 (%s)' % found)
+        code = T.send_own_exe(target, tools, device.as_posix(), found, log)
         after = T.manifest(device)
         c.ok(code == 0 and after.pop(tru_setup.OWN_EXE) == hashlib.md5(own).hexdigest() and after == before,
              'own exe: written on the device, nothing else changed (%s)' % lines[-1:])
-        c.ok(T.send_own_exe(target, tools, device.as_posix(), pc, log) is None, 'own exe: there already, not sent again')
+        c.ok(T.exe_for_device(target, tools, device.as_posix(), pc, [], log) is None, 'own exe: there already, not sent again')
         (device / tru_setup.OWN_EXE).write_bytes(b'another file')
-        code = T.send_own_exe(target, tools, device.as_posix(), pc, log)
+        code = T.send_own_exe(target, tools, device.as_posix(), found, log)
         c.ok(code == 1 and (device / tru_setup.OWN_EXE).read_bytes() == b'another file' and 'cannot be written' in lines[-1],
              'own exe: never over another file (%s)' % lines[-1:])
         broken = R.take_exe(str(pc), ['1' * 32], 'x.exe', '1' * 32, b'half')
@@ -623,6 +625,129 @@ def test_own_exe(tmp: Path, c: Checks, target: T.Target) -> None:
     finally:
         tru_setup.accepted_originals = real
     c.ok(not [rel for rel in T.installer_files() if rel.lower().endswith('.exe')], 'own exe: none among the files of the installer')
+    test_unlock_for_device(tmp / 'unlock', c, target)
+    test_update_for_device(tmp / 'update', c, target)
+
+
+def test_unlock_for_device(tmp: Path, c: Checks, target: T.Target) -> None:
+    """a new player: this PC and the device have only the Steam tru.exe, the device builds itself. This PC unlocks a copy
+    (stand-ins of Steamless and install.sh) and sends it; where it cannot, the run stops before anything is copied"""
+    import tru_run_steps
+    import tru_setup
+    import tru_tools
+    import tru_tools_selftest as tools_test
+    finished, _device = fake_games(tmp / 'made')
+    kit, tree, xbox = tmp / 'kit', tmp / 'tree', tmp / 'xbox here'
+    shutil.copytree(finished / 'mods', kit / 'mods')
+    for name in ('tru.exe', 'trudlcport_install.json'):
+        shutil.copy2(finished / name, kit / name)
+    write_files(tree, {rel: (HERE.parent / rel).read_bytes() for rel in T.DEVICE_BUNDLE if (HERE.parent / rel).is_file()})
+    write_files(tree, {'install.sh': b'while [ $# -gt 0 ]; do case "$1" in --game) G="$2"; shift;; --kit) K="$2"; shift;; esac; shift; done\n'
+                                     b'[ -f "$G/tru.exe.unpacked.exe" ] || { echo "no unlocked tru.exe"; exit 1; }\ncp -R "$K"/. "$G"/\n'})
+    write_files(xbox, {'pack10.000': b'made-up pack'})
+    steam, unlocked = tools_test.STEAM, tools_test.UNLOCKED
+    md5 = {name: hashlib.md5(data).hexdigest() for name, data in (('STEAM_MD5', steam), ('UNLOCKED_MD5', unlocked))}
+    real_unlocked, steamless = tru_tools.unlocked, tmp / 'steamless' / 'Steamless.CLI.exe'
+    seen: list = []
+
+    def run(name: str, more: list[str], system: str = 'windows', found: bool = True, pc: bool = True, old_exe: bytes = steam, **given: Path) -> tuple:
+        """(result, the log, this PC's game folder unchanged, what is on the device beside the scripts) of one run"""
+        folder = tmp / name
+        here, device, home = folder / 'pc game', folder / 'device game', folder / 'home'
+        write_files(here, {'tru.exe': steam, 'bigfile.000': b'big', 'patch.000': b'patch'})
+        write_files(device, {'tru.exe': old_exe, 'bigfile.000': b'big', 'patch.000': b'patch', 'binkw32.dll': b'proxy dll', 'ModLoader.asi': b'x'})
+        before, (lines, log) = T.manifest(here), quiet()
+        with tru_find.test_lock(folder / 'tools here'), \
+                tools_test.replaced(tru_find, platform_key=lambda *_a: system, steamless=lambda *_a: str(steamless) if found else None), \
+                tools_test.replaced(tru_setup, accepted_originals=lambda: [md5['UNLOCKED_MD5']]), \
+                tools_test.replaced(tru_tools, unlocked=lambda *a: real_unlocked(*a, tools_test.fake_steamless(unlocked, seen)), **md5):
+            result = T.device_run(target, xbox, None, device.as_posix(), kit, more, log=log, dlc_dest=(home / 'xbox').as_posix(), tree=tree,
+                                  dest=(home / 'installer').as_posix(), remote_dir=(folder / 'scripts').as_posix(), pc_game=here if pc else None, **given)
+        copied = sorted(p.name for p in home.iterdir()) if home.is_dir() else []
+        return result, lines, T.manifest(here) == before, copied, device
+    result, lines, kept, copied, device = run('works', ['--fetch-tools'])
+    steps = [(s['step'], s['rc']) for s in result['steps']]
+    c.ok(result['ok'] and steps == [('send xbox files', 0), ('not running', 0), ('send own exe', 0), ('send installer', 0), ('send kit', 0),
+                                    ('install', 0), ('check', 0)], 'unlock: this PC unlocks and sends, the device builds: %s (%s)' % (steps, lines[-3:]))
+    own = device / tru_setup.OWN_EXE
+    c.ok(kept and own.is_file() and own.read_bytes() == unlocked and len(seen) == 1 and (device / 'tru.exe.unpacked.exe') == own,
+         'unlock: the unlocked copy is on the device, the game folder of this PC as before, Steamless ran once (%d)' % len(seen))
+    window = tru_run_steps.run_steps('device')
+    for line in lines:
+        window.feed(line)
+    states = {row['code']: row['state'] for row in window.rows()}
+    c.ok(any(line.startswith('this PC: ') for line in lines) and states['xbox'] == states['send'] == tru_run_steps.DONE,
+         'unlock: its lines skip no step of the window (%s)' % states)
+    for name, options in (('forbidden', dict(more=[], found=False)), ('linux', dict(more=['--fetch-tools'], system='linux', found=False)),
+                          ('no game', dict(more=['--fetch-tools'], pc=False))):
+        result, lines, kept, copied, device = run(name, **options)
+        c.ok(not result['ok'] and [(s['step'], s['rc']) for s in result['steps']] == [('own exe', 1)] and not copied and kept and
+             not (device / tru_setup.OWN_EXE).exists(), 'unlock, %s: stopped before anything is copied (%s, %s)' % (name, result['steps'], copied))
+        c.ok(tru_run_steps.reason(lines)[0] == 'unlock' and 'nothing was copied or built' in lines[-1],
+             'unlock, %s: the last line says why (%s)' % (name, lines[-1]))
+    write_files(tmp, {'else/own.exe': unlocked})
+    result, lines, kept, copied, device = run('named file', [], found=False, pc_exe=tmp / 'else' / 'own.exe')
+    c.ok(result['ok'] and (device / tru_setup.OWN_EXE).read_bytes() == unlocked, 'unlock: an unlocked exe named by the player is sent, wherever it '
+         'lies (%s)' % lines[-1:])
+    for name, options in (('another exe', dict(more=[], found=False, old_exe=b'MZ an exe of the port')), ('without exe', dict(more=['--no-exe'], found=False))):
+        result, lines, kept, copied, device = run(name, **options)
+        c.ok([s['step'] for s in result['steps']][:3] == ['send xbox files', 'not running', 'send installer'] and copied == ['installer', 'xbox'],
+             'unlock, %s: the install on the device decides, as before (%s)' % (name, result['steps']))
+
+
+def test_update_for_device(tmp: Path, c: Checks, target: T.Target) -> None:
+    """the device builds itself with the build plan, which needs the title update: the one of this PC goes with it when the Xbox
+    files the device uses have none; without one anywhere the run stops before anything is copied. install.sh is a stand-in
+    that only looks for the file"""
+    import tru_run_steps
+    plan = HERE.parent / 'docs' / 'data' / 'install_plan'
+    if not plan.is_dir():
+        print('  (no build plan in this checkout: the title update for a device not tested)')
+        return
+    tree, name, data = tmp / 'tree', 'TitleUpdate.000', b'made-up title update'
+    write_files(tree, {rel: (HERE.parent / rel).read_bytes() for rel in T.DEVICE_BUNDLE if (HERE.parent / rel).is_file()})
+    write_files(tree, {'install.sh': b'while [ $# -gt 0 ]; do case "$1" in --dlc) D="$2"; shift;; --xbox-tu) U="$2"; shift;; esac; shift; done\n'
+                                     b'if [ -f "$U" ] || [ -n "$(find "$D" -name TitleUpdate.000)" ]; then echo "found it"; else echo "TitleUpdate.000 not found"; exit 1; fi\n'})
+    write_files(tmp / 'else', {name: data})
+    elsewhere = tmp / 'else' / name
+
+    def run(case: str, here: bool, on_device: bool | None = None, given: Path | None = None) -> tuple:
+        """(steps, the log, the title updates on the device, what is there beside the scripts, its own Xbox files unchanged). here / on_device:
+        the Xbox files of this PC / of the device have the title update; on_device None: they are only on this PC"""
+        folder = tmp / case
+        _pc, device = fake_games(folder)
+        home, xbox, there = folder / 'home', folder / 'xbox here', folder / 'xbox on the device'
+        write_files(xbox, {'pack10.000': b'made-up pack', **({'sub/' + name: data} if here else {})})
+        write_files(there, {'pack10.000': b'made-up pack', **({name: data} if on_device else {})})
+        before, (lines, log) = T.manifest(there), quiet()
+        result = T.device_run(target, xbox, None if on_device is None else there.as_posix(), device.as_posix(), plan, ['--no-exe'], log=log,
+                              dlc_dest=(home / 'xbox').as_posix(), tree=tree, dest=(home / 'installer').as_posix(),
+                              remote_dir=(folder / 'scripts').as_posix(), pc_tu=given)
+        copied = sorted(p.name for p in home.iterdir()) if home.is_dir() else []
+        sent = [p.read_bytes() == data for p in home.rglob(name)]
+        return {s['step']: s['rc'] for s in result['steps']}, lines, sent, copied, T.manifest(there) == before
+    for case, options in (('beside the Xbox files', dict(here=False, given=elsewhere)), ('a folder', dict(here=False, given=elsewhere.parent)),
+                          ('Xbox files on the device', dict(here=False, on_device=False, given=elsewhere))):
+        steps, lines, sent, copied, kept = run(case, **options)
+        c.ok(steps.get('title update') == 0 and steps.get('install') == 0 and sent == [True] and kept and any('--xbox-tu' in x for x in lines),
+             'title update, %s: sent, the install there finds it (%s, %s)' % (case, steps, sent))
+    for case, options in (('among them', dict(here=True, given=elsewhere)), ('on the device', dict(here=False, on_device=True, given=elsewhere))):
+        steps, lines, sent, copied, kept = run(case, **options)
+        c.ok('title update' not in steps and steps.get('install') == 0 and not any('--xbox-tu' in x for x in lines) and kept,
+             'title update, %s: nothing more is sent (%s)' % (case, steps))
+    for case, options in (('nowhere', dict(here=False)), ('nowhere, Xbox files on the device', dict(here=False, on_device=False)),
+                          ('gone', dict(here=False, given=tmp / 'no such' / name))):
+        steps, lines, sent, copied, kept = run(case, **options)
+        c.ok(steps.pop('not running', 0) == 0 and steps == {'title update': 1} and not copied and kept, 'title update, %s: stopped before anything is '
+             'copied (%s, %s)' % (case, steps, copied))
+        c.ok(tru_run_steps.reason(lines)[0] == 'update', 'title update, %s: the last line says why (%s)' % (case, lines[-1:]))
+    _pc, device = fake_games(tmp / 'direct')
+    dest, (lines, log) = tmp / 'direct' / 'installer', quiet()
+    result = T.install_on_device(target, device.as_posix(), (tmp / 'direct' / 'none').as_posix(), plan, ['--no-exe'], tree, dest.as_posix(),
+                                 (tmp / 'direct' / 'scripts').as_posix(), log=log, pc_tu=elsewhere)
+    c.ok({s['step']: s['rc'] for s in result['steps']}.get('install') == 0 and (dest / 'title_update' / name).read_bytes() == data,
+         'title update, install by itself: in the folder of the installer there (%s)' % result['steps'])
+    c.ok(T.needs_update(None, [], HERE.parent) and not T.needs_update(tmp / 'else', [], tree), 'title update: the build plan needs it, a kit does not')
 
 
 def registry_build(tmp: Path) -> tuple[Path, Path, Path, list[str]]:

@@ -63,7 +63,7 @@ You do not need the Xbox 360 disc of the game: the DLCs are not on it.
 downloads what is missing from the projects' own release pages. Python is set up too if you have none.
 
 *Linux and Steam Deck with the Steam version:* Steamless is a Windows program. Install
-[from a Windows PC over your network](#steam-deck-and-steam-machine) and let the PC build, then it does this step too. Or do it
+[from a Windows PC over your network](#steam-deck-and-steam-machine), then the PC does this step. Or do it
 [by hand](docs/INSTALL.md#linux-and-the-steam-version).
 
 The install needs 6 GB of free space.

@@ -18,7 +18,8 @@
   --places         the game folders of this device (--game PATH, else the ones tru_find.py next to this file finds):
                    {"places": [{"path", "exists", "free_mb" (of the folder or its nearest existing parent), "credits"
                    (Movies/credits_DLC1.bik and credits_DLC2.bik there, any case), "record" (build, time and file count
-                   of the install record trudlcport_install.json there, null without one), "store"}], "error"}; reads only
+                   of the install record trudlcport_install.json there, null without one), "store", "exes" (the md5 of tru.exe and
+                   tru.exe.*)}], "error"}; reads only
   --drives FOLDER ...  how fast the drives of these folders are: a new folder of its own in each one, there a large file
                    (SPEED_MB, at most SPEED_S seconds) written with fsync and read back, then small files; its own files
                    and that folder are removed. {"drives": [{"path", "drive": {name, model, kind}, "free_mb",
@@ -28,8 +29,10 @@
   --same-files GAME    stdin = the manifest of a build export: which of its files the game folder has already with their size
                    and md5 (any case; reads only): {"same": [rel, ...]}
   --own-exe GAME --accept MD5,...   does the game folder have an exe of the player the port's tru.exe can be made from (tru.exe
-                   and tru.exe.* by md5)? {"have": name or null}; with --name N --md5sum M stdin = that exe from the player's
-                   PC: written as GAME/N when none is there, N is free and its md5 is M. {"have", "written": bool, "why"}
+                   and tru.exe.* by md5)? {"have": name or null, "exes": [the md5 of all of them]}; with --name N
+                   --md5sum M stdin = that exe from the player's PC: written as GAME/N when none is there, N is
+                   free and its md5 is M. {"have", "written": bool, "why"}
+  --find FOLDER --names F,...   the first file with each of these names below FOLDER (any case; reads only): {"found": {name: path}}
   --mark-upload DEST   before a copy into the upload folder DEST (its name must be UPLOAD_NAME): DEST/.trudlc_upload
                    says the installer owns the folder - made now, or there before holding only a build export and the
                    copy's working folders. {"owned": bool, "existed": bool, "why": ...}
@@ -188,16 +191,31 @@ def same_files(game: str, rows: list[dict]) -> dict:
     return dict(same=same)
 
 
-def own_exe(game: str, accept: list[str]) -> str | None:
-    """the name of a tru.exe / tru.exe.* in the game folder with one of these md5; reads only"""
+def find_files(folder: str, names: list[str]) -> dict[str, str]:
+    """name: path of the first file with each of these names below folder, in any case; reads only"""
+    want, found = {name.lower(): name for name in names}, {}
+    for base, _dirs, files in os.walk(folder, followlinks=True):
+        for name in files:
+            if name.lower() in want:
+                found.setdefault(want[name.lower()], os.path.join(base, name))
+    return found
+
+
+def exe_md5s(game: str) -> dict[str, str]:
+    """name: md5 of every tru.exe / tru.exe.* in the game folder; reads only"""
     names = sorted(os.listdir(game)) if os.path.isdir(game) else []
-    return next((n for n in names if n.lower().startswith('tru.exe') and os.path.isfile(os.path.join(game, n))
-                 and md5_of(os.path.join(game, n)) in accept), None)
+    return {n: md5_of(os.path.join(game, n)) for n in names
+            if n.lower().startswith('tru.exe') and os.path.isfile(os.path.join(game, n))}
+
+
+def own_exe(exes: dict[str, str], accept: list[str]) -> str | None:
+    """the name of the first of these exes (exe_md5s) with one of these md5"""
+    return next((name for name, md5 in exes.items() if md5 in accept), None)
 
 
 def take_exe(game: str, accept: list[str], name: str, md5: str, data: bytes) -> dict:
     """the player's exe from the PC as game/name: only when none is there, never over another file"""
-    have = own_exe(game, accept)
+    have = own_exe(exe_md5s(game), accept)
     path = _child(game, name)
     if have:
         return dict(have=have, written=False, why='there already')
@@ -615,7 +633,7 @@ def places(game: str | None = None) -> dict:
             error = 'no game search here (%s)' % exc
     out = [dict(path=p['path'], exists=os.path.isdir(p['path']), free_mb=free_mb_at(p['path']),
                 credits=has_credits(p['path']), record=install_record(p['path']), store=p['store'],
-                modloader=loader_code(p['path']),
+                modloader=loader_code(p['path']), exes=sorted(set(exe_md5s(p['path']).values())),
                 upload_beside=upload_place(p['path'])['beside']) for p in found]
     return dict(places=out, error=error)
 
@@ -765,8 +783,9 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument('--remove-upload', metavar='DEST')
     group.add_argument('--upload-place', metavar='GAME')
     group.add_argument('--remove-package', metavar='DEST')
+    group.add_argument('--find', metavar='FOLDER')
     ap.add_argument('--home', default=UPLOAD_HOME, help='with --upload-place: the folder when the game\'s drive cannot take it')
-    ap.add_argument('--names', help='with --md5: only these paths below DEST, comma separated')
+    ap.add_argument('--names', help='with --md5: only these paths below DEST, comma separated; with --find: the file names')
     ap.add_argument('--game', help='with --places: this game folder instead of a search')
     ap.add_argument('--accept', default='', help='with --own-exe: the md5 of the exes that count, comma separated')
     ap.add_argument('--name', help='with --own-exe: the name the exe on stdin gets')
@@ -796,14 +815,19 @@ def main(argv: list[str] | None = None) -> int:
         result = same_files(args.same_files, json.load(sys.stdin)['files'])
     elif args.own_exe:
         game, accept = os.path.expanduser(args.own_exe), args.accept.split(',')
-        result = take_exe(game, accept, args.name, args.md5sum, sys.stdin.buffer.read()) if args.name else dict(
-            have=own_exe(game, accept))
+        if args.name:
+            result = take_exe(game, accept, args.name, args.md5sum, sys.stdin.buffer.read())
+        else:
+            exes = exe_md5s(game)
+            result = dict(have=own_exe(exes, accept), exes=sorted(set(exes.values())))
     elif args.mark_upload:
         result = mark_upload(os.path.expanduser(args.mark_upload))
     elif args.upload_place:
         result = upload_place(args.upload_place, args.home)
     elif args.remove_package:
         result = remove_package(args.remove_package)
+    elif args.find:
+        result = dict(found=find_files(os.path.expanduser(args.find), (args.names or '').split(',')))
     elif args.remove_upload:
         result = remove_upload(os.path.expanduser(args.remove_upload))
     else:

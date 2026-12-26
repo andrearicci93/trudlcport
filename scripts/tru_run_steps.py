@@ -45,7 +45,9 @@ CREDITS_FAILED = re.compile(r'NOTE: credits_DLC(\d)\.bik is missing|End credits 
 NOTHING = 'an install has nothing to do'              # install_dlc.NOTHING_TO_DO: the last line of a check of the same build
 PREFIX = re.compile(r'^\s*(?:device:\s{0,3}(?=\S)(?!the installer|install\.sh|setup check))?\s*')
 # the reasons a run stops for that the window says in the player's language (Gui.Reason.<code>); the first hit counts
-REASONS = (('kit', re.compile(r'build plan docs|kit manifest|No manifest\.json|kits of format|This kit needs a newer|made with another docs/data', re.I)),
+REASONS = (('unlock', re.compile(r'still locked by Steam')),
+           ('update', re.compile(r'title update\) is neither on this PC')),
+           ('kit', re.compile(r'build plan docs|kit manifest|No manifest\.json|kits of format|This kit needs a newer|made with another docs/data', re.I)),
            ('modules', re.compile(r'Missing module|does not load', re.I)),
            ('ffmpeg', re.compile(r'needs ffmpeg|no ffmpeg|xma decoder', re.I)),
            ('dlc', re.compile(r'pack1[01]\.000.*not found', re.I)),

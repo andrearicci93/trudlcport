@@ -1018,41 +1018,151 @@ def is_kit(folder: Path | None) -> bool:
     return folder is not None and not (Path(folder) / 'plan.json').is_file()
 
 
-def send_own_exe(target: Target, remote_dir: str, game: str, pc_game: Path | None, log: Callable[[str], None]) -> int | None:
-    """the player's own exe (Steamless output or GOG) of this PC as tru.exe.unpacked.exe into the game folder there, when
-    that has none the port's tru.exe can be made from: Steamless is a Windows program, and a later stage of the exe starts
-    from it. None = nothing to send, else the exit code (1 = it did not get there)"""
+# why a build on the device could only stop (tru_run_steps.REASONS reads both lines)
+LOCKED = 'the tru.exe on the device is still locked by Steam, and this PC has no unlocked one: %s'
+NO_UPDATE = 'TitleUpdate.000 (the Xbox 360 title update) is neither on this PC nor among the Xbox files on the device, and this ' \
+            'build makes files from it: put it into the folder of the Xbox files, or name it (window: Title Update; here: --pc-tu)'
+
+
+class CannotBuild(Exception):
+    """something the build on the device needs is neither there nor on this PC: said before anything big is copied. step = its
+    name in the result"""
+
+    def __init__(self, step: str, why: str) -> None:
+        super().__init__(why)
+        self.step = step
+
+
+def exe_for_device(target: Target, remote_dir: str, game: str, pc_game: Path | None, more: list[str],
+                   log: Callable[[str], None], given: Path | None = None) -> Path | None:
+    """the player's own exe (Steamless output or GOG) of this PC for the game folder there, when that has none the port's
+    tru.exe can be made from: Steamless is a Windows program, and a later stage of the exe starts from it. given = a file the
+    player named, else the one of pc_game; a Steam tru.exe there is unlocked first (unlocked_here). None = the device needs none,
+    or its install finds out itself whether another way is there; CannotBuild when it is sure that there is none. Nothing is
+    written on the device"""
     import tru_setup
+    import tru_tools
     accept = tru_setup.accepted_originals()
+    if '--no-exe' in more or not accept:
+        return None
     args = ['scripts/tru_recv.py', '--own-exe', game, '--accept', ','.join(accept)]
-    have = (json_at(run_remote(target, tool_line(target, remote_dir, args), 120)['out']) or {}).get('have')
-    if have or not accept:
+    there = json_at(run_remote(target, tool_line(target, remote_dir, args), 120)['out']) or {}
+    if there.get('have'):
         return None
-    own = tru_setup.own_original(pc_game)
+    if given and given.is_file() and md5_file(given) in accept:
+        return given
+    own, why = tru_setup.own_original(pc_game), ''
     if own is None:
-        log('device: no unlocked tru.exe in the game folder there, and none on this PC')
-        return None
-    args += ['--name', tru_setup.OWN_EXE, '--md5sum', md5_file(own)]
+        own, why = unlocked_here(pc_game, more, log)
+    if own is not None:
+        return own
+    if there.get('exes') == [tru_tools.STEAM_MD5] and tru_setup.option_value(more, '--exe-source') is None:
+        raise CannotBuild('own exe', LOCKED % why)
+    log('device: no unlocked tru.exe in the game folder there, and none on this PC: ' + why)
+    return None
+
+
+def unlocked_here(pc_game: Path | None, more: list[str], log: Callable[[str], None]) -> tuple[Path | None, str]:
+    """(the Steam tru.exe of this PC's game folder unlocked, '') like an install here does it (tru_tools.unlocked: a copy
+    outside the game folder; Steamless is fetched when more allows it), or (None, why not)"""
+    import tru_tools
+    if pc_game is None:
+        return None, 'no game folder of this PC is chosen'
+    original = tru_tools.steam_original(pc_game)
+    if original is None:
+        return None, 'its game folder has no original tru.exe'
+    try:                                               # 'this PC: ' keeps the window from taking a line for a step of the device
+        return tru_tools.unlocked(original, '--fetch-tools' in more, '--offline' in more, lambda line: log('this PC: ' + line)), ''
+    except tru_tools.Problem as exc:
+        return None, str(exc)
+
+
+def send_own_exe(target: Target, remote_dir: str, game: str, own: Path, log: Callable[[str], None]) -> int:
+    """own (exe_for_device) as tru.exe.unpacked.exe into the game folder there, never over another file; 1 = it did not get there"""
+    import tru_setup
+    args = ['scripts/tru_recv.py', '--own-exe', game, '--accept', ','.join(tru_setup.accepted_originals()),
+            '--name', tru_setup.OWN_EXE, '--md5sum', md5_file(own)]
     answer = json_at(run_remote(target, tool_line(target, remote_dir, args), 600, own.read_bytes())['out']) or {}
     log('device: your own exe (%s of this PC) as %s: %s' % (own.name, tru_setup.OWN_EXE, answer.get('why') or 'no answer'))
     return 0 if answer.get('have') else 1
 
 
+def needs_update(kit: Path | None, more: list[str], tree: Path) -> bool:
+    """an install by this build plan (None = the one in tree) with the options more makes files from the title update; a kit of an
+    older release never stops without it (install_dlc.py)"""
+    import install_dlc
+    import tru_setup
+    folder = Path(kit) if kit else tree / 'docs' / 'data' / 'install_plan'
+    if not install_dlc.is_plan(str(folder)):
+        return False
+    try:
+        files = tru_setup.read_manifest(folder).get('files') or []
+    except (OSError, ValueError):
+        return False
+    return bool(install_dlc.made_from_update([f for f in files if '--dlc1-only' not in more or f.get('dlc') != 'dlc2']))
+
+
+def update_for_device(there: bool, pc_tu: Path | None, kit: Path | None, more: list[str], tree: Path) -> Path | None:
+    """the title update of this PC (pc_tu = the file or its folder) for a device that builds itself, when the Xbox files it gets
+    have none (there = they have). None = nothing to send; CannotBuild when the build needs it and it is nowhere"""
+    import tru_setup
+    if there or tru_setup.option_value(more, '--xbox-tu'):
+        return None
+    found = tru_setup.find_names(pc_tu, [tru_setup.TITLE_UPDATE]) if pc_tu else {}
+    if found:
+        return Path(found[tru_setup.TITLE_UPDATE])
+    if needs_update(kit, more, tree):
+        raise CannotBuild('title update', NO_UPDATE)
+    return None
+
+
+def update_there(target: Target, remote_dir: str, dlc: str) -> bool:
+    """the folder of the Xbox files on the device has the title update; True too without an answer: the install there looks itself"""
+    import tru_setup
+    args = ['scripts/tru_recv.py', '--find', dlc, '--names', tru_setup.TITLE_UPDATE]
+    answer = json_at(run_remote(target, tool_line(target, remote_dir, args), 120)['out'])
+    return answer is None or bool(answer.get('found'))
+
+
+def stop_before_copy(exc: CannotBuild, log: Callable[[str], None], result: dict) -> dict:
+    """the end of a run that would only stop on the device after everything was copied"""
+    log('device: stopped, nothing was copied or built: %s' % exc)
+    result['steps'].append(dict(step=exc.step, rc=1))
+    return result
+
+
 def install_on_device(target: Target, game: str, dlc: str, kit: Path | None, more: list[str], tree: Path = HERE.parent,
                       dest: str = '~/trudlc_installer', remote_dir: str = DEVICE_DIR,
                       log: Callable[[str], None] = print, tar: str | None | bool = True,
-                      limit_s: float = 6 * 3600, pc_game: Path | None = None) -> dict:
-    """the device builds the DLC itself, started from here: 1. the game must not run there, 2. the installer folders
-    (installer_files, the build plan among them) to dest (copy_folder: md5, resume), a kit too when one is named, 3. install.sh
-    --game G --dlc D there with its output live in the log (the build keeps the device awake itself), 4. tru_setup.py check there.
-    dlc = the Xbox files' folder on the device (copied there first by the caller when they are only on this PC).
-    pc_game = the game folder of this PC: its unlocked exe goes over when the device has none (send_own_exe)."""
+                      limit_s: float = 6 * 3600, pc_game: Path | None = None, pc_exe: Path | None = None,
+                      pc_tu: Path | None = None, tu_dest: str | None = None) -> dict:
+    """the device builds the DLC itself, started from here: 1. the game must not run there, 2. the player's own exe goes over
+    when the device has none (exe_for_device; pc_game = the game folder of this PC, pc_exe = a file the player named), and the title
+    update to tu_dest (default: a folder in dest) when the Xbox files there have none (update_for_device), 3. the installer folders
+    (installer_files, the build plan among them) to dest (copy_folder: md5, resume), a kit too when one is named, 4. install.sh
+    --game G --dlc D there with its output live in the log (the build keeps the device awake itself), 5. tru_setup.py check there.
+    dlc = the Xbox files' folder on the device (copied there first by the caller when they are only on this PC)."""
     result = dict(schema='tru_remote_install/1', host=target.host, game=game, ok=False, steps=[], check=None)
     sent = send_tools(target, remote_dir, tree, tar)
     if sent['rc'] != 0 or not _step_not_running(target, remote_dir, game, log, result):
         if sent['rc'] != 0:
             log(sent['error'])
         return result
+    try:
+        own = exe_for_device(target, remote_dir, game, pc_game, more, log, pc_exe)
+        update = update_for_device(update_there(target, remote_dir, dlc), pc_tu, kit, more, tree)
+    except CannotBuild as exc:
+        return stop_before_copy(exc, log, result)
+    if own is not None:                                # without it the install there says itself what is missing
+        result['steps'].append(dict(step='send own exe', rc=send_own_exe(target, remote_dir, game, own, log)))
+    if update is not None:
+        tu_dest = tu_dest or dest.rstrip('/') + '/title_update'
+        log('device: the title update of this PC (%s) -> %s' % (update, tu_dest))
+        copied = copy_folder(target, update.parent, tu_dest, tar=tar, log=log, why='copying the title update', only=[update.name])
+        result['steps'].append(dict(step='title update', rc=0 if copied['ok'] else 1))
+        if not copied['ok']:
+            return result
+        more = list(more) + ['--xbox-tu', tu_dest.rstrip('/') + '/' + update.name]
     files = installer_files(tree)
     log('device: the installer (%d files) -> %s' % (len(files), dest))
     copied = copy_folder(target, tree, dest, tar=tar, log=log, why='copying the installer', only=files)
@@ -1067,9 +1177,6 @@ def install_on_device(target: Target, game: str, dlc: str, kit: Path | None, mor
             return result
         args += ['--kit', dest.rstrip('/') + '/kit']
     args += list(more)
-    code = None if '--no-exe' in more else send_own_exe(target, remote_dir, game, pc_game, log)
-    if code is not None:                               # without it the install there says itself what is missing
-        result['steps'].append(dict(step='send own exe', rc=code))
     line = 'cd %s && sh ./install.sh %s' % (rq(dest), ' '.join(rq(a) for a in args))
     log('device: install.sh %s' % ' '.join(args))
     done = remote_run(target, line, 'install on the device', log, limit_s)
@@ -1291,6 +1398,7 @@ def _run_logged(log: Callable[[str], None]) -> Callable[[list[str]], int]:
 
 def device_run(target: Target, pc_dlc: Path | None, device_dlc: str | None, game: str | None, kit: Path | None,
                more: list[str], log: Callable[[str], None] = print, tar: str | None | bool = True,
+               pc_exe: Path | None = None, pc_tu: Path | None = None,      # as in install_on_device
                dlc_dest: str = '~/trudlc_xbox', tree: Path = HERE.parent, dest: str = '~/trudlc_installer',
                remote_dir: str = DEVICE_DIR, pc_game: Path | None = None) -> dict:
     """the device builds itself, from one click: its game folder (game, else the one its setup check finds), the end when
@@ -1311,13 +1419,23 @@ def device_run(target: Target, pc_dlc: Path | None, device_dlc: str | None, game
         if pc_dlc is None:
             log('no Xbox files: neither on this PC nor a folder on the device')
             return result
+        sent = send_tools(target, remote_dir, tree, tar)
+        if sent['rc'] != 0:
+            log(sent['error'])
+            return result
+        try:                                           # before gigabytes are copied: install_on_device asks again and sends it
+            exe_for_device(target, remote_dir, game, pc_game, more, log, pc_exe)
+            update_for_device(bool(tru_recv.find_files(str(pc_dlc), ['TitleUpdate.000'])), pc_tu, kit, more, tree)
+        except CannotBuild as exc:
+            return stop_before_copy(exc, log, result)
         log('the Xbox files of this PC -> %s:%s' % (target.host, dlc_dest))
         copied = copy_folder(target, pc_dlc, dlc_dest, tar=tar, log=log, why='copying the Xbox files')
         result['steps'].append(dict(step='send xbox files', rc=0 if copied['ok'] else 1))
         if not copied['ok']:
             return result
         dlc = dlc_dest
-    done = install_on_device(target, game, dlc, kit, more, tree, dest, remote_dir, log=log, tar=tar, pc_game=pc_game)
+    done = install_on_device(target, game, dlc, kit, more, tree, dest, remote_dir, log=log, tar=tar, pc_game=pc_game, pc_exe=pc_exe,
+                             pc_tu=pc_tu, tu_dest=dlc_dest)
     result['steps'] += done['steps']
     result['check'], result['ok'] = done['check'], done['ok']
     return result
@@ -1388,7 +1506,10 @@ def parser() -> argparse.ArgumentParser:
     inst.add_argument('--dlc', required=True, help='folder of the Xbox files on the device')
     inst.add_argument('--kit', type=Path, help='a kit of an older release here, copied to the device (default: the build plan of the port)')
     inst.add_argument('--pc-game', type=Path, help='the game folder of this PC (only read): its unlocked tru.exe goes over when the '
-                                                   'device has none')
+                                                   'device has none; Steam\'s is unlocked first with Steamless (downloaded '
+                                                   'with -- --fetch-tools when it is missing)')
+    inst.add_argument('--pc-exe', type=Path, help='an unlocked tru.exe on this PC outside --pc-game')
+    inst.add_argument('--pc-tu', type=Path, help='TitleUpdate.000 (or its folder) on this PC: it goes over when --dlc on the device has none')
     inst.add_argument('--dest', default='~/trudlc_installer', help='the installer folder on the device')
     inst.add_argument('more', nargs='*', help='further install_dlc.py options after --')
     pcc = sub.choices['pc-copy']
@@ -1433,7 +1554,8 @@ def main(argv: list[str] | None = None) -> int:
         result = finish(target, args.src, args.game, tar=tar)
         code = 0 if result['ok'] else 1
     elif args.command == 'install':
-        result = install_on_device(target, args.game, args.dlc, args.kit, args.more, dest=args.dest, tar=tar, pc_game=args.pc_game)
+        result = install_on_device(target, args.game, args.dlc, args.kit, args.more, dest=args.dest, tar=tar, pc_game=args.pc_game,
+                                   pc_exe=args.pc_exe, pc_tu=args.pc_tu)
         code = 0 if result['ok'] else 1
     elif args.command == 'pc-copy':
         result = pc_copy_run(target, Path(args.pc_game), Path(args.dlc), args.kit, args.more, Path(args.work),

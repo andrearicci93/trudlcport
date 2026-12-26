@@ -710,6 +710,11 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   including `co_natla.drm`, which disambiguates `[1].y` from `[1].z`). It keeps `natla_thrall`'s `[1].z = 0.6` as PC
   `[0].y` (`(1,0.6,1,0.65),(1,0.5,0,0)`); lost are the Xbox tint, exponent and setup-texture `s1` shift. No
   DLC-specific extra degradation found.
+* **Fix for the DLC files:** step B361_hair (`tools/own_shader_fix.py`, group `hair`) puts lib 69 with its three vec4
+  into the light code of the PC (lib 3757) after the conversion: 12 files, 27 material copies, every slot and light equal
+  to the Xbox shader. The base game keeps lib 56, so the changed materials have numbers of their own (27001 - 27006).
+  The formula of both lights: `docs/ENGINE.md` 17.5. `shader_role_check` reports 69 -> 56 as an error now; it cannot
+  pair the six copies in `doppelganger` and `lara_doppelganger`, whose hair mesh has another number on the Xbox.
 * **Check:** `work/ws/hair_x360/hair_parity_check.py` (read-only; base + optional DLC via `xbox_dlc_dir` / `--dlc`);
   report `work/ws/hair_x360/REPORT.md`. Gate note: `shader_role_check` on 69 -> 56 reports only the missing slot [1]
   (its synthetic baseline is below `SAME`), missing the code difference. Steam files scanned offline; GOG untested.

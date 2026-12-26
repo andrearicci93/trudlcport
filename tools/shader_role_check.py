@@ -33,8 +33,9 @@ OC0 = (A.RT_COLOROUT, 0)
 # (Xbox library, PC library): the PC game has the same difference in its own materials of this shader pair
 NIXXES = 'changed by the PC game itself'
 KNOWN = {k: NIXXES for k in ((57, 74), (61, 64), (73, 52), (125, 141), (277, 333), (439, 491), (630, 29), (672, 712), (938, 1825))}
-# base-game shaders whose own PC twin has no fade slot (1): the PC game draws its materials with the same library
-KNOWN_SLOT = {(2, 2), (12, 217), (31, 21), (69, 56), (81, 45), (127, 143), (156, 199), (188, 252), (277, 333), (746, 778), (1026, 1448), (1452, 1081)}
+# base-game shaders whose own PC twin has no fade slot (1): the PC game draws its materials with the same library. Not here: (69, 56), the hair;
+# the DLC files have the hair light of the Xbox (own_shader_fix.py, group hair), 56 in one of them is an error
+KNOWN_SLOT = {(2, 2), (12, 217), (31, 21), (81, 45), (127, 143), (156, 199), (188, 252), (277, 333), (746, 778), (1026, 1448), (1452, 1081)}
 RING = 'on purpose: base ring material 16637 (tools/rule_owned.py)'
 KNOWN.update({(2052, 1706): RING, (2118, 1706): RING, (2254, 1706): RING})
 

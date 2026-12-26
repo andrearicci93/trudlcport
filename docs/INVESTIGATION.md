@@ -197,6 +197,8 @@ switches); afterwards the remaining 8 DRMs of #109 and the other 2 of B306 were 
 one reproduced its step's md5 byte for byte, so B306 and #109 now match the repository on a real install.
 
 ## 21. Hair lighting parity (PC Phong vs Xbox anisotropic lobe, open)
+**DLC files:** done with step B361_hair (lib 69 as lib 3757, FINDINGS "Fix for the DLC files"). The base game keeps
+lib 56 and lib 502; whether it changes, too, is open.
 **Facts (offline, Dec 2026):** base and DLC hair materials use PC shader lib 56 (Amanda base: lib 502; 2 vec4
 `MaterialParams`, only `pow_pp`, no specular tint, anisotropic exponent or setup-texture shift) while the Xbox uses
 lib 69 (Amanda: lib 450; 3 vec4, `log2`/`exp2` anisotropic lobe, tint, exponent, highlight strength and setup-texture

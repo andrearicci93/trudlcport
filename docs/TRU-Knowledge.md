@@ -195,6 +195,7 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Missing shader variants | The PC needs some shader variants the Xbox does not have; if one is missing, that surface is not drawn at all | in game | ENGINE 17.3 |
 | Water and goo waves | On the Xbox the graphics card moves many water and goo surfaces of the DLCs up and down in small waves; the borrowed PC shaders left them flat | offline | ENGINE 17.5 |
 | Borrowed shaders | Where a DLC material had no PC shader, a similar one of the PC game was used. It does not know what the DLC puts on each texture place, so parts look too dark, too bright or lack a layer. Each one can be replaced by the real one, translated from the Xbox file | offline | ENGINE 17.5 |
+| Hair light | The Xbox has a light of its own for hair: soft light that reaches around the head, narrow bands of shine that run across the strands, and a reddish tint in one of them for Lara. The PC game draws all hair with a simpler light and a wide grey shine, so the hair looks less red. That is the PC game itself, not the port; the DLC files get the Xbox light, the base game keeps the PC one | in game (doppelganger), offline | ENGINE 17.5 |
 
 ## Costumes
 

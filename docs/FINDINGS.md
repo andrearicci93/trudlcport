@@ -191,6 +191,23 @@ Stock zone switching, including the Jan Mayen bright-zone detach, matches Xbox b
 also observed on Xbox and is not classified as a PC-only defect. Lara and her gear may still cast; their exclusion
 remains an ongoing bugfix, not part of this update. Steam was not tested.
 
+## Flashlight shadow: one PC call (Dec 2026)
+
+`tru.exe` itself switches the flashlight's shadow off in every frame: the light update `0x5c94a0` calls
+`SetCastShadow(0)` (`push 0` at `0x5c9509`) for the spot of the personal light, where the Xbox passes the level's own byte
+`+0x1f9` (title update `0x82279a24`, retail `0x8227cddc`), and then also removes the beam's projected texture, which the
+Xbox keeps. Gates 1, 2 and 4 of the section above follow from this call; gate 3 is level data. The level byte is in the PC
+data and equals the Xbox (81 of 81 levels matched by name). With the shadow on, the game's own shadow mask leaves out
+group 8 = Lara and her gear (light table flag `0x40`, `0x5c384a`; tested in `0x55e7a0`). Bytes, a 40-byte patch without
+hooks, the harness and what is left to see in game: `work/ws/flashlight_shadow/parity/README.md`; check
+`tools/flashlight_parity_check.py`. The analysis is offline; the shadow itself is confirmed in game (Steam, DLC 1 dungeon, 2026-12-23).
+
+Two limits decide where it can be seen (offline, same README). The game uses the shadow spot only in dark zones, on the
+Xbox too: the unit's start value is dark in 10 DLC 1 units and bright in `dlc_caverns`, `dlc_watertunnel`
+and `dlc_treasureroom` (equal to the Xbox; scripts can change it). DLC 2 has no flashlight: the doppelganger carries none. Base game: 35 units start dark
+with the shadow on, equal to the Xbox in all 81 compared (table in the README).
+And a PC draw takes three casting lights (`0x504cc0`): behind three others the flashlight is left out, light and shadow.
+
 ## Exe patch catalogue (`tru.exe` chain, B274, K13)
 Detail: `docs/EXE_PATCHES.md`, data `docs/data/exe_patches.json`, tool `tools/exe_patches.py`.
 * Every byte that differs between the Steamless output (`56d1ce2d`) and B270 (`2b7ee74c`) - 1306 bytes in the old sections plus the four new sections - belongs to exactly one of 40 `up.*` entries (one per chain stage or part of one); `diff` Steamless -> B270: 106 ranges, all catalogued. Rebuilt in our fork from the Steamless output and the catalogue sites, `scripts/build_exe.sh` (`f47814ff`), B138 (`5560abac`), B270 (`2b7ee74c`) and the unpublished chain stage `tu616` = B274 (`eee91f78`) come out byte for byte (offline; the build mode is not part of this repository).

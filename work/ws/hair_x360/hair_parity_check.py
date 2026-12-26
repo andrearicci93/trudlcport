@@ -5,13 +5,18 @@ Read-only: reads the user's PC and Xbox DRM files through tools/xbox_pc_pairs.py
 Checks:
   * base lara.drm: PC hair materials 2404 / 2406 and Xbox 2603 / 2605: shader tuple, pass-2 library,
     blend mode and MaterialParams (2 vec4 on PC, 3 vec4 on Xbox);
+  * base co_natla.drm: PC 7133 / 7134 / 7137 and Xbox 6797 / 6798 / 6801: same tuple/lib, and the
+    Xbox [1].z = 0.6 diffuse multiplier packed as PC MaterialParams[0].y;
   * PC pixel-shader library 56: occupied slots use the standard Phong power (pow_pp with c101.x),
     no log/exp/crs instructions and no setup texture s1;
   * Xbox pixel-shader library 69: both occupied slots contain log2/exp2, the setup texture on s1 and
-    the MaterialParams swizzles of the anisotropic hair lobe (tint, tangent, exponent, wrap);
+    the MaterialParams swizzles of the anisotropic hair lobe (tint, tangent, exponent, highlight
+    strength, setup-texture shift);
   * DLC (when xbox_dlc_dir / --dlc is given): hair materials of the DLC DRMs that use the same Xbox
     library 69, their parameters, and the current material_convert path (shader tuple remap, learned
-    3 -> 2 vec4 rule, 16-byte shrink). The rule drops the natla_thrall tint and MaterialParams[1].z.
+    3 -> 2 vec4 rule, 16-byte shrink), with the rule learned from the base hair pairs including
+    co_natla.drm. The rule keeps natla_thrall [1].z = 0.6 (PC MaterialParams[0].y); the Xbox tint,
+    exponent and lib 56 setup-texture shift are not represented in the PC material.
 Not checked here: textures, geometry, blend/alpha runtime, engine and shader VM rendering (see REPORT.md).
 
 Usage:
@@ -62,14 +67,15 @@ XB_PASS2 = 69
 PC_EXPECT = {
     'base_neg': ((1.0, 1.0, -1.0, 0.65), (1.0, 0.5, 0.0, 0.0)),
     'base_pos': ((1.0, 1.0, 1.0, 0.65), (1.0, 0.5, 0.0, 0.0)),
+    'natla': ((1.0, 0.6, 1.0, 0.65), (1.0, 0.5, 0.0, 0.0)),
 }
-PC_EXPECT['natla'] = PC_EXPECT['base_pos']
 XB_EXPECT = {
     'base_neg': ((0.1098, 0.04314, 0.04314, 1.0), (0.0, 1.0, 1.0, -1.0), (50.0, 0.65, 0.5, 0.0)),
     'base_pos': ((0.1098, 0.04314, 0.04314, 1.0), (0.0, 1.0, 1.0, 1.0), (50.0, 0.65, 0.5, 0.0)),
     'natla': ((0.36078, 0.35686, 0.32941, 1.0), (0.0, 1.0, 0.6, 1.0), (50.0, 0.65, 0.5, 0.0)),
 }
 BASE_PAIRS = ((2404, 2603, 'base_neg', 0), (2406, 2605, 'base_pos', 4))
+CO_NATLA_PAIRS = ((7133, 6797, 'natla', 4), (7134, 6798, 'natla', 4), (7137, 6801, 'natla', 0))
 
 DLC_SPECS = (
     ('dlc_costume_b.drm', ((2603, 'base_neg', 0), (2605, 'base_pos', 4))),
@@ -170,9 +176,9 @@ def xb_slot_features(blob):
                 setup_lines=setup_lines, setup_s1=setup_s1, swizzles=swizzles)
 
 
-def check_base(ck, ps, xs):
-    print('== Base hair materials (lara.drm) ==')
-    for pid, xid, kind, expected_blend in BASE_PAIRS:
+def check_materials(ck, ps, xs, label, pairs):
+    print('== Base hair materials (%s) ==' % label)
+    for pid, xid, kind, expected_blend in pairs:
         psec, xsec = ps.get((10, pid)), xs.get((10, xid))
         if psec is None or xsec is None:
             ck.expect(False, 'base hair materials missing: PC %d=%s Xbox %d=%s'
@@ -193,6 +199,8 @@ def check_base(ck, ps, xs):
         ck.expect(same_params(xp, XB_EXPECT[kind], 1e-3),
                   'Xbox %d params %s != expected %s' % (xid, fmt_params(xp), fmt_params(XB_EXPECT[kind])))
 
+
+def check_libs(ck, ps, xs):
     print('== PC pixel shader lib 56 (hair) ==')
     psec = ps.get((9, PC_PASS2))
     lib56 = None
@@ -327,8 +335,8 @@ def check_dlc(ck, F, lib69, base_ps, base_xs, rule):
                       '%s mat %d: converted params %s != expected %s'
                       % (name, mid, fmt_params(cp), fmt_params(PC_EXPECT[kind])))
         if natla_note:
-            print('    note: natla_thrall Xbox tint [0] and [1].z=0.6 are not copied by the learned rule;')
-            print('          converted params equal the base-style PC tuple (1,1,1,0.65),(1,0.5,0,0)')
+            print('    note: natla_thrall keeps [1].z = 0.6 as PC params[0].y; the rule drops the Xbox')
+            print('          tint [0].xyz and exponent [2].x, and PC lib 56 has no setup-texture s1 shift')
     if not found_any:
         ck.expect(False, 'no DLC DRM found in xbox_dlc_dir')
 
@@ -350,27 +358,39 @@ def main(argv):
     if P is None or X is None:
         print('FAIL: base lara.drm not found (PC %s, Xbox %s)' % (P is not None, X is not None))
         return 1
+    CNP, CNX = F.base_pc('co_natla.drm'), F.base_xbox('co_natla.drm')
+    if CNP is None or CNX is None:
+        print('FAIL: base co_natla.drm not found (PC %s, Xbox %s)' % (CNP is not None, CNX is not None))
+        return 1
     ps, xs = section_map(P), section_map(X)
+    cps, cxs = section_map(CNP), section_map(CNX)
 
     ck = Checker()
     print('Hair parity check (offline, read-only)\n')
-    lib69 = check_base(ck, ps, xs)
+    check_materials(ck, ps, xs, 'lara.drm', BASE_PAIRS)
+    check_materials(ck, cps, cxs, 'co_natla.drm', CO_NATLA_PAIRS)
+    lib69 = check_libs(ck, ps, xs)
 
+    all_base = ((BASE_PAIRS, ps, xs), (CO_NATLA_PAIRS, cps, cxs))
     base_examples = []
-    for pid, xid, _kind, _blend in BASE_PAIRS:
-        if (10, xid) in xs and (10, pid) in ps:
-            base_examples.append((params_of(xs[(10, xid)], 'be'), params_of(ps[(10, pid)], 'le')))
-    rule = MC.learn_rule(base_examples) if len(base_examples) == len(BASE_PAIRS) else None
-    print('== DLC parameter rule learned from base pairs ==')
+    for pairs, psecs, xsecs in all_base:
+        for pid, xid, _kind, _blend in pairs:
+            if (10, xid) in xsecs and (10, pid) in psecs:
+                base_examples.append((params_of(xsecs[(10, xid)], 'be'), params_of(psecs[(10, pid)], 'le')))
+    rule = (MC.learn_rule(base_examples)
+            if len(base_examples) == len(BASE_PAIRS) + len(CO_NATLA_PAIRS) else None)
+    print('== DLC parameter rule learned from base hair pairs (lara + co_natla) ==')
     print('  rule: %r' % (rule,))
     ck.expect(rule is not None and rule[0] == 2,
               'no 3 -> 2 vec4 rule learned from base hair pairs (%r)' % (rule,))
     if rule is not None:
-        for pid, xid, kind, _blend in BASE_PAIRS:
-            if (10, xid) in xs and (10, pid) in ps:
-                got = MC.apply_rule(rule, params_of(xs[(10, xid)], 'be'))
-                ck.expect(same_params(got, PC_EXPECT[kind], 1e-4),
-                          'rule does not reproduce PC %d from Xbox %d (got %s)' % (pid, xid, fmt_params(got)))
+        for pairs, psecs, xsecs in all_base:
+            for pid, xid, kind, _blend in pairs:
+                if (10, xid) in xsecs and (10, pid) in psecs:
+                    got = MC.apply_rule(rule, params_of(xsecs[(10, xid)], 'be'))
+                    ck.expect(same_params(got, PC_EXPECT[kind], 1e-4),
+                              'rule does not reproduce PC %d from Xbox %d (got %s)'
+                              % (pid, xid, fmt_params(got)))
 
     if dlc_dir is None:
         print('\n== DLC checks skipped: xbox_dlc_dir is not set (%s; use --dlc DIR) ==' % dlc_why)

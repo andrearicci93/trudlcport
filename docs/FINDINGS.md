@@ -691,9 +691,13 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   2605 (`(67,68,69,70)`, pass 2 lib 69). PC lib 56 occupied slots (0, 2, 4, 6): `MaterialParams` count 2, 7 `pow_pp` with
   `c101.x` (exponent 1.0), no `log`/`exp`/`crs`, no setup sampler `s1`. Xbox lib 69 occupied slots (0, 1):
   `MaterialParams` count 3, 14 `log2` / 14 `exp2`, setup sampler `s1`, swizzles for the anisotropic hair lobe (tint
-  `(0).zxy`, tangent `(1).x/.y`, exponent `(2).xx = 50`, wrap `(2).y = 0.65`, `(2).z = 0.5`). PC params 2 vec4
+  `(0).zxy`, tangent `(1).x/.y`, exponent `(2).xx = 50`, highlight strength `(2).y = 0.65`, setup-texture shift
+  factor `(2).z = 0.5`; in the translated code `(2).z` scales the `s1.w` sample that offsets the two lobe vectors,
+  `(2).y` scales the final specular term and `(1).z` multiplies the diffuse texture). PC params 2 vec4
   `(1,1,-1/+1,0.65),(1,0.5,0,0)`; Xbox 3 vec4 `(0.1098,0.04314,0.04314,1),(0,1,1,-1/+1),(50,0.65,0.5,0)`. All PC base
-  outfits/characters scanned use the PC tuple; Amanda uses Xbox lib 450 (tint `(0.678,0.678,0.557)`, exponent 60). A
+  outfits/characters scanned use the PC tuple except Amanda (`amanda.drm`, `co_amanda.drm`: PC tuple
+  `(500,501,502,503)` / lib 502, params `(1,1,1,0.65)` with `(1,1,0,0)` / `(1,2,0,0)`; Xbox tuple
+  `(448,449,450,451)` / lib 450, tint `(0.678,0.678,0.557)`, exponent 60, highlight shift `(2).z = 1 / 2`). A
   scan of 2 046 PC DRM type-9 sections found no hair-like `crs` + `MaterialParams` PC shader in use for hair.
 * **VM (offline, caveat):** software emulation of both shaders on the same textures/interpolants gives a small mean
   difference under the sun (about 0.011 RGB) but max pixel difference 0.13-0.18 and 15.5-17.6 % of pixels above 0.02;
@@ -702,8 +706,10 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   6731-6733, `co_dlc_lara[_f]` 2603/2605, `doppelganger_casual` 26344/26345, `natla_thrall` 26382-26384 with tint
   `(0.3608,0.3569,0.3294)` and `[1]=(0,1,0.6,1)`) all use lib 69 (slot hashes equal base). Conversion maps lib 69 -> 56,
   replaces base-id materials with PC ones, and applies the learned 3 -> 2 vec4 rule
-  `(2, [('x',3),('x',5),('x',7),('x',9),('x',3),('x',10),('x',4),('x',11)])`; the rule drops the `natla_thrall` tint
-  and `[1].z = 0.6`. No DLC-specific extra degradation found.
+  `(2, [('x',3),('x',6),('x',7),('x',9),('x',3),('x',10),('x',4),('x',11)])` (learned from all base hair pairs,
+  including `co_natla.drm`, which disambiguates `[1].y` from `[1].z`). It keeps `natla_thrall`'s `[1].z = 0.6` as PC
+  `[0].y` (`(1,0.6,1,0.65),(1,0.5,0,0)`); lost are the Xbox tint, exponent and setup-texture `s1` shift. No
+  DLC-specific extra degradation found.
 * **Check:** `work/ws/hair_x360/hair_parity_check.py` (read-only; base + optional DLC via `xbox_dlc_dir` / `--dlc`);
   report `work/ws/hair_x360/REPORT.md`. Gate note: `shader_role_check` on 69 -> 56 reports only the missing slot [1]
   (its synthetic baseline is below `SAME`), missing the code difference. Steam files scanned offline; GOG untested.

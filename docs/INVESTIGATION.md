@@ -197,10 +197,12 @@ switches); afterwards the remaining 8 DRMs of #109 and the other 2 of B306 were 
 one reproduced its step's md5 byte for byte, so B306 and #109 now match the repository on a real install.
 
 ## 21. Hair lighting parity (PC Phong vs Xbox anisotropic lobe, open)
-**Facts (offline, Dec 2026):** base and DLC hair materials use PC shader lib 56 (2 vec4 `MaterialParams`, only
-`pow_pp`, no tint/wrap/tangent) while the Xbox uses lib 69 / lib 450 (3 vec4, `log2`/`exp2` anisotropic lobe, tint,
-wrap, setup sampler `s1`). Textures, geometry, blend and alpha match. DLC conversion maps lib 69 -> 56 and its learned
-3 -> 2 vec4 rule drops the tint and `[1].z` (visible in `natla_thrall`). Details and the read-only check:
+**Facts (offline, Dec 2026):** base and DLC hair materials use PC shader lib 56 (Amanda base: lib 502; 2 vec4
+`MaterialParams`, only `pow_pp`, no specular tint, anisotropic exponent or setup-texture shift) while the Xbox uses
+lib 69 (Amanda: lib 450; 3 vec4, `log2`/`exp2` anisotropic lobe, tint, exponent, highlight strength and setup-texture
+`s1` shift). Textures, geometry, blend and alpha match. DLC conversion maps lib 69 -> 56 and its learned 3 -> 2 vec4
+rule drops the Xbox tint, exponent and `s1` shift; `natla_thrall`'s `[1].z = 0.6` is kept as PC `[0].y`
+(`(1,0.6,1,0.65),(1,0.5,0,0)`). Details and the read-only check:
 `work/ws/hair_x360/REPORT.md`, `work/ws/hair_x360/hair_parity_check.py`, FINDINGS "Hair lighting: PC vs Xbox".
 **Open (in game):** comparison images (Dec 2026, mixed sources): PC_2 / PC_3 are owner Steam captures (stage 57),
 PC_1 is an internet image from raidingtheglobe.com, Xbox images are internet reference captures. Pairs 1 and 2 have

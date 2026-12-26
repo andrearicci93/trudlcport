@@ -33,7 +33,7 @@ and the output of `python -I tools/exe_patches.py check tru.exe` (entry states o
 | `script` | stage script (`builtin laa` = the flag set by `rebuild.py`), or the mask word and value |
 | `note` | `expected md5` = the MD5 that state's `chain.py` expects; number of commits that build it |
 
-Mask rows: stages 44 / 45 / 46, 48 .. 52 and 57 keep a run-time mask word in their section (`NEW.json` of the stage:
+Mask rows: stages 44 / 45 / 46, 48 .. 52 and 57 .. 59 keep a run-time mask word in their section (`NEW.json` of the stage:
 `data.mask_file_offset`, `mask_default`). The list has the exe with that word 0, with one default bit cleared, and
 for masks of up to 4 bits every subset. Such an exe is not a chain output; it means the word was changed in the file.
 
@@ -78,5 +78,9 @@ Added 2026-12-24: the proposed stage 56 `approach` (`b1b592f5`), the output its 
 its own. The list then had 276 rows, 275 distinct MD5s.
 
 Added 2026-12-24: the proposed stage 57 `grenade` (`c1f86845`), the output its stage script expects, plus its 26 mask variants
-(mask word 0, or one of the 25 default bits cleared; the same calculation gives the 25 rows of stage 52 again). The list now
-has 303 rows, 302 distinct MD5s.
+(mask word 0, or one of the 25 default bits cleared; the same calculation gives the 25 rows of stage 52 again). The list then
+had 303 rows, 302 distinct MD5s.
+
+Added 2026-12-26: the proposed stage 58 `slowcam` (`ddc07aaa`) with its 28 mask variants (mask word 0, or one of the 27 default
+bits cleared), and the proposed stage 59 `shadowbar` (`628efba8`) with one (its own mask cell 0). The list now has 334 rows,
+333 distinct MD5s.

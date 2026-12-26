@@ -37,6 +37,33 @@
    "viking_thrall_dlc2_.drm": [20744],
    "viking_thrall_tutorial_dlc2_.drm": [20744],
    "yeti_thrall_armored_dlc2_.drm": [20744],
-   "yeti_thrall_dlc2_.drm": [20744]}}
+   "yeti_thrall_dlc2_.drm": [20744]}},
+  {"step": "doppelganger", "what": "doppelganger 26357", "xlib": 2644, "old": [724], "new": 3707, "md5": "9f15ba500ac9a18f2f06d2341176078f", "copies": {
+   "doppelganger_casual.drm": [26357]}},
+  {"step": "doppelganger", "what": "doppelganger 26360 (other texture places than 26357)", "xlib": 2644, "old": [724], "new": 3719, "md5": "8732e5300b2abbef672f37595dad683b", "copies": {
+   "doppelganger_casual.drm": [26360]}},
+  {"step": "doppelganger", "what": "doppelganger 26356", "xlib": 2640, "old": [724], "new": 3720, "md5": "cac06f1aae877b2f7f2e3426166fc4ed", "copies": {
+   "doppelganger_casual.drm": [26356]}},
+  {"step": "doppelganger", "what": "doppelganger 26355", "xlib": 2636, "old": [695], "new": 3708, "md5": "14ecfabaa2d53da352c5436dff207273", "copies": {
+   "doppelganger_casual.drm": [26355]}},
+  {"step": "doppelganger", "what": "doppelganger 26359", "xlib": 2652, "old": [728], "new": 3709, "md5": "5d9deeca42f22338bf5cf4c97d90672f", "copies": {
+   "doppelganger_casual.drm": [26359]}},
+  {"step": "doppelganger", "what": "doppelganger 21686", "xlib": 2624, "old": [708], "new": 3710, "md5": "88bdd878108b9c560fec909123e63282", "copies": {
+   "doppelganger_casual.drm": [21686]}},
+  {"step": "doppelganger", "what": "doppelganger 21687", "xlib": 2628, "old": [716], "new": 3711, "md5": "f947eccf97cffcb44c764e11ebfb1d56", "copies": {
+   "doppelganger_casual.drm": [21687]}},
+  {"step": "doppelganger", "what": "doppelganger, face", "xlib": 2679, "old": [698], "new": 3713, "md5": "9428b23cf00ac472a3d7c33527b232d4", "copies": {
+   "doppelganger_casual.drm": [26348]}},
+  {"step": "doppelganger", "what": "doppelganger, skin 26349", "xlib": 2682, "old": [701], "new": 3714, "md5": "20f6397a454835f1f841dbb3f781396b", "copies": {
+   "doppelganger_casual.drm": [26349]}},
+  {"step": "doppelganger", "what": "doppelganger, skin 26350", "xlib": 2685, "old": [701], "new": 3715, "md5": "2ef4593d85ef38c310ef1fe006086929", "copies": {
+   "doppelganger_casual.drm": [26350]}},
+  {"step": "doppelganger", "what": "doppelganger, hands", "xlib": 2688, "old": [704], "new": 3716, "md5": "df57d6aa4cac0553bad33b03e2e213e5", "copies": {
+   "doppelganger_casual.drm": [26352]}},
+  {"step": "doppelganger", "what": "doppelganger 25521", "xlib": 2308, "old": [56], "new": 3717, "md5": "b96f73885b4481c800d9158c3978c63f", "copies": {
+   "doppelganger_casual.drm": [25521]}},
+  {"step": "doppelganger", "what": "doppelganger 7069", "xlib": 651, "old": [691], "new": 3718, "md5": "e395415052de9085033538127cc52ca0",
+   "renumber": {"10": {"7069": 27007}}, "copies": {
+   "doppelganger_casual.drm": [[7069, 6730]]}}
  ]
 }

@@ -108,6 +108,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 47 | B340_dlc2streams | B339 | 2 (new) | `tools/dlc_streams_add.py fix`: the two DLC 2 streams script 26727 plays and no build had, from pack11: `dlc2_machine_room_second_bridge_reveal.mul` and `entering_hellheim(1).mul` (D.dlc2streams) |
 | 48 | B341_machineroom | B340 | 3 | `tools/own_shader_fix.py fix .. machineroom`: machine room terrain 26622 and goo grinder / goo converter 25165 with their Xbox pixel shaders (2694 -> 3700, 2464 -> 3701) and the matching vertex shaders of the PC game (1595 -> 233, 71 -> 75) (D.ownshaders) |
 | 49 | B342_thralls | B341 | 5 | `tools/own_shader_fix.py fix .. thralls`: helmet, armour and body of the viking and yeti thralls (2534 -> 3702) and the effect layers of thralls and doppelganger (2250 -> 3703, 2318 -> 3704, 2375 -> 3705, 2327 -> 3706) with their Xbox pixel shaders, fade slots included (D.ownshaders) |
+| 50 | B343_doppelganger | B342 | 1 | `tools/own_shader_fix.py fix .. doppelganger`: face, skin, vest, trousers and equipment of the doppelganger, 13 materials of `doppelganger_casual`, with their Xbox pixel shaders (new libraries 3707 - 3720) instead of similar ones of the PC game; material 7069 -> 27007 (D.ownshaders) |
 <!-- end of the generated chain table -->
 
 The table is generated from the step files: `python -I tools/build_chain.py list --write-doc` writes it, `list

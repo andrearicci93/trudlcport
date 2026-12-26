@@ -23,7 +23,7 @@ replaced is renamed first).
   build import     checks the md5 of the export, shows the plan; --apply copies (every replaced file renamed first,
                    game closed) and checks the md5 again.
 
-  python -I scripts/tru_platform.py check [--game G] [--prefix P] [--json] [--lang de|en|it]
+  python -I scripts/tru_platform.py check [--game G] [--prefix P] [--json] [--lang en|de|it|fr|es]
   python -I scripts/tru_platform.py settings export --out PROFILE.json [--game G] [--prefix P]
   python -I scripts/tru_platform.py settings import PROFILE.json [--parts graphics,language,gamepad,adapter] [--game G]
                                     [--prefix P] [--reg-out FILE.reg] [--apply]
@@ -1808,7 +1808,7 @@ def parser() -> argparse.ArgumentParser:
     check = sub.add_parser('check')
     _device_args(check)
     check.add_argument('--json', action='store_true')
-    check.add_argument('--lang', help='en, de or it (default: the system language)')
+    check.add_argument('--lang', help='%s (default: the system language)' % ', '.join(tru_setup.LANGUAGES))
     settings = sub.add_parser('settings')
     settings_sub = settings.add_subparsers(dest='action', required=True)
     export = settings_sub.add_parser('export')

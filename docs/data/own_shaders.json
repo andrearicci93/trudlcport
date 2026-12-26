@@ -2,7 +2,12 @@
  "textures": {"119": 121, "147": 719, "149": 721, "152": 724, "170": 146, "187": 163, "228": 204, "229": 205, "245": 221, "246": 222, "273": 293, "276": 296, "288": 255, "290": 413, "292": 415, "293": 282, "296": 295, "314": 286, "315": 324, "321": 307, "322": 308, "323": 309, "412": 378, "413": 379, "414": 380, "470": 569, "511": 678, "719": 932, "863": 1066, "864": 1067, "1197": 451, "1198": 510, "1295": 341, "2020": 339, "2021": 340, "2022": 342, "2026": 337, "2056": 2204, "2057": 2205, "2060": 2208, "2061": 452, "2062": 2209, "2063": 2210, "2068": 2216, "2069": 2217, "2070": 2215, "2071": 2218, "2072": 2219, "2073": 2220, "2074": 2221, "2075": 2222, "2076": 2223, "2077": 2225, "2078": 2224, "2080": 2227, "2081": 2228, "2082": 2231, "2083": 2229, "2084": 2230, "2085": 2232, "2086": 2233, "2087": 2234, "2088": 2235, "2089": 2236, "2090": 2237, "2091": 2238, "2092": 2239, "2093": 2240, "2098": 2241, "2099": 2242, "2100": 2243, "2101": 2244, "2102": 2245, "2103": 2246, "2104": 2247, "2692": 4972, "2695": 4975, "2775": 5026, "2782": 5060, "2783": 5589, "2784": 5590, "2785": 5591, "2786": 5592, "2787": 5065, "2788": 5593, "2789": 5594, "2906": 5061, "2907": 5062, "2908": 5063, "2909": 5064, "2910": 5066, "2911": 5067, "2913": 5032, "2914": 5033, "2915": 5034, "2916": 5035, "2917": 5036, "3383": 4973, "3384": 4974, "4275": 3205, "5830": 4796},
  "vertex": {
   "terrain_plain": {"old": [1595], "xvs": 2695, "base": 233, "new": 233, "md5": "08613b7927d253df92873a227b6d3c2a"},
-  "goo_shell": {"old": [71], "xvs": 2465, "base": 75, "new": 75, "md5": "4e8b4abda83241240a15b7441b89891e"}
+  "goo_shell": {"old": [71], "xvs": 2465, "base": 75, "new": 75, "md5": "4e8b4abda83241240a15b7441b89891e"},
+  "rune_shell": {"old": [71], "xvs": 2565, "base": 75, "new": 3730, "add": ["colour1"], "md5": "6c9301c84cb4c80da43abd7c5740a0ba"},
+  "bridge_shell": {"old": [71], "xvs": 2471, "base": 75, "new": 3730, "add": ["colour1"], "md5": "6c9301c84cb4c80da43abd7c5740a0ba"},
+  "runes": {"old": [71], "xvs": 2580, "base": 75, "new": 3731, "add": ["uv1", "colour1"], "md5": "c6d918f8057ec4bc1fe87c2cd9b28ecb"},
+  "goo_ball": {"old": [1911], "xvs": 2371, "base": 1911, "new": 3732, "add": ["wave"], "md5": "e24522f7128aa18bbb5d9b2cfb0cef98"},
+  "goo_wave": {"old": [1911], "xvs": 2459, "base": 1911, "new": 3733, "add": ["wave"], "md5": "55a026fd2230950be5dfc47cf76380bf"}
  },
  "rows": [
   {"step": "machineroom", "what": "machine room, terrain", "xlib": 2694, "old": [1594], "new": 3700, "vertex": "terrain_plain", "md5": "0e44d2806fc2796382bb82a3937a1f8f", "copies": {
@@ -64,6 +69,31 @@
    "doppelganger_casual.drm": [25521]}},
   {"step": "doppelganger", "what": "doppelganger 7069", "xlib": 651, "old": [691], "new": 3718, "md5": "e395415052de9085033538127cc52ca0",
    "renumber": {"10": {"7069": 27007}}, "copies": {
-   "doppelganger_casual.drm": [[7069, 6730]]}}
+   "doppelganger_casual.drm": [[7069, 6730]]}},
+  {"step": "dlc2objects", "what": "falling rune blocks, pod", "xlib": 2564, "old": [70], "new": 3721, "vertex": "rune_shell", "md5": "d2603183ddec796e24f783f59dbe8f43", "copies": {
+   "dlc2_uo_falling_rune_block.drm": [26228],
+   "dlc2_uo_natlapod.drm": [26662],
+   "dlc2_uo_treadmill_block_spawned.drm": [26228],
+   "dlc2_uo_treadmill_block_spawned_faulty_a.drm": [26228],
+   "dlc2_uo_treadmill_block_spawned_faulty_b.drm": [26228]}},
+  {"step": "dlc2objects", "what": "extending bridges", "xlib": 2470, "old": [70], "new": 3722, "vertex": "bridge_shell", "md5": "eef8e7d97efa95b11c0760ab7e931fe5", "copies": {
+   "dlc2_uo_extending_bridge.drm": [25528],
+   "dlc2_uo_extending_bridge_long.drm": [25528],
+   "dlc2_uo_extending_bridge_special.drm": [25528]}},
+  {"step": "dlc2objects", "what": "runes of the ceremony room", "xlib": 2579, "old": [70], "new": 3723, "vertex": "runes", "md5": "6397ab23c33787f83f8e50bc434aba28", "copies": {
+   "dlc2_uo_runes_ceremony.drm": [26602]}},
+  {"step": "dlc2objects", "what": "goo columns, energy ball, goo converter", "xlib": 2370, "old": [1910], "new": 3724, "vertex": "goo_ball", "md5": "e8c00ac3e22263141925d5c67f1a7a8c", "copies": {
+   "dlc2_uo_energy_ball.drm": [25855],
+   "dlc2_uo_goo_upcolumn.drm": [25940, 25941],
+   "dlc2_uo_gooconverter.drm": [25169]}},
+  {"step": "dlc2objects", "what": "goo of the converter ball and two rooms", "xlib": 2455, "old": [1910], "new": 3725, "md5": "924a41f9dda9ac17a665313bdd5216d0", "copies": {
+   "dlc2_uo_goo_converter_ball.drm": [23164],
+   "dlc_yggdrasil_end.drm": [23164],
+   "streamgroups/dlc2_hall_ceremony_goo_ceremony_goo_end.drm": [23164]}},
+  {"step": "dlc2objects", "what": "goo of the first level", "xlib": 2458, "old": [1910], "new": 3726, "vertex": "goo_wave", "md5": "924a41f9dda9ac17a665313bdd5216d0", "copies": {
+   "dlc_level2_start.drm": [24691]}},
+  {"step": "dlc2objects", "what": "goo in the two switches", "xlib": 2410, "old": [1594], "new": 3727, "md5": "f2f01bab00b7af9bb9d31adcd1914642", "copies": {
+   "dlc2_uo_capsuleadren_switch.drm": [22670],
+   "dlc2_uo_punch_switch.drm": [22670]}}
  ]
 }

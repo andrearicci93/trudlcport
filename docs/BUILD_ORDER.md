@@ -109,6 +109,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 48 | B341_machineroom | B340 | 3 | `tools/own_shader_fix.py fix .. machineroom`: machine room terrain 26622 and goo grinder / goo converter 25165 with their Xbox pixel shaders (2694 -> 3700, 2464 -> 3701) and the matching vertex shaders of the PC game (1595 -> 233, 71 -> 75) (D.ownshaders) |
 | 49 | B342_thralls | B341 | 5 | `tools/own_shader_fix.py fix .. thralls`: helmet, armour and body of the viking and yeti thralls (2534 -> 3702) and the effect layers of thralls and doppelganger (2250 -> 3703, 2318 -> 3704, 2375 -> 3705, 2327 -> 3706) with their Xbox pixel shaders, fade slots included (D.ownshaders) |
 | 50 | B343_doppelganger | B342 | 1 | `tools/own_shader_fix.py fix .. doppelganger`: face, skin, vest, trousers and equipment of the doppelganger, 13 materials of `doppelganger_casual`, with their Xbox pixel shaders (new libraries 3707 - 3720) instead of similar ones of the PC game; material 7069 -> 27007 (D.ownshaders) |
+| 51 | B344_dlc2objects | B343 | 18 | `tools/own_shader_fix.py fix .. dlc2objects`: goo balls, goo columns, goo surfaces, falling rune blocks, extending bridges, runes of the ceremony room and the goo in the two switches with their Xbox pixel shaders (3721 - 3727) and vertex shaders 3730 - 3733 = 75 / 1911 of the PC game + what the Xbox ones do more (D.ownshaders) |
 <!-- end of the generated chain table -->
 
 The table is generated from the step files: `python -I tools/build_chain.py list --write-doc` writes it, `list

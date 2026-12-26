@@ -7,7 +7,15 @@
   "bridge_shell": {"old": [71], "xvs": 2471, "base": 75, "new": 3730, "add": ["colour1"], "md5": "6c9301c84cb4c80da43abd7c5740a0ba"},
   "runes": {"old": [71], "xvs": 2580, "base": 75, "new": 3731, "add": ["uv1", "colour1"], "md5": "c6d918f8057ec4bc1fe87c2cd9b28ecb"},
   "goo_ball": {"old": [1911], "xvs": 2371, "base": 1911, "new": 3732, "add": ["wave"], "md5": "e24522f7128aa18bbb5d9b2cfb0cef98"},
-  "goo_wave": {"old": [1911], "xvs": 2459, "base": 1911, "new": 3733, "add": ["wave"], "md5": "55a026fd2230950be5dfc47cf76380bf"}
+  "goo_wave": {"old": [1911], "xvs": 2459, "base": 1911, "new": 3733, "add": ["wave"], "md5": "55a026fd2230950be5dfc47cf76380bf"},
+  "water_2061": {"old": [243, 831], "xvs": 2062, "base": 264, "new": 264, "md5": "0f5b48c39b0a464ca0c2524e732893e8"},
+  "water_2065": {"old": [243], "xvs": 2066, "base": 302, "new": 3734, "add": ["wave"], "terrain": true, "md5": "4da0dca6616968a5693b25fe2123f5a4"},
+  "water_2209": {"old": [243], "xvs": 2210, "base": 302, "new": 3735, "add": ["wave"], "terrain": true, "md5": "b10f5fe4b5e8b3920635f31c8115588f"},
+  "water_2199": {"old": [243], "xvs": 2200, "base": 302, "new": 302, "md5": "7e866622f57fa407c15ac9dd4ca36cd7"},
+  "water_2173": {"old": [243], "xvs": 2174, "base": 302, "new": 3736, "add": ["wave"], "terrain": true, "md5": "d0842acf343dc13a5d0fe59edc94a0c1"},
+  "water_2094": {"old": [243], "xvs": 2095, "base": 302, "new": 3737, "add": ["wave"], "terrain": true, "md5": "c1d922178ec3a04746a6de799db3ad58"},
+  "water_2057": {"old": [164], "xvs": 2058, "base": 164, "new": 3738, "add": ["wave"], "terrain": true, "md5": "d4002b4ae526e788d77c0d0416dc9e9f"},
+  "water_2216": {"old": [1220], "xvs": 2217, "base": 302, "new": 3735, "add": ["wave"], "terrain": true, "md5": "b10f5fe4b5e8b3920635f31c8115588f"}
  },
  "rows": [
   {"step": "machineroom", "what": "machine room, terrain", "xlib": 2694, "old": [1594], "new": 3700, "vertex": "terrain_plain", "md5": "0e44d2806fc2796382bb82a3937a1f8f", "copies": {
@@ -94,6 +102,48 @@
    "dlc_level2_start.drm": [24691]}},
   {"step": "dlc2objects", "what": "goo in the two switches", "xlib": 2410, "old": [1594], "new": 3727, "md5": "f2f01bab00b7af9bb9d31adcd1914642", "copies": {
    "dlc2_uo_capsuleadren_switch.drm": [22670],
-   "dlc2_uo_punch_switch.drm": [22670]}}
+   "dlc2_uo_punch_switch.drm": [22670]}},
+  {"step": "dlc1water", "what": "water 20264", "xlib": 2061, "old": [2783, 2868], "new": 3740, "vertex": "water_2061", "donor": 2783, "md5": "0f1fe04d5f4eccd108487238472e63bd", "copies": {
+   "dlc_caverns_hall.drm": [20264],
+   "streamgroups/dlc_dungeon_dungeon_main.drm": [20264],
+   "streamgroups/dlc_dungeon_dungeon_to_hallb.drm": [20264],
+   "streamgroups/dlc_dungeon_dungeon_to_watertunnel.drm": [20264],
+   "streamgroups/dlc_dungeonhalla_dungeonhalla_a.drm": [20264],
+   "streamgroups/dlc_pillory_pillorymain.drm": [20264],
+   "streamgroups/dlc_treasureroom_treasureroom_main.drm": [20264]}},
+  {"step": "dlc1water", "what": "treasure room of the last scene 26583", "xlib": 2061, "old": [2783, 2868], "new": 3748, "vertex": "water_2061", "donor": 2783, "md5": "f42889e2e50c46e7103e9e61ab108090", "copies": {
+   "streamgroups/dlc2_treasure_room_cine_treasure_room_all.drm": [26583]}},
+  {"step": "dlc1water", "what": "water 20265", "xlib": 2065, "old": [2783, 2869], "new": 3741, "vertex": "water_2065", "donor": 2783, "md5": "2f8d13886ff9b8310b9627f3d8477e3c", "copies": {
+   "streamgroups/dlc_dungeon_dungeon_main.drm": [20265],
+   "streamgroups/dlc_dungeon_dungeon_to_halla.drm": [20265],
+   "streamgroups/dlc_dungeon_dungeon_to_hallb.drm": [20265],
+   "streamgroups/dlc_dungeon_dungeon_to_watertunnel.drm": [20265],
+   "streamgroups/dlc_pillory_pillory_b.drm": [20265],
+   "streamgroups/dlc_pillory_pillorya.drm": [20265],
+   "streamgroups/dlc_pillory_pillorymain.drm": [20265],
+   "streamgroups/dlc_treasureroom_treasureroom_main.drm": [20265],
+   "streamgroups/dlc_water_wheel_waterwheel_main.drm": [20265]}},
+  {"step": "dlc1water", "what": "treasure room of the last scene 26584", "xlib": 2065, "old": [2783, 2869], "new": 3749, "vertex": "water_2065", "donor": 2783, "md5": "cfd857117f0b7c372fc9b2d8ff61f5d9", "copies": {
+   "streamgroups/dlc2_treasure_room_cine_treasure_room_all.drm": [26584]}},
+  {"step": "dlc1water", "what": "water of the caverns 20673, 20676, 23329", "xlib": 2209, "old": [2783], "new": 3742, "vertex": "water_2209", "donor": 2783, "md5": "a9e8109cc94bc0836cfd5f2d24310540", "copies": {
+   "dlc_caverns.drm": [20673, 20676, 23329],
+   "streamgroups/dlc_water_wheel_waterwheel_main.drm": [20673, 20676, 23329]}},
+  {"step": "dlc1water", "what": "water 23173", "xlib": 2199, "old": [2783], "new": 3743, "vertex": "water_2199", "donor": 2783, "md5": "a9e8109cc94bc0836cfd5f2d24310540", "copies": {
+   "dlc_caverns.drm": [23173],
+   "dlc_caverns_hall.drm": [23173],
+   "streamgroups/dlc_dungeonhalla_dungeonhalla_b.drm": [23173],
+   "streamgroups/dlc_dungeonhallb_dungeonhallb_a.drm": [23173],
+   "streamgroups/dlc_dungeonhallb_dungeonhallb_b.drm": [23173],
+   "streamgroups/dlc_water_wheel_waterwheel_main.drm": [23173]}},
+  {"step": "dlc1water", "what": "water of the caverns hall 22587 - 22589", "xlib": 2173, "old": [2783], "new": 3744, "vertex": "water_2173", "move": {"102": 107}, "md5": "19b329505cf9df0e969906f446448e60", "copies": {
+   "dlc_caverns_hall.drm": [22587, 22588, 22589]}},
+  {"step": "dlc1water", "what": "water of the pillory 20876", "xlib": 2094, "old": [2783], "new": 3745, "vertex": "water_2094", "donor": 2783, "md5": "a9e8109cc94bc0836cfd5f2d24310540", "copies": {
+   "streamgroups/dlc_pillory_pillorymain.drm": [20876]}},
+  {"step": "dlc1water", "what": "water 20262", "xlib": 2057, "old": [2891], "new": 3746, "vertex": "water_2057", "donor": 2783, "md5": "9c6dfb2288d26412d1f3d510d502a989", "copies": {
+   "dlc_caverns.drm": [20262],
+   "streamgroups/dlc_dungeon_dungeon_main.drm": [20262],
+   "streamgroups/dlc_dungeon_dungeon_sewer.drm": [20262]}},
+  {"step": "dlc1water", "what": "water of the caverns 23253", "xlib": 2216, "old": [2748], "new": 3747, "vertex": "water_2216", "donor": 2783, "md5": "477a14aba2e90f81daf45556ffa69e5e", "copies": {
+   "dlc_caverns.drm": [23253]}}
  ]
 }

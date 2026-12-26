@@ -117,11 +117,22 @@ slightly darker (compressed shadows, near-linear highlights).
 
 - `src\build.bat` (`/W4 /WX /std:c++17`, x86) clean; the ASI imports `GDI32.dll` (`SetDeviceGammaRamp`,
   `GetDeviceGammaRamp`). `GdiFallback=0` keeps the `0.2.1` ramp path.
-- Not tested in game yet. A player log (RTX 5050 laptop, `0.2.1`) showed the plugin loaded, hooks installed,
-  `CreateDevice hr=0`, `ApplyRamp(on)` read-back `0,12428,29661,47534,65535`, the hotkey toggling between the
-  captured ramp and identity, and no visible change on screen: D3D9 accepted the ramp, the hybrid display path did
-  not show it. The diagnostic build logs adapter/presentation/module details and the optional GDI fallback so the
-  next log separates plugin state, wrapper/module, presentation mode and GDI result.
+- `0.2.1` on an RTX 5050 laptop: plugin loaded, hooks installed, `CreateDevice hr=0`, `ApplyRamp(on)` read-back
+  `0,12428,29661,47534,65535`, hotkey toggled the captured ramp and identity, no visible change on screen: D3D9
+  accepted the ramp, the display path did not show it.
+
+### In game (v0.2.2-diag, Steam 1.1, 2026-12-26, player report, RTX 5050 laptop)
+
+- `Enabled=1 ToggleKey=0x2D GdiFallback=1` on an NVIDIA GeForce RTX 5050 Laptop GPU (system `d3d9.dll`,
+  `\\.\DISPLAY1`, adapter display 1920x1080 165 Hz). `CreateDevice request: adapter=0/1 type=1 flags=0x00000050`;
+  `CreateDevice params windowed=1 2x2 fmt=21 count=1 swap=1 interval=1`; Steam overlay wraps `CreateDevice`
+  (`gameoverlayrenderer.dll`), `Reset`/`SetGammaRamp` are in system `d3d9.dll`.
+- `GDI original ramp captured on \\.\DISPLAY1: 0,16448,32896,49344,65535`; `GDI ApplyRamp(on)`:
+  `SetDeviceGammaRamp=ok err=0 GetDeviceGammaRamp=ok err=0 read[...]=0,12428,29661,47534,65535`.
+  Insert toggled `GDI ApplyRamp(off)` read-back identity `0,16448,32896,49344,65535` and on again captured
+  `0,12428,29661,47534,65535`; the player reported the Xbox gamma is visible with the GDI fallback. The D3D9
+  read-back matched in every step. This is one hybrid laptop; the desktop path and the restore on focus loss/exit
+  were not in this log.
 
 ### In game (v0.2.1, Steam 1.1, stage-52 core exe `c2b13f5f`, 2026-12-18, joeyxo-rgb)
 

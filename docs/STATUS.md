@@ -38,6 +38,7 @@ The first four rows were played by LukasKurthRocks on a Steam Machine (2026-12-2
 | From the start to `dlc_yggdrasil_end`, with the doppelganger's moves and combat | in game (Steam, 2026-12-24) |
 | Machine room to the end credits | earlier (Steam, 2026-12-13) |
 | Yeti: speed of its attack | in game (2026-12-24) |
+| Throne room cutscene ("Obey me now"): complete, the piece that was missing before is there | in game, confirmed by andrearicci93 (2026-12-26) |
 | Final scene and end credits | in game by LukasKurthRocks (Steam Machine, Proton, his own build of the same data, final scene started directly) |
 
 ## Both
@@ -57,7 +58,6 @@ The first four rows were played by LukasKurthRocks on a Steam Machine (2026-12-2
 
 | Where | What |
 |---|---|
-| Lara's Shadow, throne room cutscene ("Obey me now") | one piece is missing. Cause unknown |
 | Lara's Shadow, ceremony room | the extra goo effects are switched off, because they drew wrong shapes. The goo itself is there |
 | Start of the game | rare crash when the sound system does not start (fault of the PC game). Start it again |
 | Everywhere | physics and camera depend on the frame rate (as in the PC game): keep it at 60 fps |

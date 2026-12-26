@@ -237,8 +237,9 @@ checkout with MSVC 2022 Build Tools x86 (`/W4 /WX`):
 
 The release asset `TruAchievements-0.8.37.zip` (name and SHA-256 in `extra.json`) contains
 `TruAchievements.asi` and `TruAchievements.ini`. In this repository,
-`python -I tools\extras_check.py "<core exe>"` verifies every `sites` entry against the stage-52 core exe
-(`c2b13f5f`) and checks overlap/clashes with the core patches and other extras.
+`python -I tools\extras_check.py "<core exe>"` verifies every `sites` entry against the core exe (written
+against the stage-52 core exe `c2b13f5f`; all 13 sites also checked on the stage-57 core exe `c1f86845` and the
+stage-62 core exe `074981bd` on 2026-12-26) and checks overlap/clashes with the core patches and other extras.
 
 ## Tested
 
@@ -307,8 +308,10 @@ The release asset `TruAchievements-0.8.37.zip` (name and SHA-256 in `extra.json`
   overlay captures with built-in labels and with a real TU (v0.8.32: stray glyph bars gone); a real TU probe
   matched all 41 parsed records; the same harness logs confirm the input-block hook refuses a foreign exe (prologue
   mismatch) and applies only on the matching `tru.exe`; `extras_check.py --selftest`, `tru_extras.py --selftest`,
-  the site check on `c2b13f5f` (all 13 sites match, no overlap/clash), `import_audit.py` and `path_audit.py check`
-  pass. Release zip `TruAchievements-0.8.37.zip` (352,199 bytes, SHA-256 `4d921dbde1838491add79ef03c6e914bf32e68493fd05c7689c411e0b0367e87`) contains
+  the site check on `c2b13f5f` (all 13 sites match, no overlap/clash), and on the stage-57 core exe `c1f86845` and
+  the stage-62 core exe `074981bd` (2026-12-26, both built from the exe catalogue: all 13 sites match, no
+  core-patch overlap or near site, no clash with the other extras on main), `import_audit.py` and `path_audit.py
+  check` pass. Release zip `TruAchievements-0.8.37.zip` (352,199 bytes, SHA-256 `4d921dbde1838491add79ef03c6e914bf32e68493fd05c7689c411e0b0367e87`) contains
   `TruAchievements.asi` (same hash) and `TruAchievements.ini` 4,428 bytes SHA-256 `18562F1FD79FA1836E8CB5DA45C30641F701D444AC161A462E44869DE2162318` (ships
   `Enabled=0`, empty `ToastSoundFile=`). The live scanner run above was on this ASI.
 - **Not tested:** GOG exe / stock Steamless exe (sites are written against the stage-52 core exe); base speed

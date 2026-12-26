@@ -36,7 +36,8 @@ The plays of 2026-12-24 were on `B333_startscene`. The only difference to this b
 | Windows with native Direct3D 9 | in game |
 | Linux / Steam Machine with Proton | in game |
 | GOG | the installer makes the same `tru.exe` from it (offline); played earlier, not on this build |
-| End credits made by the installer | offline: every frame right in the Bink library of ModLoader, which the game loads, and in the game's own; not yet seen in the game |
+| End credits made by the installer | in game by LukasKurthRocks: the start of both movies (Steam Machine, 2026-12-25). Offline: every frame right in the Bink library of ModLoader, which the game loads, and in the game's own |
+| Install on a Steam Deck OLED from a PC, both ways | 567 of 567 files right (SteamOS 3.9.8, 2026-12-25, `B333`). Not played there |
 | Retail DVD | not supported |
 
 ## Known issues

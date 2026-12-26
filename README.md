@@ -11,9 +11,9 @@ A project by **[andrearicci93](https://github.com/andrearicci93)** and **[LukasK
 
 | Beneath the Ashes | Lara's Shadow |
 |---|---|
-| ![The waterfall and the wooden bridge](docs/screenshots/dlc1_waterfall_bridge_1080p.jpg) | ![The doppelganger fights a thrall](docs/screenshots/dlc2_thrall_fight_1080p.jpg) |
-| ![Lara on the grapple](docs/screenshots/dlc1_grapple_swing_1080p.jpg) | ![The ruined throne](docs/screenshots/dlc2_throne_ruins_1080p.jpg) |
-| ![Lara with her pistols](docs/screenshots/dlc1_lara_pistols_1080p.jpg) | ![The doppelganger from above](docs/screenshots/dlc2_view_from_above_1080p.jpg) |
+| ![A giant spider leaps at Lara](docs/screenshots/dlc1_spider_leaps_1080p.jpg) | ![The doppelganger in the machine room](docs/screenshots/dlc2_machine_room_1080p.jpg) |
+| ![The water wheel](docs/screenshots/dlc1_water_wheel_light_1080p.jpg) | ![The ceremony room](docs/screenshots/dlc2_ceremony_throne_1080p.jpg) |
+| ![Lara in the caverns](docs/screenshots/dlc1_lara_caverns_1080p.jpg) | ![The doppelganger fights a thrall](docs/screenshots/dlc2_thrall_fight_1080p.jpg) |
 
 ## What it is
 
@@ -42,6 +42,8 @@ The aim is the DLC **as on the Xbox 360 with its title update**:
   veins with their own camera.
 - **The title update's additions:** the PDA of both chapters, the DLC loading screens and the sound settings.
 - **The look of the Xbox version:** its shaders, translated for the PC.
+- **Voices in English, French, German, Italian and Spanish,** as on the Xbox. In other languages of the game the voices are
+  English.
 - **Fixes for the PC game** where the DLC needs them, for example the start on PCs with 32 or more CPU threads.
 
 ## What you need
@@ -60,8 +62,9 @@ You do not need the Xbox 360 disc of the game: the DLCs are not on it.
 [ffmpeg](https://ffmpeg.org/) and, for the Steam version, [Steamless](https://github.com/atom0s/Steamless). It asks once, then
 downloads what is missing from the projects' own release pages. Python is set up too if you have none.
 
-*Linux and Steam Deck with the Steam version:* Steamless is a Windows program, so this one step is yours,
-see [docs/INSTALL.md](docs/INSTALL.md#linux-and-the-steam-version).
+*Linux and Steam Deck with the Steam version:* Steamless is a Windows program. Install
+[from a Windows PC over your network](#steam-deck-and-steam-machine) and let the PC build, then it does this step too. Or do it
+[by hand](docs/INSTALL.md#linux-and-the-steam-version).
 
 The install needs 6 GB of free space.
 
@@ -85,19 +88,44 @@ every file it wrote and can undo the install: start it again and choose *restore
 
 Full guide: [docs/INSTALL.md](docs/INSTALL.md).
 
+### With a window
+
+`install.bat gui` (Linux: `./install.sh gui`) opens a window instead of the questions, in English, German or Italian, light or dark. It finds
+the game, shows what is missing and gets the tools.
+
+![The installer window, half light and half dark: game, Xbox files, tools, status READY](docs/screenshots/installer_window.png)
+
+### Steam Deck and Steam Machine
+
+The window can also install onto a Steam Deck or a Steam Machine in your network. It measures both and proposes who builds, the
+PC or the device. At the end the device checks every file. How to: [docs/INSTALL.md](docs/INSTALL.md#with-the-window). Playing there:
+[docs/STEAM_DECK.md](docs/STEAM_DECK.md).
+
+| Steam Deck OLED | Time |
+|---|---|
+| The Deck builds itself | 4:47 minutes |
+| The PC builds and copies, 100 Mbit/s | 8:54 minutes |
+
 ### End credits
 
 The installer also makes the end credits of both chapters from your `.wmv` files. If you do not have them, the credits of the
 main game play instead. Without any credits movie the game would stay on a black screen after the final cutscene.
 
-## Settings
+## Before you play
 
+- **Save your main game first.** The game has one autosave for everything, a DLC writes over it. Copy the folder
+  `Documents\Eidos\Tomb Raider - Underworld` if you want to keep your progress.
 - **Keep the game at 60 fps.** Its physics and camera depend on the frame rate. Above 60 fps, boxes, ragdolls and
   puzzles break. Use V-Sync on a 60 Hz display or the frame limiter of your graphics driver.
 - **"A problem has occurred with your display driver"** on Windows: use
   [DXVK](https://github.com/doitsujin/dxvk/releases) and copy `x32\d3d9.dll` next to `tru.exe`.
 
 More help: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
+### Playing the doppelganger
+
+- **Hold LB or RB** for her shadow power: the world slows down, she does not. It drains the shadow meter, which refills.
+- **LB or RB with A** at a rock vein: she jumps to it and climbs. When the meter is empty, she falls.
 
 ## Status
 

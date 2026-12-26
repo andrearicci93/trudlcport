@@ -9,6 +9,34 @@
    "streamgroups/dlc2_machine_room_machine_room_all.drm": [26622]}},
   {"step": "machineroom", "what": "goo grinder and goo converter", "xlib": 2464, "old": [70], "new": 3701, "vertex": "goo_shell", "md5": "1665c00b725ae80ed282bbffc9c9aecf", "copies": {
    "dlc2_uo_goo_grinder.drm": [25165],
-   "dlc2_uo_gooconverter.drm": [25165]}}
+   "dlc2_uo_gooconverter.drm": [25165]}},
+  {"step": "thralls", "what": "viking and yeti thralls, body", "xlib": 2534, "old": [1972], "new": 3702, "md5": "201a12014e2b4fb10908b31b4891fac7", "copies": {
+   "viking_thrall_dlc2_.drm": [26361, 26424],
+   "viking_thrall_tutorial_dlc2_.drm": [26361, 26424],
+   "yeti_thrall_dlc2_.drm": [26437]}},
+  {"step": "thralls", "what": "thralls and doppelganger, effect layer", "xlib": 2250, "old": [655, 3101], "new": 3703, "md5": "f554980a615bfde3d464e23ddf3d4c5b", "copies": {
+   "doppelganger_casual.drm": [24351, 24352, 24353, 24354, 24357, 24358, 24359, 24360, 24361],
+   "viking_thrall_dlc2_.drm": [24351, 24352, 24353, 24354, 24357, 24358, 24359, 24360, 24361],
+   "viking_thrall_tutorial_dlc2_.drm": [24351, 24352, 24353, 24354, 24357, 24358, 24359, 24360, 24361],
+   "yeti_thrall_armored_dlc2_.drm": [24351, 24352, 24353, 24354, 24357, 24358, 24359, 24360, 24361],
+   "yeti_thrall_dlc2_.drm": [24351, 24352, 24353, 24354, 24357, 24358, 24359, 24360, 24361]}},
+  {"step": "thralls", "what": "thralls and doppelganger, second effect layer", "xlib": 2318, "old": [655], "new": 3704, "md5": "f1eff4c12bfa9800d69a9929d5117f50", "copies": {
+   "doppelganger_casual.drm": [21531],
+   "viking_thrall_dlc2_.drm": [21531],
+   "viking_thrall_tutorial_dlc2_.drm": [21531],
+   "yeti_thrall_armored_dlc2_.drm": [21531],
+   "yeti_thrall_dlc2_.drm": [21531]}},
+  {"step": "thralls", "what": "thralls and doppelganger, refraction", "xlib": 2375, "old": [163], "new": 3705, "md5": "4e5970f2ec20cdf8d36d346a4ea48e53", "copies": {
+   "doppelganger_casual.drm": [24817, 25059],
+   "viking_thrall_dlc2_.drm": [24817, 25059],
+   "viking_thrall_tutorial_dlc2_.drm": [24817, 25059],
+   "yeti_thrall_armored_dlc2_.drm": [24817, 25059],
+   "yeti_thrall_dlc2_.drm": [24817, 25059]}},
+  {"step": "thralls", "what": "thralls and doppelganger, shadow power look", "xlib": 2327, "old": [3100], "new": 3706, "md5": "56f873cdc8380e4b80477ff4a5b55f52", "copies": {
+   "doppelganger_casual.drm": [20744],
+   "viking_thrall_dlc2_.drm": [20744],
+   "viking_thrall_tutorial_dlc2_.drm": [20744],
+   "yeti_thrall_armored_dlc2_.drm": [20744],
+   "yeti_thrall_dlc2_.drm": [20744]}}
  ]
 }

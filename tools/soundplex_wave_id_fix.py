@@ -21,8 +21,8 @@ root over the child pointers (tools/sound_groups.Sec.children logic, both byte o
 pointer / id slot.
 
 Step `waveid` of tools/dlc_struct_fixes.py (after playerblock, before the typed families): only words of Wave leaves of
-DTPs paired by position with the same id, size and internal relocations (renumbered base DTPs = the PC game's own section,
-left alone); +0 is written only when the new id is a wave section of the same DRM or a base PC wave id, and the old PC
+DTPs paired by position with the same size and internal relocations (a renumbered base DTP in another layout = the PC
+game's own section, left alone); +0 is written only when the new id is a wave section of the same DRM or a base PC wave id, and the old PC
 word is a known wrong form (ids(7, x), the Xbox id unmapped, or a byte order of the Xbox word); +4 only when the old PC
 word is a byte order of the Xbox word. Anything else is UNEXPECTED (reported; the check fails, nothing is guessed).
 
@@ -259,11 +259,14 @@ def plan(XD, PD, ids=None, embedded=False):
         res['sections'] += 1
         if kind == 'embedded':
             res['emb_sections'] += 1; res['emb'] |= {(k, tg) for tg in lv}
-        if x.id != p.id and x.id in ids.base.get(7, {}):
-            res['base_mapped'] += 1; continue                 # renumbered base DTP: the PC game's own section
+        renumbered = x.id != p.id and x.id in ids.base.get(7, {})
         pd = bytes(p.data)
         if len(pd) != len(xd) or dict(R.parse(bytes(p.reloc), 'le').internal) != dict(R.parse(bytes(x.reloc), 'be').internal):
-            res['layout'].append(x.id); continue
+            if renumbered: res['base_mapped'] += 1            # the PC game's own section in another layout
+            else: res['layout'].append(x.id)
+            continue
+        # a renumbered base DTP is checked too: a copy of the PC section follows the rule (`proof`), but the costume packs
+        # (pack1 / pack2 / pack20) carry an older version of these DTPs, for which the converter found no PC copy
         for tg in lv:
             xw, pw = xd[tg:tg + 4], pd[tg:tg + 4]
             xv = struct.unpack('>I', xw)[0]; pv = struct.unpack('<I', pw)[0]

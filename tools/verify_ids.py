@@ -1,7 +1,7 @@
-"""Gap check of the DLC id remap + merged object/unit lists (all four DLC packs).
+"""Gap check of the DLC id remap + merged object/unit lists (all four DLC packs, and pack20 when it is there).
 
 Checks
-  A every section id and every reloc id-ref value in every DLC DRM (pack1/2/10/11) maps through DlcIds without
+  A every section id and every reloc id-ref value in every DLC DRM (pack1/2/10/11/20) maps through DlcIds without
     falling back to 'unmapped identity' (base map, objlist remap or dlc_idmap.json new-id table)
   B per type the final PC ids are collision free: no two different Xbox ids -> same PC id; DLC-new PC ids not in
     the PC id universe (bigfile + patch.000)
@@ -14,16 +14,19 @@ import sys, os, json, struct, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R, dlc_generic as DG, generic_store, objlists as O
 from archive import Archive
+from convert_dlc import PACK20
 from names import load, L
 from drm import cdrm_decode, sections_with_data
 C = '/path/to/Xenia-SteveRepack/Content/534307EC/00000002/'
 PACKS = {'pack10': C + '9CA70CF0EDA43654D158C2E37470D301DFA850E753/pack10.000', 'pack11': C + '600A12643FCDAC84003E6E0DBD0A1A8F7DAE9DD153/pack11.000',
-         'pack1': C + 'E5AFB2B959A72C52120D73678AED11BD8752686753/pack1.000', 'pack2': C + '9FDDD06617D1016DE468ACF53AC663E8BA2AD41853/pack2.000'}
+         'pack1': C + 'E5AFB2B959A72C52120D73678AED11BD8752686753/pack1.000', 'pack2': C + '9FDDD06617D1016DE468ACF53AC663E8BA2AD41853/pack2.000',
+         'pack20': C + PACK20}
 MERGED = os.path.join(DG.W, 'merged', 'tr8', 'pc-w')
 
 def dlc_drms():
     xn = load(L + 'Tomb Raider Underworld (Xenon).txt')
     for pk, path in PACKS.items():
+        if pk == 'pack20' and not os.path.isfile(path): continue          # only dlc_costume_l / _m need it (docs/COSTUMES.md)
         A = Archive(path, 'be')
         for r in A.idx:
             f = A.read(r)
@@ -33,7 +36,7 @@ def dlc_drms():
             yield pk, xn.get(r['hash'], '0x%08x' % r['hash']), r['spec'], secs
 
 def extend_table():
-    """add pack1/pack2 (and any other uncovered) ids to work/generic/dlc_idmap.json"""
+    """add pack1/pack2/pack20 (and any other uncovered) ids to work/generic/dlc_idmap.json"""
     store = generic_store.load(); ids = DG.DlcIds()
     want = collections.defaultdict(set)
     for pk, name, spec, secs in dlc_drms():

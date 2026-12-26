@@ -39,6 +39,7 @@ import sys, os, struct, collections, json, hashlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import drm_write as DW, drm_reloc as R
+from settings import shown
 
 XS, PS = 0x24, 0x28
 LAY = {0x00: (1, 0, 3, 2), 0x04: (3, 2, 1, 0), 0x08: (0, 1, 3, 2), 0x0c: (1, 0, 3, 2), 0x10: (1, 0, 3, 2)}
@@ -285,7 +286,7 @@ def run_tree(tree, write, report, out_dir=None):
         print('%s: written, md5 %s (before %s)' % (rel, hashlib.md5(out).hexdigest(), hashlib.md5(raw).hexdigest()))
     for k in sorted(st): print('  %-60s %d' % (k, st[k]))
     if report:
-        json.dump(dict(tree=os.path.relpath(tree), write=write, out=out_dir and os.path.relpath(out_dir), stats=dict(st),
+        json.dump(dict(tree=shown(tree), write=write, out=out_dir and shown(out_dir), stats=dict(st),
                        rows=rows), open(report, 'w'), indent=1)
     return st, bad, written
 

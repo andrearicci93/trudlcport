@@ -97,6 +97,7 @@ SYM_BASE = os.path.join(REPO, 'docs', 'data', 'symbol_base_gpda.json')      # TR
 SYM_TWINS = os.path.join(REPO, 'docs', 'data', 'symbol_twins.json')         # TRUDLC_SYM_TWINS of tools/dlc_generic.py
 import drm_write as DW, drm_reloc as R, script_conv as SC
 import dtp_word_classes as C
+from settings import shown
 
 BS = chr(92)
 NAME = 'g_pda.drm'
@@ -870,7 +871,7 @@ def locmap():
         p = DG.locmap_path()
         if not os.path.exists(p): sys.exit('locals map not found: %s (TRUDLC_LOCMAP)' % p)
         raw = open(p, 'rb').read()
-        _LOCMAP = ({int(k): v for k, v in json.loads(raw)['map'].items()}, os.path.relpath(p), md5(raw))
+        _LOCMAP = ({int(k): v for k, v in json.loads(raw)['map'].items()}, shown(p), md5(raw))
     return _LOCMAP
 
 
@@ -1414,12 +1415,6 @@ def pc_equal_but_pointers(s, p, skeys, pkeys):
     return [(so, ea[so][1], eb[so][1], ea[so][0]) for so in sorted(ea) if ea[so][1] != eb[so][1]]
 
 
-def safe_rel(p):
-    """relative path for the report; an absolute one when p is on another drive (os.path.relpath raises there)"""
-    try: return os.path.relpath(p)
-    except ValueError: return os.path.abspath(p)
-
-
 def build(argv):
     only_safe = '--only-safe' in argv; argv = [a for a in argv if a != '--only-safe']
     know = KNOW
@@ -1557,8 +1552,8 @@ def build(argv):
     fn = os.path.join(out, 'mods', NAME)
     blob = DW.cdrm_encode(raw, 'le')
     open(fn, 'wb').write(blob)
-    rep = dict(tool='tools/gpda_port.py build', knowledge=K['version'], converted=safe_rel(conv), only_safe=only_safe,
-               dlc2_sonar=sonar, out=safe_rel(fn), md5=md5(blob), sections=len(E2.sections), per_script=per, gates=gates,
+    rep = dict(tool='tools/gpda_port.py build', knowledge=K['version'], converted=shown(conv), only_safe=only_safe,
+               dlc2_sonar=sonar, out=shown(fn), md5=md5(blob), sections=len(E2.sections), per_script=per, gates=gates,
                risks=risk, text_twins_refused=TWINS, xbox_values=XVALUES, pc_value_groups_kept=sorted(keep_pc),
                locmap=locmap()[1:], log=log)
     json.dump(rep, open(os.path.join(out, 'build_report.json'), 'w'), indent=1)

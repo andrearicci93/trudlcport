@@ -29,6 +29,7 @@ import sys, os, struct, collections, bisect, pickle, zlib, json, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R, drm_write as DW
 import dtp_audit as A
+from settings import shown
 
 W = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'work')
 WS = os.path.join(W, 'ws', 'dtpkeys')
@@ -245,7 +246,7 @@ def scan_file(rel, path, tier, order):
         xr = R.parse(x['reloc'], 'be')
         if dict(xr.internal) != dict(R.parse(sec.reloc, 'le').internal): continue
         for f in findings(x['data'], xr, sec.data, None, order, tier=tier):
-            f.update(file=rel, id=sec.id, xid=x['id'], src=os.path.relpath(path, W)); out.append(f)
+            f.update(file=rel, id=sec.id, xid=x['id'], src=shown(path, W)); out.append(f)
     return out
 
 def cmd_scan(dirs, tier, order, names=None):
@@ -274,7 +275,7 @@ def cmd_fix(out, dirs, tier, order, names):
         D2 = DW.read(o, 'le'); D0 = DW.read(raw, 'le')
         assert len(D0.sections) == len(D2.sections) and D0.names == D2.names
         for a0, a2 in zip(D0.sections, D2.sections): assert (a0.type, a0.id, a0.reloc, a0.ver, a0.flags) == (a2.type, a2.id, a2.reloc, a2.ver, a2.flags)
-        md5.append('%s  %s' % (hashlib.md5(o).hexdigest(), rel)); print(rel, '<-', os.path.relpath(path, W), n, 'words')
+        md5.append('%s  %s' % (hashlib.md5(o).hexdigest(), rel)); print(rel, '<-', shown(path, W), n, 'words')
     return md5, logall
 
 if __name__ == '__main__':

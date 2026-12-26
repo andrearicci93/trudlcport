@@ -28,6 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import drm_write as W
 import drm as D1
+from settings import shown
 
 ROOT = os.path.normpath(os.path.join(HERE, '..'))
 WS = os.path.join(ROOT, 'work', 'ws')
@@ -554,10 +555,10 @@ def write_reports(a, per_file, all_conf, skipped, layer_specs, st_lines):
     L = []
     L.append('# MERGE_REPORT - overlay_merge.py')
     L.append('')
-    L.append('Base: `%s` (relpath -> abs_path, overlay installato effettivo).' % os.path.relpath(a.manifest, ROOT))
+    L.append('Base: `%s` (relpath -> abs_path, overlay installato effettivo).' % shown(a.manifest, ROOT))
     L.append('Layer (ordine di precedenza crescente, l\'ultimo vince nel "vincerebbe"):')
     for n, d in layer_specs:
-        L.append('- `%s` = `%s`' % (n, os.path.relpath(d, ROOT)))
+        L.append('- `%s` = `%s`' % (n, shown(d, ROOT)))
     L.append('- NON inclusi: `work/ws/mat/out/test_from_fix14` (vietato), `work/ws/dtpkeys/out` (da aggiungere con `--layer dtpkeys=...`).')
     L.append('')
     L.append('## Selftest')

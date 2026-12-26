@@ -635,7 +635,7 @@ def compare(files, entries):
 def run_check(repo, baseline, roots, out=print):
     if not os.path.isfile(baseline):
         out('no baseline %s: write it with  python -I tools/path_audit.py baseline --write %s'
-            % (baseline, os.path.relpath(baseline, repo).replace('\\', '/')))
+            % (baseline, S.shown(baseline, repo).replace('\\', '/')))
         return 2
     entries, base_roots = load_baseline(baseline)
     roots = roots or base_roots
@@ -645,8 +645,7 @@ def run_check(repo, baseline, roots, out=print):
         out('NEW  %s:%d  %s  key %s  %s' % (rel, f['line'], f['kind'], f['key'], f['path']))
     if gone:
         out('hint: %d path(s) of the baseline are gone (moved to settings?): write the baseline again with '
-            'python -I tools/path_audit.py baseline --write %s' % (len(gone), os.path.relpath(baseline, repo)
-                                                                   .replace('\\', '/')))
+            'python -I tools/path_audit.py baseline --write %s' % (len(gone), S.shown(baseline, repo).replace('\\', '/')))
     out('path check: %d new fixed path(s), %d in the baseline, %d gone - %s'
         % (len(new), len(entries), len(gone), 'ok' if not new else
            'read new paths through tools/settings.py (or, if it is really needed, write the baseline again)'))

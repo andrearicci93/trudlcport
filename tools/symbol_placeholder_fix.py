@@ -42,6 +42,7 @@ import sys, os, struct, collections, json, hashlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import drm_write as DW, drm_reloc as R, script_conv as SC
+from settings import shown
 
 BASE = 'generalbank'
 # {Xbox Symbol: (placeholder on PC, PC Symbol proven by the generalbank base pairs)}
@@ -264,7 +265,7 @@ def run_tree(tree, write, report, out_dir=None):
         print('%s: written, md5 %s (before %s)' % (rel, hashlib.md5(out).hexdigest(), hashlib.md5(raw).hexdigest()))
     for k in sorted(st): print('  %-60s %d' % (k, st[k]))
     if report:
-        json.dump(dict(tree=os.path.relpath(tree), write=write, out=out_dir and os.path.relpath(out_dir), stats=dict(st),
+        json.dump(dict(tree=shown(tree), write=write, out=out_dir and shown(out_dir), stats=dict(st),
                        rows=rows, not_explained=odd_rows), open(report, 'w'), indent=1)
     return st, bad, written
 

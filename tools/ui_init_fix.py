@@ -57,6 +57,7 @@ sys.path.insert(0, HERE)
 import drm_write as DW, drm_reloc as R, script_conv as SC, script_func_list as FL, script_learn as L
 import script_init_from_pc as SIP
 import script_member_pairs as MP
+from settings import shown
 
 UI_UTS = (301, 303, 316, 320)          # PC userTypes of the UI element native types (Xbox 299 / 301 / 314 / 318)
 BASE_SRC = ('generalbank.drm',)
@@ -388,7 +389,7 @@ def run_tree(tree, write, rules, report, out_dir=None):
         print('%s: written, md5 %s (before %s)' % (rel, hashlib.md5(raw).hexdigest(), hashlib.md5(old_raw).hexdigest()))
     for k in sorted(st): print('  %-60s %d' % (k, st[k]))
     if report:
-        json.dump(dict(tree=os.path.relpath(tree), write=write, out=out_dir and os.path.relpath(out_dir), stats=dict(st),
+        json.dump(dict(tree=shown(tree), write=write, out=out_dir and shown(out_dir), stats=dict(st),
                        rows=rows), open(report, 'w'), indent=1)
     return st, bad, written
 

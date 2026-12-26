@@ -63,8 +63,8 @@ Stage 49 on stage 48 `hit` (2026-12-12): `patch_mission.py 48 49` twice `817b2dd
 `0471db17052706a10d9b8d8d7197a258`), on its own output refused; stage 49 = stage 46 + the padshadow bytes + the bytes of
 `7f088e9d`, byte for byte (the two byte sets disjoint); `check_mission.py 48 49` 61 / 61, `emu_mission.py 48 49` 233 / 233,
 `emu_hit.py 47 49` 313 / 313, `emu_climb.py` 165 / 165, `emu_melee.py` 71 / 71, `emu_death.py` 195 / 195, `emu_combat2.py`
-48 / 48, `emu_state1004.py` 34 / 34, `emu_fin1008.py` 18 / 18, `check_fin1008.py` all match, `check_k2fix.py` 10 / 10;
-`exe_patches.py check 49` profile `b310`.
+48 / 48, `emu_state1004.py` 34 / 34, `emu_fin1008.py` 18 / 18, `check_fin1008.py` all match, `check_k2fix.py` 10 / 10
+without the title update image (G5 SKIP), 15 / 15 with it (`--tu`); `exe_patches.py check 49` profile `b310`.
 
 First build, stage 48 on stage 47 `hit` (the gate names below keep that numbering):
 

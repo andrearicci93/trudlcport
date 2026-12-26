@@ -791,7 +791,10 @@ def state_lines(state: dict) -> list[str]:
                  (state['files'].get('tru.exe') or '-')[:8], exe.get('kind') or '?',
                  (state['files'].get('binkw32.dll') or '-')[:8], (state['files'].get('ModLoader.asi') or '-')[:8])]
     lines += ['  running: PID %s %s' % (p['pid'], p['path']) for p in report.get('running') or [] if p.get('under_game')]
-    lines += ['  - ' + f['text'] for f in (report.get('problems') or []) + (report.get('notes') or [])]
+    installed = ((report.get('stages') or {}).get('record') or {}).get('files')
+    update = {'low_space': ' for a whole build; an update of the installed DLC takes much less'} if installed else {}      # no kit there to count
+    lines += ['  - ' + f['text'] + update.get(f.get('code'), '') for f in (report.get('problems') or []) + (report.get('notes') or [])
+              if f.get('code') not in CHECK_NOTES]
     return lines
 
 
@@ -864,13 +867,17 @@ INSTALLED_PROBLEMS = ('not_game', 'no_game', 'running', 'steam_restored', 'recor
 # shown when the device builds itself; after an import from this PC they would be wrong advice (player run 21.12.2026:
 # "Without numpy the audio and textures cannot be converted" after "this PC builds and copies")
 BUILD_NOTES = ('modules', 'ffmpeg_way_windows', 'ffmpeg_way_steamos', 'no_numpy', 'native_missing', 'no_tk')
+# those of them that are only true for the check itself: it runs from the small folder DEVICE_DIR, which has no native library,
+# and before the first install with the system's Python. install.sh brings the modules, the library goes over with the installer
+CHECK_NOTES = ('modules', 'no_numpy', 'native_missing', 'no_tk')
 
 
 def final_check(target: Target, remote_dir: str, game: str, log: Callable[[str], None],
                 device_built: bool = True) -> dict:
     """tru_setup.py check --json on the device after the install (md5 of every recorded file): installed = an
     install record whose files are all there with their md5, ModLoader in place, none of INSTALLED_PROBLEMS.
-    device_built False (this PC built, the device only imported): the BUILD_NOTES are left out, one line says how many"""
+    device_built False (this PC built, the device only imported): the BUILD_NOTES are left out, one line says how many;
+    True: only the CHECK_NOTES"""
     args = ['scripts/tru_setup.py', 'check', '--json', '--no-exe', '--game', game]
     done = remote_run(target, tool_line(target, remote_dir, args), 'setup check', log, 900, echo=False)
     report = json_at(done['out'])
@@ -881,7 +888,7 @@ def final_check(target: Target, remote_dir: str, game: str, log: Callable[[str],
     problems = [f for f in report.get('problems') or [] if f['code'] in INSTALLED_PROBLEMS]
     loader = [f for f in report.get('notes') or [] if f['code'] == 'modloader']
     notes = [f for f in report.get('notes') or [] if f['code'] != 'modloader']
-    left_out = [f for f in notes if not device_built and f['code'] in BUILD_NOTES]
+    left_out = [f for f in notes if f['code'] in (CHECK_NOTES if device_built else BUILD_NOTES)]
     notes = [f for f in notes if f not in left_out]
     out = dict(ready=bool(record) and not problems and not loader, problems=[f['text'] for f in problems + loader],
                notes=[f['text'] for f in notes], notes_left_out=[f['code'] for f in left_out],
@@ -897,8 +904,8 @@ def final_check(target: Target, remote_dir: str, game: str, log: Callable[[str],
         log('  problem: ' + text)
     for text in out['notes']:
         log('  note: ' + text)
-    if left_out:
-        log('  %d note(s) about building on the device left out (%s): this PC built, the device only imported' % (
+    if left_out and not device_built:
+        log('  %d note(s) about building on the device left out (%s)' % (
             len(left_out), ', '.join(out['notes_left_out'])))
     return out
 

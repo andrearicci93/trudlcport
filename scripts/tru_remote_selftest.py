@@ -875,7 +875,8 @@ def test_build_notes(c: Checks) -> None:
     """final_check: the notes about building on the device (numpy, native library) only when the device built itself"""
     report = dict(stages=dict(record=dict(build='b', ok=3, files=3)), problems=[],
                   notes=[dict(code='no_numpy', text='Without numpy the audio and textures cannot be converted: the '
-                              'install stops before the build'), dict(code='prefix_two', text='two prefixes')])
+                              'install stops before the build'), dict(code='native_missing', text='no native library'),
+                         dict(code='ffmpeg_way_steamos', text='ffmpeg'), dict(code='prefix_two', text='two prefixes')])
     real = T.remote_run
     T.remote_run = lambda *_a, **_kw: dict(rc=0, out=json.dumps(report), seconds=0.1)
     try:
@@ -884,11 +885,20 @@ def test_build_notes(c: Checks) -> None:
         built = T.final_check(T.Target('h'), '~/t', '/g', log)
     finally:
         T.remote_run = real
-    c.ok(copied['ready'] and copied['notes'] == ['two prefixes'] and copied['notes_left_out'] == ['no_numpy'] and
-         not any('Without numpy' in line for line in lines[:4]) and any('left out (no_numpy)' in line for line in lines),
+    c.ok(copied['ready'] and copied['notes'] == ['two prefixes'] and copied['notes_left_out'] == ['no_numpy', 'native_missing', 'ffmpeg_way_steamos'] and
+         not any('Without numpy' in line for line in lines[:4]) and any('left out (no_numpy, native_missing' in line for line in lines),
          'this PC built: the numpy note is left out, one line says so (%s)' % copied['notes'])
-    c.ok(len(built['notes']) == 2 and any('Without numpy' in n for n in built['notes']),
-         'the device built itself: the numpy note stays (%s)' % built['notes'])
+    c.ok(not any('this PC built' in line or 'imported' in line for line in lines), 'the line does not say who built: a check of an install that is '
+         'there does not know (%s)' % lines)
+    low = dict(code='low_space', text='Only 4.9 GB free on the game drive (about 6.0 GB are needed)')
+    said = [T.state_lines(dict(host='h', game='/g', files={}, report=dict(stages=dict(record=record), problems=[low])))[-1] for record in (
+        dict(build='b', files=3), None)]
+    c.ok('an update of the installed DLC takes much less' in said[0] and said[1].endswith('are needed)'),
+         'little room on the device: with the DLC installed the line says that this is for a whole build (%s)' % said)
+    c.ok(built['notes'] == ['ffmpeg', 'two prefixes'], 'the device built itself: no note about the folder of the check (%s)' % built['notes'])
+    before = T.state_lines(dict(host='h', game='/g', files={}, report=report))
+    c.ok(any('two prefixes' in line for line in before) and not any('numpy' in line or 'native' in line for line in before),
+         'device state before the install: no note about the folder of the check (%s)' % before)
 
 
 def test_remote_run(tmp: Path, c: Checks, target: T.Target) -> None:

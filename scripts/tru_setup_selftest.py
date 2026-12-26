@@ -1397,6 +1397,61 @@ def test_plan(tmp: Path, c: Checks) -> None:
         installer.PLAN, S.tru_find.kits = plan, kits
 
 
+def test_space(tmp: Path, c: Checks) -> None:
+    """the room an install needs: a whole build without the port, by the files that change with it, a whole build again whenever it cannot
+    be sure; the check then has the problem low_space with that number, or none"""
+    game, kit = make_game(tmp / 'game'), tmp / 'kit'
+    data = {'a.drm': b'a' * 100, 'b.drm': b'b' * 100}
+    (game / 'mods').mkdir()
+    kit.mkdir()
+    for name, content in data.items():
+        (game / 'mods' / name).write_bytes(content)
+    files = {name: hashlib.md5(content).hexdigest() for name, content in data.items()}
+
+    def write_kit(**changed: tuple) -> None:
+        """the kit: these files with another md5 and this many MB"""
+        rows = [dict(rel=rel, md5=changed.get(rel[0], (md5, 0))[0], size=changed.get(rel[0], (md5, 0))[1] * 10**6 or 100) for rel, md5 in files.items()]
+        (kit / 'manifest.json').write_text(json.dumps(dict(build='K', format=3, files=rows)), encoding='utf-8')
+
+    def write_record(**more: object) -> None:
+        """the install record"""
+        (game / S.RECORD).write_text(json.dumps(dict(dict(build='J', files=files, extra={}), **more)), encoding='utf-8')
+    write_kit(b=('1' * 32, 400))
+    c.ok(S.space_needed(game, kit) == S.FREE_GB_NEEDED, 'room: not installed yet: a whole build')
+    write_record()
+    c.ok(S.hard_links(game), 'the drive of the test folder gives a file two names')
+    base = tmp.as_posix()
+    table = 'a {0} btrfs rw 0 0\nb {0}/disk ext4 rw 0 0\nc {0}/my\\040card exfat rw 0 0\n'.format(base.replace(' ', '\\040'))
+    places = [('disk', 'game'), ('disks',), ('my card', 'game'), ('disk',)]
+    got = [S.drive_type('/'.join((base, *names)), table) for names in places] + [S.drive_type(base, '')]
+    c.ok(got ==['ext4', 'btrfs', 'exfat', 'ext4', ''] and 'exfat' not in S.LINK_DRIVES, 'the file system of a folder: %s' % got)
+    got = [S.space_needed(game, kit), S.space_needed(game, None)]
+    c.ok(got == [1.8, S.FREE_GB_NEEDED], 'room: one file of 400 MB changes; without a kit a whole build: %s' % got)
+    kept, S.hard_links = S.hard_links, lambda _folder: False
+    got = S.space_needed(game, kit)
+    S.hard_links = kept
+    c.ok(got == S.FREE_GB_NEEDED, 'room: a drive without hard links: every file is copied: %s' % got)
+    (game / 'mods' / 'a.drm').unlink()
+    write_kit(a=(files['a.drm'], 300), b=('1' * 32, 400))
+    c.ok(S.space_needed(game, kit) == 2.4, 'room: a file that is gone is built too: %s' % S.space_needed(game, kit))
+    write_kit(a=('2' * 32, 2000), b=('1' * 32, 2000))
+    c.ok(S.space_needed(game, kit) == S.FREE_GB_NEEDED, 'room: never more than for a whole build')
+    write_kit(b=('1' * 32, 400))
+    kept, answers = S.free_gb, []
+    try:
+        for free in (7.0, 4.9, 1.7):
+            S.free_gb = lambda _path, value=free: value
+            report = S.check(str(game), None, str(kit), discover=False, no_exe=True)
+            answers.append([p['args'] for p in report['problems'] if p['code'] == 'low_space'])
+        (game / S.RECORD).unlink()
+        S.free_gb = lambda _path: 4.9
+        report = S.check(str(game), None, str(kit), discover=False, no_exe=True)
+        answers.append([p['args'] for p in report['problems'] if p['code'] == 'low_space'])
+    finally:
+        S.free_gb = kept
+    c.ok(answers == [[], [], [[1.7, 1.8]], [[4.9, 6.0]]], 'check: 4.9 GB are enough for an update, 1.7 are not, and not for a first install: %s' % answers)
+
+
 @S.tru_find.locked_test
 def run() -> int:
     """all tests; exit code 1 on a failure"""
@@ -1405,7 +1460,7 @@ def run() -> int:
                                                    test_extras,
                                                    test_proc, test_dummy, test_build_copy, test_exe_way,
                                                    test_exe_catalogue, test_missing_packs, test_verdict, test_texts, test_native, test_native_rule, test_exe_messages,
-                                                   test_reason_texts, test_steam_restored, test_plan]
+                                                   test_reason_texts, test_steam_restored, test_plan, test_space]
     with tempfile.TemporaryDirectory() as tmp_name:
         for test in tests:
             folder = Path(tmp_name) / test.__name__

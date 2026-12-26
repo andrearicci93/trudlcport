@@ -82,6 +82,9 @@ environment (Python, venv, tkinter, the pinned modules, ffmpeg with XMA, free sp
 and lists the extras. `--json` gives schema `tru_setup/1` (described at the top of the script; new keys may be added,
 existing keys keep their meaning) - the interface for other front ends. Exit 0 = nothing blocks an install.
 
+Free space: 6 GB on the game drive for a whole build. With less than that and the port installed, `space_needed()` counts the files
+the install would build (twice their size and 1 GB), the others are hard links. What it cannot be sure about counts as built.
+
 The last line is one of three verdicts:
 
 | Verdict | when | JSON |

@@ -2716,7 +2716,7 @@ class SetupWindow:
                          'ok' if have else 'warn'))
         space = report['free_gb']['game']
         rows.append((tr.get('Gui.Tool.Space'), '%s GB' % (round(space, 1) if space is not None else '-'),
-                     report['game'] or '-', 'ok' if space is None or space >= S.FREE_GB_NEEDED else 'bad'))
+                     report['game'] or '-', 'bad' if any(p['code'] == 'low_space' for p in report['problems']) else 'ok'))
         return rows
 
     def stage_rows(self, report: dict) -> list[tuple[str, str, str, str]]:

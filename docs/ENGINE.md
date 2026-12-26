@@ -1092,6 +1092,24 @@ Found by @joeyxo-rgb (upstream PR #77); in the exe chain as stage 43 `k2fix`.
 | Byte order | everything else is one 32-bit number per word: the layout gives all 25 DLC files byte for byte as built before (`tools/mus_convert.py`), no table of word classes as in `tools/music_convert.py` is needed. Not from the Xbox file: version, sample records and drive letter (any base game track of the PC has them), track length = the `.mul` total rounded to 256 | offline |
 | `.sam` | four test samples (sine tones, a brass sound), the same in every track: the DLC tracks have the Xbox base game's file, the port takes the PC one of `l3_chapel_mus_01` | offline |
 
+### 18.8 Sound start and a sound system that does not start (stages 2, 17 and 60)
+
+FMOD Ex is linked into `tru.exe`; the game calls it at 204 places through 79 wrappers, `0x7b904a` .. `0x7b9ff3`. A wrapper with
+a system or channel handle looks the handle up (`0x7bac01`, `0x7c7e5a`). A DSP or group handle is only compared with 0
+(`0x7c4cd3`, `0x7c4757`), so a handle that was never written crashes.
+
+| Item | PC | Level |
+|---|---|---|
+| Sound start | `0x586db0`, from `0x5904f0` in the game start `0x5def70`: System_Create -> `[0xcc9f80]`, getNumDrivers; no device -> setOutput(2) = NoSound (`0x586ea1`); init(512 channels, `0x200080`) at `0x586f72`. Only the result 0x38 is looked at: stereo and once more (`0x586f9c`). Every other error is ignored | offline (code) |
+| Output | auto (`0x7e7387`): type 9 when the audio devices of Windows 7 and newer answer, else 6 = DirectSound | offline (code) |
+| init `0x7c13c6` fails while the output is opened | returns at once. System +0xc = 0, no master group, the output object (+0x4d0) stays. Crashes `0x7b92fb` (guard: stage 2) and `0x7c4984` (guard: stage 17). With both guards nothing else crashes | two dumps of October 2026 for the addresses; emulated |
+| init fails later (the output does not start: `0x7c18b7`, for type 9 `IAudioClient::Start` at `0x7fc6d8`, error 0x39; or no mixer thread) | cleans up with `0x7c1360` -> `0x7c0f18`, and +0x4d0 = 0. Then `0x7bdfe0` (createChannelGroup of a group named "music" writes +0x34 of the output object; the game makes this group at every start, `0x5df0ec` -> `0x593530` -> `0x591ef0` -> `0x592072`) and `0x7c4be4` (release of any group) crash | emulated; no dump |
+| After a failed init | createSound answers 0x4d, the game then drops the sound (`0x586a20`) or keeps an empty one (`0x586b90`); playSound fails and is checked (`0x58c00c`); System::update returns 0x4d | offline (code), emulated |
+| Fix | exe chain stage 60 `startguard` (`ours.startguard`, B356 provisional): an error of init -> NoSound and init again, so the game runs on without sound; and a test for the missing output object at the two addresses. Gates `check_startguard.py` 45 / 45, `emu_startguard.py` 39 / 39 | offline, in game (next row) |
+| In game (Proton, 2026-12-26) | stage 57 with an output that always counts as not started (6 bytes at `0x7c18bd`): crash at `0x7bdfe0` after 5 s, before the main menu. The stage 60 exe with the same 6 bytes: main menu, then three levels (DLC 2, DLC 1, base game) without any sound (-91 dB); without the 6 bytes: the main menu and the same levels with sound (-14.7 to -18.8 dB). The bytes of `startguard` in the exe `276ff49e` (with one more proposed stage, `notify`): the same, main menu twice, three levels at -91.0 dB with the 6 bytes and -15.0 to -17.6 dB without. No access error in `tru.exe`. Stage 57 without a sound server: main menu, no crash | in game |
+| Sound of the movies | does not go through FMOD: `BinkOpenDirectSound`. So the movie of the main menu can still be heard when FMOD runs with NoSound | in game (loudness), offline (code) |
+| Not protected | FMOD without memory for its system object (41 608 bytes of a 37 MB pool): crash at `0x7b92d2`, the handle of the first DSP is never written; no memory for its connection pool during init: `0x7c3535` | emulated; not expected at a start |
+
 ## 19. Costumes
 
 ### 19.1 Doppelganger costume `dlc_doppel_costume_a`

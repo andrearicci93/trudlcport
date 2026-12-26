@@ -547,8 +547,8 @@ Played on 2026-12-25 together with the data step: every colour seen, the pulse n
 
 ## Start without sound (stage 60 `startguard`, Dec 2026)
 Detail: `docs/ENGINE.md` 18.8, `docs/EXE_PATCHES.md` `ours.startguard`, `work/ws/stage_startguard/README_startguard.md`.
-Found in the code and emulated, then seen in game with a forced error (26 December, Proton, in the exe `276ff49e` with one more
-proposed stage). A real one is not known.
+Found in the code and emulated, then seen in game with a forced error (26 December, Proton, with the stage 60 exe and before
+that in the exe `276ff49e` with one more proposed stage). A real one is not known.
 * The guards of the stages 2 and 17 hold. The game's sound start, run in an emulator with FMOD's own code and a device that
   cannot be opened, crashes without them at `0x7b92fb` / `0x7c4984`, the two addresses of the old dumps, and runs through with
   them.

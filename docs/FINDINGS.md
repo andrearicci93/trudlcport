@@ -78,7 +78,7 @@ Detail: `docs/ENGINE.md` 5.3, 5.4, 18.2; catalogue `docs/DATA_FIXES.md` D.reclis
 | `FUN_00582200` | audio init | FMOD `System::init` failure leaves three locals uninitialised → AV `0x7b92fb`; `fmod_init_guard` zeroes them |
 | `FUN_0050a5f0` / `FUN_005076e0` | projected light binding | `X+0x418` sometimes holds a pointer to a render view instead of the texture → AV `0x5076fa`; `light_tex_guard` restores it when it differs from the invariant of `FinalizeInitialization` |
 | `FUN_005920b0` | SoundPlex node walker (jump table `0x5923cc`, 14 node types) | type 0 reads a float via `[edi+4]`; null data → AV `0x592218`; `soundplex_guard` hooks `0x5920D5` and returns NULL for null-data nodes (not for types 2 and 8, which handle it) |
-| `FUN_007c493d` | D3D device creation | boot crash `0x3c4984` = infrastructure (driver/VM), not data |
+| `FUN_007c493d` | FMOD, adds an effect to a channel group (not D3D device creation) | boot crash `0x7c4984` (module offset `0x3c4984`) when FMOD did not start; `fmod_empty_guard` |
 | `FUN_004d7680`, `FUN_004d4be0`, `FUN_004d4a00` | UberObject command list / transition | used to trace gate/bridge logic |
 | `FUN_0057ce50` (PC) / `FUN_82223398` (Xbox) | script interpreter, 133 cases | same structure on both |
 
@@ -544,6 +544,18 @@ Played on 2026-12-25 together with the data step: every colour seen, the pulse n
   in between. During the 6 second refill delay after a costly move the colour pulses.
 * Stage 59 gives the three functions the title update's rules on the shadow power the exe already has. Without the new
   script (data step B349_shadowhud) nothing calls them.
+
+## Start without sound (stage 60 `startguard`, Dec 2026)
+Detail: `docs/ENGINE.md` 18.8, `docs/EXE_PATCHES.md` `ours.startguard`, `work/ws/stage_startguard/README_startguard.md`.
+Found in the code and emulated, then seen in game with a forced error (26 December, Proton, in the exe `276ff49e` with one more
+proposed stage). A real one is not known.
+* The guards of the stages 2 and 17 hold. The game's sound start, run in an emulator with FMOD's own code and a device that
+  cannot be opened, crashes without them at `0x7b92fb` / `0x7c4984`, the two addresses of the old dumps, and runs through with
+  them.
+* A third way was open: the device opens but does not start. FMOD then takes its output down, and the game's channel group
+  "music" writes into it: crash at `0x7bdfe0`, at every such start.
+* Without a sound device the game has always started silent, with FMOD's NoSound output. Stage 60 does the same after any error
+  of the sound start.
 
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.

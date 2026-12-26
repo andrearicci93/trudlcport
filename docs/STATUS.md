@@ -8,6 +8,19 @@ Release candidate RC1: data `B334_menuquit`, exe chain stage 57 `grenade` (`c1f8
 
 The plays of 2026-12-24 were on `B333_startscene`. The only difference to this build is the ring menu script in `generalbank.drm`.
 
+## New on `main` since RC1
+
+Data `B340_dlc2streams`, the same exe, build id `8c5c1bef`: 12 files differ from RC1. All other lines of this page are about RC1.
+The first four rows were played by LukasKurthRocks on a Steam Machine (2026-12-25) with his own build of the same steps.
+
+| What | Level |
+|---|---|
+| Hints of Lara's Shadow: a box with picture and text, the game waits for A | in game |
+| DLC mission screen: dark box behind the text, titles and texts as on the Xbox | in game in German; the other five languages offline |
+| Light inside the switches of Lara's Shadow goes out after use | in game |
+| Camera shake of the doppelganger | in game when started by hand; not seen started by her movements |
+| Two sounds of the machine room (second bridge, music) | offline, not heard yet |
+
 ## Beneath the Ashes (DLC 1)
 
 | What | Level |

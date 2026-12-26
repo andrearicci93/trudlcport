@@ -43,8 +43,12 @@ It writes `tru.exe.unpacked.exe`, leave that file in the game folder.
 
 ### Linux and the Steam version
 
-Steamless is a Windows program. Run it once on `tru.exe`, on a Windows PC or under Wine, and put `tru.exe.unpacked.exe` into the
-game folder. We have not tested it under Wine.
+Steamless is a Windows program. There are two ways:
+
+- **With a Windows PC in the same network that has the game too:** install [from its window](#with-the-window) onto the device and
+  choose that the PC builds. It unlocks a copy of its own `tru.exe` and sends the finished files.
+- **By hand:** run Steamless once on `tru.exe`, on a Windows PC or under Wine, and put `tru.exe.unpacked.exe` into the game
+  folder. We have not tested it under Wine.
 
 ## 3. Install
 

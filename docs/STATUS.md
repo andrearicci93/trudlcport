@@ -36,7 +36,8 @@ The plays of 2026-12-24 were on `B333_startscene`. The only difference to this b
 | Windows with native Direct3D 9 | in game |
 | Linux / Steam Machine with Proton | in game |
 | GOG | the installer makes the same `tru.exe` from it (offline); played earlier, not on this build |
-| End credits made by the installer | offline: every frame right in the Bink library of ModLoader, which the game loads, and in the game's own; not yet seen in the game |
+| End credits made by the installer | in game by LukasKurthRocks: the start of both movies (Steam Machine, 2026-12-25). Offline: every frame right in the Bink library of ModLoader, which the game loads, and in the game's own |
+| Install on a Steam Deck OLED from a PC, both ways | 567 of 567 files right (SteamOS 3.9.8, 2026-12-25, `B333`). Not played there |
 | Retail DVD | not supported |
 
 ## Known issues
@@ -44,7 +45,6 @@ The plays of 2026-12-24 were on `B333_startscene`. The only difference to this b
 | Where | What |
 |---|---|
 | Lara's Shadow, throne room cutscene ("Obey me now") | one piece is missing. Cause unknown |
-| Lara's Shadow, machine room | a white glow stays inside a column after its switch was used. It does not block anything |
 | Lara's Shadow, ceremony room | the extra goo effects are switched off, because they drew wrong shapes. The goo itself is there |
 | Start of the game | rare crash when the sound system does not start (fault of the PC game). Start it again |
 | Everywhere | physics and camera depend on the frame rate (as in the PC game): keep it at 60 fps |

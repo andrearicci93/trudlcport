@@ -1,7 +1,18 @@
 {
  "what": "ready-made native library of the installer (tools/native/trufast.c) in a release of the port: scripts/tru_native.py; written by its pin command",
  "repo": "https://github.com/andrearicci93/trudlcport",
- "tag": null,
- "source_sha256": null,
- "files": {}
+ "tag": "v1.0-rc1",
+ "source_sha256": "e7d4cb3a27df8127ff4a614d69c21361d231dfa11d0bb19d6ba038e21f47b1b4",
+ "files": {
+  "win-amd64": {
+   "name": "trufast-win-amd64.dll",
+   "size": 190976,
+   "sha256": "a92e06f2d74b0e57004818b79172e474beac92b87e378db94c05c3cbd0020957"
+  },
+  "linux-x86_64": {
+   "name": "trufast-linux-x86_64.so",
+   "size": 103344,
+   "sha256": "48eda1fce55bf4d3d09689524c0f83b2c3d287466f2b7af4c22469a0873c5289"
+  }
+ }
 }

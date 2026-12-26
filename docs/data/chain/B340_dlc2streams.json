@@ -1,0 +1,10 @@
+{
+  "parent": "B339_camerashake",
+  "files": 2,
+  "what": "two DLC 2 sound streams of the machine room that script 26727 plays and no build had: the reveal of the second bridge and the music entering_hellheim(1), converted from pack11 as every other stream",
+  "run": [
+    ["tools/dlc_streams_add.py", "fix", "{o}"]
+  ],
+  "new_files": ["dlc2_machine_room_second_bridge_reveal.mul", "entering_hellheim(1).mul"],
+  "table": "`tools/dlc_streams_add.py fix`: the two DLC 2 streams script 26727 plays and no build had, from pack11: `dlc2_machine_room_second_bridge_reveal.mul` and `entering_hellheim(1).mul` (D.dlc2streams)"
+}

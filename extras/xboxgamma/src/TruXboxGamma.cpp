@@ -1,6 +1,8 @@
-// TruXboxGamma 0.2.2-diag - Xbox 360 colour profile extra for Tomb Raider: Underworld (Steam PC 1.1, D3D9 x86).
-// Diagnostic build: logs adapter / presentation parameters and adds an optional GDI SetDeviceGammaRamp fallback
-// (GdiFallback=1) for hybrid/Optimus laptops where the D3D9 ramp does not reach the panel.
+// TruXboxGamma 0.2.2 - Xbox 360 colour profile extra for Tomb Raider: Underworld (Steam PC 1.1, D3D9 x86).
+// 0.2.2 logs adapter / presentation parameters and, by default (GdiFallback=1), also sets the selected ramp with GDI
+// SetDeviceGammaRamp on the game monitor's DC. One player report on an RTX 5050 laptop: the D3D9 ramp read-back
+// matched the captured ramp but the screen did not change; the GDI ramp read-back matched and was visible. The exact
+// cause was not established (hypothesis: the D3D9 ramp did not reach the panel through that display path).
 // MIT License (see LICENSE in the repository root).
 //
 // Applies the Xbox 360 DC_LUT gamma ramp captured from a gameplay GPU trace in Xenia canary:
@@ -60,7 +62,7 @@ const DWORD kGuardRvaExportName = 0x44b600; // VA 0x84b600: "Direct3DCreate9\0"
 const char kGuardDllName[] = "d3d9.dll";
 const char kGuardExportName[] = "Direct3DCreate9";
 
-const char kVersion[] = "0.2.2-diag";
+const char kVersion[] = "0.2.2";
 
 char g_logPath[MAX_PATH];
 char g_iniPath[MAX_PATH];
@@ -70,7 +72,7 @@ D3DGAMMARAMP g_identity;
 CRITICAL_SECTION g_cs;
 IDirect3DDevice9* g_device = nullptr;
 int g_toggleKey = 0; // 0 = no hotkey (default); optional comparison key in TruXboxGamma.ini
-int g_gdiFallback = 0; // 1 = also set the ramp with GDI SetDeviceGammaRamp on the game monitor's DC
+int g_gdiFallback = 1; // default: also set the ramp with GDI SetDeviceGammaRamp on the game monitor's DC
 HWND g_focusWindow = nullptr;
 D3DGAMMARAMP g_gdiOriginal;
 bool g_gdiOriginalValid = false;
@@ -118,7 +120,7 @@ int ReadToggleKey() {
 }
 
 int ReadGdiFallback() {
-    return GetPrivateProfileIntA("Gamma", "GdiFallback", 0, g_iniPath) ? 1 : 0;
+    return GetPrivateProfileIntA("Gamma", "GdiFallback", 1, g_iniPath) ? 1 : 0;
 }
 
 void LogModule(const char* tag, const void* addr) {
@@ -180,10 +182,11 @@ void CloseDisplayDc(DisplayDc* d) {
     d->dc = nullptr;
 }
 
-// GDI fallback: on hybrid/Optimus laptops the internal panel is driven by the iGPU while the game renders on the
-// dGPU; the D3D9 ramp set on the dGPU device can be accepted and never reach the panel. Setting the same table on
-// the monitor DC (the iGPU output) can still reach it. Restored on focus loss and process exit. GDI has its own
-// validation heuristics and ignores HDR/ACM, so the result and read-back are logged.
+// GDI fallback (default in 0.2.2): also set the same table on the game monitor's display DC, alongside the D3D9
+// ramp. In the reported RTX 5050 laptop run the D3D9 ramp was accepted but not visible while the GDI ramp was visible;
+// the cause is not proven (hypothesis: the D3D9 ramp did not reach the panel on that display path). Restored to the
+// captured desktop ramp on foreground loss and on process exit. GDI has its own validation heuristics, so the call
+// result and read-back are logged.
 void ApplyGdiRampLocked(bool on) {
     if (!g_gdiFallback) return;
     DisplayDc d;

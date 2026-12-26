@@ -82,5 +82,8 @@ Added 2026-12-24: the proposed stage 57 `grenade` (`c1f86845`), the output its s
 had 303 rows, 302 distinct MD5s.
 
 Added 2026-12-26: the proposed stage 58 `slowcam` (`ddc07aaa`) with its 28 mask variants (mask word 0, or one of the 27 default
-bits cleared), and the proposed stage 59 `shadowbar` (`628efba8`) with one (its own mask cell 0). The list now has 334 rows,
+bits cleared), and the proposed stage 59 `shadowbar` (`628efba8`) with one (its own mask cell 0). The list then had 334 rows,
 333 distinct MD5s.
+
+Added 2026-12-26: the proposed stage 60 `startguard` (`9d12a21d`), the output its stage script expects. It has no mask bit of
+its own. The list now has 335 rows, 334 distinct MD5s.

@@ -190,6 +190,7 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 | Materials | A material names up to four small programs (shaders) for the graphics card, how it blends, and its textures. Xbox and PC shaders are different machine code, so each DLC shader must be replaced by a PC one | offline | ENGINE 17.1, 17.3 |
 | Material settings | The numbers a shader reads (colours, scales) are ordered differently on Xbox and PC for each shader family; copying them blindly gives wrong colours | in game | ENGINE 17.1 |
 | Same material twice | When two loaded files carry the same material number, the copy loaded first is used | offline | ENGINE 17.2 |
+| Doppelganger next to other figures | The doppelganger files share up to 62 materials with Lara's costumes, the DLC 2 thralls and the base game. All of them are the same in every file, so it does not matter which file is loaded first or goes first. Some textures are stored in another compression than in the base game, which is not a fault | offline | ENGINE 17.5 |
 | Terrain textures | Terrain pieces pick some textures per piece; the material only holds a fallback texture for them | offline | ENGINE 17.1 |
 | Missing shader variants | The PC needs some shader variants the Xbox does not have; if one is missing, that surface is not drawn at all | in game | ENGINE 17.3 |
 | Water and goo waves | On the Xbox the graphics card moves many water and goo surfaces of the DLCs up and down in small waves; the borrowed PC shaders left them flat | offline | ENGINE 17.5 |

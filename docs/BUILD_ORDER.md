@@ -106,6 +106,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 45 | B338_switchglow | B337 | 2 | `tools/switch_glow_fix.py fix`: the light inside the DLC 2 switches (`dlc2_uo_punch_switch` 22844, `dlc2_uo_capsuleadren_switch` 26589) drawn with its Xbox pixel shaders (2476 -> 3670, 2473 -> 3671) and with vertex shader 3672 = 689 + the two colours that fade it, so it goes out after use (D.switchglow) |
 | 46 | B339_camerashake | B338 | 1 (new) | `tools/camera_shake_add.py fix`: `camerashakes.drm` of the PC game with the 21st shake of pack11 (DTP 26087), which two movements of the DLC 2 player start (D.camerashake) |
 | 47 | B340_dlc2streams | B339 | 2 (new) | `tools/dlc_streams_add.py fix`: the two DLC 2 streams script 26727 plays and no build had, from pack11: `dlc2_machine_room_second_bridge_reveal.mul` and `entering_hellheim(1).mul` (D.dlc2streams) |
+| 48 | B349_shadowhud | B340 | 1 | `tools/shadow_meter_port.py fix`: generalbank script 37 becomes the title update's HUD script (TU script 38), with its class 213 (`larabase`, 74 functions) and the pictures 7899 and 7036; its class 21239 (`dlc2data`) is there since B335. The shadow meter of DLC 2 is red, white or orange to yellow as on the Xbox. Refuses a checkout without exe stage 59 `shadowbar`, with an older exe the meter is red all the time (D.shadowhud) |
 <!-- end of the generated chain table -->
 
 The table is generated from the step files: `python -I tools/build_chain.py list --write-doc` writes it, `list

@@ -97,19 +97,25 @@ $script:LogFile = Join-Path $OutDir ('Get-TruDiagnosis_{0}.log' -f $Stamp)
 $script:Report = New-Object System.Collections.Generic.List[string]
 $script:Warnings = New-Object System.Collections.Generic.List[string]
 
+function Hide-UserFolder {
+    # report and log are meant to be sent: no Windows user name in paths, also not in the short form (NAMEXX~1) of the temp folder
+    param([string]$Text)
+    if ($env:USERPROFILE) {
+        $Text = $Text -replace [regex]::Escape($env:USERPROFILE), '%USERPROFILE%'
+    }
+    return $Text -replace '[A-Za-z]:[\\/]Users[\\/][^\\/:*?"<>|]+', '%USERPROFILE%'
+}
+
 function Write-Log {
     param([string]$Message)
-    $Line = '{0} {1}' -f (Get-Date -Format 'HH:mm:ss'), $Message
+    $Line = '{0} {1}' -f (Get-Date -Format 'HH:mm:ss'), (Hide-UserFolder $Message)
     Add-Content -LiteralPath $script:LogFile -Value $Line -Encoding UTF8
     Write-Verbose $Line
 }
 
 function Add-Line {
     param([string]$Text = '')
-    # the report is meant to be posted: no Windows user name in paths
-    if ($env:USERPROFILE) {
-        $Text = $Text.Replace($env:USERPROFILE, '%USERPROFILE%')
-    }
+    $Text = Hide-UserFolder $Text
     $script:Report.Add($Text)
     Write-Host $Text
 }
@@ -606,7 +612,7 @@ function Invoke-FfmpegQuiet {
     $ExitCode = $LASTEXITCODE
     $ErrorActionPreference = $OldPreference
     foreach ($Line in $Output) {
-        Add-Content -LiteralPath $script:LogFile -Value ('    ffmpeg: ' + $Line) -Encoding UTF8
+        Add-Content -LiteralPath $script:LogFile -Value ('    ffmpeg: ' + (Hide-UserFolder $Line)) -Encoding UTF8
     }
     return $ExitCode
 }

@@ -199,19 +199,24 @@ one reproduced its step's md5 byte for byte, so B306 and #109 now match the repo
 ## 21. Hair lighting parity (PC Phong vs Xbox anisotropic lobe, open)
 **Facts (offline, Dec 2026):** base and DLC hair materials use PC shader lib 56 (Amanda base: lib 502; 2 vec4
 `MaterialParams`, only `pow_pp`, no specular tint, anisotropic exponent or setup-texture shift) while the Xbox uses
-lib 69 (Amanda: lib 450; 3 vec4, `log2`/`exp2` anisotropic lobe, tint, exponent, highlight strength and setup-texture
-`s1` shift). Textures, geometry, blend and alpha match. DLC conversion maps lib 69 -> 56 and its learned 3 -> 2 vec4
+lib 69 (Amanda: lib 450; 3 vec4, `log2`/`exp2` anisotropic lobe, reddish-brown tint, exponent, highlight strength,
+setup-texture `s1` shift, and a soft diffuse light `(1 + N.L) / 2` vs `max(N.L, 0)` fixed in the shader, not in
+`MaterialParams`). Textures, geometry, blend and alpha match. DLC conversion maps lib 69 -> 56 and its learned 3 -> 2 vec4
 rule drops the Xbox tint, exponent and `s1` shift; `natla_thrall`'s `[1].z = 0.6` is kept as PC `[0].y`
 (`(1,0.6,1,0.65),(1,0.5,0,0)`). Details and the read-only check:
 `work/ws/hair_x360/REPORT.md`, `work/ws/hair_x360/hair_parity_check.py`, FINDINGS "Hair lighting: PC vs Xbox".
-**Open (in game):** comparison images (Dec 2026, mixed sources): PC_2 / PC_3 are owner Steam captures (stage 57),
-PC_1 is an internet image from raidingtheglobe.com, Xbox images are internet reference captures. Pairs 1 and 2 have
-closely matching lighting (skin hue nearly equal); pair 3 lighting differs (cabin wall in shadow on PC, sun on Xbox)
-and is not matched. Xbox hair is warmer / redder in all three pairs (maintainer crown/fringe red/blue PC
-1.36 / 1.41 / 1.36, Xbox 1.89 / 1.77 / 2.30); in pairs 1 and 2 the PC crown/fringe is lighter, not darker. Consistent
-with the tinted lobe difference, but capture setups/resolutions differ and there are no DLC captures. A same-capture
-comparison (base, DLC 1 and DLC 2) and the effect under sun vs lamp lights are still to do; GOG not tested. Test
-proposal in the report.
-**Open (port):** how to deliver the Xbox hair shader on PC: DLC conversion keeping lib 69 / 450 and 3-vec4 params,
-and for the base game a ModLoader DRM override or an exe/native shader substitution (maintainer decides). Also
-`shader_role_check` misses the hair pair (reports only the missing slot [1]; synthetic baseline below `SAME`).
+**In game (Dec 25, 2026, reported on #221):** start of Lara's Shadow, doppelganger at the same coordinates, camera
+and FOV: PC RC1, PC with the DLC-only Xbox lib 69 hair shader, and Xbox in Xenia. Hair red/blue in three views: PC
+1.24 / 1.28 / 1.44, PC + Xbox hair 2.21 / 2.64 / 2.50, Xbox 2.79 / 2.24 / 4.38. The grey PC sheen is gone and light
+bands run across the strands as on the Xbox; the dark area above the hair tie is on both. Caveats: the Xbox frame is
+darker in shadows overall (also on stone), so brightness is not compared; the inside of the hair tie is still orange
+on PC and dark on Xbox. Steam Machine: 60 fps, GPU load within 1 %, no picture faults or crash; DLC 1 outfit changes
+little and a base-game outfit is unchanged. Base-game mixed-source pairs (Dec 2026, owner PC captures plus internet
+Xbox references) also show Xbox hair warmer / redder in all three; capture setups differ and these are illustrative
+only. Still open: a same-capture base-game comparison, sun vs lamp lights, GOG, and the hair-tie interior.
+**Open (port):** the DLC-only fix (lib 69 shader with 3 vec4 for the 12 DLC files / 27 material copies and the
+`shader_role_check` 69 -> 56 error; VM matches Xbox in all 56 comparisons) is reported ready by LukasKurthRocks,
+PR pending. Base-game scope (18 files reported) awaits the maintainer decision; if included, delivery is a ModLoader
+DRM override or an exe/native shader substitution. Also `shader_role_check` still misses the 69 -> 56 hair pair in
+the current tree: its measured distance is 0.0017 to 0.0023 (above `SAME = 0.001`), but `s1` changes the colour by
+less than `REACH = 0.004`, the distance is below `FAR = 0.05`, and the missing slot [1] is in `KNOWN_SLOT`.

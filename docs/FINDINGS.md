@@ -683,7 +683,7 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   of only 34 different PC DRMs), translating the Xbox pixel shaders 66 s and the vertex shaders 9.5 s (half of a
   translation is writing shader text and parsing it again), everything else 3 s.
 
-## Hair lighting: PC vs Xbox (#127, offline, Dec 2026)
+## Hair lighting: PC vs Xbox (#127, offline + in-game, Dec 2026)
 * **Same data:** base hair textures decode equal (normal maps differ only by DXN vs DXT5 storage, correlated), total hair
   triangles / indices are equal, blend state `+0x38` (0 / 4) and shader alpha match. Not texture, geometry, blend or
   alpha.
@@ -691,9 +691,11 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   2605 (`(67,68,69,70)`, pass 2 lib 69). PC lib 56 occupied slots (0, 2, 4, 6): `MaterialParams` count 2, 7 `pow_pp` with
   `c101.x` (exponent 1.0), no `log`/`exp`/`crs`, no setup sampler `s1`. Xbox lib 69 occupied slots (0, 1):
   `MaterialParams` count 3, 14 `log2` / 14 `exp2`, setup sampler `s1`, swizzles for the anisotropic hair lobe (tint
-  `(0).zxy`, tangent `(1).x/.y`, exponent `(2).xx = 50`, highlight strength `(2).y = 0.65`, setup-texture shift
-  factor `(2).z = 0.5`; in the translated code `(2).z` scales the `s1.w` sample that offsets the two lobe vectors,
-  `(2).y` scales the final specular term and `(1).z` multiplies the diffuse texture). PC params 2 vec4
+  `(0)` reddish brown, RGB order; `.zxy` is only the register order, tangent `(1).x/.y`, normal sign `(1).w`,
+  exponent `(2).xx = 50`, highlight strength `(2).y = 0.65`, setup-texture shift factor `(2).z = 0.5`; in the
+  translated code `(2).z` scales the `s1.w` sample that offsets the two lobe vectors, `(2).y` scales the final
+  specular term and `(1).z` multiplies the diffuse texture). Lib 69 also has a soft diffuse light `(1 + N.L) / 2`
+  where lib 56 has `max(N.L, 0)`; that is fixed in the shader, not a `MaterialParams` value. PC params 2 vec4
   `(1,1,-1/+1,0.65),(1,0.5,0,0)`; Xbox 3 vec4 `(0.1098,0.04314,0.04314,1),(0,1,1,-1/+1),(50,0.65,0.5,0)`. All PC base
   outfits/characters scanned use the PC tuple except Amanda (`amanda.drm`, `co_amanda.drm`: PC tuple
   `(500,501,502,503)` / lib 502, params `(1,1,1,0.65)` with `(1,1,0,0)` / `(1,2,0,0)`; Xbox tuple
@@ -701,7 +703,8 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   scan of 2 046 PC DRM type-9 sections found no hair-like `crs` + `MaterialParams` PC shader in use for hair.
 * **VM (offline, caveat):** software emulation of both shaders on the same textures/interpolants gives a small mean
   difference under the sun (about 0.011 RGB) but max pixel difference 0.13-0.18 and 15.5-17.6 % of pixels above 0.02;
-  alpha identical. Engine `s11-s15` and setup `s1` are stubbed; synthetic scene. In-game visibility is not tested.
+  alpha identical. Engine `s11-s15` and setup `s1` are stubbed; synthetic scene. In-game visibility is confirmed by
+  the comparison bullet below.
 * **DLC:** Xbox pack 10/11 hair materials (`dlc_costume_b/c/e/f/j/o` 2603/2605, `doppelganger` / `lara_doppelganger`
   6731-6733, `co_dlc_lara[_f]` 2603/2605, `doppelganger_casual` 26344/26345, `natla_thrall` 26382-26384 with tint
   `(0.3608,0.3569,0.3294)` and `[1]=(0,1,0.6,1)`) all use lib 69 (slot hashes equal base). Conversion maps lib 69 -> 56,
@@ -711,13 +714,25 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   `[0].y` (`(1,0.6,1,0.65),(1,0.5,0,0)`); lost are the Xbox tint, exponent and setup-texture `s1` shift. No
   DLC-specific extra degradation found.
 * **Check:** `work/ws/hair_x360/hair_parity_check.py` (read-only; base + optional DLC via `xbox_dlc_dir` / `--dlc`);
-  report `work/ws/hair_x360/REPORT.md`. Gate note: `shader_role_check` on 69 -> 56 reports only the missing slot [1]
-  (its synthetic baseline is below `SAME`), missing the code difference. Steam files scanned offline; GOG untested.
+  report `work/ws/hair_x360/REPORT.md`. Gate note: `shader_role_check` on 69 -> 56 measures a mean colour distance of
+  0.0017 to 0.0023, above `SAME = 0.001`, so it compares the texture roles; it stays silent because `s1` changes the
+  colour by less than `REACH = 0.004` and the distance is below `FAR = 0.05`, and the missing slot [1] is in
+  `KNOWN_SLOT` (PC twin has no fade slot either), so it misses the code difference. Steam files scanned offline; GOG
+  untested.
+* **In game (Dec 25, 2026, reported on #221):** start of Lara's Shadow, doppelganger at the same coordinates, camera
+  and FOV: PC RC1, PC with the DLC-only Xbox lib 69 hair shader, and Xbox in Xenia. Hair red/blue in three views:
+  PC 1.24 / 1.28 / 1.44, PC + Xbox hair 2.21 / 2.64 / 2.50, Xbox 2.79 / 2.24 / 4.38. The grey PC sheen is gone and
+  light bands run across the strands as on the Xbox; the dark area above the hair tie is on both. Caveats: the Xbox frame
+  is darker in shadows overall (also on stone), so brightness is not compared; the inside of the hair tie is still
+  orange on PC and dark on Xbox. Steam Machine: 60 fps, GPU load within 1 %, no picture faults or crash; DLC 1 outfit
+  changes little and a base-game outfit is unchanged. The fix (DLC-only lib 69 shader with 3 vec4, 12 files / 27
+  material copies, plus the `shader_role_check` 69 -> 56 error; VM matches Xbox in all 56 comparisons) is reported
+  ready by LukasKurthRocks, PR pending; base-game scope (18 files reported) awaits the maintainer decision.
 * **Comparison images (Dec 2026, mixed sources):** three base-game pairs assembled by the owner. PC_2 / PC_3 are
   owner in-game Steam captures (exe chain stage 57, per owner; mod state not recorded); PC_1 is an internet image from
   raidingtheglobe.com (watermark); Xbox images are internet reference captures (capture method unknown). Pairs 1 and 2
   have closely matching lighting (skin hue nearly equal); pair 3 lighting differs (cabin wall in shadow on PC, sun on
   Xbox) and is not matched. Xbox hair is warmer / redder in all three: maintainer crown/fringe red/blue PC
   1.36 / 1.41 / 1.36, Xbox 1.89 / 1.77 / 2.30; in pairs 1 and 2 the PC crown/fringe is lighter, not darker.
-  Capture setups/resolutions differ (not a same-capture test); no DLC footage; no shader causal measurement from the
-  images.
+  Capture setups/resolutions differ (not a same-capture test); no DLC footage in these pairs; no shader causal
+  measurement from these images alone (the in-game bullet above gives the same-capture causal comparison).

@@ -444,7 +444,7 @@ Code word = `opcode << 24 | operand`; interpreter and member operands in 7.1. Ha
 | Exe-awarded achievements | the PC keeps each function without its award block: chapter end `0x5561e0` (flags game block `+0x424` + 20k), reward pickup `0x5db6a0` (counts game block `+0x3ee90` + (kind x 16 + chapter) x 4), enemy hit `0x63aaa0`, chimney jump `0x75e350` (counter `+0x4ec`) | chapter end `0x821ff9b8`, rewards `0x8229fc08` (TU) | offline (code) |
 | `dlcsystem` | f0 = `0x54dc20` (always false); f1 -> `0x776cd0` -> file system `0x472b50` method `+8` (file exists); f1 decides which DLC mission slots and outfits are offered | | offline (code) |
 | `uigamedata` f34 | `0x7a0e10` (binder `0x7af0c0`): unit name | | offline (code) |
-| `larabase` | binder `0x7b5490`, 70 natives (0 .. 0x45); f36 = `0x79a290` -> `0x777dc0` reads GameTracker `+0x1244` | adds f70 .. f73 | offline (code) |
+| `larabase` | binder `0x7b5490`, 70 natives (0 .. 0x45); f36 = `0x79a290` -> `0x777dc0` reads GameTracker `+0x1244` | adds f70 .. f73 (binder `0x824a7d28`); in the exe chain bound since stage 7, with the TU's answers for f71 .. f73 since stage 59 (21.3) | offline (code) |
 | `instanceref` | `InstanceRef::Birth` `0x4ac0d0` | | offline (code) |
 | Music stop | `0x4aa490` (`push 0` -> `0x594320`) | `0x824ae8c8`, the same | offline (code) |
 | Group fade | native `0x79c6b0` -> `0x4aa7b0` -> `0x587770` | | offline (code) |
@@ -1185,6 +1185,23 @@ these blocks are exactly the listed fixes is inferred). None of them has a DLC t
 | Port before | shadow_update (stage s2, `.tuext`) asks `sh_held` `0x123dc2d`: `[0x8ab4e6]` (input enabled, Xbox `0x8275422a`) != 0, own process window in front, GetAsyncKeyState(VK_SHIFT) bit 15; nothing reads the pad | offline (code) |
 | Fix | stage 47 `padshadow` (`ours.padshadow`): call `0x123df5c` -> `ps_held` `.tufin` `0x1242f80` (67 B) = `sh_held` OR (`[0x8ab4e6]` != 0, three non-null levels, record 22 or 21 bit 4); the focus test stays on the Shift path only; gates `check_padshadow.py` 25 / 25, `emu_padshadow.py` 25 / 25 | offline (exe); the fork plays the same logic on the chain (review of #47) |
 
+### 21.3 Colour of the shadow meter (stage 59 `shadowbar`)
+
+| Item | Xbox TU / PC | Level |
+|---|---|---|
+| Who colours it | TU generalbank script 38 (PC script 37) function 15 `DisplayHUDGroup` through `uimeter` f25 (red, green, blue, alpha). `larabase` f36 (byte tracker `+0x1244`) decides between the old rule and the block for the shadow meter. The PC script has only the old rule: white, or 1 / fill / 0 | offline (script code) |
+| TU rule | 1. f72 no -> 1 / 0 / 0 = red. 2. else f71 yes -> 1 / 1 + p / 1 + p = white. 3. else 1 / (fill + 0.4 + p, kept in 0 .. 1) / 0 = orange to yellow. The colour goes to the meter (member 504) and, while `dlc2data` f0 says yes, to a second element (member 16) | the colours in game 2026-12-25, the rest offline (script code) |
+| Pulse | p is member 2624, moved by function 37: while f73 > 0 it runs between 0 and -0.7 and back, else it is 0. So the meter pulses **during the refill delay**, not because it is above 75 % | offline (script code) |
+| f71 strike ready | TU `0x824aa0a0`: meter flag 8 and value > tuning `+0x70` x 0.01 x tuning `+0x10` = 750. Flag 8 comes at 300 while the meter fills and goes below 300 | offline (TU code) |
+| f72 can start | TU `0x824aa120` -> CanActivate `0x823d8120`: flag 0x200 (the meter was empty) and value <= tuning `+0x28` = 150 -> no; else the flag is cleared, yes. The power itself asks the same function before it starts | offline (TU code) |
+| f73 delay left | TU `0x824aa150`: meter `+0x10`, never below 0.0. A move that costs power sets it to tuning `+0x24` = 6 s; the meter fills with 75 per second then instead of 200 | offline (TU code) |
+| f70 | TU `0x824aa060` sets the delay to 6 s; no script calls it | offline (TU code, scripts of generalbank) |
+| Meter object | TU tracker `+0x508`, made with the tracker with flags 0 (`0x82409c9c`). Exe chain: S' `0x123d710` in `.tuext`, made in the first shadow_update of a new tracker; tuning `0x123d790` | offline (code) |
+| Port before | stage 7 binds f70 .. f73 (`0x7b5d23` -> `0x83dc80`) to placeholders `0x83dcd0` / `0x83dce0` / `0x83dcf0` / `0x83dd00`: nothing / 0 / 0 / 0.0. With the TU script the meter would be red in every picture | in game 2026-12-25 (mask cell 0: red with a nearly full meter) |
+| Fix | stage 59 `shadowbar` (`ours.shadowbar`, B348 provisional, on stage 58): the three push operands name `0x123d9c0` / `0x123da16` / `0x123da5b` (211 B, `.tuext`): the TU's rules on `sh_gets` `0x123db1f` and `sh_canact` `0x123dcf1`. Own mask cell `0x123d9b8`, default 1. Before the meter of a tracker is made f72 says yes, as a new TU meter does. Gates `check_shadowbar.py` 30 / 30, `emu_shadowbar.py` 29981 / 29981 | in game 2026-12-25 with the data step |
+| Data | step B349_shadowhud (`tools/shadow_meter_port.py`): TU scripts 38 / 211 as PC scripts 37 / 213, script 21239, textures 7899 / 7036. Script and exe stage belong together: `pair EXE DRM` checks them | in game 2026-12-25 |
+| Red after an empty meter | 23 pictures at 30 fps (0.8 s) without a delay, 60 (2 s) with one; measured in the fork build about 0.7 s and 2.4 s | offline (emulation); in game (fork build) |
+
 ## 22. Camera
 
 ### 22.1 Rock vein camera mode and the doppelganger camera settings (stage 52 `veincam`)
@@ -1196,6 +1213,21 @@ these blocks are exactly the listed fixes is inferred). None of them has a DLC t
 | Per-mode table | settings record S = section + 0x10; SetMode `0x6020e0` -> apply `0x601d30`: reset `0x5fee10`, then the first entry of table A (S+0x134 count / S+0x138, 16-byte entries {nModes, modes*, nParams, params*}) that lists the mode with params (`0x5f99f0`), its 0x18-byte params run by `0x5ff080`; table B S+0x13c / S+0x140 {key, nModes, modes*}. TU 21237: 35 A entries, mode 61 -> sets 22194 [76] / [77], B key 22 for 60..63. PC DTP 20 and the retail Xbox DTP 21: 25 A entries, none for 0 / 32..34 / 58..63 -> mode 61 there = the reset only (mode 1 has 4 params) | offline (data: Xbox TU / retail generalbank, PC generalbank) |
 | Data | DTP 21237 (5592 B), 21238 (4992 B) and the curve records 22194 (9312 B, 86 x 0x6c) are only in the TU generalbank; the PC and retail Xbox generalbank and every DLC pack lack them; the B281 tree's generalbank has none | offline (section lists) |
 | Fix | stage 52 `veincam` (`ours.veincam`, B318 provisional, on stage 51): bit 24 site `0x5e7e4a` -> `jmp 0x1243d90`: type 22 -> 0x3d when `0x54df80(21237)` is not 0; bit 25 the 34 blocks -> `call 0x1243dda` / `0x1243e27`: tracker not 0, flag +0x1244 set (stage 8 `tuload` writes it) and the TU DTP loaded -> that record, else the block's own calls; ecx / edx kept. Without the DTPs both parts = stage 51. Gates `check_veincam.py` 37 / 37, `emu_veincam.py` 4752 / 4752 | in game (Steam, stage 52 exe + camera DTPs) |
+
+### 22.2 Camera in slow motion and what else the title update's shadow power tells the game (stage 58 `slowcam`)
+
+gt = PC `0xe7f088` = TU `0x82efb458` = retail Xbox `0x82efb358`. gt+0x100 (PC `0xe7f188`) = frame time * world time scale, in
+units of 1/30 s; gt+0x118 (PC `0xe7f1a0`) = the world time scale. The game multiplies at `0x5da595` .. `0x5da5b5`.
+
+| Item | Xbox TU / PC | Level |
+|---|---|---|
+| Time step of the cameras | Retail and PC start the cameras with gt+0x100 / 30. The TU has `lfs 0x100; lfs 0x118; fdivs; fmuls 1/30` at five places: camera manager `0x822ad048` (PC `0x5f3c70`, site `0x5f3c79`), LaraCamera `0x822beeb8` (`0x5fe2d0`, `0x5fe30a`), LaraCameraRewrite `0x822c39c8` (`0x602690`, `0x6026ca`), LaraCombatCamera `0x822c79d0` (`0x604470`, `0x6044aa`), camera shake pool `0x822af4d8` (`0x5f3390`, `0x5f339e`; 0 when gt+0xbb = 6 on both). Retail `0x822affd8` / `0x822c1678` / `0x822c6720` / `0x822ca700` / `0x822b2408` do not divide. No test of the scale or of the doppelganger flag | offline (code); the division played in the fork as a run-time plugin: 0.38616 / 0.300 = 1.28722 |
+| Effect | the shadow power sets the world to 0.3, so on the PC the camera follows, turns back and shakes at 0.3 of its speed; with the TU at normal speed. Measured on the PC in 1.5 s with the power on: 233 degrees with stage 58, 70 with its bit 27 cleared | in game (turning, 2026-12-25), the rest offline (code) |
+| Scale 0 | the TU divides without a test. The PC's own player update `0x7228e9` divides by the same word. Seen in game: 0.001 to 1, never 0 | in game (logs of the fork) |
+| Cinematic flag of the model | TU `0x8247498c` .. `0x82474a20`, behind GlobalParams[7] and under its conditions: r3 = the player's current render model ([+0x244] -> +0x10[(s8) [+4]+0x234]), `vtbl[0x50](1, v)` = InstanceParams[1], v = (1, 0, 0, 0) while a cinematic runs ([gt+0x138], its byte +0xdd, +0x2c not -1 = PC `0x453f00`), else 0. PC setter `0x4f4f60`. Fourteen shader libraries of the Xbox `doppelganger_casual.drm` have InstanceParams c132 x 2, the PC libraries read c133: `1 - c133.x` is a factor of the rim light (limit MaterialParams c104). So in cinematics the PC keeps a rim light the TU takes away | offline (code + shaders) |
+| Camera manager bit 1 | the TU's power start `0x823d7f14` calls manager vtable +0xa4 (PC `0x5eb200`: +0x80 \|= 2) and never clears it. Its only reader `0x5e5e8e` (TU `0x822a9a7c`) is in the class CombatCamera, camera slot 2 of the manager; every mode change turns mode 2 into slot 12 = LaraCombatCamera (`0x5edf0e`, `0x5ee0bc`). No visible effect, not translated | offline (code) |
+| Messages 0x1f4 / 0x1f5 | the TU's power start / stop posts them to every instance that answers query 0x172. The only receiver is the uber object `0x823c7e58` (PC `0x6d5ac0`, whose table ends at 0x186): `0x823c74e0` takes a transition of the current node with condition **24** (power on) / **25** (power off), both unknown to the PC. In all DLC packs two objects have such transitions: `dlc2_uo_punch_switch` (`disableTarget` <-> `old`) and `dlc2_uo_capsuleadren_switch` (`disableTarget` <-> `bad_spot`). No transition and no command leads to `disableTarget`, and the two other nodes have no action. No effect with the shipped data, not translated | offline (code + data: 64 uber objects of the DLC packs) |
+| Fix | stage 58 `slowcam` (`ours.slowcam`, B347 provisional, on stage 57): bit 27 the five sites -> `call 0x1243ec0`, bit 28 the GlobalParams[7] call `0x1241b7e` -> `jmp 0x1243ee8`; counts `0x1243fe0` / `0x1243fe4`. Gates `check_slowcam.py` 67 / 67, `emu_slowcam.py` 13362 / 13362 | bit 27 in game 2026-12-25; bit 28 offline |
 
 ## How to keep this file current
 

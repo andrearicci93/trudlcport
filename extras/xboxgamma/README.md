@@ -46,7 +46,9 @@ slightly darker (compressed shadows, near-linear highlights).
   disabled, external calls pass through unchanged.
 - When the foreground returns to the game it also re-applies the selected ramp if enabled. The existing 50 ms
   thread (also used by the optional toggle key) watches foreground transitions: the Windows-key path can regain
-  focus without a device recreate, and in that case the display would otherwise stay on the desktop ramp.
+  focus without a device recreate, and in that case the display would otherwise stay on the desktop ramp. When the
+  GDI fallback is on, the same thread restores the captured desktop ramp on foreground loss and re-applies on
+  foreground regain.
 - `SetGammaRamp` returns `void`, so the plugin reads the ramp back with `GetGammaRamp(0)` and logs the values at
   `[0, 64, 128, 192, 255]` to `TruXboxGamma.log`.
 - Before hooking it compares two strings in the exe with the expected bytes and refuses to hook when they differ:
@@ -58,6 +60,20 @@ slightly darker (compressed shadows, near-linear highlights).
   (`ToggleKey`, default `0` = off) is polled with `GetAsyncKeyState` (press edge, 50 ms) and only acts while the
   foreground window belongs to `tru.exe` (`GetForegroundWindow` + `GetWindowThreadProcessId`), so pressing the key
   in another application does nothing. It works in the front end and in gameplay (the D3D9 device exists in both).
+- `GdiFallback=1` (default in 0.2.2): besides the D3D9 ramp, `ApplyRamp` also sets the same table with GDI
+  `SetDeviceGammaRamp` on the game monitor's display DC (`CreateDC("DISPLAY", monitor, ...)`, monitor from the
+  game's focus window, primary display as fallback). It captures the desktop ramp once with `GetDeviceGammaRamp`,
+  logs `GDI ApplyRamp(...) SetDeviceGammaRamp=ok|FAIL ... read[0,64,128,192,255]=...`, and restores the captured
+  desktop ramp on foreground loss and process exit. `GdiFallback=0` keeps the 0.2.1 D3D9-only path.
+  - Evidence (in game, one player report on an RTX 5050 laptop): the game created its D3D9 device with
+    `Windowed=1`; in 0.2.1 the D3D9 read-back matched the captured ramp but the player saw no change. With
+    `GdiFallback=1` the GDI call and read-back matched, the player saw the Xbox gamma, Insert toggled it, and the
+    player reported the game stayed on the Xbox gamma after leaving with the Windows key and returning. The cause
+    of the invisible D3D9 ramp on that machine is not proven (hypothesis: the D3D9 ramp did not reach the panel
+    through that display path, for example hybrid/Optimus or windowed presentation).
+- 0.2.2 also logs the module paths of `Direct3DCreate9`, `CreateDevice`, `Reset` and `SetGammaRamp` (wrapper
+  detection), the adapter identifier and display mode, the monitor device, and the `CreateDevice` / `Reset`
+  presentation parameters (`Windowed`, size, format, swap effect, flags, interval).
 
 ## Controls (`src/TruXboxGamma.ini`)
 
@@ -72,11 +88,15 @@ slightly darker (compressed shadows, near-linear highlights).
   that hook is used. Avoid F12 (Steam).
 - `extra.json` declares the `enabled` option for the installer settings panel (proposal in #156): id `enabled`,
   title `Xbox 360 colour`, type `bool`, default `false`, writing `TruXboxGamma.ini` section `Gamma` key `Enabled`.
+- `GdiFallback=1` (default in 0.2.2): `1` also applies the selected ramp with GDI `SetDeviceGammaRamp` on the game
+  monitor's display DC and logs the call and read-back; `0` uses only the D3D9 ramp (0.2.1 behaviour).
 
 ## Build / install
 
 - Release asset `TruXboxGamma-0.2.1.zip` (tag `v0.2.1`, name and SHA-256 in `extra.json`) contains
   `TruXboxGamma.asi` and `TruXboxGamma.ini` at the zip root.
+- Release asset `TruXboxGamma-0.2.2.zip` (tag `v0.2.2`, name and SHA-256 in `extra.json`) contains the 0.2.2
+  `TruXboxGamma.asi` and `TruXboxGamma.ini` (`GdiFallback=1` default) at the zip root.
 - `src\build.bat` (MSVC 2022 Build Tools, x86 target, `/W4 /WX /std:c++17`) builds `src\TruXboxGamma.asi`.
 - Copy `TruXboxGamma.asi` and `TruXboxGamma.ini` next to `tru.exe`; the ASI loader next to ModLoader loads it.
 - Uninstall: delete both files. No registry value, exe or data file is changed.
@@ -89,7 +109,15 @@ slightly darker (compressed shadows, near-linear highlights).
   `--selftest` PASS.
 - `src\build.bat`: builds clean with `/W4 /WX` (32-bit PE).
 - These checks cover the v0.2 source (no-hotkey default, `options` in `extra.json`, foreground re-apply,
-  `SetGammaRamp` override); the v0.2 in-game results are below.
+  `SetGammaRamp` override); the v0.2 in-game results are below. v0.2.2: same guard sites; `build.bat` clean
+  (`/W4 /WX`), ASI imports `GDI32.dll` (`SetDeviceGammaRamp`, `GetDeviceGammaRamp`), `GdiFallback` defaults to `1`
+  (the shipped ini also sets `GdiFallback=1`), `extras_check.py --selftest` PASS, manifest valid. Release asset
+  `TruXboxGamma-0.2.2.zip` (74,948 B, SHA-256
+  `f5576100c66c6f39e5955201eccf9947b5359d8a544e02627f198e2ebc0b4267`) holds a fresh build of the pinned source:
+  `TruXboxGamma.asi` 131,072 B, md5 `1b677d8916a125e2dae427d4f706ccab`, SHA-256
+  `04dba6c5133523a07ae701b2f206976abaf5a36b3aa826f5387f0a02c7cc4dea`; `TruXboxGamma.ini` 1,193 B, SHA-256
+  `16f7efd27a11d11a4e04ede71f7835b11f33ffd89d9c9fa9cd77543f614eb70a`. The D3D9-only path is available with
+  `GdiFallback=0` (v0.2.1 behaviour).
 - v0.2.1: `extras_check.py <exe>` `xboxgamma` OK and `--selftest` PASS, `build.bat` clean (`/W4 /WX`). The
   2026-12-18 test build was ASI md5 `42fa49672deaafe86f8db07961983aa8`. Release asset `TruXboxGamma-0.2.1.zip`
   (75,208 B, SHA-256 `3f513612f18f5bb0535f0d363fa6c668ca4204c98d72c10f61bf4f6c47b157a7`) holds a fresh build of
@@ -100,6 +128,26 @@ slightly darker (compressed shadows, near-linear highlights).
   `d3d9.dll` (copied bytes not whole instructions) and with the system `d3d9.dll` plus Steam overlay on the owner's
   PC (crash inside the trampoline). The plugin now replaces the exe's `GetProcAddress` import slot (`0x83e08c`)
   instead and never writes to the export.
+
+### In game (v0.2.2-diag, Steam 1.1, 2026-12-26, player report, RTX 5050 laptop)
+
+- `Enabled=1 ToggleKey=0x2D GdiFallback=1` on an NVIDIA GeForce RTX 5050 Laptop GPU (system `d3d9.dll`,
+  `\\.\DISPLAY1`, adapter display 1920x1080 165 Hz). `CreateDevice request: adapter=0/1 type=1 flags=0x00000050`;
+  `CreateDevice params windowed=1 2x2 fmt=21 count=1 swap=1 interval=1`; Steam overlay wraps `CreateDevice`
+  (`gameoverlayrenderer.dll`), `Reset`/`SetGammaRamp` are in system `d3d9.dll`.
+- `GDI original ramp captured on \\.\DISPLAY1: 0,16448,32896,49344,65535`; `GDI ApplyRamp(on)`:
+  `SetDeviceGammaRamp=ok err=0 GetDeviceGammaRamp=ok err=0 read[...]=0,12428,29661,47534,65535`.
+  Insert toggled `GDI ApplyRamp(off)` read-back identity `0,16448,32896,49344,65535` and on again captured
+  `0,12428,29661,47534,65535`; the player reported the Xbox gamma is visible with the GDI fallback. The D3D9
+  read-back matched in every step. The player also reported that the game stayed on the Xbox gamma after leaving
+  with the Windows key and returning. This is one RTX 5050 laptop; the desktop ramp while unfocused and the
+  restore on clean exit were not reported.
+
+### In game (v0.2.2, owner test, 2026-12-26, joeyxo-rgb)
+
+- Owner tested the 0.2.2 test build (`Enabled=1`, `ToggleKey=0x2D`, `GdiFallback=1`) on their PC and reported it
+  works fine. No log was saved for this run; the exact build/core exe and desktop-restore/exit steps were not
+  recorded.
 
 ### In game (v0.2.1, Steam 1.1, stage-52 core exe `c2b13f5f`, 2026-12-18, joeyxo-rgb)
 
@@ -166,5 +214,9 @@ slightly darker (compressed shadows, near-linear highlights).
   export crashed on the owner's PC with dxwrapper as `d3d9.dll` and with the system `d3d9.dll` + Steam overlay.
   v0.2.1 is verified in game on the Steam 1.1 stage-52 PC (system `d3d9.dll`); the owner's dxwrapper / overlay PC
   and other exes were not available here.
+- v0.2.2: GDI `SetDeviceGammaRamp` on the game monitor's DC is on by default (`GdiFallback=1`). In game: the
+  0.2.2-diag player report on one RTX 5050 laptop (Steam 1.1, stage-52 core exe `c2b13f5f`), and the owner's 0.2.2
+  test build reported working fine (no log, exact build/core exe and desktop-restore/exit steps not recorded). Why
+  the D3D9 ramp was invisible on that laptop is a hypothesis, not proven.
 - The D3D9 gamma ramp is applied at scanout after the framebuffer, so software capture on the PC cannot show it.
 - The table is a 512-byte calibration table captured from the trace, not a game asset.

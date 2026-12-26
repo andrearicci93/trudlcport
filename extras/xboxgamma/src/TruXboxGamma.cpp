@@ -1,4 +1,8 @@
-// TruXboxGamma 0.2.1 - Xbox 360 colour profile extra for Tomb Raider: Underworld (Steam PC 1.1, D3D9 x86).
+// TruXboxGamma 0.2.2 - Xbox 360 colour profile extra for Tomb Raider: Underworld (Steam PC 1.1, D3D9 x86).
+// 0.2.2 logs adapter / presentation parameters and, by default (GdiFallback=1), also sets the selected ramp with GDI
+// SetDeviceGammaRamp on the game monitor's DC. One player report on an RTX 5050 laptop: the D3D9 ramp read-back
+// matched the captured ramp but the screen did not change; the GDI ramp read-back matched and was visible. The exact
+// cause was not established (hypothesis: the D3D9 ramp did not reach the panel through that display path).
 // MIT License (see LICENSE in the repository root).
 //
 // Applies the Xbox 360 DC_LUT gamma ramp captured from a gameplay GPU trace in Xenia canary:
@@ -27,6 +31,7 @@
 #include <stdarg.h>
 #include <string.h>
 #pragma comment(lib, "user32.lib")
+#pragma comment(lib, "gdi32.lib")
 
 static const uint16_t kXboxGammaRamp256[256] = {
     0, 64, 192, 256, 384, 448, 512, 641, 705, 833, 897, 961, 1089, 1153, 1281, 1409,
@@ -57,6 +62,8 @@ const DWORD kGuardRvaExportName = 0x44b600; // VA 0x84b600: "Direct3DCreate9\0"
 const char kGuardDllName[] = "d3d9.dll";
 const char kGuardExportName[] = "Direct3DCreate9";
 
+const char kVersion[] = "0.2.2";
+
 char g_logPath[MAX_PATH];
 char g_iniPath[MAX_PATH];
 volatile LONG g_enabled = 0;
@@ -65,6 +72,11 @@ D3DGAMMARAMP g_identity;
 CRITICAL_SECTION g_cs;
 IDirect3DDevice9* g_device = nullptr;
 int g_toggleKey = 0; // 0 = no hotkey (default); optional comparison key in TruXboxGamma.ini
+int g_gdiFallback = 1; // default: also set the ramp with GDI SetDeviceGammaRamp on the game monitor's DC
+HWND g_focusWindow = nullptr;
+D3DGAMMARAMP g_gdiOriginal;
+bool g_gdiOriginalValid = false;
+bool g_gdiDirty = false; // a GDI ramp is currently set by us
 volatile LONG g_inGammaApply = 0; // our own SetGammaRamp call is in progress (bypass the hook)
 
 void Log(const char* fmt, ...) {
@@ -107,9 +119,145 @@ int ReadToggleKey() {
     return key;
 }
 
+int ReadGdiFallback() {
+    return GetPrivateProfileIntA("Gamma", "GdiFallback", 1, g_iniPath) ? 1 : 0;
+}
+
+void LogModule(const char* tag, const void* addr) {
+    if (!addr) return;
+    HMODULE mod = nullptr;
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           static_cast<LPCSTR>(addr), &mod) && mod) {
+        char path[MAX_PATH];
+        DWORD n = GetModuleFileNameA(mod, path, MAX_PATH);
+        Log("%s: %s", tag, n ? path : "(unknown path)");
+    } else {
+        Log("%s: (module not found)", tag);
+    }
+}
+
+void LogPresentParams(const char* tag, const D3DPRESENT_PARAMETERS* pp) {
+    if (!pp) { Log("%s pp=null", tag); return; }
+    Log("%s windowed=%u %ux%u fmt=%u count=%u swap=%u interval=%u flags=0x%lX ms=%u/%u hwnd=%p",
+        tag, (unsigned)pp->Windowed, (unsigned)pp->BackBufferWidth, (unsigned)pp->BackBufferHeight,
+        (unsigned)pp->BackBufferFormat, (unsigned)pp->BackBufferCount, (unsigned)pp->SwapEffect,
+        (unsigned)pp->PresentationInterval, (unsigned long)pp->Flags, (unsigned)pp->MultiSampleType,
+        (unsigned)pp->MultiSampleQuality, (void*)pp->hDeviceWindow);
+}
+
+struct DisplayDc {
+    HDC dc;
+    bool created;
+    char device[64];
+};
+
+void OpenDisplayDc(HWND hwnd, DisplayDc* out) {
+    out->dc = nullptr;
+    out->created = false;
+    out->device[0] = '\0';
+    HMONITOR mon = hwnd ? MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) : nullptr;
+    MONITORINFOEXA mi;
+    ZeroMemory(&mi, sizeof(mi));
+    mi.cbSize = sizeof(mi);
+    if (mon && GetMonitorInfoA(mon, &mi)) {
+        strncpy_s(out->device, sizeof(out->device), mi.szDevice, _TRUNCATE);
+        HDC dc = CreateDCA("DISPLAY", mi.szDevice, nullptr, nullptr);
+        if (dc) {
+            out->dc = dc;
+            out->created = true;
+            return;
+        }
+    }
+    HDC dc = GetDC(nullptr);
+    if (dc) {
+        out->dc = dc;
+        strncpy_s(out->device, sizeof(out->device), "primary", _TRUNCATE);
+    }
+}
+
+void CloseDisplayDc(DisplayDc* d) {
+    if (!d->dc) return;
+    if (d->created) DeleteDC(d->dc);
+    else ReleaseDC(nullptr, d->dc);
+    d->dc = nullptr;
+}
+
+// GDI fallback (default in 0.2.2): also set the same table on the game monitor's display DC, alongside the D3D9
+// ramp. In the reported RTX 5050 laptop run the D3D9 ramp was accepted but not visible while the GDI ramp was visible;
+// the cause is not proven (hypothesis: the D3D9 ramp did not reach the panel on that display path). Restored to the
+// captured desktop ramp on foreground loss and on process exit. GDI has its own validation heuristics, so the call
+// result and read-back are logged.
+void ApplyGdiRampLocked(bool on) {
+    if (!g_gdiFallback) return;
+    DisplayDc d;
+    OpenDisplayDc(g_focusWindow, &d);
+    if (!d.dc) { Log("GDI ApplyRamp(%s): no display DC", on ? "on" : "off"); return; }
+    if (!g_gdiOriginalValid) {
+        D3DGAMMARAMP orig;
+        ZeroMemory(&orig, sizeof(orig));
+        if (GetDeviceGammaRamp(d.dc, &orig)) {
+            g_gdiOriginal = orig;
+            g_gdiOriginalValid = true;
+            Log("GDI original ramp captured on %s: %u,%u,%u,%u,%u", d.device,
+                (unsigned)orig.red[0], (unsigned)orig.red[64], (unsigned)orig.red[128],
+                (unsigned)orig.red[192], (unsigned)orig.red[255]);
+        } else {
+            Log("GDI GetDeviceGammaRamp before apply failed err=%lu on %s",
+                (unsigned long)GetLastError(), d.device);
+        }
+    }
+    const D3DGAMMARAMP* src = on ? &g_ramp : &g_identity;
+    WORD table[3][256];
+    for (int i = 0; i < 256; ++i) {
+        table[0][i] = src->red[i];
+        table[1][i] = src->green[i];
+        table[2][i] = src->blue[i];
+    }
+    SetLastError(0);
+    BOOL ok = SetDeviceGammaRamp(d.dc, table);
+    DWORD err = ok ? 0 : GetLastError();
+    ZeroMemory(table, sizeof(table));
+    SetLastError(0);
+    BOOL readOk = GetDeviceGammaRamp(d.dc, table);
+    DWORD rerr = readOk ? 0 : GetLastError();
+    Log("GDI ApplyRamp(%s) dc=%p device=%s SetDeviceGammaRamp=%s err=%lu GetDeviceGammaRamp=%s err=%lu "
+        "read[0,64,128,192,255]=%u,%u,%u,%u,%u",
+        on ? "on" : "off", (void*)d.dc, d.device, ok ? "ok" : "FAIL", (unsigned long)err,
+        readOk ? "ok" : "FAIL", (unsigned long)rerr,
+        (unsigned)table[0][0], (unsigned)table[0][64], (unsigned)table[0][128],
+        (unsigned)table[0][192], (unsigned)table[0][255]);
+    if (ok) g_gdiDirty = true;
+    CloseDisplayDc(&d);
+}
+
+void RestoreGdiOriginalLocked(bool logIt) {
+    if (!g_gdiFallback || !g_gdiDirty) return;
+    DisplayDc d;
+    OpenDisplayDc(g_focusWindow, &d);
+    if (!d.dc) { if (logIt) Log("GDI restore: no display DC"); return; }
+    const D3DGAMMARAMP* src = g_gdiOriginalValid ? &g_gdiOriginal : &g_identity;
+    WORD table[3][256];
+    for (int i = 0; i < 256; ++i) {
+        table[0][i] = src->red[i];
+        table[1][i] = src->green[i];
+        table[2][i] = src->blue[i];
+    }
+    SetLastError(0);
+    BOOL ok = SetDeviceGammaRamp(d.dc, table);
+    DWORD err = ok ? 0 : GetLastError();
+    if (ok) g_gdiDirty = false;
+    if (logIt) {
+        Log("GDI restore%s dc=%p device=%s SetDeviceGammaRamp=%s err=%lu",
+            g_gdiOriginalValid ? " original" : " identity", (void*)d.dc, d.device,
+            ok ? "ok" : "FAIL", (unsigned long)err);
+    }
+    CloseDisplayDc(&d);
+}
+
 void ApplyRamp(bool on) {
     EnterCriticalSection(&g_cs);
     IDirect3DDevice9* dev = g_device;
+    if (dev && g_gdiFallback) ApplyGdiRampLocked(on);
     D3DGAMMARAMP got;
     ZeroMemory(&got, sizeof(got));
     if (dev) {
@@ -150,6 +298,7 @@ void STDMETHODCALLTYPE HookSetGammaRamp(IDirect3DDevice9* self, UINT iSwapChain,
 }
 
 HRESULT STDMETHODCALLTYPE HookReset(IDirect3DDevice9* self, D3DPRESENT_PARAMETERS* pp) {
+    LogPresentParams("Reset params", pp);
     HRESULT hr = g_origReset(self, pp);
     if (SUCCEEDED(hr)) {
         EnterCriticalSection(&g_cs);
@@ -177,10 +326,12 @@ void HookDevice(IDirect3DDevice9* dev) {
         DWORD old = 0;
         if (VirtualProtect(target, sizeof(void*), PAGE_EXECUTE_READWRITE, &old)) {
             Reset_t orig = (Reset_t)vt[16];
-            if (!g_origReset) g_origReset = orig;
+            bool firstReset = g_origReset == nullptr;
+            if (firstReset) g_origReset = orig;
             vt[16] = (void*)&HookReset;
             VirtualProtect(target, sizeof(void*), old, &old);
             Log("Hooked Reset vt[16] orig=%p", (void*)orig);
+            if (firstReset) LogModule("Reset method module", (const void*)orig);
         } else {
             Log("VirtualProtect failed for Reset");
         }
@@ -190,10 +341,12 @@ void HookDevice(IDirect3DDevice9* dev) {
         DWORD old = 0;
         if (VirtualProtect(target, sizeof(void*), PAGE_EXECUTE_READWRITE, &old)) {
             SetGammaRamp_t orig = (SetGammaRamp_t)vt[21];
-            if (!g_origSetGammaRamp) g_origSetGammaRamp = orig;
+            bool firstGamma = g_origSetGammaRamp == nullptr;
+            if (firstGamma) g_origSetGammaRamp = orig;
             vt[21] = (void*)&HookSetGammaRamp;
             VirtualProtect(target, sizeof(void*), old, &old);
             Log("Hooked SetGammaRamp vt[21] orig=%p", (void*)orig);
+            if (firstGamma) LogModule("SetGammaRamp method module", (const void*)orig);
         } else {
             Log("VirtualProtect failed for SetGammaRamp");
         }
@@ -204,6 +357,45 @@ void HookDevice(IDirect3DDevice9* dev) {
 
 HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* self, UINT Adapter, D3DDEVTYPE DeviceType, HWND hFocusWindow,
     DWORD BehaviorFlags, D3DPRESENT_PARAMETERS* pp, IDirect3DDevice9** ppReturnedDeviceInterface) {
+    Log("CreateDevice request: adapter=%u/%u type=%u flags=0x%08lX hwnd=%p",
+        (unsigned)Adapter, (unsigned)self->GetAdapterCount(), (unsigned)DeviceType,
+        (unsigned long)BehaviorFlags, (void*)hFocusWindow);
+    D3DADAPTER_IDENTIFIER9 ident;
+    ZeroMemory(&ident, sizeof(ident));
+    HRESULT ahr = self->GetAdapterIdentifier(Adapter, 0, &ident);
+    if (SUCCEEDED(ahr)) {
+        Log("Adapter: description=\"%s\" driver=\"%s\" device=\"%s\" VendorId=0x%04X DeviceId=0x%04X "
+            "SubSysId=0x%08lX Revision=0x%04X DriverVersion=0x%08lX%08lX",
+            ident.Description, ident.Driver, ident.DeviceName,
+            (unsigned)ident.VendorId, (unsigned)ident.DeviceId,
+            (unsigned long)ident.SubSysId, (unsigned)ident.Revision,
+            (unsigned long)ident.DriverVersion.HighPart, (unsigned long)ident.DriverVersion.LowPart);
+    } else {
+        Log("Adapter identifier failed hr=0x%08lX", (unsigned long)ahr);
+    }
+    D3DDISPLAYMODE dm;
+    ZeroMemory(&dm, sizeof(dm));
+    HRESULT dhr = self->GetAdapterDisplayMode(Adapter, &dm);
+    if (SUCCEEDED(dhr)) {
+        Log("Adapter display mode: %ux%u format=%u refresh=%u", (unsigned)dm.Width, (unsigned)dm.Height,
+            (unsigned)dm.Format, (unsigned)dm.RefreshRate);
+    } else {
+        Log("Adapter display mode failed hr=0x%08lX", (unsigned long)dhr);
+    }
+    LogPresentParams("CreateDevice params", pp);
+    if (hFocusWindow) {
+        g_focusWindow = hFocusWindow;
+        HMONITOR mon = MonitorFromWindow(hFocusWindow, MONITOR_DEFAULTTONEAREST);
+        MONITORINFOEXA mi;
+        ZeroMemory(&mi, sizeof(mi));
+        mi.cbSize = sizeof(mi);
+        if (mon && GetMonitorInfoA(mon, &mi)) {
+            Log("Monitor: %s rect=%ld,%ld,%ld,%ld", mi.szDevice, mi.rcMonitor.left, mi.rcMonitor.top,
+                mi.rcMonitor.right, mi.rcMonitor.bottom);
+        } else {
+            Log("Monitor: (unknown)");
+        }
+    }
     HRESULT hr = g_origCreateDevice(self, Adapter, DeviceType, hFocusWindow, BehaviorFlags, pp,
                                     ppReturnedDeviceInterface);
     Log("CreateDevice hr=0x%08lX dev=%p", (unsigned long)hr,
@@ -224,6 +416,7 @@ void HookD3D9Object(IDirect3D9* d3d) {
         return;
     }
     g_origCreateDevice = (CreateDevice_t)vt[16];
+    LogModule("CreateDevice method module", (const void*)g_origCreateDevice);
     vt[16] = (void*)&HookCreateDevice;
     VirtualProtect(target, sizeof(void*), old, &old);
     Log("Hooked IDirect3D9::CreateDevice vt[16] orig=%p", (void*)g_origCreateDevice);
@@ -238,6 +431,7 @@ FARPROC WINAPI HookGetProcAddress(HMODULE module, LPCSTR name) {
         if (!g_realDirect3DCreate9) {
             g_realDirect3DCreate9 = (Direct3DCreate9_t)p;
             Log("GetProcAddress(\"%s\") -> hook, real=%p", kGuardExportName, (void*)p);
+            LogModule("Direct3DCreate9 module", (const void*)p);
         }
         return (FARPROC)&HookDirect3DCreate9;
     }
@@ -323,6 +517,11 @@ DWORD WINAPI KeyThread(LPVOID) {
                 if (enabled) ApplyRamp(true);
             } else {
                 Log("Foreground lost");
+                if (g_gdiFallback) {
+                    EnterCriticalSection(&g_cs);
+                    RestoreGdiOriginalLocked(true);
+                    LeaveCriticalSection(&g_cs);
+                }
             }
         }
         if (g_toggleKey == 0) continue;
@@ -348,12 +547,15 @@ DWORD WINAPI InitThread(LPVOID) {
     InitializeCriticalSection(&g_cs);
     BuildRamps();
     g_toggleKey = ReadToggleKey();
+    g_gdiFallback = ReadGdiFallback();
     LONG en = ReadEnabled() ? 1 : 0;
     InterlockedExchange(&g_enabled, en);
     if (g_toggleKey)
-        Log("TruXboxGamma 0.2.1 init. Enabled=%ld ToggleKey=0x%02X", (long)en, g_toggleKey);
+        Log("TruXboxGamma %s init. Enabled=%ld ToggleKey=0x%02X GdiFallback=%d",
+            kVersion, (long)en, g_toggleKey, g_gdiFallback);
     else
-        Log("TruXboxGamma 0.2.1 init. Enabled=%ld ToggleKey=off (no hotkey)", (long)en);
+        Log("TruXboxGamma %s init. Enabled=%ld ToggleKey=off (no hotkey) GdiFallback=%d",
+            kVersion, (long)en, g_gdiFallback);
     Log("Ramp: 256 entries, R=G=B, [0,64,128,192,255]=%u,%u,%u,%u,%u (Xenia trace 534307EC_6385.xtr)",
         (unsigned)kXboxGammaRamp256[0], (unsigned)kXboxGammaRamp256[64],
         (unsigned)kXboxGammaRamp256[128], (unsigned)kXboxGammaRamp256[192],
@@ -385,6 +587,8 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
             strcat(g_logPath, ".log");
         }
         CreateThread(nullptr, 0, InitThread, nullptr, 0, nullptr);
+    } else if (reason == DLL_PROCESS_DETACH) {
+        if (g_gdiFallback && g_gdiDirty) RestoreGdiOriginalLocked(false);
     }
     return TRUE;
 }

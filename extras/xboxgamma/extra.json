@@ -16,7 +16,7 @@
    }
   }
  ],
- "version": "0.2.1",
+ "version": "0.2.2",
  "category": "parity",
  "authors": [
   {
@@ -28,14 +28,14 @@
  "license": "MIT",
  "source": {
   "repo": "https://github.com/joeyxo-rgb/trudlcport",
-  "commit": "dc4af77f6fb3efba9617200fdbae9f8841045611",
-  "tag": "v0.2.1",
+  "commit": "57882ce5e4b2e159895aadaf4538feaf81b566cc",
+  "tag": "v0.2.2",
   "path": "extras/xboxgamma/src",
   "asset": {
-   "name": "TruXboxGamma-0.2.1.zip",
-   "sha256": "3f513612f18f5bb0535f0d363fa6c668ca4204c98d72c10f61bf4f6c47b157a7"
+   "name": "TruXboxGamma-0.2.2.zip",
+   "sha256": "f5576100c66c6f39e5955201eccf9947b5359d8a544e02627f198e2ebc0b4267"
   },
-  "note": "author's repository (branch extras-xboxgamma); source at the pinned commit, release asset holds TruXboxGamma.asi and TruXboxGamma.ini. Trace evidence: issue #154 comment 7766384993"
+  "note": "author's repository (branch xboxgamma-gdi-fallback); source at the pinned commit, release asset holds TruXboxGamma.asi and TruXboxGamma.ini. Trace evidence: issue #154 comment 7766384993"
  },
  "exe": "stage-52 core exe c2b13f5f (Steam 1.1); guard strings not checked on the stock Steamless 56d1ce2d or GOG exe",
  "tested": [
@@ -49,7 +49,19 @@
    "build": "steam",
    "core": "exe chain stage 52 (c2b13f5f)",
    "level": "offline",
-   "note": "v0.2: tools/extras_check.py: xboxgamma OK (2 guard sites match, no core-patch overlap); tools/extras_check.py --selftest PASS; src/build.bat MSVC x86 /W4 /WX /std:c++17 clean (incl. foreground re-apply, per-CreateDevice vtable hooks and SetGammaRamp override). v0.2.1: the same checks pass; the Direct3DCreate9 export detour is removed and the exe's GetProcAddress IAT slot 0x83e08c is replaced in memory instead; 2026-12-18 test build ASI md5 42fa49672deaafe86f8db07961983aa8. Release asset TruXboxGamma-0.2.1.zip (75,208 B SHA-256 3f513612f18f5bb0535f0d363fa6c668ca4204c98d72c10f61bf4f6c47b157a7) holds a fresh build of the pinned source: TruXboxGamma.asi 128,000 B md5 48be58254c14b9a227e03badc9ab1fef SHA-256 b96e8d628939cd1eee9a92eeac2d5c8c8ecf89488bee96284c7c76229371e22d, TruXboxGamma.ini 883 B SHA-256 398337c6a84e9f97abba17414a1c0428f08d85123e89528201f1eeb75fd60cca; extras_check.py on the release manifest OK"
+   "note": "v0.2: tools/extras_check.py: xboxgamma OK (2 guard sites match, no core-patch overlap); tools/extras_check.py --selftest PASS; src/build.bat MSVC x86 /W4 /WX /std:c++17 clean (incl. foreground re-apply, per-CreateDevice vtable hooks and SetGammaRamp override). v0.2.1: the same checks pass; the Direct3DCreate9 export detour is removed and the exe's GetProcAddress IAT slot 0x83e08c is replaced in memory instead; 2026-12-18 test build ASI md5 42fa49672deaafe86f8db07961983aa8. Release asset TruXboxGamma-0.2.1.zip (75,208 B SHA-256 3f513612f18f5bb0535f0d363fa6c668ca4204c98d72c10f61bf4f6c47b157a7) holds a fresh build of the pinned source: TruXboxGamma.asi 128,000 B md5 48be58254c14b9a227e03badc9ab1fef SHA-256 b96e8d628939cd1eee9a92eeac2d5c8c8ecf89488bee96284c7c76229371e22d, TruXboxGamma.ini 883 B SHA-256 398337c6a84e9f97abba17414a1c0428f08d85123e89528201f1eeb75fd60cca; extras_check.py on the release manifest OK. v0.2.2: tools/extras_check.py --selftest PASS; manifest valid; src/build.bat MSVC x86 /W4 /WX /std:c++17 clean; ASI imports GDI32.dll (SetDeviceGammaRamp, GetDeviceGammaRamp); guard sites unchanged; GdiFallback default 1. Release asset TruXboxGamma-0.2.2.zip (74,948 B SHA-256 f5576100c66c6f39e5955201eccf9947b5359d8a544e02627f198e2ebc0b4267) holds a fresh build of the pinned source: TruXboxGamma.asi 131,072 B md5 1b677d8916a125e2dae427d4f706ccab SHA-256 04dba6c5133523a07ae701b2f206976abaf5a36b3aa826f5387f0a02c7cc4dea, TruXboxGamma.ini 1,193 B SHA-256 16f7efd27a11d11a4e04ede71f7835b11f33ffd89d9c9fa9cd77543f614eb70a"
+  },
+  {
+   "build": "steam",
+   "core": "RC1 player install (Steam 1.1; exe stage not recorded in the log)",
+   "level": "in game",
+   "note": "0.2.2-diag by a player (in game, 2026-12-26, RTX 5050 laptop): Enabled=1 ToggleKey=0x2D GdiFallback=1; system d3d9.dll, device \\\\.\\DISPLAY1, adapter NVIDIA GeForce RTX 5050 Laptop GPU 1920x1080 165 Hz; CreateDevice request adapter=0/1 type=1 flags=0x00000050; CreateDevice params windowed=1 2x2 fmt=21 count=1 swap=1 interval=1; Steam overlay wraps CreateDevice (gameoverlayrenderer.dll), Reset/SetGammaRamp in system d3d9.dll. GDI original ramp captured on device: 0,16448,32896,49344,65535; GDI ApplyRamp(on) SetDeviceGammaRamp=ok err=0 GetDeviceGammaRamp=ok err=0 read=0,12428,29661,47534,65535; Insert toggled GDI ApplyRamp(off) identity 0,16448,32896,49344,65535 and on captured ramp; D3D9 read-back matched in every step. The player reported the Xbox gamma visible with GdiFallback=1 and that the game stayed on it after leaving with the Windows key and returning; 0.2.1 on the same laptop had matching D3D9 read-back but no visible change. The log has no focus-loss or exit restore, and why D3D9 was invisible is a hypothesis (D3D9 ramp did not reach the panel through that display path)"
+  },
+  {
+   "build": "steam",
+   "core": "owner test build (exe stage not recorded)",
+   "level": "in game",
+   "note": "0.2.2 test build by the owner (in game, 2026-12-26, owner PC): Enabled=1 ToggleKey=0x2D GdiFallback=1; owner reported it works fine. No log saved for this run; exact build/core exe and desktop-restore/exit steps not recorded"
   }
  ],
  "files": [
@@ -57,7 +69,7 @@
   "TruXboxGamma.ini"
  ],
  "registry": [],
- "profile": "TruXboxGamma.ini [Gamma]: Enabled=0 (off by default; 1 = captured ramp from device creation), ToggleKey=0 (no hotkey by default; optional comparison key 1..0xFE, e.g. 0x2D = Insert or 0x91 = Scroll Lock). No exe byte is written: the plugin replaces the exe's in-memory GetProcAddress IAT slot 0x83e08c (so GetProcAddress(\"Direct3DCreate9\") returns its hook) and D3D9 object vtable slots; no byte of tru.exe code or d3d9.dll is modified, after comparing the two guard strings listed in sites",
+ "profile": "TruXboxGamma.ini [Gamma]: Enabled=0 (off by default; 1 = captured ramp from device creation), ToggleKey=0 (no hotkey by default; optional comparison key 1..0xFE, e.g. 0x2D = Insert or 0x91 = Scroll Lock), GdiFallback=1 (default in 0.2.2: also applies the ramp with GDI SetDeviceGammaRamp on the game monitor's display DC; 0 = D3D9 only). Logs D3D9/CreateDevice/Reset/SetGammaRamp module paths, adapter/display mode/monitor and CreateDevice/Reset presentation parameters. No exe byte is written: the plugin replaces the exe's in-memory GetProcAddress IAT slot 0x83e08c (so GetProcAddress(\"Direct3DCreate9\") returns its hook) and D3D9 object vtable slots; no byte of tru.exe code or d3d9.dll is modified, after comparing the two guard strings listed in sites",
  "sites": [
   {
    "va": "0x84b600",

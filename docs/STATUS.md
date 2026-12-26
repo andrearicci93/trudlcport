@@ -44,7 +44,6 @@ The plays of 2026-12-24 were on `B333_startscene`. The only difference to this b
 | Where | What |
 |---|---|
 | Lara's Shadow, throne room cutscene ("Obey me now") | one piece is missing. Cause unknown |
-| Lara's Shadow, machine room | a white glow stays inside a column after its switch was used. It does not block anything |
 | Lara's Shadow, ceremony room | the extra goo effects are switched off, because they drew wrong shapes. The goo itself is there |
 | Start of the game | rare crash when the sound system does not start (fault of the PC game). Start it again |
 | Everywhere | physics and camera depend on the frame rate (as in the PC game): keep it at 60 fps |

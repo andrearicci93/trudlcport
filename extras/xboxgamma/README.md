@@ -103,10 +103,12 @@ slightly darker (compressed shadows, near-linear highlights).
 
 ## Checks and test
 
-### Offline (stage-52 core exe `c2b13f5f`)
+### Offline (stage-52 core exe `c2b13f5f`; sites also checked on stage 57 and 62)
 
 - `python -I tools/extras_check.py <exe>`: `xboxgamma` OK - both guard sites match, no overlap with core patches;
-  `--selftest` PASS.
+  `--selftest` PASS. On 2026-12-26 the same check passed on the stage-57 core exe `c1f86845` and the stage-62 core
+  exe `074981bd` (current `main`): both guard sites match, no core-patch overlap or near site, no clash with the
+  other extras on main (`dof`, `flashshadow`).
 - `src\build.bat`: builds clean with `/W4 /WX` (32-bit PE).
 - These checks cover the v0.2 source (no-hotkey default, `options` in `extra.json`, foreground re-apply,
   `SetGammaRamp` override); the v0.2 in-game results are below. v0.2.2: same guard sites; `build.bat` clean

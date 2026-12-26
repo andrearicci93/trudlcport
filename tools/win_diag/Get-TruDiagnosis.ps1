@@ -4,15 +4,17 @@
     text report plus a zip to send. Read only.
 .DESCRIPTION
     Collects what is usually asked first when the game does not start, crashes or looks wrong:
-      System   Windows version, CPU and logical CPU count (32 or more needs exe stage 51 or /affinity), RAM, graphics
-               card and driver, display refresh rates, free space on the game drive
-      Game     game folder (found in the Steam libraries or GOG, or -GameDir), tru.exe md5 and exe chain stage, d3d9.dll
-               wrapper, plugin loader and .asi plugins with version and md5, mods folder size, save folder (names, sizes,
-               dates only - files are not opened)
+      System   Windows version, CPU and logical CPU count, RAM, graphics card and driver, display refresh rates, free
+               space on the game drive
+      Game     game folder (found in the Steam libraries or GOG, or -GameDir), tru.exe md5 = original exe or exe chain
+               stage, installed build of the port (from the install record), whether 32 or more logical CPUs are a problem
+               for this exe, d3d9.dll wrapper, plugin loader and .asi plugins with version and md5, mods folder size, save
+               folder (names, sizes, dates only - files are not opened)
       Crashes  crash dumps of tru.exe (list; copies with -IncludeDumps), Windows events for tru.exe (application error /
                hang) and display driver resets of the last -Days days, whether Windows writes full dumps for tru.exe
       Frames   bonus while the game runs and ffmpeg is on PATH: -FpsSeconds of the game window recorded, the images
-               that differ from the one before counted = real frames per second (overlays may show twice that)
+               that differ from the one before counted = real frames per second (overlays may show twice that), and the
+               gaps between them = stutters. -FpsVideo measures a video of the game instead
     Nothing in the game folder, the saves or the registry is changed. The only change, and only with -Apply:
       -EnableCrashDumps   HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\tru.exe: DumpType 2 (full),
                           DumpCount 5, DumpFolder %LOCALAPPDATA%\CrashDumps (needs an administrator PowerShell)
@@ -21,6 +23,8 @@
     powershell -ExecutionPolicy Bypass -File Get-TruDiagnosis.ps1
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File Get-TruDiagnosis.ps1 -GameDir '<your game folder>' -IncludeDumps
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File Get-TruDiagnosis.ps1 -FpsSeconds 60
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File Get-TruDiagnosis.ps1 -EnableCrashDumps -Apply
 #>
@@ -36,6 +40,7 @@ param(
     [switch]$NoZip,
     [switch]$SkipFps,
     [ValidateRange(5, 120)][int]$FpsSeconds = 15,
+    [string]$FpsVideo = '',
     [switch]$EnableCrashDumps,
     [switch]$DisableCrashDumps,
     [switch]$Apply,
@@ -49,23 +54,39 @@ if ($Trace) {
 [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::InvariantCulture
 
 $LocalDumpsKey = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\tru.exe'
-# md5 of tru.exe -> what it is; more from -HashList (tab separated: md5, name), e.g. the exe hash list of the port
+# md5 of tru.exe -> what it is; more from -HashList (tab separated: md5, name), e.g. the exe hash list of the port.
+# A new stage adds its row here with number and name only: players get this file together with the stage, so a word
+# like "proposed" would be wrong for them. Get-ExeStage reads "original" and the stage number from these texts.
 $KnownExe = @{
+    'b36da327a320eab8b5c8464b27685840' = 'original Steam tru.exe (v1.1)'
+    '76b4da2fd9178299065bb83412f324ef' = 'original GOG tru.exe'
+    '56d1ce2dffa62f16354063da2df44d5a' = 'original tru.exe, unlocked with Steamless (the file the port patches)'
     '817b2ddc362bb9adc85177b892589704' = 'exe chain stage 49 (mission)'
     '31e73fc7ce89edb1233c24658ef6aa69' = 'exe chain stage 50 (continue)'
     '6751d4f8532d387b5da06d10d5912eea' = 'exe chain stage 51 (threadcap)'
     'c2b13f5faef10b10eae89ae202085c47' = 'exe chain stage 52 (veincam)'
-    '7f81a6290b3a95c52a8390261ccac922' = 'exe chain stage 53 (heap512, proposed)'
-    '6d3a3a2a4997ba9f9a5d59c005d6ca5e' = 'exe chain stage 54 (animcap, proposed)'
-    'd65cfb6295763611d09e2ce53b6b0797' = 'exe chain stage 55 (releasewalk, proposed)'
-    'b1b592f5603fd872095443edb3bd6e66' = 'exe chain stage 56 (approach, proposed)'
-    'c1f8684555ab4ed9efdf9a43d92fb500' = 'exe chain stage 57 (grenade, proposed)'
-    'ddc07aaaee3b2d6e8ed6fb301e845245' = 'exe chain stage 58 (slowcam, proposed)'
-    '628efba8a08a7fcea0c4522d683eb177' = 'exe chain stage 59 (shadowbar, proposed)'
-    '9d12a21dca2d0637cf2832ad54c4e3e6' = 'exe chain stage 60 (startguard, proposed)'
-    '318e5595aa0bcb578ffb219e033621ca' = 'exe chain stage 61 (nodiag, proposed)'
-    '074981bd0556ba1fc59d1fbfc68cb049' = 'exe chain stage 62 (notify, proposed)'
+    '7f81a6290b3a95c52a8390261ccac922' = 'exe chain stage 53 (heap512)'
+    '6d3a3a2a4997ba9f9a5d59c005d6ca5e' = 'exe chain stage 54 (animcap)'
+    'd65cfb6295763611d09e2ce53b6b0797' = 'exe chain stage 55 (releasewalk)'
+    'b1b592f5603fd872095443edb3bd6e66' = 'exe chain stage 56 (approach)'
+    'c1f8684555ab4ed9efdf9a43d92fb500' = 'exe chain stage 57 (grenade)'
+    'ddc07aaaee3b2d6e8ed6fb301e845245' = 'exe chain stage 58 (slowcam)'
+    '628efba8a08a7fcea0c4522d683eb177' = 'exe chain stage 59 (shadowbar)'
+    '9d12a21dca2d0637cf2832ad54c4e3e6' = 'exe chain stage 60 (startguard)'
+    '318e5595aa0bcb578ffb219e033621ca' = 'exe chain stage 61 (nodiag)'
+    '074981bd0556ba1fc59d1fbfc68cb049' = 'exe chain stage 62 (notify)'
 }
+# the first stage that starts on PCs with 32 or more logical CPUs (threadcap, #126); every later stage keeps it
+$ThreadFixStage = 51
+# first 8 characters of the build id in the install record -> what it is; only published states
+$InstallRecord = 'trudlcport_install.json'
+$KnownBuild = @{
+    'e4a80f45' = 'release candidate RC1'
+    'f25e1ab3' = 'a state after RC1, not a release'
+}
+# a gap between two images longer than this counts as a stutter, a hole in the recording longer than this is no gap
+$GapLimitMs = 50
+$LongGapLimitMs = 100
 
 $Stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
 if (!$OutDir) {
@@ -202,9 +223,31 @@ function Get-HashLabel {
         return 'exe chain stage ' + $Parts[1]
     }
     if ($Parts.Count -ge 7 -and $Parts[1] -eq 'mask') {
-        return 'stage exe with a changed mask word: ' + $Parts[6]
+        $StageExe = 'stage exe'
+        if ($KnownExe.ContainsKey($Parts[5])) {
+            $StageExe = $KnownExe[$Parts[5]]
+        }
+        return '{0} with a changed mask word: {1}' -f $StageExe, $Parts[6]
+    }
+    if ($Parts.Count -ge 8 -and $Parts[1] -eq 'input') {
+        return 'original exe: ' + $Parts[7]
     }
     return $Parts[1]
+}
+
+function Get-ExeStage {
+    # number of the exe chain stage, 0 = an original exe, -1 = not known
+    param([string]$Md5)
+    if (!$KnownExe.ContainsKey($Md5)) {
+        return -1
+    }
+    if ($KnownExe[$Md5] -like 'original *') {
+        return 0
+    }
+    if ($KnownExe[$Md5] -match '^exe chain stage (\d+)') {
+        return [int]$Matches[1]
+    }
+    return -1
 }
 
 function Read-HashList {
@@ -234,11 +277,6 @@ function Write-SystemSection {
     Add-Line ('  Windows      {0} {1} (build {2}), {3}' -f $Os.Caption, $Os.Version, $Os.BuildNumber, $Os.OSArchitecture)
     foreach ($Cpu in @(Get-CimInstance Win32_Processor)) {
         Add-Line ('  CPU          {0} - {1} cores, {2} logical CPUs' -f $Cpu.Name.Trim(), $Cpu.NumberOfCores, $Cpu.NumberOfLogicalProcessors)
-    }
-    $Logical = [Environment]::ProcessorCount
-    if ($Logical -ge 32) {
-        Add-Warning ("$Logical logical CPUs: the original exe crashes at start with 32 or more; use exe chain stage 51 (#126) " +
-            'or start with: start "" /affinity FFFF tru.exe')
     }
     Add-Line ('  RAM          {0}' -f (Format-Bytes ([double]$Os.TotalVisibleMemorySize * 1KB)))
     foreach ($Gpu in @(Get-CimInstance Win32_VideoController)) {
@@ -276,6 +314,7 @@ function Write-GameSection {
     param([string]$Dir)
     if (!$Dir) {
         Add-Warning 'game folder not found (Steam libraries, GOG) - pass -GameDir'
+        Write-ThreadLine -Stage -1
         return
     }
     Add-Line "  folder       $Dir"
@@ -283,9 +322,15 @@ function Write-GameSection {
     $Exe = Join-Path $Dir 'tru.exe'
     if (!(Test-Path -LiteralPath $Exe)) {
         Add-Warning 'tru.exe missing in the game folder'
+        Write-ThreadLine -Stage -1
         return
     }
-    Write-ExeLine -Exe $Exe
+    $Md5 = Get-Md5 $Exe
+    $Stage = Get-ExeStage -Md5 $Md5
+    Write-ExeLine -Md5 $Md5
+    Write-BuildLine -Dir $Dir
+    Write-OriginalExeLine -Dir $Dir -Stage $Stage
+    Write-ThreadLine -Stage $Stage
     Write-WrapperLines -Dir $Dir
     Write-PluginLines -Dir $Dir
     Write-ModsLine -Dir $Dir
@@ -301,13 +346,80 @@ function Write-FreeSpaceLine {
 }
 
 function Write-ExeLine {
-    param([string]$Exe)
-    $Md5 = Get-Md5 $Exe
+    param([string]$Md5)
     $What = 'unknown (not in the list; pass -HashList with the exe hash list of #119)'
     if ($KnownExe.ContainsKey($Md5)) {
         $What = $KnownExe[$Md5]
     }
     Add-Line "  tru.exe      $Md5 = $What"
+}
+
+function Get-BuildText {
+    param([string]$Path)
+    try {
+        $Record = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+    } catch {
+        Write-Log "install record: $($_.Exception.Message)"
+        return "$InstallRecord is there but cannot be read"
+    }
+    $Fields = @{ build = '?'; build_id = '' }
+    foreach ($Name in @('build', 'build_id')) {
+        if ($Record -and $Record.PSObject.Properties[$Name] -and $Record.$Name) {
+            $Fields[$Name] = [string]$Record.$Name
+        }
+    }
+    if (!$Fields.build_id) {
+        return '{0} (no build id: written by an older installer)' -f $Fields.build
+    }
+    $Id = $Fields.build_id.Substring(0, [Math]::Min(8, $Fields.build_id.Length)).ToLowerInvariant()
+    $What = 'not a build this script knows'
+    if ($KnownBuild.ContainsKey($Id)) {
+        $What = $KnownBuild[$Id]
+    }
+    return '{0} (id {1}) = {2}' -f $Fields.build, $Id, $What
+}
+
+function Write-BuildLine {
+    param([string]$Dir)
+    $Path = Join-Path $Dir $InstallRecord
+    if (!(Test-Path -LiteralPath $Path)) {
+        Add-Line "  port build   no install record ($InstallRecord): not installed with the installer of the port, or taken out again"
+        return
+    }
+    Add-Line ('  port build   ' + (Get-BuildText -Path $Path))
+}
+
+function Write-OriginalExeLine {
+    param([string]$Dir, [int]$Stage)
+    if ($Stage -ne 0) {
+        return
+    }
+    if (Test-Path -LiteralPath (Join-Path $Dir $InstallRecord)) {
+        Add-Warning ('the port was installed here, but tru.exe is an original one, without the fixes of the port ' +
+            '(a file check of Steam or GOG puts it back): run the installer again')
+        return
+    }
+    Add-Warning 'tru.exe is an original one: the port is not installed in this folder'
+}
+
+function Write-ThreadLine {
+    param([int]$Stage)
+    $Logical = [Environment]::ProcessorCount
+    if ($Logical -lt 32) {
+        return
+    }
+    if ($Stage -ge $ThreadFixStage) {
+        Add-Line "  threads      $Logical logical CPUs: fine, this exe starts with 32 or more (since exe chain stage $ThreadFixStage)"
+        return
+    }
+    $Workaround = 'start "" /affinity FFFF tru.exe'
+    if ($Stage -lt 0) {
+        Add-Line ("  threads      $Logical logical CPUs: an exe without the fix of exe chain stage $ThreadFixStage crashes at start " +
+            "with 32 or more; if the game does not start, try: $Workaround")
+        return
+    }
+    Add-Warning ("$Logical logical CPUs: this exe crashes at start with 32 or more; the tru.exe of the port has the fix " +
+        "(since exe chain stage $ThreadFixStage), or start with: $Workaround")
 }
 
 function Write-WrapperLines {
@@ -436,13 +548,54 @@ function Write-DriverResetLines {
     }
 }
 
-function Get-LastFrameCount {
-    param([string]$ProgressFile)
-    $Hits = @(Select-String -LiteralPath $ProgressFile -Pattern '^frame=(\d+)\s*$')
-    if ($Hits.Count -eq 0) {
-        return 0
+function Get-ImageTimes {
+    # ffmpeg's framecrc list: one line per image "0, dts, pts, duration, size, checksum", in units of the line "#tb 0: 1/60"
+    param([string]$ListFile)
+    $TimeBase = 0.0
+    $Times = New-Object System.Collections.Generic.List[double]
+    foreach ($Line in [System.IO.File]::ReadAllLines($ListFile)) {
+        if ($Line -match '^#tb 0:\s*(\d+)/(\d+)') {
+            $TimeBase = [double]$Matches[1] / [double]$Matches[2]
+            continue
+        }
+        if ($Line -match '^0,\s*-?\d+,\s*(-?\d+),') {
+            $Times.Add([double]$Matches[1] * $TimeBase)
+        }
     }
-    return [int]$Hits[-1].Matches[0].Groups[1].Value
+    return , $Times.ToArray()
+}
+
+function Get-HoleTime {
+    # ms between the recorded images First .. Last in which the recording itself had no image for more than the limit
+    param([double[]]$Recorded, [int]$First, [int]$Last)
+    $Sum = 0.0
+    for ($Image = $First + 1; $Image -le $Last; $Image++) {
+        $Step = [Math]::Round(1000 * ($Recorded[$Image] - $Recorded[$Image - 1]), 1)
+        if ($Step -gt $GapLimitMs) {
+            $Sum += $Step
+        }
+    }
+    return $Sum
+}
+
+function Get-FrameGaps {
+    # one entry per new image: how long it stayed. The last one stays to the end of the recording, or a game that stands
+    # still at the end would not be seen. Holes of the recording are taken off: nobody saw what the game did then
+    param([double[]]$Recorded, [double[]]$New)
+    $First = 0
+    for ($Image = 0; $Image -lt $New.Count; $Image++) {
+        $End = $Recorded[-1]
+        if ($Image + 1 -lt $New.Count) {
+            $End = $New[$Image + 1]
+        }
+        $Last = $First
+        while ($Last + 1 -lt $Recorded.Count -and $Recorded[$Last] -lt $End) {
+            $Last++
+        }
+        $Length = 1000 * ($End - $New[$Image]) - (Get-HoleTime -Recorded $Recorded -First $First -Last $Last)
+        [pscustomobject]@{ At = $New[$Image]; Milliseconds = [Math]::Round($Length, 1) }
+        $First = $Last
+    }
 }
 
 function Invoke-FfmpegQuiet {
@@ -462,48 +615,110 @@ function Get-FpsBlocker {
     if ($SkipFps) {
         return 'skipped (-SkipFps)'
     }
+    if (!(Get-Command 'ffmpeg' -CommandType Application -ErrorAction SilentlyContinue)) {
+        return ('ffmpeg not found on PATH, so the frame rate was not measured. Install it ("winget install Gyan.FFmpeg" or ' +
+            'https://ffmpeg.org/download.html), open a new PowerShell window, start the game, load a level and run this again')
+    }
+    if ($FpsVideo) {
+        if (!(Test-Path -LiteralPath $FpsVideo -PathType Leaf)) {
+            return "video not found: $FpsVideo"
+        }
+        return ''
+    }
     if (!(Get-Process -Name 'tru' -ErrorAction SilentlyContinue)) {
         return 'game not running - start it, load a level and run this again for a frame rate measurement'
-    }
-    if (!(Get-Command 'ffmpeg' -CommandType Application -ErrorAction SilentlyContinue)) {
-        return 'ffmpeg not found (on PATH) - no frame rate measurement'
     }
     return ''
 }
 
-function Measure-FrameCounts {
+function Measure-Images {
     # gdigrab records the game window; mpdecimate drops every image equal to the one before, so what is left are the
-    # frames the game really showed
+    # frames the game really showed. Both lists keep the times of the recording
     $Ffmpeg = (Get-Command 'ffmpeg' -CommandType Application | Select-Object -First 1).Source
-    $Video = Join-Path $OutDir 'fps_check.mp4'
-    $ProgressRecord = Join-Path $OutDir 'fps_check.record.txt'
-    $ProgressCount = Join-Path $OutDir 'fps_check.count.txt'
-    $RecordExit = Invoke-FfmpegQuiet -Ffmpeg $Ffmpeg -Arguments @('-hide_banner', '-nostats', '-loglevel', 'error', '-y',
-        '-progress', $ProgressRecord, '-f', 'gdigrab', '-framerate', '60', '-t', [string]$FpsSeconds, '-i', 'title=Tomb Raider: Underworld',
-        '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', $Video)
+    $OwnVideo = Join-Path $OutDir 'fps_check.mp4'
+    $RecordedList = Join-Path $OutDir 'fps_check.recorded.txt'
+    $NewList = Join-Path $OutDir 'fps_check.new.txt'
+    $Video = $OwnVideo
+    $RecordExit = 0
+    if ($FpsVideo) {
+        $Video = $FpsVideo
+    } else {
+        $RecordExit = Invoke-FfmpegQuiet -Ffmpeg $Ffmpeg -Arguments @('-hide_banner', '-nostats', '-loglevel', 'error', '-y',
+            '-f', 'gdigrab', '-framerate', '60', '-t', [string]$FpsSeconds, '-i', 'title=Tomb Raider: Underworld',
+            '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', $OwnVideo)
+    }
     $CountExit = 1
     if ($RecordExit -eq 0) {
-        $CountExit = Invoke-FfmpegQuiet -Ffmpeg $Ffmpeg -Arguments @('-hide_banner', '-nostats', '-loglevel', 'error', '-y',
-            '-progress', $ProgressCount, '-i', $Video, '-vf', 'mpdecimate', '-fps_mode', 'vfr', '-f', 'null', 'NUL')
+        $CountExit = Invoke-FfmpegQuiet -Ffmpeg $Ffmpeg -Arguments @('-hide_banner', '-nostats', '-loglevel', 'error', '-y', '-i', $Video,
+            '-map', '0:v:0', '-fps_mode', 'passthrough', '-f', 'framecrc', $RecordedList,
+            '-map', '0:v:0', '-vf', 'mpdecimate', '-fps_mode', 'passthrough', '-f', 'framecrc', $NewList)
     }
-    $Result = [pscustomobject]@{
-        RecordExit = $RecordExit
-        CountExit  = $CountExit
-        Captured   = Get-LastFrameCount -ProgressFile $ProgressRecord
-        Distinct   = Get-LastFrameCount -ProgressFile $ProgressCount
+    $Result = [pscustomobject]@{ RecordExit = $RecordExit; CountExit = $CountExit; Recorded = @(); New = @() }
+    if ($CountExit -eq 0) {
+        $Result.Recorded = Get-ImageTimes -ListFile $RecordedList
+        $Result.New = Get-ImageTimes -ListFile $NewList
     }
-    Remove-Item -LiteralPath $Video, $ProgressRecord, $ProgressCount -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $RecordedList, $NewList -ErrorAction SilentlyContinue
+    if (!$FpsVideo) {
+        Remove-Item -LiteralPath $OwnVideo -ErrorAction SilentlyContinue
+    }
     return $Result
 }
 
-function Write-FpsResult {
-    param([pscustomobject]$Counts)
-    if ($Counts.RecordExit -ne 0 -or $Counts.CountExit -ne 0 -or $Counts.Captured -eq 0) {
-        Add-Line ('  measurement failed (ffmpeg exit {0} / {1}, captured {2}; see the log)' -f $Counts.RecordExit, $Counts.CountExit, $Counts.Captured)
+function Write-HoleLine {
+    param([double[]]$Steps)
+    $Holes = @($Steps | Where-Object { $_ -gt $GapLimitMs } | Sort-Object -Descending)
+    if ($Holes.Count -eq 0) {
         return
     }
-    $CapturedPerSecond = $Counts.Captured / [double]$FpsSeconds
-    $DistinctPerSecond = $Counts.Distinct / [double]$FpsSeconds
+    Add-Line ('  recording    itself without an image for more than {0} ms: {1} times, longest {2:N0} ms (not counted as gaps; the recording or the whole PC was busy)' -f $GapLimitMs, $Holes.Count, $Holes[0])
+}
+
+function Write-GapLines {
+    param([pscustomobject]$Images, [double]$CapturedPerSecond)
+    if ($Images.New.Count -lt 2) {
+        Add-Line '  gaps         the picture never changed: camera not moved, game minimised, or full screen that cannot be recorded (try windowed mode)'
+        return
+    }
+    if ($CapturedPerSecond -lt 25) {
+        Add-Line '  gaps         not measured: too few images per second for that; try again with a lower resolution in the game'
+        return
+    }
+    $Gaps = @(Get-FrameGaps -Recorded $Images.Recorded -New $Images.New | Sort-Object -Property @{ Expression = 'Milliseconds'; Descending = $true }, At)
+    $Short = @($Gaps | Where-Object { $_.Milliseconds -gt $GapLimitMs })
+    $Long = @($Gaps | Where-Object { $_.Milliseconds -gt $LongGapLimitMs })
+    Add-Line ('  longest gap  {0:N0} ms between two new images' -f $Gaps[0].Milliseconds)
+    Add-Line ('  gaps         {0} over {1} ms, {2} of them over {3} ms' -f $Short.Count, $GapLimitMs, $Long.Count, $LongGapLimitMs)
+    if ($Short.Count -gt 0) {
+        $Longest = @($Short | Select-Object -First 5 | ForEach-Object { '{0:N0} ms at {1:N1} s' -f $_.Milliseconds, $_.At })
+        Add-Line ('  longest five ' + ($Longest -join ', '))
+    }
+    $Recorded = $Images.Recorded
+    $Steps = @(for ($Image = 1; $Image -lt $Recorded.Count; $Image++) { [Math]::Round(1000 * ($Recorded[$Image] - $Recorded[$Image - 1]), 1) })
+    Write-HoleLine -Steps $Steps
+    # two images of the game can fall between two recorded ones, so a steady game shows its own frame time plus one step
+    $Step = ($Steps | Where-Object { $_ -le $GapLimitMs } | Measure-Object -Maximum).Maximum
+    $Usual = $Gaps[[int][Math]::Floor($Gaps.Count / 2)].Milliseconds
+    $Source = 'the script records at most 60 images per second (here {0:N1})' -f $CapturedPerSecond
+    if ($FpsVideo) {
+        $Source = 'the video has {0:N1} images per second' -f $CapturedPerSecond
+    }
+    Add-Line ('  limits       {0}: a gap is exact to about {1:N0} ms, shorter stutters are not seen' -f $Source, $Step)
+    Add-Line ('               the usual gap here is {0:N0} ms: up to about {1:N0} ms can come from the recording itself' -f $Usual, ($Usual + $Step))
+    Add-Line '               a camera that stands still or hardly moves looks like a gap too: only gaps while the camera moved are stutters'
+}
+
+function Write-FpsResult {
+    param([pscustomobject]$Images)
+    if ($Images.RecordExit -ne 0 -or $Images.CountExit -ne 0 -or $Images.Recorded.Count -lt 2) {
+        Add-Line ('  measurement failed (ffmpeg exit {0} / {1}, captured {2}; see the log)' -f $Images.RecordExit, $Images.CountExit, $Images.Recorded.Count)
+        return
+    }
+    $CapturedPerSecond = ($Images.Recorded.Count - 1) / ($Images.Recorded[-1] - $Images.Recorded[0])
+    $DistinctPerSecond = $CapturedPerSecond * $Images.New.Count / $Images.Recorded.Count
+    if ($FpsVideo) {
+        Add-Line "  measured     the video $(Split-Path -Leaf $FpsVideo), not the running game"
+    }
     Add-Line ('  captured     {0:N1} images per second (the limit of this measurement)' -f $CapturedPerSecond)
     Add-Line ('  distinct     {0:N1} per second = frames the game really showed' -f $DistinctPerSecond)
     if ($DistinctPerSecond / $CapturedPerSecond -ge 0.9) {
@@ -512,6 +727,7 @@ function Write-FpsResult {
     if ($DistinctPerSecond -lt 25) {
         Add-Warning ('only {0:N0} real frames per second' -f $DistinctPerSecond)
     }
+    Write-GapLines -Images $Images -CapturedPerSecond $CapturedPerSecond
 }
 
 function Write-FpsSection {
@@ -520,9 +736,11 @@ function Write-FpsSection {
         Add-Line ('  ' + $Blocker)
         return
     }
-    Write-Host ('  recording the game window for {0} s: switch to the game now and move the camera the whole time' -f $FpsSeconds)
-    Start-Sleep -Seconds 5
-    Write-FpsResult -Counts (Measure-FrameCounts)
+    if (!$FpsVideo) {
+        Write-Host ('  recording the game window for {0} s: switch to the game now and move the camera the whole time' -f $FpsSeconds)
+        Start-Sleep -Seconds 5
+    }
+    Write-FpsResult -Images (Measure-Images)
 }
 
 function Test-Administrator {

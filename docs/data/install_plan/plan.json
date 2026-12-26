@@ -1,7 +1,7 @@
 {
  "what": "how the installer makes the DLC files from the files of the player; what the parts are: tools/install_plan.py",
  "format": 5,
- "build": "B334_menuquit",
+ "build": "B340_dlc2streams",
  "exe": {
   "rel": "tru.exe",
   "md5": "c1f8684555ab4ed9efdf9a43d92fb500",
@@ -41,23 +41,23 @@
  },
  "parts": {
   "files.json": {
-   "md5": "39471075c7f10b374cebe723fdab98a7",
-   "entries": 486
+   "md5": "a386f387cb2b7cd799555d7d960732e0",
+   "entries": 489
   },
   "corrections.json": {
-   "md5": "a20ef945c330653931d480a4a31bdb41",
-   "entries": 486
+   "md5": "55f31698bc31f8332d3441e20dcdb85e",
+   "entries": 489
   },
   "places.json.xz": {
-   "md5": "1a50ea5fe1dcc31f39abd8a51723d9e3",
-   "entries": 286
+   "md5": "275566dbe56bb54ab859373acf1573ac",
+   "entries": 287
   },
   "sounds.json.xz": {
-   "md5": "2095ab0a62c966cdbf22293c878c4f19",
-   "entries": 221
+   "md5": "733d64818fe1fd63d1520f7cf6589c6a",
+   "entries": 223
   },
   "shaders.json.xz": {
-   "md5": "daa21bcdc911a23168e7018be36f359c",
+   "md5": "9f38fd207bfd7ee15c9bdf03581bf0dc",
    "entries": 93
   }
  }

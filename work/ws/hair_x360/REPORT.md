@@ -1,9 +1,9 @@
-# Hair lighting on PC vs Xbox 360 (offline findings)
+# Hair lighting on PC vs Xbox 360 (offline findings and in-game comparison)
 
 The Xbox 360 version gives Lara's hair a distinct anisotropic, tinted specular highlight. On PC the same hair materials use
 standard Phong lighting, without the Xbox hair lobe's specular tint, anisotropic exponent or setup-texture highlight shift,
 and the DLC conversion pipeline turns the Xbox hair shaders and parameters into that same PC form. This report collects
-the offline evidence and proposes the in-game test that would confirm the visual attribution.
+the offline evidence and the in-game comparison that confirms the visual attribution.
 
 Status:
 - **Offline findings, plus comparison images (Dec 2026, mixed sources and limits):** the file-level facts come from
@@ -12,11 +12,14 @@ Status:
   lighting (skin hue nearly equal), pair 3 has different lighting (cabin wall in shadow on PC, sun on Xbox) and is
   not matched. PC_2 and PC_3 are owner in-game Steam captures (exe chain stage 57, per owner; mod state not recorded);
   PC_1 is an internet image from raidingtheglobe.com (watermark); the three Xbox images are internet reference
-  captures (capture method, resolution and compression unknown). No DLC or doppelganger captures. Not a same-capture
-  test and the images do not measure the in-game effect.
-- **Steam: offline checks and owner PC captures (PC_2, PC_3) on Steam; GOG: not tested.**
-- **Findings-only contribution:** no game file, converter, plugin or exe stage is changed. The offline check script
-  reads files and writes nothing.
+  captures (capture method, resolution and compression unknown). These pairs have no DLC or doppelganger footage and
+  are not a same-capture test.
+- **In-game comparison (Dec 25, 2026, reported on #221 by LukasKurthRocks):** same-capture PC RC1 vs PC with the
+  DLC-only Xbox lib 69 hair shader vs Xbox in Xenia, at the start of Lara's Shadow; see "In-game comparison" below.
+  Steam Machine: 60 fps, GPU load within 1 %, no picture faults or crash.
+- **Steam: offline checks and in-game comparisons on Steam; GOG: not tested.**
+- **Findings-only contribution:** no game file, converter, plugin or exe stage is changed by this contribution. The
+  offline check script reads files and writes nothing.
 
 ## The result in one paragraph
 
@@ -30,8 +33,9 @@ where the specular lobe is visible. DLC hair uses the same Xbox library 69 and t
 PC library 56 with a learned 3 -> 2 vec4 parameter rule; the converted material keeps `natla_thrall`'s `[1].z = 0.6`
 (PC `[0].y`), while the Xbox tint, exponent and `s1` shift are not represented in the PC shader.
 
-Evidence levels: material/shader/parameter facts are **offline**; the rendered magnitude is **offline** (software VM)
-and its in-game visibility is a **hypothesis** until checked in game.
+Evidence levels: material/shader/parameter facts and the rendered magnitude are **offline** (files and software VM);
+the visibility of the difference and the DLC-only Xbox hair shader comparison are **in game** (reported by
+LukasKurthRocks, #221, Dec 25, 2026); the remaining open checks are listed at the end.
 
 ## What is the same (offline)
 
@@ -130,13 +134,35 @@ Current conversion path (`tools/shader_map.py`, `tools/material_dlc.py`, `tools/
   `[1].z = 0.6` as PC `[0].y`, giving `(1,0.6,1,0.65),(1,0.5,0,0)`; the tint `(0.3608,0.3569,0.3294)`, exponent 50
   and the setup-texture `s1` highlight shift are lost with the PC lib 56 shader.
 
-So DLC hair ends up with the same simplified PC hair lighting as the base game; no DLC-specific extra degradation was
-found beyond the Xbox tint, exponent and `s1` shift that the PC lib 56 path already drops (`natla_thrall`'s 0.6 is
-kept).
+So with the current conversion path DLC hair ends up with the same simplified PC hair lighting as the base game; no
+DLC-specific extra degradation was found beyond the Xbox tint, exponent and `s1` shift that the PC lib 56 path already
+drops (`natla_thrall`'s 0.6 is kept).
 
 Gate note: `tools/shader_role_check.py` on the hair pair (69 -> 56) reports only the missing Xbox slot [1]; its
 synthetic colour-distance baseline is below `SAME = 0.001`, so it skips the MASK/UNUSED/VALUES checks and does not
 catch the anisotropic-vs-Phong code difference.
+
+## In-game comparison (Dec 25, 2026, reported on #221)
+
+LukasKurthRocks compared start of Lara's Shadow, the doppelganger at the same coordinates, camera position, angle and
+field of view: PC RC1, PC with the DLC-only Xbox lib 69 hair shader, and Xbox in Xenia.
+
+| Hair red/blue, same box in each frame | PC RC1 | PC + Xbox hair shader | Xbox |
+|---|---|---|---|
+| From behind and the side | 1.24 | 2.21 | 2.79 |
+| From behind | 1.28 | 2.64 | 2.24 |
+| From the front and the side | 1.44 | 2.50 | 4.38 |
+
+- With the Xbox hair shader the grey PC sheen is gone and the light bands follow the strands as on the Xbox; the dark
+  area above the hair tie is present on both.
+- Caveats: the Xbox frame is darker in shadows overall (also on the stone), so overall brightness is not compared;
+  the inside of the hair tie is still orange on PC and dark on Xbox.
+- Steam Machine checks: 60 fps and GPU load within 1 % before and after, no picture faults or crash; DLC 1 outfit
+  changes only a little (red/blue 2.24 -> 2.81 from the front); a base-game outfit is unchanged. The tester's plugins
+  were loaded in the PC runs.
+- Status of the fix: reported ready as DLC-only (12 files, 27 material copies, Xbox lib 69 shader with all three vec4,
+  `shader_role_check.py` reports 69 -> 56 as an error; shader VM matches Xbox in all 56 comparisons). PR pending;
+  base-game scope (18 files reported) awaits the maintainer decision.
 
 ## Owner comparison images (Dec 2026, mixed sources and limits)
 
@@ -152,8 +178,9 @@ Three base-game prologue pairs assembled by the owner (yacht close-up, yacht fro
   darker, than the Xbox; the PC hair is cooler / less red. Pair 3 lighting differs, so its luminance and tone
   comparison is confounded. Visual inspection alone does not separate tint from specular sheen.
 - **Limits:** mixed sources, capture setups, resolutions and compression; not a same-capture test; no DLC or
-  doppelganger footage; no measurement of shader causation. Evidence level: PC_2/PC_3 in game (owner), PC_1 and Xbox
-  reference images; qualitatively consistent with the offline warm-tinted lobe difference.
+  doppelganger footage in these pairs; no measurement of shader causation from these images alone. Evidence level:
+  PC_2/PC_3 in game (owner), PC_1 and Xbox reference images; qualitatively consistent with the offline warm-tinted lobe
+  difference and with the same-capture in-game comparison above.
 
 ## Reproduce (offline)
 
@@ -170,25 +197,24 @@ The check script simulates `material_convert` on the Xbox material sections rath
 tree; the resulting `natla_thrall` params `(1,0.6,1,0.65),(1,0.5,0,0)` match the converted `natla_thrall.drm`
 materials 26382-26384 (offline).
 
-## Controlled in-game test proposal (not run)
+## Remaining in-game checks (not run by this contribution)
 
-The human decides; no game folder was touched. A controlled comparison (same scene, camera, lighting and capture
-path) is still needed; the owner shots above are illustrative only. Minimal comparison, no files changed:
-1. Load a base-game scene with strong directional light and rotate the camera around Lara's hair, then do the same with
-   a DLC 1 costume and the DLC 2 doppelganger.
-2. Note highlight shape/width, colour tint and response to view angle in the PC build. Compare against an Xbox 360
-   capture of the same scene/outfit.
-3. Optional single-file diagnostic (only after backup and explicit approval): install a converted DLC DRM that keeps
-   the Xbox lib 69 hair shader/params translated with all three vec4 values, to check whether the visible difference
-   matches the offline lobe difference.
+The DLC 2 doppelganger same-capture trio comparison was reported by LukasKurthRocks (#221, above). Still open:
+a same-capture base-game comparison, a DLC 1 costume under the same conditions, sun vs lamp lights, GOG, and the
+remaining hair-tie interior colour difference. Proposal, no files changed:
+1. Load a base-game scene with strong directional light and rotate the camera around Lara's hair; compare with an
+   Xbox 360 capture of the same scene/outfit.
+2. Repeat for a DLC 1 costume and the DLC 2 doppelganger; note highlight shape/width, colour tint and response to
+   view angle under sun vs lamp light.
+3. Check the hair-tie interior difference separately; it is not explained by the hair shader.
 
 ## Next steps (not in this contribution)
 
-- Port the Xbox lib 69 / lib 450 hair shader (and 3-vec4 parameter mapping without dropping tint, exponent or the
-  `s1` shift) through the conversion/port path; decide base-game delivery (base DRM override via ModLoader or
-  native/exe shader substitution) with the maintainer.
-- Fix `shader_role_check` so the hair pair is judged on code/values, not only on the missing slot.
-- Confirm in game on Steam (and GOG if desired) that the highlight difference is visible and matches the offline lobe.
+- Land the reported DLC-only Xbox lib 69 hair shader (3 vec4, 12 files / 27 material copies) and the
+  `shader_role_check` 69 -> 56 error fix; PR pending after the translated-materials work.
+- Decide base-game scope (18 files reported) and delivery (base DRM override via ModLoader or native/exe shader
+  substitution) with the maintainer.
+- Run the remaining in-game checks above (base game, DLC 1, sun vs lamp, GOG, hair-tie interior).
 
 ## Files
 

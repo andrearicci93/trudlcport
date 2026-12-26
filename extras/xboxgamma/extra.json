@@ -55,7 +55,13 @@
    "build": "steam",
    "core": "RC1 player install (Steam 1.1; exe stage not recorded in the log)",
    "level": "in game",
-   "note": "0.2.2-diag by a player (in game, 2026-12-26, RTX 5050 laptop): Enabled=1 ToggleKey=0x2D GdiFallback=1; system d3d9.dll, device \\\\.\\DISPLAY1, adapter NVIDIA GeForce RTX 5050 Laptop GPU 1920x1080 165 Hz; CreateDevice request adapter=0/1 type=1 flags=0x00000050; CreateDevice params windowed=1 2x2 fmt=21 count=1 swap=1 interval=1; Steam overlay wraps CreateDevice (gameoverlayrenderer.dll), Reset/SetGammaRamp in system d3d9.dll. GDI original ramp captured on device: 0,16448,32896,49344,65535; GDI ApplyRamp(on) SetDeviceGammaRamp=ok err=0 GetDeviceGammaRamp=ok err=0 read=0,12428,29661,47534,65535; Insert toggled GDI ApplyRamp(off) identity 0,16448,32896,49344,65535 and on captured ramp; D3D9 read-back matched in every step. The player reported the Xbox gamma visible with GdiFallback=1 and that the game stayed on it after leaving with the Windows key and returning; 0.2.1 on the same laptop had matching D3D9 read-back but no visible change. The log has no focus-loss or exit restore, the final 0.2.2 build was not tested in game, and why D3D9 was invisible is a hypothesis (D3D9 ramp did not reach the panel through that display path)"
+   "note": "0.2.2-diag by a player (in game, 2026-12-26, RTX 5050 laptop): Enabled=1 ToggleKey=0x2D GdiFallback=1; system d3d9.dll, device \\\\.\\DISPLAY1, adapter NVIDIA GeForce RTX 5050 Laptop GPU 1920x1080 165 Hz; CreateDevice request adapter=0/1 type=1 flags=0x00000050; CreateDevice params windowed=1 2x2 fmt=21 count=1 swap=1 interval=1; Steam overlay wraps CreateDevice (gameoverlayrenderer.dll), Reset/SetGammaRamp in system d3d9.dll. GDI original ramp captured on device: 0,16448,32896,49344,65535; GDI ApplyRamp(on) SetDeviceGammaRamp=ok err=0 GetDeviceGammaRamp=ok err=0 read=0,12428,29661,47534,65535; Insert toggled GDI ApplyRamp(off) identity 0,16448,32896,49344,65535 and on captured ramp; D3D9 read-back matched in every step. The player reported the Xbox gamma visible with GdiFallback=1 and that the game stayed on it after leaving with the Windows key and returning; 0.2.1 on the same laptop had matching D3D9 read-back but no visible change. The log has no focus-loss or exit restore, and why D3D9 was invisible is a hypothesis (D3D9 ramp did not reach the panel through that display path)"
+  },
+  {
+   "build": "steam",
+   "core": "owner test build (exe stage not recorded)",
+   "level": "in game",
+   "note": "0.2.2 test build by the owner (in game, 2026-12-26, owner PC): Enabled=1 ToggleKey=0x2D GdiFallback=1; owner reported it works fine. No log saved for this run; exact build/core exe and desktop-restore/exit steps not recorded"
   }
  ],
  "files": [

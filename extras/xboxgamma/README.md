@@ -141,7 +141,13 @@ slightly darker (compressed shadows, near-linear highlights).
   `0,12428,29661,47534,65535`; the player reported the Xbox gamma is visible with the GDI fallback. The D3D9
   read-back matched in every step. The player also reported that the game stayed on the Xbox gamma after leaving
   with the Windows key and returning. This is one RTX 5050 laptop; the desktop ramp while unfocused and the
-  restore on clean exit were not reported, and the final 0.2.2 build was not tested in game on the owner's PC.
+  restore on clean exit were not reported.
+
+### In game (v0.2.2, owner test, 2026-12-26, joeyxo-rgb)
+
+- Owner tested the 0.2.2 test build (`Enabled=1`, `ToggleKey=0x2D`, `GdiFallback=1`) on their PC and reported it
+  works fine. No log was saved for this run; the exact build/core exe and desktop-restore/exit steps were not
+  recorded.
 
 ### In game (v0.2.1, Steam 1.1, stage-52 core exe `c2b13f5f`, 2026-12-18, joeyxo-rgb)
 
@@ -208,9 +214,9 @@ slightly darker (compressed shadows, near-linear highlights).
   export crashed on the owner's PC with dxwrapper as `d3d9.dll` and with the system `d3d9.dll` + Steam overlay.
   v0.2.1 is verified in game on the Steam 1.1 stage-52 PC (system `d3d9.dll`); the owner's dxwrapper / overlay PC
   and other exes were not available here.
-- v0.2.2: GDI `SetDeviceGammaRamp` on the game monitor's DC is on by default (`GdiFallback=1`). In game only in the
-  0.2.2-diag player report on one RTX 5050 laptop (Steam 1.1, stage-52 core exe `c2b13f5f`); the final 0.2.2 build,
-  a PC where the D3D9 ramp already works visibly, the desktop ramp while unfocused and the restore on clean exit
-  were not tested/reported in game. Why the D3D9 ramp was invisible on that laptop is a hypothesis, not proven.
+- v0.2.2: GDI `SetDeviceGammaRamp` on the game monitor's DC is on by default (`GdiFallback=1`). In game: the
+  0.2.2-diag player report on one RTX 5050 laptop (Steam 1.1, stage-52 core exe `c2b13f5f`), and the owner's 0.2.2
+  test build reported working fine (no log, exact build/core exe and desktop-restore/exit steps not recorded). Why
+  the D3D9 ramp was invisible on that laptop is a hypothesis, not proven.
 - The D3D9 gamma ramp is applied at scanout after the framebuffer, so software capture on the PC cannot show it.
 - The table is a 512-byte calibration table captured from the trace, not a game asset.

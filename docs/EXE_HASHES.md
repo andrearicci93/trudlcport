@@ -89,4 +89,7 @@ Added 2026-12-26: the proposed stage 60 `startguard` (`9d12a21d`), the output it
 its own. The list then had 335 rows, 334 distinct MD5s.
 
 Added 2026-12-26: the proposed stage 61 `nodiag` (`318e5595`), the output its stage script expects. It has no mask bit either.
-The list now has 336 rows, 335 distinct MD5s.
+The list then had 336 rows, 335 distinct MD5s.
+
+Added 2026-12-26: the proposed stage 62 `notify` (`074981bd`) with its 29 mask variants (mask word 0, or one of the 28 default
+bits cleared). The list now has 366 rows, 365 distinct MD5s.

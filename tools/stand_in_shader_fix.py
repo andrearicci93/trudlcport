@@ -88,7 +88,10 @@ _ARC = {}
 
 def packs(dlc):
     import convert_dlc as CD
-    if not dlc: return CD.search_order()
+    if not dlc:
+        import settings                     # a checkout without scripts/set_root.sh: the folder of trudlc.settings.json
+        found = CD.search_order(); dlc = settings.setting('xbox_dlc_dir', None, '--dlc', required=False)
+        if not dlc or any(os.path.isfile(p) for p in found): return found
     order = ['pack%d.000' % n for n in (11, 10, 20, 2, 1)]
     hit = {f.lower(): os.path.join(d, f) for d, _, fs in os.walk(dlc) for f in fs if f.lower() in order}
     return [hit[n] for n in order if n in hit]

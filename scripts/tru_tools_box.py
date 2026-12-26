@@ -82,7 +82,7 @@ class ToolBox:
         there = remote and (window.way.get() or window.default_way()) == 'device'
         found = [self.ffmpeg(there), self.steamless(there), self.native(there), self.loader(remote)]
         for code, row in zip(CODES, found):
-            row.update(code=code, remote=there or (remote and code == 'loader'))
+            row.update(code=code, remote=(there and code != 'steamless') or (remote and code == 'loader'))
         return found
 
     @staticmethod
@@ -109,12 +109,13 @@ class ToolBox:
         return self.row(MANUAL, tool.source if tool else FFMPEG_PAGE)
 
     def steamless(self, there: bool) -> dict:
-        """only for a Steam tru.exe that nobody has unlocked yet; a device gets the unlocked one of this PC"""
-        window, row = self.window, None if there else self.missing('steamless', there)
+        """only for a Steam tru.exe that nobody has unlocked yet. It always runs on this PC: a device that builds itself gets the
+        unlocked exe of this PC, unless the QuickCheck saw one there"""
+        window, row = self.window, self.missing('steamless', there)
         if row:
             return self.row(MISSING, fetch=row)
         way = (window.report.get('stages') or {}).get('exe_way') or {}
-        if there or way.get('kind') not in (None, 'steamless') or not way:
+        if (there and window.device_exe()) or way.get('kind') not in (None, 'steamless') or not way:
             return self.row(UNNEEDED)
         if way['kind'] == 'steamless':
             return self.row(HERE)
@@ -149,7 +150,7 @@ class ToolBox:
     def left_out(self) -> list[str]:
         """tools the install cannot do without that are missing and not ticked"""
         there = self.window.prefs['gui_target'] == 'ssh' and (self.window.way.get() or self.window.default_way()) == 'device'
-        return [code for code in NEEDED if not (there and code == 'steamless') and self.missing(code, there) and not self.wanted(code)]
+        return [code for code in NEEDED if self.missing(code, there) and not self.wanted(code)]
 
     def no_loader(self) -> bool:
         """the game will not show the DLC: ModLoader is missing and the install does not add it"""
@@ -231,6 +232,8 @@ class ToolBox:
         window.set_text(tick, self.offer(row))
         if row['remote']:
             why = '%s %s' % (why, tr.get('Gui.Tools.OnDevice'))
+        elif code == 'steamless' and window.prefs['gui_target'] == 'ssh':
+            why = '%s %s' % (why, tr.get('Gui.Tools.ForDevice'))
         failed = self.errors.get(code) if not row['remote'] else None
         window.set_text(note, tr.get('Gui.Tools.Failed', failed) if failed else why, 'Bad.TLabel' if failed else 'Muted.TLabel')
         return [(window.widgets[tick], dict(fill='none')), (window.widgets[note], dict(padx=(22, 0)))]

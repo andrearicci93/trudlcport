@@ -1638,6 +1638,11 @@ class SetupWindow:
         there = (((self.quick or {}).get('info') or {}).get('same') or {}).get('ffmpeg') or {}
         return bool(there.get('xma1'))
 
+    def device_exe(self) -> bool:
+        """the QuickCheck saw an exe in the game folder of the device that the port's tru.exe can be made from"""
+        there = (self.device_place() or {}).get('exes')
+        return bool(there) and any(md5 in there for md5 in S.accepted_originals())
+
     def library_flags(self) -> list[str]:
         """--native-library get / skip as ticked; [] while there is no tick"""
         return ['--native-library', 'get' if self.library.get() else 'skip'] if self.library_row() else []
@@ -2826,13 +2831,15 @@ class SetupWindow:
         return [row for row in self.tool_rows_open(way) if self.tools.wanted(row['name'].lower())]
 
     def tool_rows_open(self, way: str) -> list[dict]:
-        """the missing tools the installer could download: the ones the check named; way 'device' (it builds itself): ffmpeg,
-        unless the QuickCheck saw a fitting one there"""
+        """the missing tools the installer could download: the ones the check named; way 'device' (it builds itself): ffmpeg there
+        and Steamless here (this PC unlocks the tru.exe for it), unless the QuickCheck saw a fitting one there"""
         if self.prefs['gui_offline']:
             return []
+        named = list((self.report or {}).get('fetch') or [])
         if way != 'device':
-            return list((self.report or {}).get('fetch') or [])
-        return [] if self.device_ffmpeg() else [tru_tools.tool_row(tru_tools.FFMPEG_LINUX)]
+            return named
+        rows = [] if self.device_ffmpeg() else [tru_tools.tool_row(tru_tools.FFMPEG_LINUX)]
+        return rows + ([] if self.device_exe() else [row for row in named if row['name'] == tru_tools.STEAMLESS])
 
     def tool_flags(self, way: str) -> list[str]:
         """--fetch-tools: something the question names, or every download is allowed unasked (settings)"""
@@ -3035,6 +3042,8 @@ class SetupWindow:
         else:
             more = self.remote_args()
         device_game = self.prefs['gui_device_game'] or None
+        # files of this PC the device gets when it has none itself: the title update, an unlocked tru.exe named in the settings
+        own = {name: Path(path) if path else None for name, path in (('pc_tu', self.tu.get().strip()), ('pc_exe', self.prefs['gui_exe_source']))}
 
         steps = self.device_steps(way, bool(device_dlc))
         self.run_host = target.host
@@ -3049,7 +3058,7 @@ class SetupWindow:
             else:
                 work.mkdir(parents=True, exist_ok=True)
                 result = T.device_run(target, Path(dlc) if dlc else None, device_dlc or None, device_game, Path(kit),
-                                      more, log=log, pc_game=Path(game) if game else None)
+                                      more, log=log, pc_game=Path(game) if game else None, **own)
             (work / 'result.json').write_text(json.dumps(result, indent=1), encoding='utf-8')
             self.call_soon(lambda: self.after_remote(result))
             self.event('done', 0 if result['ok'] else 1)
@@ -3992,7 +4001,9 @@ def _steps_checks(c: Checks) -> None:
     for code, line in (('kit', '  No manifest.json in <folder>'), ('ffmpeg', '  this step needs ffmpeg'),
                        ('space', "OSError: [WinError 112] There is not enough space on the disk"),
                        ('access', "PermissionError: [WinError 5] Access is denied: 'tru.exe'"),
-                       ('network', '  ssh connection lost'), ('modules', '  Missing module: bsdiff4')):
+                       ('network', '  ssh connection lost'), ('modules', '  Missing module: bsdiff4'),
+                       ('unlock', '  stopped, nothing was copied or built: ' + T.LOCKED % 'Steamless: not fetched (Connection refused)'),
+                       ('update', '  stopped, nothing was copied or built: ' + T.NO_UPDATE)):
         got_code, got_line = R.reason(['> python install_dlc.py', '  Checking', line, 'Log: <file>'])
         c.check(got_code == code and got_line == line.strip(), 'reason %s from %r: %s %r' % (code, line, got_code, got_line))
     c.check(R.reason(['  all fine', '  the last words'])[1] == 'the last words', 'no known reason: the last line of the program')
@@ -4856,7 +4867,23 @@ def _tools_checks(window: SetupWindow, code: str, c: Checks) -> None:
                 '%s: tools: a device: ModLoader comes with the install, no button' % code)
         window.way.set('device')
         show(window, base)
-        c.check([r['remote'] for r in box.rows] == [True] * 4 and not visible(button), '%s: tools: the device builds: nothing for this PC' % code)
+        c.check([r['remote'] for r in box.rows] == [True, False, True, True] and not visible(button), '%s: tools: the device builds: nothing for '
+                'this PC' % code)
+        show(window, empty)
+        note = str(widgets['tool_note_steamless'].cget('text'))
+        named = [r['name'] for r in window.tool_rows_missing('device')]
+        c.check(visible(ticks[1]) and tr.get('Gui.Tools.ForDevice') in note and visible(button) and box.picked() == ['steamless'] and
+                'Steamless' in named and window.tool_flags('device') == ['--fetch-tools'], '%s: tools: the device builds, the Steam tru.exe of '
+                'this PC is locked: Steamless for this PC, named in the question (%s, %s)' % (code, note, named))
+        window.tool_ticks['steamless'].set(False)
+        window.refresh()
+        c.check(widgets['install'].instate(['disabled']) and window.status_state()[2], '%s: tools: the device builds, without Steamless: Install '
+                'off, only the DLC files offered' % code)
+        window.tool_ticks['steamless'].set(True)
+        window.quick = dict(sample_quick(), places=dict(places=[dict(path=sample_quick()['game_dir'], exes=S.accepted_originals()[:1])]))
+        show(window, empty)
+        c.check(not visible(ticks[1]) and 'Steamless' not in [r['name'] for r in window.tool_rows_missing('device')], '%s: tools: the device '
+                'has an unlocked tru.exe: no Steamless' % code)
         c.check(not window.missing_for(code), '%s: tools: missing keys %s' % (code, window.missing_for(code)))
     finally:
         S.tru_find.modloader_state, tru_tools_box.fetch, window.run_async, window.game_closed, window.write = kept[4:9]
@@ -4897,6 +4924,7 @@ def _fetch_checks(window: SetupWindow, code: str, c: Checks) -> None:
         c.check(not window.tool_rows_missing('') and '--fetch-tools' not in window.install_args() + window.check_options()['more'] +
                 window.remote_args(), '%s: "never download": not even with the option' % code)
         window.prefs = dict(gui_values({}), **SAMPLE_DEVICE)
+        show(window, dict(base, fetch=rows[:1]))
         fits = [bool(window.tool_flags('device'))]
         window.quick = dict(sample_quick(), info=dict(same=dict(ffmpeg=dict(found=True, xma1=True))))
         c.check(fits + [bool(window.tool_flags('device'))] == [True, False] and '--fetch-tools' in window.tool_flags(''),
@@ -4991,10 +5019,14 @@ def _device_install_checks(window: SetupWindow, base: dict, c: Checks) -> None:
         c.check(window.device_result is not None and window.device_result['ok'] and (folder / 'result.json').is_file()
                 and window.steps is not None and window.steps.ok, 'Install over ssh: result in the window and in result.json')
         window.way.set('device')
+        window.tu.set('else/TitleUpdate.000')
+        window.prefs['gui_exe_source'] = 'else/own.exe'
         window.on_install()
         window.drain()
         window.root.update()
         name, args, kw = calls[-1] if calls else ('', (), {})
+        c.check((kw.get('pc_tu'), kw.get('pc_exe')) == (Path('else/TitleUpdate.000'), Path('else/own.exe')),
+                'Install over ssh, the device builds: the title update field and the exe of the settings go with it (%s)' % kw)
         more = args[5] if len(args) > 5 else ['?']
         c.check(name == 'device' and not any(a in more for a in ('--game', '--dlc', '--kit', '--ffmpeg', '--no-credits')),
                 'Install over ssh, the device builds: no paths of this PC in its options (%s)' % more)
@@ -5006,6 +5038,7 @@ def _device_install_checks(window: SetupWindow, base: dict, c: Checks) -> None:
         window.forget_run()
         window.game.set('')
         window.dlc.set('')
+        window.tu.set('')
 
 
 def _height_checks(window: SetupWindow, base: dict, c: Checks) -> None:

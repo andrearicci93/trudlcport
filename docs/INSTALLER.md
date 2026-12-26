@@ -407,8 +407,8 @@ step of its own; without tkinter it says so and names the terminal mode. The che
 skips it, `--no-discover` searches no game and takes only `--game`).
 
 Main window, top to bottom (with a device over ssh the section "Install on" comes first and the game section is titled
-"Game on this PC (source for the build, nothing is installed here)", or "not needed for this way" when the device
-builds):
+"Game on this PC (source for the build, nothing is installed here)", or "only its tru.exe is needed for this way" when the
+device builds):
 
 - Title, the language button, the button "⚙ Settings". The language button (`tru_language_box.py`) shows the flag of the current
   language and an arrow; it opens a list with flag and name of each, the current one ticked: English, German, Italian, French,
@@ -548,7 +548,8 @@ every state with `--shots <folder> --close-after <s>`.
   saves / settings over is a later step.
 - Steam as a Flatpak sees an SD card or another drive only with a permission: the check names the command
   (`flatpak override --user --filesystem=<card> com.valvesoftware.Steam`, note `flatpak_cards`) and runs nothing.
-- Steamless (Steam exe) is a Windows program: run it on a Windows PC once; the GOG exe needs no Steamless.
+- Steamless (Steam exe) is a Windows program: run it on a Windows PC once; the GOG exe needs no Steamless. Installed from the
+  window of a Windows PC over ssh, that PC does it ("The player's own exe" below).
 - ffmpeg: `--fetch-tools` (section "Missing tools"), the distribution's package, or the static build ffmpeg.org links
   (https://github.com/BtbN/FFmpeg-Builds/releases, `ffmpeg-master-latest-linux64-gpl.tar.xz`) unpacked in the home
   folder and `--ffmpeg <path>/bin/ffmpeg`.
@@ -667,7 +668,8 @@ runs them there with the installer's venv, else `python3`.
 
     python -I scripts/tru_remote.py state   --host <user@host> [--game G] [--out STATE.json]
     python -I scripts/tru_remote.py finish  --host <user@host> --src <export on the device> --game <game folder there>
-    python -I scripts/tru_remote.py install --host <user@host> --game G --dlc <Xbox files there> [--pc-game <game here>] [-- options]
+    python -I scripts/tru_remote.py install --host <user@host> --game G --dlc <Xbox files there> [--pc-game <game here>]
+                                            [--pc-exe <unlocked tru.exe here>] [--pc-tu <TitleUpdate.000 here>] [-- options]
     python -I scripts/tru_remote.py pc-copy --host <user@host> --pc-game G --dlc D --work <folder here>
                                             [--game <game folder there>] [--dest <folder there>] [--keep-build]
                                             [-- options]
@@ -691,11 +693,19 @@ runs them there with the installer's venv, else `python3`.
   `~/trudlc_installer` and the kit to `~/trudlc_installer/kit` (both with md5 and resume); then
   `sh ./install.sh --game G --dlc D --kit <kit there> <options>` runs there (its own venv, its own keep-awake lock),
   then the check as in finish. Xbox files only on the PC are copied to `~/trudlc_xbox` first (`device_run`).
+- **The title update for a device that builds itself**: when the Xbox files the device uses have no `TitleUpdate.000`
+  (`tru_recv.py --find`), the one of the PC (the field Title Update of the window, `--pc-tu`) goes to `~/trudlc_xbox` (`install`
+  by itself: `title_update` in the installer folder) and the install there gets it with `--xbox-tu`; a folder of the player on the
+  device is not written to. When the build plan needs it and it is nowhere, the run stops before anything is copied (step `title update`, reason `Gui.Reason.update`).
 - **The player's own exe** (Steamless output or GOG, found by md5): goes to the device once, as `tru.exe.unpacked.exe` in the
   game folder. Steamless is a Windows program and some stages of the exe need clang, so without it the device could not
   raise its `tru.exe` to a new stage by itself. With `build-copy` it is part of the build export (role `original`, not in the
   install record); before the device builds itself `tru_recv.py --own-exe` asks whether an exe is there and writes the one of
-  the PC (`--pc-game`) only when none is, never over another file. It never leaves the player's own devices.
+  the PC (`--pc-game`) only when none is, never over another file. When the PC too has only the Steam `tru.exe`, it unlocks a copy
+  first, like an install here ("Missing tools": Steamless of this PC, or the fixed release with `--fetch-tools`; the window names
+  it in its question). An unlocked exe named in the settings (Steamless output, here `--pc-exe`) is taken first. Where that is not
+  possible (a Linux PC, no permission, no game folder here) and the device has nothing but the Steam `tru.exe`, the run stops before the Xbox files and the installer are copied (step `own exe`, reason
+  `Gui.Reason.unlock`). The exe never leaves the player's own devices.
 - **ModLoader**: the window passes `--modloader` unless "never download" is set. For "this PC builds" the option goes to the
   build only when the device's game folder has no ModLoader (its own version stays), then both files come with the build.
 - **Registry values of extras** belong to the device: `build-copy` passes `--registry-later`, so the build only notes them in

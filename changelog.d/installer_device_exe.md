@@ -1,0 +1,8 @@
+## Installer: the PC unlocks the Steam tru.exe for a device that builds itself - Dec 2026 (installed content unchanged)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | A device over ssh that builds itself, and only the Steam `tru.exe` on the PC and on the device: the window said READY and "Steamless not needed", the device stopped after the Xbox files and the installer were copied ("need the Steamless-unpacked v1.1 exe"). Now the PC unlocks a copy, as an install on the PC does, and sends it first; Steamless has its row under Tools and its line in the question before the download. The game folder of the PC is only read | Whole install on a Steam Machine (SteamOS 3.9.10): 567 of 567 files right. Before this change it stopped (stand-in for ssh) |
+| Installer | Where the PC cannot unlock it (Linux, no permission for the download, no game folder chosen) and the device has nothing but the Steam `tru.exe`, the run stops before anything big is copied and says what to do | Self test, 11 checks, 9 of them fail without this change |
+| Installer | A device that builds itself did not get the title update from the field "Title Update" of the window: with `TitleUpdate.000` outside the folder of the Xbox files the install there stopped after everything was copied. It goes with them now, also when the Xbox files are on the device already and have none. When it is nowhere, the run stops before the copy. An unlocked exe named in the settings outside the game folder is sent too | On copies of a Steam game with a stand-in for ssh, before and after. Self test |
+| Installer | The QuickCheck reads the md5 of `tru.exe` and `tru.exe.*` on the device: with an unlocked one there, Steamless is not asked for | Self test |

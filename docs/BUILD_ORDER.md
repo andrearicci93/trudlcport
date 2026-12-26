@@ -106,6 +106,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 45 | B338_switchglow | B337 | 2 | `tools/switch_glow_fix.py fix`: the light inside the DLC 2 switches (`dlc2_uo_punch_switch` 22844, `dlc2_uo_capsuleadren_switch` 26589) drawn with its Xbox pixel shaders (2476 -> 3670, 2473 -> 3671) and with vertex shader 3672 = 689 + the two colours that fade it, so it goes out after use (D.switchglow) |
 | 46 | B339_camerashake | B338 | 1 (new) | `tools/camera_shake_add.py fix`: `camerashakes.drm` of the PC game with the 21st shake of pack11 (DTP 26087), which two movements of the DLC 2 player start (D.camerashake) |
 | 47 | B340_dlc2streams | B339 | 2 (new) | `tools/dlc_streams_add.py fix`: the two DLC 2 streams script 26727 plays and no build had, from pack11: `dlc2_machine_room_second_bridge_reveal.mul` and `entering_hellheim(1).mul` (D.dlc2streams) |
+| 48 | B359_padglyphs | B340 | 6 | `tools/pad_glyph_names.py fix`: `locals.bin` 5071 / 5072 (names of the pad buttons Start and Back) are the pictures U+1810 / U+1811 instead of words, in six languages, as on the Xbox. The PC game without the port has the words too; the change shows in the PC game and in the DLCs (D.padglyphs) |
 <!-- end of the generated chain table -->
 
 The table is generated from the step files: `python -I tools/build_chain.py list --write-doc` writes it, `list

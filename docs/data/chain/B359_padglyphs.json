@@ -1,0 +1,9 @@
+{
+  "parent": "B340_dlc2streams",
+  "files": 6,
+  "what": "button prompts: the picture of Start and Back instead of a word, as on the Xbox, in the six locals.bin; the other 14 pad buttons have their picture in the PC game already",
+  "run": [
+    ["tools/pad_glyph_names.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/pad_glyph_names.py fix`: `locals.bin` 5071 / 5072 (names of the pad buttons Start and Back) are the pictures U+1810 / U+1811 instead of words, in six languages, as on the Xbox. The PC game without the port has the words too; the change shows in the PC game and in the DLCs (D.padglyphs)"
+}

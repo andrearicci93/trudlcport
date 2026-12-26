@@ -1,0 +1,5 @@
+## B359_padglyphs - Dec 2026 (data, parity; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B359_padglyphs | B340_dlc2streams + `tools/pad_glyph_names.py fix`: with a pad, prompts show the picture of the Start and Back buttons instead of a word (`Press BACK to ...`), as on the Xbox. The PC game has the picture for the other 14 buttons, and the words for these two also without the port. Two texts of the PC game (1301, 1327) and three of DLC 2 (5182, 5201, 5287) contain one of the two buttons. Without a pad the prompts name the key, as before | in game in German (Steam Machine, 2026-12-25, the same six files): the banner `OBJECTIVE REVEALED` of DLC 2 has the picture of Back. The other four texts and the other languages not seen. Offline: six `local/locals.bin_NNN`, only the texts 5071 and 5072 change, every other text is equal; changed inputs are refused, wrong texts in the result are found. Needs a new build plan, and for that the button pictures in the installer's text recipe |

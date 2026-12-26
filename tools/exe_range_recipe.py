@@ -561,7 +561,7 @@ def input_exe(path: Path) -> bytes:
 
 
 def profile_order(stores: List[dict]) -> List[dict]:
-    """stores in chain order: by the number of catalogue entries of their profile"""
+    """stores in chain order (exe_patches.chain_key)"""
     sys.path.insert(0, str(HERE))
     import exe_patches
     cat = exe_patches.load_catalog(str(REPO / 'docs' / 'data' / 'exe_patches.json'))
@@ -570,7 +570,7 @@ def profile_order(stores: List[dict]) -> List[dict]:
         if profile is None or profile.get('md5') != store.get('source_md5'):
             raise RecipeError('store of %s: no catalogue profile with md5 %s' % (store['profile'],
                                                                               store.get('source_md5')))
-    return sorted(stores, key=lambda store: (len(cat['profiles'][store['profile']]['ids']), store['profile']))
+    return sorted(stores, key=lambda store: exe_patches.chain_key(cat, store['profile']))
 
 
 def write_recipe(path: Path, recipe: dict) -> None:

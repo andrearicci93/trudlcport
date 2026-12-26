@@ -68,8 +68,8 @@ def md5(data: bytes) -> str:
 # ---------------------------------------------------------------- catalogue view
 
 def last_profile(cat: dict) -> str:
-    """the profile with the most entries (the newest chain stage)"""
-    return max(cat['profiles'], key=lambda name: (len(cat['profiles'][name]['ids']), name))
+    """the profile of the newest chain stage"""
+    return max(cat['profiles'], key=lambda name: EP.chain_key(cat, name))
 
 
 def profile_entries(cat: dict, profile: str) -> List[dict]:
@@ -517,7 +517,10 @@ def selftest() -> int:
            sum(1 for a, b in zip(gog_to_steamless(b'\x10' * 0x43e010), b'\x10' * 0x43e010) if a != b) == 0xc0 + 16)
     res = cover(cat, 'later')
     expect('cover: hex bytes and one long range', res['long_ranges'] == 1 and res['long_bytes'] == 0x200)
-    expect('cover: the last profile is the largest', last_profile(cat) == 'later')
+    expect('cover: the last profile is the one with the newest entry', last_profile(cat) == 'later')
+    cat['patches'].append(EP.site_entry('last', 7, []))
+    cat['profiles']['fewer'] = {'ids': ['laa', 'last']}
+    expect('cover: a stage that takes entries out is still the last', last_profile(cat) == 'fewer')
     expect('repository guard: REPO/out is inside, its parent is not',
            inside_repo(REPO / 'out') and not inside_repo(REPO.parent / 'exk_out_probe'))
     failed = [name for name, ok in results if not ok]

@@ -1038,7 +1038,9 @@
    "requires": [
     "up.sections"
    ],
-   "conflicts": [],
+   "conflicts": [
+    "ours.nodiag"
+   ],
    "sites": [
     {
      "va": "0x441fb0",
@@ -3291,6 +3293,37 @@
    "needed_for_evidence": "the sound start of the game itself, before any DLC content"
   },
   {
+   "id": "ours.nodiag",
+   "order": 79,
+   "title": "The diagnostic loggers up.log and up.logf are taken out: their four sites get back the bytes from before the stages log and logf. Three of them are the retail bytes (0x441fb0, 0x7594c0, 0x7595a7), so they are no sites of this entry. The fourth, 0x785967 in the condition dispatcher 0x785920, is a site: jmp 0x123db03; 2 nop = the NULL test of stage s1 (a condition without a handler counts as false), which up.log had moved into its own code; the retail bytes would call address 0 there. The loggers' code and rings stay in .tuext, nothing jumps there any more. A profile with this entry has neither up.log nor up.logf",
+   "origin": "upstream (guard of stage s1, without the diagnostics on top)",
+   "stage": "nodiag (stage 61, B357, number provisional)",
+   "fixed_since": "-",
+   "aliases": "work/ws/stage_nodiag/patch_nodiag.py",
+   "known_since": "2026-12-26",
+   "where": "upstream chain stage 61 nodiag (on stage 60 startguard)",
+   "in_game": "its bytes played 2026-12-26 (Proton) in the exe 074981bd with one more proposed stage (notify), the stage 61 exe itself not yet: 64 rooms loaded one after the other until Lara can move, no crash; the counters 0x123fa00 and 0x1240b10 stay 0 (with the loggers, exe 276ff49e: the second one goes up by about 360 a second while Lara stands). Wall run and fight not played. Offline: check_nodiag.py 33 / 33 (capstone; no jump, call, pointer or operand reaches the loggers' code or rings any more), emu_nodiag.py 32 / 32 (unicorn: conditions, wall test and animation start give the same result, registers and calls as stage 60; with the retail bytes at 0x785967 a condition without a handler crashes; the animation logger itself reads address 8 when 0x444f30 passes 0 as argument 6)",
+   "status": "tested in game 2026-12-26 (the bytes, in the exe 074981bd: rooms loaded; wall run and fight to test)",
+   "stage_evidence": "VA named in CATENA.md / chain.py stage",
+   "requires": [
+    "up.sections"
+   ],
+   "conflicts": [
+    "up.log"
+   ],
+   "sites": [
+    {
+     "va": "0x785967",
+     "len": 7,
+     "file_off": "0x385967",
+     "orig": "ff54242083c40c",
+     "patched": "e99781ab009090"
+    }
+   ],
+   "needed_for": "DLC 2",
+   "needed_for_evidence": "the NULL test was added for the DLC 2 player's chart, whose conditions the retail exe does not all know (patch_exe_shadow.py stage 1); taking the loggers out changes nothing else"
+  },
+  {
    "id": "ours.combat2",
    "order": 59,
    "title": "three small combat parts of the TU in the section .tucmb of ours.combat (code 0x1243240, 147 B, below the code of ours.state1004; mask 0x1243000 default 0x44 -> 0x7c): bit3 = splash main target excluded from the area hit (0x6e692d call -> 0x1243240 notes the instance of handle CM+0x48 in 0x1243008; 0x69f224 loop test -> 0x1243261; TU 0x823e1220 18th argument, 0x8237af64), bit4 = no impulse 0x91 to targets with [[inst+0x10]]+4 & 0x400000 (0x7192da -> 0x1243287; TU 0x823e1870), bit5 = hit message msg+0x44 / +0x48 = (int) A+0x10 / A+0x14 (0x719169 -> 0x12432ac; TU 0x823e169c / 0x823e16ac); rewrites the section of ours.combat and ours.state1004 (takes_over)",
@@ -5176,6 +5209,76 @@
    ],
    "md5": "9d12a21dca2d0637cf2832ad54c4e3e6",
    "note": "upstream chain.py stage 60 startguard on stage 59 shadowbar (B348); B356_startguard (number provisional)"
+  },
+  "b357": {
+   "ids": [
+    "up.laa",
+    "up.fmodinit",
+    "up.lighttex",
+    "up.soundplex",
+    "up.reticle",
+    "up.nullret",
+    "up.dlc2data",
+    "up.sections",
+    "up.tuload",
+    "up.s1.tables",
+    "up.s2.frame",
+    "up.s2.pred",
+    "up.s4.tm10",
+    "up.s4.slot7",
+    "up.k13a",
+    "up.k13b",
+    "up.s6.markup",
+    "up.s7.wallrun",
+    "up.s8.nullkey",
+    "up.fmodempty",
+    "up.cs",
+    "up.s8n",
+    "up.btnmap",
+    "up.att608",
+    "up.g0",
+    "up.fx.cm",
+    "up.fx.null",
+    "up.fx2",
+    "up.keep",
+    "up.gp7",
+    "up.dmg",
+    "up.splash",
+    "up.fin",
+    "up.dtpg",
+    "up.chunk",
+    "up.hairdt",
+    "up.sap",
+    "up.cs2",
+    "B274",
+    "ours.tu77bd80",
+    "ours.combat",
+    "ours.fin1008",
+    "ours.state1004",
+    "ours.combat2",
+    "ours.difmedium",
+    "ours.k2fix",
+    "ours.death",
+    "ours.melee",
+    "ours.climb",
+    "ours.padshadow",
+    "ours.hit",
+    "ours.mission",
+    "ours.continue",
+    "ours.threadcap",
+    "ours.veincam",
+    "ours.heap512",
+    "ours.animcap",
+    "ours.releasewalk",
+    "ours.approach",
+    "ours.grenade",
+    "ours.slowcam",
+    "ours.shadowbar",
+    "ours.startguard",
+    "ours.nodiag"
+   ],
+   "md5": "318e5595aa0bcb578ffb219e033621ca",
+   "note": "upstream chain.py stage 61 nodiag on stage 60 startguard (B356); without up.log and up.logf; B357_nodiag (number provisional)"
   }
  },
  "candidates": [

@@ -557,6 +557,18 @@ proposed stage). A real one is not known.
 * Without a sound device the game has always started silent, with FMOD's NoSound output. Stage 60 does the same after any error
   of the sound start.
 
+## The diagnostic loggers in the exe (stages 20 `log` and 22 `logf`, taken out by stage 61 `nodiag`, Dec 2026)
+Detail: `docs/ENGINE.md` 12.4, `docs/EXE_PATCHES.md` `ours.nodiag`, `work/ws/stage_nodiag/README_nodiag.md`.
+In game (26 December, Proton, in the exe `074981bd` with one more proposed stage): 64 rooms load, the counters stay 0. The
+crash of the logger is only emulated.
+* They write into memory, never into a file: three small rings in `.tuext`. No tool of this repository reads the rings; the wall
+  run report (`work/ws/vena_ledge/REPORT.md`) used the condition ring by hand.
+* They are cheap: 29 instructions per condition, 52 per wall test, 64 per animation start (emulated). Four dumps of the
+  running game (129 to 279 s after its start) hold 54 to 84 logged animation starts and 1 171 to 3 328 changed conditions. No gain in frame rate is
+  measured or claimed.
+* The animation logger can crash where the retail code does not: it reads through `ebp`, and one of the three callers passes the
+  track's last argument in it, which may be 0. Emulated (`0x1240e54` reads address 8); no dump of it is known.
+
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and

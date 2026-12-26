@@ -566,6 +566,18 @@ init block (DataMember +16 -> word -> block). Same offsets on PC and Xbox TU (ev
 | DLC data (B289) | 34 words in 2 DRMs: `doppelganger_casual` 17, `dlc_doppel_costume_a` 17 (the clone of 19.1, paired with the casual's Xbox original). The 6 other player DRMs with an Xbox source (`lara_doppelganger`, `dlc_costume_b` / `c` / `e` / `f` / `j` / `o`): every flag word right. B270 has the same 34 words. `fix`, then re-scan 0 | offline |
 | Visible? | played 2026-12-10 with the B289 kit files in the goo room: without this step `450 -> 464 -> #522` and `#523` at the tub ends, and 0.4 s after a #522 a death with full health (2600 -> -9745, a hit of 12345 without an attacker); with this step two sessions incl. a full circle around the top tub: 0 x #522 / #523, the shimmy `450 -> 463 -> 436` / `450 -> 464 -> 437` as on Xbox. What kills Lara after #522 / #523 is not known | in game / cause of death open |
 
+### 12.4 Diagnostic loggers in the exe (stages 20 and 22, no longer called since stage 61)
+
+| Item | PC | Level |
+|---|---|---|
+| Animation start `0x441fb0` | thiscall on a channel, 6 arguments {animation header, number, 2 floats, a value, last argument = +4 of the 12-byte track record, may be 0}. Callers: `0x442f18` (state node `0x4428a0`), `0x4449f1` (thunk `0x4449c0`, from `0x5b4bb0`), `0x444faa` (`0x444f30`, the same animation on every channel, from `0x5b4c80`). Logger `0x1240e00` of stage 20: 64 entries of 64 B at `0x123fa10`, count `0x123fa00`, index `0x123fa04`, only for numbers above 2 | offline; the ring read in four dumps |
+| Its fault | the logger reads `[ebp+4]` .. `[ebp+0x20]` as if every caller had a frame there. `0x444f30` keeps the last argument in ebp: with 0 the logger reads address 8 at `0x1240e54`. The retail code takes a 0 there: 19 of the 246 starts in the rings of the four dumps have one, all from `0x4428a0` | emulated; no dump known |
+| Conditions `0x785920` | walks the 8-byte condition records of a transition (handler from `0x784c50`, call at `0x785967`), stops at the first that is false. Logger `0x123f860` of stage 20: result per hash in the 256 B at `0x1240a10`, 16 entries of 32 B at `0x1240b20`, count `0x1240b10`, written when an answer changes. It also holds the NULL test of stage 9 `s1` (`0x123db03`): no handler = false; the retail call would go to address 0 | offline |
+| Wall test `0x7594c0` | 0 = no wall, 1 = hit but a later test failed, 2 = wall; behind two conditions (`0x7597e0`: == 2, `0x759800`: == 1). Loggers `0x123f908` / `0x123f930` (entry and return) and `0x1240f68` (ray result) of stage 22: 4 entries of 32 B at `0x1240d30`, count `0x1240d20`; the return address waits in one global cell (`0x1240d2c`) | offline |
+| Cost | instructions per call: 64 per animation start (18 for the numbers 0 to 2), 29 per condition (51 when its answer changed), 52 per wall test (74 when its result changed). No file access | emulated |
+| Stage 61 `nodiag` | the four sites hold the code from before the loggers: retail bytes at `0x441fb0`, `0x7594c0`, `0x7595a7`, the jump to `0x123db03` at `0x785967`. Gates `check_nodiag.py` 33 / 33, `emu_nodiag.py` 32 / 32 | offline |
+| In game (Proton, 2026-12-26) | the exe `276ff49e` (with the loggers), Lara stands still: the count of the conditions `0x1240b10` goes up by about 360 a second, the one of the animation starts `0x123fa00` goes up too. The bytes of `nodiag` in the exe `074981bd` (with one more proposed stage, `notify`): both stay 0 while 64 rooms are loaded, no crash. A wall run and a fight were not played with it | in game |
+
 ## 13. Enemies
 
 ### 13.1 Instance -> brain

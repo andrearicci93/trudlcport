@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 60 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 61 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`. The MD5 of every exe the chain
@@ -35,7 +35,8 @@ produced over the git history (stage branches and mask variants included) is in 
 | B332 (number provisional, played 2026-12-24): a grenade or spear no longer touches the equipment its own thrower carries (sticky grenade that stayed in the air next to Lara with the golden shotgun on her back), in `.tucmb` | `c1f8684555ab4ed9efdf9a43d92fb500` | 57 `grenade` |
 | B347 (number provisional, camera played 2026-12-25): the cameras run at normal speed while the shadow power slows the world, and the doppelganger's model knows that a cinematic runs, both as the title update, in `.tucmb` | `ddc07aaaee3b2d6e8ed6fb301e845245` | 58 `slowcam` |
 | B348 (number provisional, colours played 2026-12-25): three questions of the title update's HUD script about the DLC 2 shadow power (strike ready, can start, refill delay) get real answers, in `.tuext`; the script comes with the data step B349_shadowhud | `628efba8a08a7fcea0c4522d683eb177` | 59 `shadowbar` |
-| current (B356, number provisional, its bytes played 2026-12-26 in another exe): the game starts without sound when the sound system does not start, instead of crashing, in `.tuclb` | `9d12a21dca2d0637cf2832ad54c4e3e6` | 60 `startguard` |
+| B356 (number provisional, its bytes played 2026-12-26 in another exe): the game starts without sound when the sound system does not start, instead of crashing, in `.tuclb` | `9d12a21dca2d0637cf2832ad54c4e3e6` | 60 `startguard` |
+| current (B357, number provisional, its bytes played 2026-12-26 in another exe): the diagnostic loggers of the stages 20 `log` and 22 `logf` are no longer called, four sites in `.text` back to the code before them | `318e5595aa0bcb578ffb219e033621ca` | 61 `nodiag` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -161,6 +162,9 @@ Stage 60 `startguard` has a static gate `check_startguard.py IN59.exe NEW.exe NE
 `emu_startguard.py IN59.exe NEW.exe` (the whole sound start with the exe's own FMOD code and an output that fails; GATES
 `startguard` / `startguardemu`; the gates with `60` at the end of their name run the earlier gates on the stage 60 output;
 detail: `work/ws/stage_startguard/README_startguard.md`). Its script assembles with clang (`asmx.py`).
+Stage 61 `nodiag` has a static gate `check_nodiag.py IN60.exe NEW.exe NEW.json` and a unicorn gate `emu_nodiag.py IN60.exe
+NEW.exe` (the three functions that had a logger, on both exes; GATES `nodiag` / `nodiagemu`; the gates with `61` at the end of
+their name run the earlier gates on the stage 61 output; detail: `work/ws/stage_nodiag/README_nodiag.md`).
 
 ## Stage scripts
 

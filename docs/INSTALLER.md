@@ -380,7 +380,10 @@ copy later. `--restore` renames the movies the installer made. Self-test with a 
 
 `install_dlc.py` itself does the same without asking: the same build installed with the same choices (DLC 1 only,
 languages, no `--extra` / `--no-extra` / `--exe-source`) and every recorded file intact -> "nothing to do", exit 0,
-nothing installed. `--reinstall` installs it again anyway.
+nothing installed. `--reinstall` installs it again anyway. `--check-inputs` asks the same question first and answers it instead of
+"N files to build": "an install has nothing to do", or "an install only makes the end credits" / "adds ModLoader". A missing or
+changed file, another build, other languages, `--reinstall` or an Xbox file that was not there last time mean a build. `--check`
+builds every file all the same and says it at the end.
 
 "The same build" is decided by its content, not by the name (every kit has the name of the game folder it was made
 from): `install_dlc.build_id()` = md5 over the paths and md5 values of all finished files (a packed DRM: of its content),
@@ -430,7 +433,8 @@ builds):
   `--no-credits`. No `credits_DLC*.wmv` among the Xbox files: the section in the warning colour, the credits of the main game stand
   in. Both movies already there: the tick is grey, they stay.
 - Extras (optional), only when the release offers some (`OFFERED` in `scripts/tru_extras.py`).
-- Status: INSTALLED (every recorded file right, or an install of this session: how long it took, how to start the game),
+- Status: INSTALLED (every recorded file right, or an install of this session: how long it took, how to start the game; a line
+  when only the end credits are missing; with a device: the QuickCheck found this build there with the choices of the window),
   INSTALLING, NOT INSTALLED (the step the last install stopped in and why; until another target or folder is chosen or
   the check is asked for), else READY / READY AFTER SETUP / NOT READY from `tru_setup.verdict()` with one reason line.
   Without a kit (no `manifest.json`) it says NOT READY, what is missing, where it belongs (the folder `kit` next to the
@@ -451,7 +455,7 @@ smaller; what it shows never changes it. The status, the steps and the buttons s
 fill the rest and scroll when they need more. While the check runs a cover with a loading circle lies over the sections.
 
 An install, Verify, Restore and Apply extras end with a message window: "Installation successful", where, how long, how
-to start the game - or the step it stopped in, the reason in the player's words (`Gui.Reason.<code>`: kit, modules,
+to start the game - "Nothing to do" when the check before the install found this build, every file intact (nothing runs after it) - or the step it stopped in, the reason in the player's words (`Gui.Reason.<code>`: kit, modules,
 ffmpeg, Xbox files, space, access, connection, exe) with the line the program ended with, and the path of the log. End
 credits that could not be built do not stop an install; the message names them. The window and its parts are built once
 at the start (step list and message window included); afterwards only their texts and states change.
@@ -694,6 +698,12 @@ runs them there with the installer's venv, else `python3`.
   "Linux and the Steam Deck"), the import stops before it copies anything. After copying by hand
   `install_dlc.py --game G --extras-only --extra ID` on the device sets them (`COPY_TO_GAME.txt` says so); until then the
   check and `--verify` name them.
+- **Installed already**: pc-copy and `device_run` (the window's "the device builds itself") first read the install record on the
+  device (`tru_recv.py --record`). When it has the id of this build, the setup check there compares the md5 of every file;
+  `tru_remote.install_to_do()` then applies the rules of `install_dlc.py`, ModLoader, `tru.exe` and the end credits included.
+  Nothing to do = the run ends there, before a build and before the Xbox files are sent. What this PC cannot know counts as
+  something to do: a record without an id, or optional Xbox files that are only on the device. The QuickCheck of the window asks
+  the same (about 2.3 GB are read there, only when the id is this build's).
 - **pc-copy**: state → `tru_setup.py build-copy --target-state` into `<work>/build` (the PC's game folder is only
   read) → `build export` into a new `<work>/export_<time>` → copy to the device → finish. Where the
   build goes first on the device (`tru_recv.py --upload-place`, unless `--dest` is given): `trudlc_build` next to the game

@@ -668,6 +668,7 @@ class SetupWindow:
         self.steps: 'R.RunSteps | None' = None         # the steps of the install that runs or ran last (tru_run_steps)
         self.installed: dict | None = None             # the last good install of this session: target, game, seconds
         self.stopped: dict | None = None               # the message of the last install when it did not get through
+        self.nothing = False                           # the check of the install that runs found nothing to do (run_command)
         self.message: dict | None = None               # what the message window says (kept for a language switch)
         self.recheck = False
         self.games: list[str] = []
@@ -1382,6 +1383,10 @@ class SetupWindow:
         if not quick.get('game_dir'):
             return tr.get('Gui.Dev.NoGame', tr.get('Gui.Settings'), tr.get('Gui.Tab.devices')), 'WarnText.TLabel'
         record = self.device_record()
+        check = (quick.get('installed') or {}).get('check') or {}
+        bad = (check.get('record_files') or 0) - (check.get('record_ok') or 0)
+        if record and bad:
+            return '%s %s · %s' % (TICK, quick['game_dir'], tr.get('Gui.DlcDamaged', record.get('build'), bad)), 'WarnText.TLabel'
         text = tr.get('Gui.DlcInstalled', record.get('build')) if record else tr.get('Gui.DlcNotInstalled')
         return '%s %s · %s' % (TICK, quick['game_dir'], text), 'Ok.TLabel' if record else 'TLabel'
 
@@ -1822,6 +1827,8 @@ class SetupWindow:
             return 'not_ready', kit, False
         if self.prefs['gui_target'] != 'ssh' and self.installed_here():
             return 'installed', self.installed_reason(), False
+        if self.prefs['gui_target'] == 'ssh' and self.same_on_device():
+            return 'installed', self.device_reason(self.quick['installed']['check']), False
         key, args = S.verdict(report)
         if key == 'Setup.Verdict.after_setup':
             return 'after_setup', tr.get('Gui.Why.after_setup', *args), False
@@ -1857,6 +1864,8 @@ class SetupWindow:
         done = self.installed
         if done is None or done['target'] != target:
             return None
+        if target == 'ssh' and done.get('check'):      # it was there already
+            return 'installed', self.device_reason(done['check'])
         if target == 'ssh':
             return 'installed', tr.get('Gui.Why.installed_dev', done['host'], done.get('game') or '-',
                                        R.clock(done['seconds'])) + '\n' + tr.get('Gui.Next.device')
@@ -1875,10 +1884,25 @@ class SetupWindow:
         return kit.get('installed') is not False           # by its content, not by its name (tru_setup.kit_installed)
 
     def installed_reason(self) -> str:
-        """'Build N, M of M files right. Start the game through Steam.'"""
+        """'Build N, M of M files right. Start the game through Steam.', or that Install would still make the end credits"""
         record = self.report['stages']['record']
-        return self.tr.get('Gui.Why.installed', record.get('build'), record.get('ok') or record.get('files') or 0,
-                           record.get('files') or 0) + '\n' + self.next_step()
+        return self.tr.get('Gui.Why.installed', record.get('build'), record.get('ok') or record.get('files') or 0, record.get('files') or 0) + \
+            '\n' + (self.tr.get('Gui.Why.credits_open', self.tr.get('Gui.Install')) if self.makes_credits() else self.next_step())
+
+    def same_on_device(self) -> bool:
+        """the QuickCheck found the result of this install on the device, with the choices made now (tru_remote.install_to_do)"""
+        found = (self.quick or {}).get('installed') or {}
+        if not found.get('check'):
+            return False
+        there = (self.way.get() or self.default_way()) == 'device'
+        dlc = self.dlc.get() if not (there and self.prefs['gui_device_dlc']) else ''
+        more = self.remote_args() if there else self.copy_args()
+        return not T.install_to_do(found, more, Path(self.kit()), Path(dlc) if dlc else None)
+
+    def device_reason(self, check: dict) -> str:
+        """'Build N, M of M files right. Start the game on the device through Steam.'"""
+        return self.tr.get('Gui.Why.installed', check.get('record_build'), check.get('record_ok'), check.get('record_files')) + \
+            '\n' + self.tr.get('Gui.Next.device')
 
     def next_step(self) -> str:
         """how to start the game: through Steam, else as the player does with this copy"""
@@ -2470,15 +2494,16 @@ class SetupWindow:
         game = (self.device_result or {}).get('game') or '' if what == 'device' else self.game.get()
         install = what in ('install', 'device')
         code, line = ('', '') if ok else ('', self.run_end) if isinstance(self.run_end, str) else R.reason(self.run_lines)
-        self.message = dict(what=what, ok=ok, seconds=seconds, host=host, game=game, code=code, line=line,
+        nothing = ok and install and bool((self.device_result or {}).get('nothing') if what == 'device' else self.nothing)
+        self.message = dict(what=what, ok=ok, nothing=nothing, seconds=seconds, host=host, game=game, code=code, line=line,
                             step=self.steps.running() if install and self.steps else '',
                             credits=self.steps.failed_credits() if install and self.steps else [],
                             log=str(self.log_target()))
-        if install and ok:
+        if install and ok and not (nothing and what == 'install'):     # nothing done on this PC: the check says INSTALLED
             check = (self.device_result or {}).get('check') or {}
             self.installed = dict(target='ssh' if what == 'device' else 'this', host=host, game=game, seconds=seconds,
-                                  build=check.get('record_build'))
-        elif install and what == 'install':
+                                  build=check.get('record_build'), check=check if nothing else None)
+        elif what == 'install' and not ok:
             self.stopped = self.message
         elif what == 'restore' and ok:
             self.steps = self.installed = self.stopped = None
@@ -2489,7 +2514,7 @@ class SetupWindow:
         """(headline, lines) of the message window in the language of the window"""
         tr, ok = self.tr, message['ok']
         kind = 'install' if message['what'] == 'device' else message['what']
-        head = tr.get('Gui.Msg.%s.%s' % (kind, 'ok' if ok else 'bad'))
+        head = tr.get('Gui.Msg.%s.%s' % (kind, 'same' if message.get('nothing') else 'ok' if ok else 'bad'))
         where = tr.get('Gui.Msg.Device', message['host'], message['game'] or '-') if message['what'] == 'device' else \
             tr.get('Gui.Msg.Here', message['game'] or '-')
         lines = [where, tr.get('Gui.Msg.Time', R.clock(message['seconds']))]
@@ -2542,6 +2567,7 @@ class SetupWindow:
                                    encoding='utf-8', errors='replace', env=env)
         for line in process.stdout or []:
             self.write('  ' + line.rstrip())
+            self.nothing = self.nothing or R.NOTHING in line
         code = process.wait()
         self.write(self.tr.get('Finished', code))
         return code
@@ -2900,13 +2926,14 @@ class SetupWindow:
 
         def work() -> Callable[[], str]:
             """--check-inputs (seconds; the build itself goes live only when every file of it is right), then the install, then
-            --verify; each only after the one before passed"""
+            --verify; each only after the one before passed. The check ends the run when it found this build in the game
+            folder, every file intact, and an install would do nothing"""
             code = 0
             for step, args in (('check', base + ['--check-inputs']), (start, base),
                                ('verify', ['--game', game, '--verify'])):
                 self.event('step', step)
                 code = self.run_command(self.installer(*args), env)
-                if code != 0:
+                if code != 0 or self.nothing:
                     break
             self.event('done', code)
             return self.exit_result(code)
@@ -2924,6 +2951,7 @@ class SetupWindow:
         """run an install with its step list (the list and the status are there before its first line)"""
         before = self.steps, self.installed, self.stopped, self.device_result
         self.steps, self.installed, self.stopped, self.device_result = steps, None, None, None
+        self.nothing = False
         if self.run_async(work, what, 'install'):
             self.refresh()
         else:
@@ -2960,11 +2988,14 @@ class SetupWindow:
         hw, inputs = self.hw, way_inputs(self.dlc.get(), self.prefs['gui_device_dlc'])
         end_credits = self.makes_credits()
         work, device_game = self.device_work(target), self.prefs['gui_device_game'] or None
+        kit = Path(self.kit())
 
         def run() -> Callable[[], str]:
-            """the QuickCheck off the window thread"""
+            """the QuickCheck off the window thread; with an install record there also whether it is this build and whole"""
             self.write(self.tr.get('Gui.Dev.QuickStart', target.host))
             result = T.quickcheck(target, QUICKCHECK_DIR, log=self.write, game=device_game)
+            if any(place.get('record') for place in (result.get('places') or {}).get('places') or []) and result.get('game_dir'):
+                result['installed'] = T.installed_there(target, result['game_dir'], kit, log=self.write)
             place, measured = compute_place(result, hw, inputs, end_credits)
             work.mkdir(parents=True, exist_ok=True)
             (work / 'quickcheck.json').write_text(json.dumps(dict(quickcheck=result, place=place), indent=1),
@@ -3001,8 +3032,11 @@ class SetupWindow:
 
     def copy_args(self) -> list[str]:
         """install_dlc.py options for a build here that goes onto the device: the window's options without its three folders. The build
-        folder is new, so it is told when the device has both end credits already: they would be made again for nothing"""
+        folder is new, so it is told when the device has both end credits already: they would be made again for nothing. That Steam
+        put its files back in the game folder of this PC says nothing about the device"""
         more = self.install_args()[6:] + (['--allow-cheats'] if self.allow_cheats() else [])
+        if self.restored() and not self.prefs['gui_reinstall']:
+            more.remove('--reinstall')
         return more + (['--no-credits'] if self.credits_state() == 'present' and '--no-credits' not in more else [])
 
     def on_install_remote(self) -> None:
@@ -4233,10 +4267,49 @@ def _device_run_checks(window: SetupWindow, ready: dict, c: Checks) -> None:
     c.check(tr.get('Gui.Msg.install.bad') in head and tr.get('Gui.Dev.Step.copy') in text and tr.get('Gui.Reason.network') in
             text and window.widgets['status'].cget('text') == tr.get('Gui.Status.failed'),
             '%s: a copy that breaks off: step, reason, status: %s' % (code, text))
+    _same_on_device_checks(window, ready, c)
     window.prefs, window.quick, window.place, window.measured = gui_values({}), None, None, {}
     window.forget_run()
     window.way.set('')
     window.dlc.set('')
+
+
+def _same_on_device_checks(window: SetupWindow, ready: dict, c: Checks) -> None:
+    """the QuickCheck found this build on the device: INSTALLED before a build, for both ways; not with a damaged file (named),
+    missing credits or another choice in the window; and the message of a run that found nothing to do"""
+    tr, code, installer, kit = window.tr, window.lang, S._installer(), window.args.kit
+    window.args.kit, plan = installer.PLAN, S.read_manifest(Path(installer.PLAN))
+    exe = plan['exe']['md5']
+    record = dict(build='B1', build_id=installer.build_id(plan), dlc1_only=False, languages=sorted(SPEECH), extras={}, fallback=[],
+                  extra={'tru.exe': exe}, files={f['rel']: f['md5'] for f in plan['files']})
+    whole = dict(ready=True, exe=exe, record_build='B1', record_ok=576, record_files=576)
+    window.forget_run()
+    window.device_result = None
+
+    def state(credits: bool = True, **check: object) -> tuple[bool, str]:
+        """(INSTALLED, the line of the device) after a QuickCheck with this answer"""
+        place = dict(path='g', exists=True, record=dict(build='B1'))
+        window.quick = dict(sample_quick(), game_dir='g', game_credits=credits, places=dict(places=[place]),
+                            installed=dict(game='g', record=record, credits=credits, check=dict(whole, **check)))
+        show(window, ready)
+        return window.widgets['status'].cget('text') == tr.get('Gui.Status.installed'), str(window.widgets['dev_state'].cget('text'))
+    for way in ('pc_copy', 'device'):
+        window.way.set(way)
+        c.check(state()[0] and tr.get('Gui.Next.device') in window.widgets['status_reason'].cget('text'), '%s, %s: the build is on the '
+                'device already: INSTALLED before a run' % (code, way))
+        bad = state(ready=False, record_ok=574)
+        c.check(not bad[0] and tr.get('Gui.DlcDamaged', 'B1', 2) in bad[1], '%s, %s: two files damaged there: %s' % (code, way, bad))
+        c.check(not state(credits=False)[0], '%s, %s: the end credits are missing there' % (code, way))
+        window.speech['FR'].set(False)
+        c.check(not state()[0], '%s, %s: another choice of languages' % (code, way))
+        window.speech['FR'].set(True)
+    window.steps = played('pc_copy', until=20)[0]
+    window.device_result = dict(ok=True, nothing=True, game='g', steps=[], check=whole)
+    head = ended(window, 'device', 0, 12)[0]
+    c.check(tr.get('Gui.Msg.install.same') in head and window.widgets['status'].cget('text') == tr.get('Gui.Status.installed') and
+            tr.get('Gui.Why.installed', 'B1', 576, 576) in window.widgets['status_reason'].cget('text'),
+            '%s: a run that found nothing to do on the device: %s' % (code, head))
+    window.device_result, window.args.kit = None, kit
 
 
 def _kit_checks(window: SetupWindow, ready: dict, c: Checks) -> None:
@@ -5408,6 +5481,7 @@ def _install_flow_checks(window: SetupWindow, base: dict, c: Checks) -> None:
         """install_dlc.py: its lines into the log, its exit code"""
         name = next((flag for flag in ('--check-inputs', '--verify') if flag in command), 'install')
         calls.append(name)
+        window.nothing = name == '--check-inputs' and after[0] == 'same'       # what run_command reads in its output
         if name == 'install':
             window.write('  ModLoader: ModLoader.asi installed (v1.2)')
         for _at, line in (BUILD_LINES + CREDITS_LINES + (FINAL_LINE,) if name == 'install' and not codes[name] else ()):
@@ -5420,14 +5494,22 @@ def _install_flow_checks(window: SetupWindow, base: dict, c: Checks) -> None:
     try:
         messagebox.askyesno = lambda *_a, **_kw: True
         messagebox.showwarning = lambda *a, **_kw: boxes.append(a)
-        S.check = lambda **_kw: sample_report(base, after[0])
+        S.check = lambda **_kw: sample_report(base, 'installed' if after[0] == 'same' else after[0])
         window.os_name = 'nt'
+        with tempfile.TemporaryDirectory() as folder:
+            says = Path(folder) / 'says.py'
+            for text, known in (('Inputs OK (566 files to build)', False), (S._installer().NOTHING_TO_DO, True)):
+                says.write_text('print("Build B1: %s.")\n' % text, encoding='utf-8')
+                window.nothing = False
+                window.run_command([sys.executable, '-I', str(says)])
+                c.check(window.nothing == known, 'the window reads whether an install has something to do: %s' % text)
         window.run_command, window.game_closed = program, lambda: True
         window.game.set(SAMPLE_GAME)
         window.dlc.set(SAMPLE_DLC)
-        for failing in ('install', None):
-            codes['install'] = 1 if failing else 0
+        for failing in ('install', None, 'same'):      # 'same': the build is there already
+            codes['install'] = 1 if failing == 'install' else 0
             calls.clear()
+            after[0] = 'same' if failing == 'same' else after[0]
             window.message, window.box.shown = None, False
             show(window, sample_report(base))
             window.widgets['install'].invoke()
@@ -5437,7 +5519,13 @@ def _install_flow_checks(window: SetupWindow, base: dict, c: Checks) -> None:
                             (window.activity or {}).get('what') == 'check')
             states = [row['state'] for row in window.steps.rows()] if window.steps else []
             status = window.widgets['status'].cget('text')
-            if failing:
+            if failing == 'same':
+                head = window.message_texts(window.message)[0]
+                c.check(done and calls == ['--check-inputs'] and window.message['ok'] and head == window.tr.get('Gui.Msg.install.same') and
+                        states[0] == R.DONE and set(states[1:]) == {R.SKIPPED} and window.installed is None and
+                        status == window.tr.get('Gui.Status.installed'),
+                        'the same build again: the check ends the run, nothing to do: %s %s %s %s' % (calls, states, head, status))
+            elif failing:
                 c.check(done and calls == ['--check-inputs', 'install'] and window.message['code'] == 'access' and
                         window.message['step'] == 'prepare' and status == window.tr.get('Gui.Status.failed'),
                         'Install that stops: no verify, the reason, the status after the check: %s %s %s' % (

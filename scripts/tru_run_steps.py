@@ -42,6 +42,7 @@ LOAD_MB_S = 8                                         # for the time a download 
 FETCH = re.compile(r'Downloading (\S+ \S+): (\d+) of (\d+) MB')
 THERE = re.compile(r'(\d+) of (\d+) files already on the device')
 CREDITS_FAILED = re.compile(r'NOTE: credits_DLC(\d)\.bik is missing|End credits not made:|End credits: ffmpeg not found')
+NOTHING = 'an install has nothing to do'              # install_dlc.NOTHING_TO_DO: the last line of a check of the same build
 PREFIX = re.compile(r'^\s*(?:device:\s{0,3}(?=\S)(?!the installer|install\.sh|setup check))?\s*')
 # the reasons a run stops for that the window says in the player's language (Gui.Reason.<code>); the first hit counts
 REASONS = (('kit', re.compile(r'build plan docs|kit manifest|No manifest\.json|kits of format|This kit needs a newer|made with another docs/data', re.I)),

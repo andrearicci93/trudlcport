@@ -2489,12 +2489,8 @@ def extras_only(a, g):
     sys.exit(1 if bad2 or stayed else 0)
 
 
-def main():
-    sys.argv[1:] = clean_argv(sys.argv[1:])
-    if '--wizard' in sys.argv[1:]:
-        sys.path.insert(0, HERE)
-        import tru_wizard
-        return tru_wizard.main([x for x in sys.argv[1:] if x != '--wizard'])
+def parser():
+    """the command line"""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--wizard', action='store_true', help='guided mode (tru_wizard.py): finds the game, asks for the folders, checks, installs')
     ap.add_argument('--game', help='PC game folder (contains tru.exe, bigfile.000, patch.000)')
@@ -2554,7 +2550,16 @@ def main():
     ap.add_argument('--extras-manifests', help=argparse.SUPPRESS)          # tests: another folder of extra.json manifests
     ap.add_argument('--timing', metavar='FILE', help='write the seconds per file and phase as JSON lines to FILE (the summary '
                     'is in the log of every run)')
-    a = ap.parse_args()
+    return ap
+
+
+def main():
+    sys.argv[1:] = clean_argv(sys.argv[1:])
+    if '--wizard' in sys.argv[1:]:
+        sys.path.insert(0, HERE)
+        import tru_wizard
+        return tru_wizard.main([x for x in sys.argv[1:] if x != '--wizard'])
+    ap = parser(); a = ap.parse_args()
     if a.check_inputs: a.check = True                      # writes nothing, like --check
     wall = Clock()                                         # wall clock per install phase (timing lines at the end)
     g = a.game
@@ -2586,7 +2591,7 @@ def main():
     if unknown: sys.exit('This kit needs a newer install_dlc.py (unknown patch sources: %s). Use the install_dlc.py that came with the kit.' % (
         ', '.join(sorted(unknown))))
     ffmpeg = None
-    langs = set() if a.no_languages or not man.get('lang_variants') else {x.strip().upper() for x in a.languages.split(',') if x.strip()}
+    langs = speech_languages(a, man)
     if langs - {'EN', 'FR', 'DE', 'IT', 'ES'}: sys.exit('--languages: only EN, FR, DE, IT, ES have speech in the Xbox DLC')
     if (langs or any(k in f['aux'] for f in man['files'] for k in ('audio', 'tex', 'img'))) and not have_module('numpy'):
         # before audio_fill.py is imported (it needs numpy): one clear stop instead of "repository tools missing"
@@ -2613,7 +2618,10 @@ def main():
     this = build_text(dict(build=man['build'], build_id=build_id(man))); print('Reference build:', this)
     rec = load_record(g)
     more = more_to_install(a, man, rec, g) if rec else ''
-    if not a.check and not a.reinstall and same_install(a, man, rec, langs, g):
+    same = not a.reinstall and same_install(a, man, rec, langs, g)
+    if same and a.check_inputs:                            # what the install says too, before it is started
+        print(same_text(a, g, this)); return 0
+    if same and not a.check:
         note_id(g, rec, man); add_modloader(a, g)
         if credits_to_do(a, g):
             print('Build %s is already installed, every file intact: only the end credits are made.' % this)
@@ -2805,8 +2813,9 @@ def main():
         sys.exit(1)
     if a.check:
         for ln in credits_lines(a, g): print(ln)
-        print('\nAll inputs OK (%d files verified, %d DLC2 files skipped%s). Run again without --check to install.' % (
-            ok, skip, '; extras ready: %s' % ', '.join(r['extra']['id'] for r in xready) if xready else '')); return
+        print('\nAll inputs OK (%d files verified, %d DLC2 files skipped%s). %s' % (
+            ok, skip, '; extras ready: %s' % ', '.join(r['extra']['id'] for r in xready) if xready else '',
+            same_text(a, g, this) if same else 'Run again without --check to install.')); return
     stop_if_running(g, stage)
     old = rec
     rec = dict(build=man['build'], build_id=build_id(man), kit_format=man['format'], time=ts, files=written, extra={}, mods_backup=None, exe_backup=None, credits=[],
@@ -2903,28 +2912,52 @@ def same_install(a, man, rec, langs, g):
     """True when this run would install what is already there: the same choices (DLC 1 only, languages, no explicit exe /
     extras options), nothing the last install had to leave out (more_to_install), the same build by its content
     (record_is_kit) and every recorded file intact (md5)"""
-    if not rec: return False
-    if bool(rec.get('dlc1_only')) != bool(a.dlc1_only): return False
-    if rec.get('languages') and sorted(rec['languages']) != sorted(langs): return False
-    if a.extra or a.no_extra or a.exe_source or (a.no_extras and rec.get('extras')): return False
-    if a.no_exe and 'tru.exe' in (rec.get('extra') or {}): return False
-    if more_to_install(a, man, rec, g): return False
+    if not rec or not same_choices(a, rec, langs) or more_to_install(a, man, rec, g): return False
     return record_is_kit(g, rec, man) and not verify(g, rec, getattr(a, 'registry_later', False))
 
 
-def more_to_install(a, man, rec, g):
-    """what an install of the same build would do now that the recorded one could not: '' = nothing, else in words"""
-    fell = set(rec.get('fallback') or []); have = rec.get('files') or {}; there = {}
+def same_choices(a, rec, langs):
+    """this run asks for what the recorded install has: DLC 1 only, the speech languages (the record of an older installer does
+    not name them), no explicit exe / extras options"""
+    if bool(rec.get('dlc1_only')) != bool(a.dlc1_only): return False
+    if 'languages' in rec and sorted(rec['languages'] or []) != sorted(langs): return False
+    if a.extra or a.no_extra or a.exe_source or (a.no_extras and rec.get('extras')): return False
+    return not (a.no_exe and 'tru.exe' in (rec.get('extra') or {}))
 
-    def here(name):
-        if name not in there: there[name] = bool(a.dlc and optional_input(a, name))
-        return there[name]
+
+def speech_languages(a, man):
+    """the speech languages this run builds: none with --no-languages or a kit that has none"""
+    return set() if a.no_languages or not man.get('lang_variants') else {x.strip().upper() for x in a.languages.split(',') if x.strip()}
+
+
+NOTHING_TO_DO = 'an install has nothing to do'             # the window looks for it in the output of the check (tru_run_steps.py)
+
+
+def same_text(a, g, this):
+    """for a check that found the result of this install in the game folder: nothing to do, or the small rest an install still does"""
+    if HERE not in sys.path: sys.path.insert(0, HERE)
+    import tru_modloader
+    rest = (['adds ModLoader'] if a.modloader is not None and tru_modloader.needed(g) else []) + (
+        ['makes the end credits'] if credits_to_do(a, g) else [])
+    return 'Build %s is already installed, same version, every file intact: %s.' % (
+        this, 'an install only %s' % ' and '.join(rest) if rest else NOTHING_TO_DO)
+
+
+def missing_inputs(a, man, rec):
+    """the optional Xbox files the recorded install did not have, although a part of the build is made from them"""
+    fell = set(rec.get('fallback') or []); have = rec.get('files') or {}; names = []
     for f in man['files']:                                 # parts made without an optional Xbox file, files of a costume pack
         needs = (f.get('fallback') or {}).get('needs', []) if f['rel'] in fell else []
         source = (f.get('source') or {}).get('archive')
         if source in OPTIONAL_ARCHIVES and f['rel'] not in have and not (a.dlc1_only and f.get('dlc') == 'dlc2'): needs = [source]
-        found = [n for n in needs if here(n)]
-        if found: return '%s is there now' % found[0]
+        names += [n for n in needs if n not in names]
+    return names
+
+
+def more_to_install(a, man, rec, g):
+    """what an install of the same build would do now that the recorded one could not: '' = nothing, else in words"""
+    found = [n for n in missing_inputs(a, man, rec) if a.dlc and optional_input(a, n)]
+    if found: return '%s is there now' % found[0]
     x, exe = man.get('exe'), os.path.join(g, 'tru.exe')
     if x and not a.no_exe and os.path.isfile(exe) and 'tru.exe' not in (rec.get('extra') or {}) and md5_file(exe) != x['md5']:
         return 'tru.exe was left as it is by the last install'

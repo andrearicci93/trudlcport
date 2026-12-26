@@ -873,16 +873,17 @@ CHECK_NOTES = ('modules', 'no_numpy', 'native_missing', 'no_tk')
 
 
 def final_check(target: Target, remote_dir: str, game: str, log: Callable[[str], None],
-                device_built: bool = True) -> dict:
-    """tru_setup.py check --json on the device after the install (md5 of every recorded file): installed = an
+                device_built: bool = True, title: str = 'setup check') -> dict:
+    """tru_setup.py check --json on the device, after the install (title 'setup check': the window takes that line as the last
+    step) or before one (installed_there); the md5 of every recorded file is checked: installed = an
     install record whose files are all there with their md5, ModLoader in place, none of INSTALLED_PROBLEMS.
     device_built False (this PC built, the device only imported): the BUILD_NOTES are left out, one line says how many;
     True: only the CHECK_NOTES"""
     args = ['scripts/tru_setup.py', 'check', '--json', '--no-exe', '--game', game]
-    done = remote_run(target, tool_line(target, remote_dir, args), 'setup check', log, 900, echo=False)
+    done = remote_run(target, tool_line(target, remote_dir, args), title, log, 900, echo=False)
     report = json_at(done['out'])
     if report is None:
-        log('device: setup check gave no answer (exit %d)' % done['rc'])
+        log('device: %s gave no answer (exit %d)' % (title, done['rc']))
         return dict(ready=False, error=done['out'][-300:])
     record = (report.get('stages') or {}).get('record')
     problems = [f for f in report.get('problems') or [] if f['code'] in INSTALLED_PROBLEMS]
@@ -898,8 +899,8 @@ def final_check(target: Target, remote_dir: str, game: str, log: Callable[[str],
                exe=((report.get('stages') or {}).get('exe') or {}).get('md5'))
     if record is None:
         out['problems'].insert(0, 'no install record in the game folder')
-    log('device: setup check: %s; install record build %s, %s of %s files right' % (
-        'INSTALLED' if out['ready'] else 'NOT INSTALLED', out['record_build'], out['record_ok'], out['record_files']))
+    log('device: %s: %s; install record build %s, %s of %s files right' % (
+        title, 'INSTALLED' if out['ready'] else 'NOT INSTALLED', out['record_build'], out['record_ok'], out['record_files']))
     for text in out['problems']:
         log('  problem: ' + text)
     for text in out['notes']:
@@ -908,6 +909,89 @@ def final_check(target: Target, remote_dir: str, game: str, log: Callable[[str],
         log('  %d note(s) about building on the device left out (%s)' % (
             len(left_out), ', '.join(out['notes_left_out'])))
     return out
+
+
+def installed_there(target: Target, game: str, kit: Path | None, remote_dir: str = DEVICE_DIR,
+                    log: Callable[[str], None] = print, tar: str | None | bool = True, send: bool = True) -> dict:
+    """what is installed in the game folder of the device (reads only): dict(game, record = the install record as written or None,
+    credits = both end credits are there, check = final_check, the md5 of every recorded file). check is None when the record
+    is not of this kit: then an install has something to do anyway. send: the scripts go to remote_dir first"""
+    found = dict(game=game, record=None, credits=False, check=None)
+    if send:
+        sent = send_tools(target, remote_dir, tar=tar)
+        if sent['rc'] != 0:
+            log(sent['error'])
+            return found
+    line = tool_line(target, remote_dir, ['scripts/tru_recv.py', '--record', game])
+    answer = json_at(run_remote(target, line, 120)['out']) or {}
+    found.update(record=answer.get('record'), credits=bool(answer.get('credits')))
+    if found['record'] and same_build(found['record'], kit):
+        found['check'] = final_check(target, remote_dir, game, log, device_built=False, title='what is installed')
+    return found
+
+
+def same_build(record: dict, kit: Path | None) -> bool:
+    """the install record names the result of this kit by its id. A record of an older installer has none: False, the install itself
+    then compares the files"""
+    import install_dlc
+    try:
+        return bool(record.get('build_id')) and record['build_id'] == install_dlc.build_id(kit_content(kit))
+    except (OSError, ValueError):
+        return False
+
+
+def kit_content(kit: Path | None) -> dict:
+    """the kit or the build plan (None = the one the installer takes by itself); OSError or ValueError without a readable one"""
+    import tru_setup
+    kit = kit or tru_setup.default_kit()
+    if kit is None:
+        raise ValueError('no kit')
+    return tru_setup.read_manifest(Path(kit))
+
+
+def install_to_do(found: dict, more: list[str], kit: Path | None, dlc: Path | None) -> str:
+    """what an install with the options more has to do on a device where installed_there found this; '' = nothing. The rules are those of
+    install_dlc.same_install; what this PC cannot know counts as something to do. dlc = the Xbox files on this PC"""
+    import install_dlc
+    import tru_setup
+    record, check = found.get('record'), found.get('check')
+    if not record:
+        return 'no install record there'
+    if not same_build(record, kit):
+        return 'another build is there (%s)' % install_dlc.build_text(record)
+    args, rest = install_dlc.parser().parse_known_args(['--game', '-', '--dlc', str(dlc or '-'), *more])
+    content = kit_content(kit)
+    if rest or args.reinstall or args.rebuild_all or args.redo_credits:
+        return 'the options ask for it'
+    extras = [row['id'] for row in tru_setup.extras_report(None, True)['available'] if row['default'] == 'on' and not args.no_extras]
+    if not install_dlc.same_choices(args, record, install_dlc.speech_languages(args, content)) or \
+            sorted(record.get('extras') or {}) != sorted(extras):
+        return 'it was installed with other choices'
+    lacked = install_dlc.missing_inputs(args, content, record)
+    if lacked and (dlc is None or any(install_dlc.optional_input(args, name) for name in lacked)):
+        return 'parts of it were made without %s' % ', '.join(lacked)
+    if not check or not check.get('ready'):
+        return 'files are missing or changed, or the game does not load them'
+    if content.get('exe') and not args.no_exe and check.get('exe') != content['exe'].get('md5'):
+        return 'tru.exe there is not the one of this build'
+    if not args.no_credits and not found.get('credits'):
+        return 'the end credits are not there'
+    return ''
+
+
+def _nothing_to_do(target: Target, game: str, more: list[str], kit: Path | None, dlc: Path | None, remote_dir: str,
+                   log: Callable[[str], None], result: dict, tar: str | None | bool = True, send: bool = False) -> bool:
+    """before a build for the device: the device has the result of this install already. Then result is that of a good run, with
+    nothing=True and the check of the device; nothing is built or changed. send: the scripts are not on the device yet"""
+    found = installed_there(target, game, kit, remote_dir, log, tar, send)
+    todo = install_to_do(found, more, kit, dlc)
+    if todo:
+        log('device: the install has something to do: %s' % todo)
+        return False
+    log('device: this build is already installed there, same version, every file intact: nothing to do')
+    result['steps'].append(dict(step='installed already', rc=0))
+    result.update(ok=True, nothing=True, check=found['check'], game=game)
+    return True
 
 
 def installer_files(tree: Path = HERE.parent) -> list[str]:
@@ -1058,7 +1142,8 @@ def pc_copy_run(target: Target, pc_game: Path, dlc: Path, kit: Path | None, more
                 build: Callable[[list[str]], int] | None = None, tar: str | None | bool = True,
                 remote_dir: str = DEVICE_DIR, keep_build: bool = False) -> dict:
     """this PC builds, the device gets it, from one click: 1. the device state (game folder there, md5 of tru.exe /
-    binkw32.dll / ModLoader.asi: work/device_state.json), 2. tru_setup.py build-copy into work/build with that state
+    binkw32.dll / ModLoader.asi: work/device_state.json); it ends here when the device has this build already
+    (install_to_do), 2. tru_setup.py build-copy into work/build with that state
     (the PC game folder is only read), 3. build export into a new work/export_<time>, 4. copy to dest on the device
     (md5, resume; default: next to the game folder there, so that the import only renames, else ~/trudlc_build:
     upload_dest), 5. finish there (not running, import with backup, setup check). build = runs one command line with
@@ -1080,6 +1165,8 @@ def pc_copy_run(target: Target, pc_game: Path, dlc: Path, kit: Path | None, more
         result['steps'].append(dict(step='not running', rc=3))
         return result
     more = without_loader(list(more), state['files'], log)
+    if _nothing_to_do(target, game, more, kit, dlc, remote_dir, log, result):
+        return result
     out = work / 'build'
     fresh = not os.path.lexists(out)                   # a build folder of an earlier run is never removed
     command = [sys.executable, '-u', '-I', '-X', 'utf8', str(HERE / 'tru_setup.py'), 'build-copy', '--game',
@@ -1204,16 +1291,19 @@ def device_run(target: Target, pc_dlc: Path | None, device_dlc: str | None, game
                more: list[str], log: Callable[[str], None] = print, tar: str | None | bool = True,
                dlc_dest: str = '~/trudlc_xbox', tree: Path = HERE.parent, dest: str = '~/trudlc_installer',
                remote_dir: str = DEVICE_DIR, pc_game: Path | None = None) -> dict:
-    """the device builds itself, from one click: its game folder (game, else the one its setup check finds), the
-    Xbox files over first when they are only on this PC (pc_dlc -> dlc_dest, md5, resume), then install_on_device
-    (pc_game: the game folder of this PC, for the unlocked exe)"""
+    """the device builds itself, from one click: its game folder (game, else the one its setup check finds), the end when
+    it has this build already (install_to_do), the Xbox files over first when they are only on this PC (pc_dlc ->
+    dlc_dest, md5, resume), then install_on_device (pc_game: the game folder of this PC, for the unlocked exe)"""
     result = dict(schema='tru_remote_device/1', host=target.host, ok=False, steps=[], check=None, game=game)
-    if not game:
+    known = bool(game)
+    if not known:
         state = device_state(target, None, remote_dir, log=log, tar=tar)
         result['steps'].append(dict(step='state', rc=0 if state['ok'] else 1))
         if not state['ok']:
             return result
         game = result['game'] = state['game']
+    if _nothing_to_do(target, game, more, kit, None if device_dlc else pc_dlc, remote_dir, log, result, tar, send=known):
+        return result
     dlc = device_dlc
     if not dlc:
         if pc_dlc is None:

@@ -693,6 +693,96 @@ def test_registry(tmp: Path, c: Checks, target: T.Target) -> None:
         undo()
 
 
+def test_installed_already(tmp: Path, c: Checks, target: T.Target) -> None:
+    """a device that has the build already: both ways end after the look at it, nothing is built, sent or changed. Everything an
+    install would repair or do otherwise is seen before: missing / changed file, tru.exe put back by Steam, no ModLoader, another
+    build, a record without an id, credits missing, other choices, a part made without an optional Xbox file"""
+    import install_dlc
+    pc, device = fake_games(tmp)
+    shutil.copytree(pc / 'mods', device / 'mods')
+    shutil.copy2(pc / 'tru.exe', device / 'tru.exe')
+    movies = {'Movies/credits_DLC%d.bik' % number: b'BIKi' for number in (1, 2)}
+    write_files(device, movies)
+    record = json.loads((pc / 'trudlcport_install.json').read_text(encoding='utf-8'))
+    manifest = dict(format=3, build=record['build'], exe=dict(md5=record['extra']['tru.exe'], source={}, patch='p'),
+                    files=[dict(rel=rel, md5=md5, aux=[], dlc='dlc1') for rel, md5 in record['files'].items()])
+    kit, other, xbox, tools = tmp / 'kit', tmp / 'other_kit', tmp / 'xbox', (tmp / 'tools').as_posix()
+    costume = dict(rel='c.drm', md5='1' * 32, aux=[], dlc='dlc1', source=dict(archive='pack1.000'))
+    write_files(tmp, {'kit/manifest.json': json.dumps(manifest).encode(), 'xbox/pack10.000': b'x',
+                      'other_kit/manifest.json': json.dumps(dict(manifest, files=manifest['files'] + [costume])).encode()})
+    record.update(build_id=install_dlc.build_id(manifest), dlc1_only=False, languages=[], extras={}, fallback=[])
+
+    def write_record(**more: object) -> None:
+        """the install record on the device"""
+        write_files(device, {'trudlcport_install.json': json.dumps(dict(record, **more)).encode()})
+    write_record()
+    before, built = T.manifest(device), []
+
+    def build(command: list[str]) -> int:
+        """no build may start (it stops here)"""
+        built.append(command)
+        return 1
+    lines, log = quiet()
+    copied = T.pc_copy_run(target, pc, xbox, kit, [], tmp / 'work', device.as_posix(), log=log, build=build, remote_dir=tools)
+    c.ok(copied['ok'] and copied.get('nothing') and not built and (copied['check'] or {}).get('record_ok') == 3 and
+         any('nothing to do' in line for line in lines), 'installed already: this PC builds nothing (%s)' % lines[-3:])
+    c.ok(not any(line.startswith('device: setup check') for line in lines), 'installed already: not taken for the end of a run (%s)' % lines)
+    lines, log = quiet()
+    there = T.device_run(target, xbox, None, device.as_posix(), kit, [], log=log, remote_dir=tools,
+                         dlc_dest=(tmp / 'device home' / 'xbox').as_posix(), dest=(tmp / 'device home' / 'inst').as_posix())
+    c.ok(there['ok'] and there.get('nothing') and not (tmp / 'device home' / 'xbox').exists() and
+         not (tmp / 'device home' / 'inst').exists(), 'installed already: nothing is sent to the device (%s)' % lines[-3:])
+    c.ok(T.manifest(device) == before, 'installed already: the game folder there stays as it is')
+
+    def look() -> dict:
+        """what is installed there now"""
+        return T.installed_there(target, device.as_posix(), kit, tools, lambda line: None, send=False)
+    whole = look()
+
+    def todo(more: tuple[str, ...] = (), use: Path = kit, dlc: Path | None = xbox, **record_with: object) -> str:
+        """what an install with these options would have to do, with another install record"""
+        return T.install_to_do(dict(whole, record=dict(whole['record'], **record_with)), list(more), use, dlc)
+
+    def broken(path: Path, data: bytes | None) -> str:
+        """what an install would have to do with this file changed there (None: gone)"""
+        kept = path.read_bytes()
+        path.unlink() if data is None else path.write_bytes(data)
+        try:
+            return T.install_to_do(look(), [], kit, xbox)
+        finally:
+            path.write_bytes(kept)
+    with_costume = install_dlc.build_id(json.loads((other / 'manifest.json').read_text(encoding='utf-8')))
+    found = {
+        'a missing file': (broken(device / 'mods' / 'a.drm', None), 'missing or changed'),
+        'a changed file': (broken(device / 'mods' / 'a.drm', b'z' * 3000), 'missing or changed'),
+        'the tru.exe of Steam': (broken(device / 'tru.exe', b'MZ steam'), 'missing or changed'),
+        'no ModLoader': (broken(device / 'ModLoader.asi', None), 'does not load'),
+        'a missing credits movie': (broken(device / 'Movies' / 'credits_DLC2.bik', None), 'end credits'),
+        'another build': (todo(use=other), 'another build'),
+        '--reinstall': (todo(('--reinstall',)), 'options'),
+        'the choice of DLC 1 only': (todo(('--dlc1-only',)), 'other choices'),
+        'the choice of an extra': (todo(('--extra', 'x')), 'other choices'),
+        'other languages': (todo(languages=['EN']), 'other choices'),
+        'an extra not chosen any more': (todo(extras={'gone': dict(files={})}), 'other choices'),
+        'the Xbox files only on the device': (todo(use=other, dlc=None, build_id=with_costume), 'pack1.000')}
+    write_record(build_id=None)
+    found['a record without an id'] = T.install_to_do(look(), [], kit, xbox), 'another build'
+    write_record(extra={})
+    found['tru.exe not of the record'] = broken(device / 'tru.exe', b'MZ steam'), 'tru.exe there'
+    write_record()
+    c.ok(todo(use=other, build_id=with_costume) == '', 'a costume pack nobody has: nothing to do')
+    write_files(xbox, {'pack1.000': b'x'})
+    found['a costume pack that is there now'] = todo(use=other, build_id=with_costume), 'pack1.000'
+    for case, (answer, wanted) in found.items():
+        c.ok(wanted in answer, 'installed there, %s: seen before the build (%r)' % (case, answer))
+    c.ok(todo() == '' and todo(('--no-credits', '--jobs', '4', '--modloader')) == '', 'installed there, all right again: nothing to do')
+    (device / 'mods' / 'a.drm').write_bytes(b'z' * 3000)
+    lines, log = quiet()
+    result = T.pc_copy_run(target, pc, xbox, kit, [], tmp / 'work2', device.as_posix(), log=log, build=build, remote_dir=tools)
+    c.ok(len(built) == 1 and not result['ok'] and any('something to do: files are missing' in line for line in lines),
+         'a changed file there: this PC builds (%s)' % lines[-3:])
+
+
 def test_loader_option(c: Checks) -> None:
     """--modloader goes to the build only when the device's game folder has no ModLoader"""
     lines, log = quiet()
@@ -1037,9 +1127,11 @@ def run(only: list[str] | None = None) -> int:
                       ('test_device', lambda f: test_device(f, c, target)),
                       ('test_own_exe', lambda f: test_own_exe(f, c, target)),
                       ('test_registry', lambda f: test_registry(f, c, target)),
+                      ('test_installed_already', lambda f: test_installed_already(f, c, target)),
                       ('test_installer', lambda f: test_installer_parts(f, c, target))]
         else:
-            c.skipped += ['test_copy', 'test_quickcheck', 'test_device', 'test_own_exe', 'test_registry', 'test_installer']
+            c.skipped += ['test_copy', 'test_quickcheck', 'test_device', 'test_own_exe', 'test_registry', 'test_installed_already',
+                          'test_installer']
         unknown = [name for name in only or [] if name not in [test_name for test_name, _ in tests] + c.skipped]
         if unknown:
             print('no such test: %s' % ', '.join(unknown))

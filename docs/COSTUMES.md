@@ -59,6 +59,11 @@ list (`objlist.dat`) names it (offline).
 * A render-table index built from pack10 / pack11 alone misses 5 - 17 materials per costume (k 13, p 17, a 8, h 5,
   l 12, m 6); index the costume packs after pack10 / pack11 so the existing records keep their order (offline).
 * Each costume takes 75 - 90 minutes to convert (DLC 1 costumes: about 90 s), because of the type-7 route above.
+* The player's state chart (the DTP the object names at `+0`, 1 252 760 bytes, e.g. 20122 in `dlc_costume_a`) is the chart
+  of the Xbox base game with names (ENGINE 12.5). After the converter 28 424 of its words are wrong, the same ones in all
+  six files (offline). With a wrong chart the game stops with its "fatal error" box when the outfit is put on
+  (in game, 2026-12-26, `a` and `k`). `tools/costume_chart_fix.py fix` sets them from the base game's own pair; it can run
+  at any point after the converter, also after `tools/engine_walk_check.py --fix` and `tools/wave_swap.py`.
 
 The author's B90 manifest lists `convert_costumes.log` from the test VM's `mods/`: costumes were converted once, but no
 script or notes for it are in the repository.

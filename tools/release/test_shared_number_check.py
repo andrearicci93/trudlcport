@@ -1,6 +1,7 @@
 # Self-test of tools/shared_number_check.py on made-up sections, no game data:
-#  1. a material number that names another library in one file is found, equal ones and the known pairs are not;
-#  2. a library number with other code is found.
+#  1. a material number that names another library in one file is found, equal ones are not;
+#  2. a library number with other code is found;
+#  3. the player files of DLC 2 are compared like the others and named with what was found.
 # usage: python -I tools/release/test_shared_number_check.py   (exit 0 = all checks passed)
 import os
 import struct
@@ -35,7 +36,10 @@ def main():
     bad = C.different({'cave': rows(cave), 'room': rows(cave), 'hall': rows(hall)})
     check([(t, i, sorted(map(len, v.values()))) for t, i, v in bad] == [(10, 70, [1, 2])], 'one material number with two libraries is found')
     check(C.different({'cave': rows(cave), 'room': rows(cave)}) == [], 'equal files are fine')
-    check(C.different({'cave': rows(cave), 'x/doppelganger_casual.drm': rows(hall)}) == [], 'a known pair is left out')
+    for other, want in ((hall, '[70]'), (cave, 'none')):
+        files = {'cave': rows(cave), 'doppelganger_casual.drm': rows(other)}; bad = C.different(files); line = C.player_lines(files, bad)[0]
+        check(len(bad) == (want != 'none') and '1 materials' in line and line.endswith(want), 'player file of DLC 2 compared and named: %s' % want)
+    check(C.player_lines({'cave': rows(cave)}, [])[0].endswith('not in this tree'), 'a missing player file is said')
     check([b[:2] for b in C.different({'a': rows([library(5)]), 'b': rows([library(5, b'else')])})] == [(9, 5)], 'one library number with two codes is found')
     print('%d failed' % len(FAILS))
     return 1 if FAILS else 0

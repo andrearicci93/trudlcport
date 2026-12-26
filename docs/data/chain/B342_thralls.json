@@ -1,0 +1,9 @@
+{
+  "parent": "B341_machineroom",
+  "files": 5,
+  "what": "the four thralls of DLC 2 and the effect layers of the doppelganger: 16 materials (70 copies) get their Xbox pixel shaders (2534, 2250, 2318, 2375, 2327, new libraries 3702 - 3706) instead of 1972, 655, 163 and two own translations without fade slots",
+  "run": [
+    ["tools/own_shader_fix.py", "fix", "{cur}", "{o}", "thralls"]
+  ],
+  "table": "`tools/own_shader_fix.py fix .. thralls`: helmet, armour and body of the viking and yeti thralls (2534 -> 3702) and the effect layers of thralls and doppelganger (2250 -> 3703, 2318 -> 3704, 2375 -> 3705, 2327 -> 3706) with their Xbox pixel shaders, fade slots included (D.ownshaders)"
+}

@@ -6,7 +6,9 @@ draws the material: access violation at 0x5260eb, or the game's "problem with yo
 for a shader. Seen in game with another build: one of the 11 DRMs with material 23171 (water, DLC 1) named a library of its own, and
 dlc_water_wheel -> dlc_pillory unloaded that DRM. Run it on a finished tree before it goes to players.
 
-KNOWN: pairs of the port that differ on purpose, the player bodies of DLC 2 with libraries of their own.
+PLAYER: the player files of DLC 2. They share about 60 material numbers with thralls, costumes and the base game. The check used to leave them
+out without a word, because an early conversion gave them libraries of their own (62 numbers). The files of B334 and B346 have none of these
+left, so they are compared like every other file and named in the output.
 
 Usage (from the repository root):
   python -I tools/shared_number_check.py scan TREE [--jobs N]      (exit 1: a number names different sections and is not in OPEN)
@@ -16,9 +18,9 @@ from concurrent.futures import ProcessPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R, drm_write as DW
 LIBRARY, MATERIAL, TYPES = 9, 10, (5, 9, 10)
-KNOWN = {'dlc_doppel_costume_a.drm', 'doppelganger_casual.drm', 'player_tru_dlc2_extension.drm'}
+PLAYER = ('doppelganger_casual.drm', 'player_tru_dlc2_extension.drm', 'dlc_doppel_costume_a.drm')
 
-OPEN = {(MATERIAL, 21164)}      # dlc1_ei_grapple_wall against dlc1_uo_dragon_slider: listed, no error yet
+OPEN = set()                    # (type, number) that is listed, but no error yet; 21164 was one until B346_dlc1walls
 
 
 def names(s):
@@ -35,9 +37,21 @@ def different(files):
     """[(type, number, {what it names: [files]})] of numbers that do not name the same everywhere; files = {name: rows_of}"""
     by = collections.defaultdict(lambda: collections.defaultdict(list))
     for name, rows in files.items():
-        if os.path.basename(name) in KNOWN: continue
         for typ, sid, refs, code in rows: by[typ, sid][refs, code].append(name)
     return [(t, i, dict(v)) for (t, i), v in sorted(by.items()) if len(v) > 1]
+
+
+def player_lines(files, bad):
+    """one line per player file of DLC 2: how many of its materials other files have, too, and which numbers differ"""
+    out = []
+    for name in PLAYER:
+        path = next((f for f in files if os.path.basename(f) == name), None)
+        if path is None: out.append('%s: not in this tree' % name); continue
+        others = {sid for f, rows in files.items() if f != path for typ, sid, _, _ in rows if typ == MATERIAL}
+        shared = {sid for typ, sid, _, _ in files[path] if typ == MATERIAL} & others
+        differ = [i for _, i, v in bad if any(path in fs for fs in v.values())]
+        out.append('%s: compared, %d materials also in other files, numbers that differ: %s' % (name, len(shared), differ or 'none'))
+    return out
 
 
 def tree_files(tree):
@@ -52,6 +66,7 @@ def scan(tree, jobs):
         print('type %d number %d names different sections:' % (t, i))
         common = set.intersection(*(set(k[0]) for k in v))
         for (refs, _), fs in sorted(v.items(), key=lambda z: len(z[1])): print('  %d files (%s): %s' % (len(fs), ', '.join(fs[:3]), sorted(set(refs) - common) or 'other code'))
+    for line in player_lines(files, bad): print(line)
     new = [(t, i) for t, i, _ in bad if (t, i) not in OPEN]
     print('%d files, %d numbers with two meanings, %d of them not on the list of open ones' % (len(paths), len(bad), len(new)))
     return 1 if new else 0

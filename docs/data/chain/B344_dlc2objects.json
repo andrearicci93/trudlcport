@@ -1,0 +1,9 @@
+{
+  "parent": "B343_doppelganger",
+  "files": 18,
+  "what": "goo, runes and stone blocks of DLC 2: 11 materials (19 copies) get their Xbox pixel shaders (new libraries 3721 - 3727) instead of 70, 1910 and 1594, and where the Xbox vertex shader does more than the stand-in a vertex shader of the PC game with it added (3730 - 3733: colour of the model part, second texture coordinate, waves)",
+  "run": [
+    ["tools/own_shader_fix.py", "fix", "{cur}", "{o}", "dlc2objects"]
+  ],
+  "table": "`tools/own_shader_fix.py fix .. dlc2objects`: goo balls, goo columns, goo surfaces, falling rune blocks, extending bridges, runes of the ceremony room and the goo in the two switches with their Xbox pixel shaders (3721 - 3727) and vertex shaders 3730 - 3733 = 75 / 1911 of the PC game + what the Xbox ones do more (D.ownshaders)"
+}

@@ -1,0 +1,169 @@
+{
+ "textures": {"119": 121, "147": 719, "149": 721, "152": 724, "170": 146, "187": 163, "228": 204, "229": 205, "245": 221, "246": 222, "273": 293, "276": 296, "288": 255, "290": 413, "292": 415, "293": 282, "296": 295, "314": 286, "315": 324, "321": 307, "322": 308, "323": 309, "412": 378, "413": 379, "414": 380, "470": 569, "511": 678, "719": 932, "863": 1066, "864": 1067, "1197": 451, "1198": 510, "1295": 341, "2020": 339, "2021": 340, "2022": 342, "2026": 337, "2056": 2204, "2057": 2205, "2060": 2208, "2061": 452, "2062": 2209, "2063": 2210, "2068": 2216, "2069": 2217, "2070": 2215, "2071": 2218, "2072": 2219, "2073": 2220, "2074": 2221, "2075": 2222, "2076": 2223, "2077": 2225, "2078": 2224, "2080": 2227, "2081": 2228, "2082": 2231, "2083": 2229, "2084": 2230, "2085": 2232, "2086": 2233, "2087": 2234, "2088": 2235, "2089": 2236, "2090": 2237, "2091": 2238, "2092": 2239, "2093": 2240, "2098": 2241, "2099": 2242, "2100": 2243, "2101": 2244, "2102": 2245, "2103": 2246, "2104": 2247, "2692": 4972, "2695": 4975, "2775": 5026, "2782": 5060, "2783": 5589, "2784": 5590, "2785": 5591, "2786": 5592, "2787": 5065, "2788": 5593, "2789": 5594, "2906": 5061, "2907": 5062, "2908": 5063, "2909": 5064, "2910": 5066, "2911": 5067, "2913": 5032, "2914": 5033, "2915": 5034, "2916": 5035, "2917": 5036, "3383": 4973, "3384": 4974, "4275": 3205, "5830": 4796},
+ "vertex": {
+  "terrain_plain": {"old": [1595], "xvs": 2695, "base": 233, "new": 233, "md5": "08613b7927d253df92873a227b6d3c2a"},
+  "goo_shell": {"old": [71], "xvs": 2465, "base": 75, "new": 75, "md5": "4e8b4abda83241240a15b7441b89891e"},
+  "rune_shell": {"old": [71], "xvs": 2565, "base": 75, "new": 3730, "add": ["colour1"], "md5": "6c9301c84cb4c80da43abd7c5740a0ba"},
+  "bridge_shell": {"old": [71], "xvs": 2471, "base": 75, "new": 3730, "add": ["colour1"], "md5": "6c9301c84cb4c80da43abd7c5740a0ba"},
+  "runes": {"old": [71], "xvs": 2580, "base": 75, "new": 3731, "add": ["uv1", "colour1"], "md5": "c6d918f8057ec4bc1fe87c2cd9b28ecb"},
+  "goo_ball": {"old": [1911], "xvs": 2371, "base": 1911, "new": 3732, "add": ["wave"], "md5": "e24522f7128aa18bbb5d9b2cfb0cef98"},
+  "goo_wave": {"old": [1911], "xvs": 2459, "base": 1911, "new": 3733, "add": ["wave"], "md5": "55a026fd2230950be5dfc47cf76380bf"},
+  "water_2061": {"old": [243, 831], "xvs": 2062, "base": 264, "new": 264, "md5": "0f5b48c39b0a464ca0c2524e732893e8"},
+  "water_2065": {"old": [243], "xvs": 2066, "base": 302, "new": 3734, "add": ["wave"], "terrain": true, "md5": "4da0dca6616968a5693b25fe2123f5a4"},
+  "water_2209": {"old": [243], "xvs": 2210, "base": 302, "new": 3735, "add": ["wave"], "terrain": true, "md5": "b10f5fe4b5e8b3920635f31c8115588f"},
+  "water_2199": {"old": [243], "xvs": 2200, "base": 302, "new": 302, "md5": "7e866622f57fa407c15ac9dd4ca36cd7"},
+  "water_2173": {"old": [243], "xvs": 2174, "base": 302, "new": 3736, "add": ["wave"], "terrain": true, "md5": "d0842acf343dc13a5d0fe59edc94a0c1"},
+  "water_2094": {"old": [243], "xvs": 2095, "base": 302, "new": 3737, "add": ["wave"], "terrain": true, "md5": "c1d922178ec3a04746a6de799db3ad58"},
+  "water_2057": {"old": [164], "xvs": 2058, "base": 164, "new": 3738, "add": ["wave"], "terrain": true, "md5": "d4002b4ae526e788d77c0d0416dc9e9f"},
+  "water_2216": {"old": [1220], "xvs": 2217, "base": 302, "new": 3735, "add": ["wave"], "terrain": true, "md5": "b10f5fe4b5e8b3920635f31c8115588f"}
+ },
+ "rows": [
+  {"step": "machineroom", "what": "machine room, terrain", "xlib": 2694, "old": [1594], "new": 3700, "vertex": "terrain_plain", "md5": "0e44d2806fc2796382bb82a3937a1f8f", "copies": {
+   "streamgroups/dlc2_machine_room_machine_room_all.drm": [26622]}},
+  {"step": "machineroom", "what": "goo grinder and goo converter", "xlib": 2464, "old": [70], "new": 3701, "vertex": "goo_shell", "md5": "1665c00b725ae80ed282bbffc9c9aecf", "copies": {
+   "dlc2_uo_goo_grinder.drm": [25165],
+   "dlc2_uo_gooconverter.drm": [25165]}},
+  {"step": "thralls", "what": "viking and yeti thralls, body", "xlib": 2534, "old": [1972], "new": 3702, "md5": "201a12014e2b4fb10908b31b4891fac7", "copies": {
+   "viking_thrall_dlc2_.drm": [26361, 26424],
+   "viking_thrall_tutorial_dlc2_.drm": [26361, 26424],
+   "yeti_thrall_dlc2_.drm": [26437]}},
+  {"step": "thralls", "what": "thralls and doppelganger, effect layer", "xlib": 2250, "old": [655, 3101], "new": 3703, "md5": "f554980a615bfde3d464e23ddf3d4c5b", "copies": {
+   "doppelganger_casual.drm": [24351, 24352, 24353, 24354, 24357, 24358, 24359, 24360, 24361],
+   "viking_thrall_dlc2_.drm": [24351, 24352, 24353, 24354, 24357, 24358, 24359, 24360, 24361],
+   "viking_thrall_tutorial_dlc2_.drm": [24351, 24352, 24353, 24354, 24357, 24358, 24359, 24360, 24361],
+   "yeti_thrall_armored_dlc2_.drm": [24351, 24352, 24353, 24354, 24357, 24358, 24359, 24360, 24361],
+   "yeti_thrall_dlc2_.drm": [24351, 24352, 24353, 24354, 24357, 24358, 24359, 24360, 24361]}},
+  {"step": "thralls", "what": "thralls and doppelganger, second effect layer", "xlib": 2318, "old": [655], "new": 3704, "md5": "f1eff4c12bfa9800d69a9929d5117f50", "copies": {
+   "doppelganger_casual.drm": [21531],
+   "viking_thrall_dlc2_.drm": [21531],
+   "viking_thrall_tutorial_dlc2_.drm": [21531],
+   "yeti_thrall_armored_dlc2_.drm": [21531],
+   "yeti_thrall_dlc2_.drm": [21531]}},
+  {"step": "thralls", "what": "thralls and doppelganger, refraction", "xlib": 2375, "old": [163], "new": 3705, "md5": "4e5970f2ec20cdf8d36d346a4ea48e53", "copies": {
+   "doppelganger_casual.drm": [24817, 25059],
+   "viking_thrall_dlc2_.drm": [24817, 25059],
+   "viking_thrall_tutorial_dlc2_.drm": [24817, 25059],
+   "yeti_thrall_armored_dlc2_.drm": [24817, 25059],
+   "yeti_thrall_dlc2_.drm": [24817, 25059]}},
+  {"step": "thralls", "what": "thralls and doppelganger, shadow power look", "xlib": 2327, "old": [3100], "new": 3706, "md5": "56f873cdc8380e4b80477ff4a5b55f52", "copies": {
+   "doppelganger_casual.drm": [20744],
+   "viking_thrall_dlc2_.drm": [20744],
+   "viking_thrall_tutorial_dlc2_.drm": [20744],
+   "yeti_thrall_armored_dlc2_.drm": [20744],
+   "yeti_thrall_dlc2_.drm": [20744]}},
+  {"step": "doppelganger", "what": "doppelganger 26357", "xlib": 2644, "old": [724], "new": 3707, "md5": "9f15ba500ac9a18f2f06d2341176078f", "copies": {
+   "doppelganger_casual.drm": [26357]}},
+  {"step": "doppelganger", "what": "doppelganger 26360 (other texture places than 26357)", "xlib": 2644, "old": [724], "new": 3719, "md5": "8732e5300b2abbef672f37595dad683b", "copies": {
+   "doppelganger_casual.drm": [26360]}},
+  {"step": "doppelganger", "what": "doppelganger 26356", "xlib": 2640, "old": [724], "new": 3720, "md5": "cac06f1aae877b2f7f2e3426166fc4ed", "copies": {
+   "doppelganger_casual.drm": [26356]}},
+  {"step": "doppelganger", "what": "doppelganger 26355", "xlib": 2636, "old": [695], "new": 3708, "md5": "14ecfabaa2d53da352c5436dff207273", "copies": {
+   "doppelganger_casual.drm": [26355]}},
+  {"step": "doppelganger", "what": "doppelganger 26359", "xlib": 2652, "old": [728], "new": 3709, "md5": "5d9deeca42f22338bf5cf4c97d90672f", "copies": {
+   "doppelganger_casual.drm": [26359]}},
+  {"step": "doppelganger", "what": "doppelganger 21686", "xlib": 2624, "old": [708], "new": 3710, "md5": "88bdd878108b9c560fec909123e63282", "copies": {
+   "doppelganger_casual.drm": [21686]}},
+  {"step": "doppelganger", "what": "doppelganger 21687", "xlib": 2628, "old": [716], "new": 3711, "md5": "f947eccf97cffcb44c764e11ebfb1d56", "copies": {
+   "doppelganger_casual.drm": [21687]}},
+  {"step": "doppelganger", "what": "doppelganger, face", "xlib": 2679, "old": [698], "new": 3713, "md5": "9428b23cf00ac472a3d7c33527b232d4", "copies": {
+   "doppelganger_casual.drm": [26348]}},
+  {"step": "doppelganger", "what": "doppelganger, skin 26349", "xlib": 2682, "old": [701], "new": 3714, "md5": "20f6397a454835f1f841dbb3f781396b", "copies": {
+   "doppelganger_casual.drm": [26349]}},
+  {"step": "doppelganger", "what": "doppelganger, skin 26350", "xlib": 2685, "old": [701], "new": 3715, "md5": "2ef4593d85ef38c310ef1fe006086929", "copies": {
+   "doppelganger_casual.drm": [26350]}},
+  {"step": "doppelganger", "what": "doppelganger, hands", "xlib": 2688, "old": [704], "new": 3716, "md5": "df57d6aa4cac0553bad33b03e2e213e5", "copies": {
+   "doppelganger_casual.drm": [26352]}},
+  {"step": "doppelganger", "what": "doppelganger 25521", "xlib": 2308, "old": [56], "new": 3717, "md5": "b96f73885b4481c800d9158c3978c63f", "copies": {
+   "doppelganger_casual.drm": [25521]}},
+  {"step": "doppelganger", "what": "doppelganger 7069", "xlib": 651, "old": [691], "new": 3718, "md5": "e395415052de9085033538127cc52ca0",
+   "renumber": {"10": {"7069": 27007}}, "copies": {
+   "doppelganger_casual.drm": [[7069, 6730]]}},
+  {"step": "dlc2objects", "what": "falling rune blocks, pod", "xlib": 2564, "old": [70], "new": 3721, "vertex": "rune_shell", "md5": "d2603183ddec796e24f783f59dbe8f43", "copies": {
+   "dlc2_uo_falling_rune_block.drm": [26228],
+   "dlc2_uo_natlapod.drm": [26662],
+   "dlc2_uo_treadmill_block_spawned.drm": [26228],
+   "dlc2_uo_treadmill_block_spawned_faulty_a.drm": [26228],
+   "dlc2_uo_treadmill_block_spawned_faulty_b.drm": [26228]}},
+  {"step": "dlc2objects", "what": "extending bridges", "xlib": 2470, "old": [70], "new": 3722, "vertex": "bridge_shell", "md5": "eef8e7d97efa95b11c0760ab7e931fe5", "copies": {
+   "dlc2_uo_extending_bridge.drm": [25528],
+   "dlc2_uo_extending_bridge_long.drm": [25528],
+   "dlc2_uo_extending_bridge_special.drm": [25528]}},
+  {"step": "dlc2objects", "what": "runes of the ceremony room", "xlib": 2579, "old": [70], "new": 3723, "vertex": "runes", "md5": "6397ab23c33787f83f8e50bc434aba28", "copies": {
+   "dlc2_uo_runes_ceremony.drm": [26602]}},
+  {"step": "dlc2objects", "what": "goo columns, energy ball, goo converter", "xlib": 2370, "old": [1910], "new": 3724, "vertex": "goo_ball", "md5": "e8c00ac3e22263141925d5c67f1a7a8c", "copies": {
+   "dlc2_uo_energy_ball.drm": [25855],
+   "dlc2_uo_goo_upcolumn.drm": [25940, 25941],
+   "dlc2_uo_gooconverter.drm": [25169]}},
+  {"step": "dlc2objects", "what": "goo of the converter ball and two rooms", "xlib": 2455, "old": [1910], "new": 3725, "md5": "924a41f9dda9ac17a665313bdd5216d0", "copies": {
+   "dlc2_uo_goo_converter_ball.drm": [23164],
+   "dlc_yggdrasil_end.drm": [23164],
+   "streamgroups/dlc2_hall_ceremony_goo_ceremony_goo_end.drm": [23164]}},
+  {"step": "dlc2objects", "what": "goo of the first level", "xlib": 2458, "old": [1910], "new": 3726, "vertex": "goo_wave", "md5": "924a41f9dda9ac17a665313bdd5216d0", "copies": {
+   "dlc_level2_start.drm": [24691]}},
+  {"step": "dlc2objects", "what": "goo in the two switches", "xlib": 2410, "old": [1594], "new": 3727, "md5": "f2f01bab00b7af9bb9d31adcd1914642", "copies": {
+   "dlc2_uo_capsuleadren_switch.drm": [22670],
+   "dlc2_uo_punch_switch.drm": [22670]}},
+  {"step": "dlc1water", "what": "water 20264", "xlib": 2061, "old": [2783, 2868], "new": 3740, "vertex": "water_2061", "donor": 2783, "md5": "0f1fe04d5f4eccd108487238472e63bd", "copies": {
+   "dlc_caverns_hall.drm": [20264],
+   "streamgroups/dlc_dungeon_dungeon_main.drm": [20264],
+   "streamgroups/dlc_dungeon_dungeon_to_hallb.drm": [20264],
+   "streamgroups/dlc_dungeon_dungeon_to_watertunnel.drm": [20264],
+   "streamgroups/dlc_dungeonhalla_dungeonhalla_a.drm": [20264],
+   "streamgroups/dlc_pillory_pillorymain.drm": [20264],
+   "streamgroups/dlc_treasureroom_treasureroom_main.drm": [20264]}},
+  {"step": "dlc1water", "what": "treasure room of the last scene 26583", "xlib": 2061, "old": [2783, 2868], "new": 3748, "vertex": "water_2061", "donor": 2783, "md5": "f42889e2e50c46e7103e9e61ab108090", "copies": {
+   "streamgroups/dlc2_treasure_room_cine_treasure_room_all.drm": [26583]}},
+  {"step": "dlc1water", "what": "water 20265", "xlib": 2065, "old": [2783, 2869], "new": 3741, "vertex": "water_2065", "donor": 2783, "md5": "2f8d13886ff9b8310b9627f3d8477e3c", "copies": {
+   "streamgroups/dlc_dungeon_dungeon_main.drm": [20265],
+   "streamgroups/dlc_dungeon_dungeon_to_halla.drm": [20265],
+   "streamgroups/dlc_dungeon_dungeon_to_hallb.drm": [20265],
+   "streamgroups/dlc_dungeon_dungeon_to_watertunnel.drm": [20265],
+   "streamgroups/dlc_pillory_pillory_b.drm": [20265],
+   "streamgroups/dlc_pillory_pillorya.drm": [20265],
+   "streamgroups/dlc_pillory_pillorymain.drm": [20265],
+   "streamgroups/dlc_treasureroom_treasureroom_main.drm": [20265],
+   "streamgroups/dlc_water_wheel_waterwheel_main.drm": [20265]}},
+  {"step": "dlc1water", "what": "treasure room of the last scene 26584", "xlib": 2065, "old": [2783, 2869], "new": 3749, "vertex": "water_2065", "donor": 2783, "md5": "cfd857117f0b7c372fc9b2d8ff61f5d9", "copies": {
+   "streamgroups/dlc2_treasure_room_cine_treasure_room_all.drm": [26584]}},
+  {"step": "dlc1water", "what": "water of the caverns 20673, 20676, 23329", "xlib": 2209, "old": [2783], "new": 3742, "vertex": "water_2209", "donor": 2783, "md5": "a9e8109cc94bc0836cfd5f2d24310540", "copies": {
+   "dlc_caverns.drm": [20673, 20676, 23329],
+   "streamgroups/dlc_water_wheel_waterwheel_main.drm": [20673, 20676, 23329]}},
+  {"step": "dlc1water", "what": "water 23173", "xlib": 2199, "old": [2783], "new": 3743, "vertex": "water_2199", "donor": 2783, "md5": "a9e8109cc94bc0836cfd5f2d24310540", "copies": {
+   "dlc_caverns.drm": [23173],
+   "dlc_caverns_hall.drm": [23173],
+   "streamgroups/dlc_dungeonhalla_dungeonhalla_b.drm": [23173],
+   "streamgroups/dlc_dungeonhallb_dungeonhallb_a.drm": [23173],
+   "streamgroups/dlc_dungeonhallb_dungeonhallb_b.drm": [23173],
+   "streamgroups/dlc_water_wheel_waterwheel_main.drm": [23173]}},
+  {"step": "dlc1water", "what": "water of the caverns hall 22587 - 22589", "xlib": 2173, "old": [2783], "new": 3744, "vertex": "water_2173", "move": {"102": 107}, "md5": "19b329505cf9df0e969906f446448e60", "copies": {
+   "dlc_caverns_hall.drm": [22587, 22588, 22589]}},
+  {"step": "dlc1water", "what": "water of the pillory 20876", "xlib": 2094, "old": [2783], "new": 3745, "vertex": "water_2094", "donor": 2783, "md5": "a9e8109cc94bc0836cfd5f2d24310540", "copies": {
+   "streamgroups/dlc_pillory_pillorymain.drm": [20876]}},
+  {"step": "dlc1water", "what": "water 20262", "xlib": 2057, "old": [2891], "new": 3746, "vertex": "water_2057", "donor": 2783, "md5": "9c6dfb2288d26412d1f3d510d502a989", "copies": {
+   "dlc_caverns.drm": [20262],
+   "streamgroups/dlc_dungeon_dungeon_main.drm": [20262],
+   "streamgroups/dlc_dungeon_dungeon_sewer.drm": [20262]}},
+  {"step": "dlc1water", "what": "water of the caverns 23253", "xlib": 2216, "old": [2748], "new": 3747, "vertex": "water_2216", "donor": 2783, "md5": "477a14aba2e90f81daf45556ffa69e5e", "copies": {
+   "dlc_caverns.drm": [23253]}},
+  {"step": "dlc1walls", "what": "dungeon hall, wall 20167", "xlib": 2048, "old": [529], "new": 3750, "md5": "0a4a65fcccde73a1a4cfe006dcd2f02a", "copies": {
+   "streamgroups/dlc_dungeonhalla_dungeonhalla_a.drm": [20167],
+   "streamgroups/dlc_dungeonhalla_dungeonhalla_b.drm": [20167]}},
+  {"step": "dlc1walls", "what": "dungeon hall, wall 20211", "xlib": 2280, "old": [529], "new": 3751, "md5": "0383c2c6a32d5f9176662677fd15db48", "copies": {
+   "streamgroups/dlc_dungeonhallb_dungeonhallb_b.drm": [20211]}},
+  {"step": "dlc1walls", "what": "pillory and water wheel, wall 20547", "xlib": 2068, "old": [1429], "new": 3752, "md5": "0cea081a18ff3924ec4a18da0d4e37b0", "copies": {
+   "streamgroups/dlc_pillory_pillorymain.drm": [20547],
+   "streamgroups/dlc_water_wheel_waterwheel_main.drm": [20547]}},
+  {"step": "dlc1walls", "what": "pillory and water wheel, wall 21214", "xlib": 2137, "old": [1429], "new": 3753, "md5": "c70e8a8f23b48649c47338fa262481bb", "copies": {
+   "streamgroups/dlc_pillory_pillorymain.drm": [21214],
+   "streamgroups/dlc_water_wheel_waterwheel_main.drm": [21214]}},
+  {"step": "dlc1walls", "what": "water tunnel, wall 20201", "xlib": 2054, "old": [1348], "new": 3754, "md5": "dd87f52a8121d0a1aa6d2f16168dd870", "copies": {
+   "streamgroups/dlc_watertunnel_watertunnel_main.drm": [20201]}},
+  {"step": "dlc1walls", "what": "walls 20773, 23462", "xlib": 2134, "old": [2892, 2893], "new": 3755, "donor": 1429, "md5": "02fc67980d6ae87243e91f0194cb01ac", "copies": {
+   "streamgroups/dlc_dungeonhalla_dungeonhalla_a.drm": [23462],
+   "streamgroups/dlc_dungeonhalla_dungeonhalla_b.drm": [23462],
+   "streamgroups/dlc_watertunnel_watertunnel_main.drm": [20773]}},
+  {"step": "dlc1walls", "what": "dragon slider", "xlib": 2254, "old": [207], "new": 3756, "md5": "e46c28fead67e7246950a700e1410ba9",
+   "renumber": {"10": {"21164": 27008}}, "copies": {
+   "dlc1_uo_dragon_slider.drm": [21164]}}
+ ]
+}

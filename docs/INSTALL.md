@@ -14,9 +14,10 @@ It checks every file before it changes anything, keeps your old files and can un
 | **Lara's Shadow** (Xbox 360) | `pack11.000`, `credits_DLC2.wmv`. Needed even if you only want to play Beneath the Ashes |
 | **Title update** (Xbox 360), the official patch of the Xbox game | `TitleUpdate.000`, 1,914,880 bytes, MD5 `9da8461e4d3aaf92117f071ae2e71cd8` |
 
-Put the Xbox files anywhere below one folder; the installer searches it. You do not need the Xbox 360 disc of the game.
+Put the Xbox files anywhere below one folder; the installer searches it. It takes the packages as they come from the console and
+unpacked files. You do not need the Xbox 360 disc of the game.
 
-**Space:** 6 GB free on the drive of the game.
+**Space:** 6 GB free on the drive of the game. Packages need 2.5 GB more, next to them or on the drive of the game.
 
 ### Where the Xbox files are
 
@@ -24,22 +25,26 @@ The Xbox 360 saves every DLC and every title update as **one package**: a file w
 table are inside these packages. The title update is the patch the console offered when you started the game online. It is a
 package of its own, so having both DLCs is not enough.
 
-The emulator [Xenia](https://xenia.jp/) unpacks the packages:
+1. Copy the packages of the two DLCs and of the title update from your Xbox 360 to one folder, on a PC or on the Steam Deck.
+2. In the installer choose this folder.
 
-1. Copy the packages of the two DLCs and of the title update from your Xbox 360 to the PC.
-2. In Xenia choose **Install Content** and pick a package. Do this for all three.
-3. Now they are folders in the content folder of Xenia. `534307EC` is the number of the game:
+**You do not have to unpack them.** The installer knows a package by its content: the name of the file and the folder do not matter.
+It checks the package and takes the files out into a folder `trudlcport_xbox_files` next to the packages, or in the game folder when
+there is no room. The packages stay as they are. You can delete `trudlcport_xbox_files` after the install.
 
-| Folder below `content\` | What is in it |
+**Unpacked files work as before,** and they come first. The emulator [Xenia](https://xenia.jp/) keeps the DLCs in its content
+folder. Choose the `content` folder in the installer; packages and unpacked folders in it are both fine. `534307EC` is the number
+of the game:
+
+| Below `content\` | What is in it |
 |---|---|
-| `<profile>\534307EC\00000002\9CA70CF0EDA43654D158C2E37470D301DFA850E753\` | Beneath the Ashes: `pack10.000`, `credits_DLC1.wmv` |
-| `<profile>\534307EC\00000002\600A12643FCDAC84003E6E0DBD0A1A8F7DAE9DD153\` | Lara's Shadow: `pack11.000`, `credits_DLC2.wmv` |
-| `0000000000000000\534307EC\000B0000\TU_...\` | Title update: `TitleUpdate.000` (and `default.xexp`, not needed) |
+| `<profile>\534307EC\00000002\9CA70CF0EDA43654D158C2E37470D301DFA850E753` | Beneath the Ashes: `pack10.000`, `credits_DLC1.wmv` |
+| `<profile>\534307EC\00000002\600A12643FCDAC84003E6E0DBD0A1A8F7DAE9DD153` | Lara's Shadow: `pack11.000`, `credits_DLC2.wmv` |
+| `0000000000000000\534307EC\000B0000\TU_...` | Title update: `TitleUpdate.000` (and `default.xexp`, not needed) |
 
-4. In the installer choose the `content` folder. It finds all files in it.
-
-**A file instead of a folder there?** Then Xenia has not unpacked the package. Open its list of installed content and choose
-**Extract**.
+**The installer says that a file is another version?** The package is whole, but not the one this port was made with. Please
+[report it](https://github.com/andrearicci93/trudlcport/issues) with the line from the log. The installer then looks at every part
+the port needs and says whether it fits.
 
 ## 2. The tools
 
@@ -142,6 +147,9 @@ out, remove `ModLoader.asi` and `binkw32.dll` and give `binkw32.dll.before_trudl
 | `your tru.exe is ..., not the GOG original` | repair the game in GOG Galaxy, then start again |
 | `pack11.000 (Lara's Shadow) not found` | put `pack11.000` below the folder with the Xbox files |
 | `TitleUpdate.000 ... not found` | it is in the title update, not in the DLCs: [Where the Xbox files are](#where-the-xbox-files-are). Put it below the same folder, or name it with `--xbox-tu <file>` |
+| `... is cut off` or `... is damaged` | copy this package from the console again |
+| `... is a prototype` | a package from before the release. The port needs the released DLC |
+| `not enough free space to unpack the Xbox packages` | make room on one of the drives in the message |
 | `source ... has a different MD5` | the file is another version or damaged. On Steam use "Verify integrity of game files" |
 | `converted source differs` | please report it with the log file |
 

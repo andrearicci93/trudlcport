@@ -10,7 +10,7 @@ The plays of 2026-12-24 were on `B333_startscene`. The only difference to this b
 
 ## New on `main` since RC1
 
-Data `B362_hurdle`, exe chain stage 62 `notify` (`074981bd0556ba1fc59d1fbfc68cb049`), build id `1d19c144`: 65 files differ from RC1. All
+Data `B363_dutchtexts`, exe chain stage 62 `notify` (`074981bd0556ba1fc59d1fbfc68cb049`), build id `8e51e86e`: 66 files differ from RC1. All
 other lines of this page are about RC1. "In game" in this table = seen by LukasKurthRocks on a Steam Machine or Steam Deck
 (2026-12-25 and 2026-12-26) with his own builds of the same steps. This build as a whole was not played yet.
 
@@ -23,6 +23,7 @@ other lines of this page are about RC1. "In game" in this table = seen by LukasK
 | Two sounds of the machine room (second bridge, music) | offline, not heard yet |
 | DLC materials with the shaders of the Xbox: machine room, thralls, doppelganger, objects of Lara's Shadow, water and walls of Beneath the Ashes. The goo fall at the start of Lara's Shadow is much brighter, as on the Xbox | in game in parts; the yeti, the falling rune blocks, the bridges and the treasure room offline |
 | Hair of Lara, the doppelganger and the Natla thrall with the hair light of the Xbox, in the DLC files only | in game; not tried on a computer with weak graphics |
+| Dutch game: the DLC texts are there. In RC1 their table has the name of another language and a Dutch game shows no DLC text | in game on the mission screen; other Dutch texts not looked at |
 | Lara goes over low obstacles by herself in the six DLC 1 outfits (not possible in RC1) | in game with all six outfits |
 | Shadow meter of Lara's Shadow in white, yellow to orange and red | in game |
 | Camera at normal speed while the shadow power slows the world | in game |

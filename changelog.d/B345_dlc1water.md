@@ -1,0 +1,5 @@
+## B345_dlc1water - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B345_dlc1water | B344_dlc2objects + `tools/own_shader_fix.py fix .. dlc1water`: 12 water materials of DLC 1 (20262, 20264, 20265, 20673, 20676, 20876, 22587 - 22589, 23173, 23253, 23329) and two surfaces of the DLC 2 treasure room (26583, 26584) get their own shaders. PC 2783 stood in for most of them: it left the texture that brightens the water out, so the water was up to 0.3 too dark with made-up light. 20262, 23253, 26583 and 26584 had the right picture but no variant for fading. The Xbox moves the water of nine of them in small waves, the PC did not: new vertex shaders 3734 - 3738 = 302 / 164 of the PC game + these waves | in game (Steam Machine, 2026-12-25): four rooms of DLC 1 without holes or spots; at those places the water looks as before. Offline: 17 files, 38 material copies, all other sections equal; pixel shaders == Xbox in every slot (1.000) without light and with each of the seven lights, vertex shaders == Xbox in all slots without bones, which are the ones terrain has. Needs a new build plan |

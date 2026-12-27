@@ -1,0 +1,10 @@
+{
+  "parent": "B329_comparedwords",
+  "files": 4,
+  "what": "script 25699, the opening scene of the DLC 2 ceremony room, back to the Xbox code: the workaround fix259 out again, B320 sends the message it stood in for",
+  "run": [
+    ["tools/start_scene_restore.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/start_scene_restore.py fix`: script 25699 in 4 DLC 2 DRMs back to the Xbox code, 3 words each; the workaround fix259 crashed together with the title update's loading screen script of B320 (D.startscene)",
+  "comment": "counted on a rebuild of B329 from the B289 release files; if the maintainer's tree gives another number of files, that is the number to write here"
+}

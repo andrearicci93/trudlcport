@@ -1,0 +1,9 @@
+{
+  "parent": "B342_thralls",
+  "files": 1,
+  "what": "the doppelganger: 13 materials of doppelganger_casual (face, skin, vest, trousers, equipment) get their Xbox pixel shaders with the light code of the PC (new libraries 3707 - 3720) instead of the ones of the base game's Lara; 7069, which the base game has under the same number, becomes 27007",
+  "run": [
+    ["tools/own_shader_fix.py", "fix", "{cur}", "{o}", "doppelganger"]
+  ],
+  "table": "`tools/own_shader_fix.py fix .. doppelganger`: face, skin, vest, trousers and equipment of the doppelganger, 13 materials of `doppelganger_casual`, with their Xbox pixel shaders (new libraries 3707 - 3720) instead of similar ones of the PC game; material 7069 -> 27007 (D.ownshaders)"
+}

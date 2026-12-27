@@ -220,7 +220,14 @@ def cmd_selftest(a):
         kept = sorted(os.listdir(d)); remove(d, ['a.drm']); left = sorted(os.listdir(d))
         ok = err is not None and 'gone.drm' in err and kept == ['a.drm', 'b.drm'] and left == ['b.drm']; bad += not ok
         print('%s  %-40s %s' % ('ok ' if ok else 'BAD', 'REMOVE: all named files or none', '%s -> %s' % (kept, left)))
-    print('selftest: %d cases, %d bad' % (len(cases) + 1, bad))
+    with tempfile.TemporaryDirectory() as d:               # a step's new file in a folder the tree does not have
+        cur, o = os.path.join(d, 'mods'), os.path.join(d, 'out'); os.makedirs(cur); os.makedirs(os.path.join(o, 'audio', 'new'))
+        open(os.path.join(o, 'audio', 'new', 'c.mul'), 'w').close()
+        try: put(cur, o, frozenset({'c.mul'})); ok = os.path.isfile(os.path.join(cur, 'audio', 'new', 'c.mul'))
+        except OSError: ok = False
+        bad += not ok
+        print('%s  %-40s %s' % ('ok ' if ok else 'BAD', 'new file in a new folder', 'in the tree' if ok else 'not in the tree'))
+    print('selftest: %d cases, %d bad' % (len(cases) + 2, bad))
     return 1 if bad else 0
 
 
@@ -259,6 +266,7 @@ def put(cur, o, new=frozenset()):
                 hit = by.get(f.lower(), [])
                 if len(hit) != 1: sys.exit('output %s: no single file of that name in the tree (%d)' % (src, len(hit)))
                 t = hit[0]
+            os.makedirs(os.path.dirname(t), exist_ok=True)    # a new file may bring a folder no build had
             shutil.copyfile(src, t); n += 1
     return n
 

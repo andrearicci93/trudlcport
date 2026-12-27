@@ -1,0 +1,10 @@
+{
+  "parent": "B322_pointer",
+  "files": 24,
+  "what": "words of known records in data tables that the fix tools did not reach: 54 sound numbers inside room and treadmill tables of DLC 2, 78 words of unit lists, camera shake curves, intros, thrall records and one sound tree, one byte curve in 5 character files (300 words)",
+  "run": [
+    ["tools/record_words_fix.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/record_words_fix.py fix`: 432 words of known record kinds the other tools do not reach (54 sound numbers in DLC 2 rooms and treadmill blocks, unit lists, camera shake curves, intros, thrall records; table 25114 in 5 character files) (D.recwords)",
+  "comment": "counted on the B289 release files + the steps B290 - B321 that need no generalbank; if the maintainer's tree gives another number of files, that is the number to write here"
+}

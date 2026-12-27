@@ -1,0 +1,10 @@
+{
+  "parent": "B327_texnumbers",
+  "files": 3,
+  "what": "material values measured into the right lanes (sluice gate 21084 / 23198, health pack 21016); outfit J material 24275 drawn with the translated Xbox shader instead of a stand-in",
+  "run": [
+    ["tools/material_lane_fix.py", "fix", "{cur}", "{o}", "--only", "dlc1_uo_sluice_gate.drm,dlc1_health_pack.drm"],
+    ["tools/stand_in_shader_fix.py", "fix", "{cur}", "{o}", "--only", "2097"]
+  ],
+  "table": "`tools/material_lane_fix.py fix`: 32 material values of `dlc1_uo_sluice_gate` 21084 / 23198 and `dlc1_health_pack` 21016 in the right lanes (D.matlanes); `tools/stand_in_shader_fix.py fix`: `dlc_costume_j` 24275 with its translated Xbox pixel shader 2097 -> 3659 (D.standin)"
+}

@@ -1,0 +1,9 @@
+{
+  "parent": "B334_menuquit",
+  "files": 1,
+  "what": "hints of DLC 2 as on the Xbox: the title update's hint script (TU script 10 = PC script 9) and the script of its native class dlc2data (21239); the exe has the class since chain stage 7",
+  "run": [
+    ["tools/hint_box_port.py", "fix", "{cur}/generalbank.drm", "{o}/generalbank.drm"]
+  ],
+  "table": "`tools/hint_box_port.py fix`: generalbank script 9 becomes the title update's hint script (TU script 10) and script 21239 (`dlc2data`) is added: a hint of DLC 2 is a box with picture and text that waits for A, all other hints stay a line. Needs an exe with chain stage 7 `dlc2data` (D.hintbox)"
+}

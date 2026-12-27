@@ -1,6 +1,6 @@
 {
   "name": "raft_auto",
-  "description": "TEST AUTOMATICO anello zattera (nessun utente): Resume chain_water, sonda lists 420 s; in parallelo tools/auto_ring_test.ps1 legge i record 0x404 e muove Lara a distanze note dall'anello.",
+  "description": "Raft ring, automatic test (no user): Resume chain_water, probe lists for 420 s. The script that read the 0x404 records and moved Lara to known distances from the ring (auto_ring_test.ps1) is no longer in the tree, only in the git history before RC1.",
   "baseline": "B0_raw",
   "params": { "probe_seconds": 20, "water_timeout_s": 150, "probe_interval_ms": 100 },
   "timeouts": { "total_s": 900 },

@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R, drm_write as DW
 import dtp_audit as A
 from generic_type0 import shape
+from settings import shown
 
 RULES = os.path.join(A.W, 'generic', 'sf_rules.pkl')
 CONF = [(1, 0), (2, 0), (3, 0), (1, 1), (2, 1), (3, 1), (1, 2)]       # (depth, use shape); 2 = big-array layer: offset>=0x400 collapsed (k=0x400 only for k>=0x400), shape F only
@@ -174,7 +175,7 @@ def run(dirs, names=None, write=None):
             if x['type'] != 7 or len(sec.data) != len(x['data']) or A.base_content(x): continue
             nb, log = fix_section(x['data'], x['reloc'], sec.data, d['rules'], preloc=sec.reloc)
             if log: logs += [(sec.id,) + l for l in log]; sec.data = nb if write else sec.data
-        for l in logs: allf.append((rel, os.path.relpath(path, A.W)) + l)
+        for l in logs: allf.append((rel, shown(path, A.W)) + l)
         if write and logs:
             o = D.write('le')
             if raw[:4] == b'CDRM': o = DW.cdrm_encode(o, 'le')

@@ -1,0 +1,9 @@
+{
+  "parent": "B336_missionpanel",
+  "files": 7,
+  "what": "texts of the DLC mission screen as on the Xbox: the title update's text elements in script 104 and its two descriptions in the six locals.bin, instead of the hard line breaks and the lowered descriptions",
+  "run": [
+    ["tools/mission_text_style.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/mission_text_style.py fix`: generalbank script 104 (DLC mission screen) has the title update's text elements (a description breaks its lines itself, titles light blue), `locals.bin` 456 / 457 are the title update's texts in six languages; the hard line breaks and the lowered descriptions are out again (D.missiontext)"
+}

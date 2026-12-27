@@ -31,8 +31,12 @@ PC (little-endian, PCD9), 24-byte header + linear D3D data
 Xenos DXN (BC5) normal maps become DXT5 on PC with R = DXN ch0, G = 255, B = 0, A = DXN ch1
 (the DXN ch1 BC4 block is copied verbatim as the DXT5 alpha block; colour block re-encoded).
 """
-import struct, sys
+import struct, sys, os
 import numpy as np
+for _d in (os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools')):
+    if os.path.isfile(os.path.join(_d, 'trufast.py')) and _d not in sys.path: sys.path.append(_d)
+try: import trufast as TF                                   # native kernels, same bytes (optional)
+except ImportError: TF = None
 
 XHDR = struct.Struct('>4sIIIHHBBH')
 PHDR = struct.Struct('<4sIIIHHBBH')
@@ -156,12 +160,15 @@ def xbox_levels(d):
     name, bdim, bpb = XFMT[h['gpufmt']]
     faces = 6 if h['flags'] & 0x8000 else 1
     levels = h['mips'] + 1
-    blocks = swap_endian(d[24:], h['endian'])
-    blocks = blocks[:len(blocks) // bpb * bpb].reshape(-1, bpb)
+    native = TF is not None and TF.lib is not None and h['tiled'] and bpb in (4, 8, 16) and (len(d) - 24) % 4 == 0
+    if not native:
+        blocks = swap_endian(d[24:], h['endian'])
+        blocks = blocks[:len(blocks) // bpb * bpb].reshape(-1, bpb)
     lay, total = layout(h['w'], h['h'], levels, bdim, bpb, faces)
     res = [[None] * levels for _ in range(faces)]
     for l, (gl, wb, hb) in enumerate(lay):
         for f in range(faces):
+            if native: res[f][l] = TF.untile(d, 24, (len(d) - 24) // bpb, gl[f], wb, hb, bpb, h['endian']); continue
             res[f][l] = untile_level(blocks, gl[f], wb, hb, bpb) if h['tiled'] else None
     return h, res, total * bpb
 
@@ -270,6 +277,7 @@ def encode_red_color_block(r):
 
 def dxn_to_dxt5(blk):
     """(N,16) DXN blocks (after 8in16 swap) -> (N,16) DXT5 blocks: A = ch1 (verbatim), R = ch0."""
+    if TF is not None and TF.lib is not None: return TF.dxn_to_dxt5(blk)
     out = np.empty_like(blk)
     out[:, :8] = blk[:, 8:]
     out[:, 8:] = encode_red_color_block(decode_bc4(blk[:, :8]))

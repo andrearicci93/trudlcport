@@ -17,8 +17,9 @@ API:
   Drm.write(endian) -> raw bytes ;  cdrm_encode(raw, endian='le') -> CDRM bytes
 Usage: python3 -I tools/drm_write.py [N]   round-trip test on the first N PC bigfile DRMs (default all)
 """
-import struct, zlib, sys, os
+import struct, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import zblocks
 
 BLOCK = 0x40000
 
@@ -66,7 +67,7 @@ def read(d, endian):
 def cdrm_encode(raw, endian='le', block=BLOCK, level=9):
     e = '>' if endian == 'be' else '<'
     blocks = [raw[i:i + block] for i in range(0, len(raw), block)] or [b'']
-    comp = [zlib.compress(b, level) for b in blocks]
+    comp = zblocks.compress_blocks(blocks, level)
     out = bytearray(struct.pack(e + '4sIII', b'CDRM', 0, len(blocks), 0))
     if endian == 'be': out[:4] = b'CDRM'          # magic is the same byte string on both platforms
     for b, c in zip(blocks, comp):

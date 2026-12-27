@@ -1,0 +1,5 @@
+## B342_thralls - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B342_thralls | B341_machineroom + `tools/own_shader_fix.py fix .. thralls`: 16 materials of `viking_thrall_dlc2_`, `viking_thrall_tutorial_dlc2_`, `yeti_thrall_dlc2_`, `yeti_thrall_armored_dlc2_` and `doppelganger_casual` get their own pixel shaders, translated from the Xbox. Helmet and armour of the viking thralls and the body of the yeti thrall (26361, 26424, 26437) had PC 1972, which mirrors the surroundings too strongly (on the helmet about five times): mean colour distance to the Xbox with made-up light 0.5 to 0.7, now 0. The effect layers (24351 - 24353, 24357 - 24361, 21531 with PC 655; 24817, 25059 with PC 163) were off by 0.05 to 0.1. 24354 and 20744 had the right picture but no variant for fading | in game (Steam Machine, 2026-12-25): a viking thrall with and without shadow power, nothing black or white; the helmet is darker and has less gold than before, as calculated. Offline: 5 files, 70 material copies, all other sections equal; every slot == Xbox (1.000) without light and with each of the seven lights. Needs a new build plan |

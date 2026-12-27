@@ -1,0 +1,9 @@
+{
+  "parent": "B346_dlc1walls",
+  "files": 1,
+  "what": "colour of the DLC 2 shadow meter as on the Xbox: the title update's HUD script (TU script 38 = PC script 37), its script class larabase (213) and two pictures; dlc2data (21239) is there since B335; needs the exe stage shadowbar",
+  "run": [
+    ["tools/shadow_meter_port.py", "fix", "{cur}/generalbank.drm", "{o}/generalbank.drm"]
+  ],
+  "table": "`tools/shadow_meter_port.py fix`: generalbank script 37 becomes the title update's HUD script (TU script 38), with its class 213 (`larabase`, 74 functions) and the pictures 7899 and 7036; its class 21239 (`dlc2data`) is there since B335. The shadow meter of DLC 2 is red, white or orange to yellow as on the Xbox. Refuses a checkout without exe stage 59 `shadowbar`, with an older exe the meter is red all the time (D.shadowhud)"
+}

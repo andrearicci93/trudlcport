@@ -23,6 +23,7 @@ Pipeline hook (not wired): fix_section(xd, xreloc_be, pd) -> (bytes, log) for ty
 import sys, os, struct, collections, pickle, zlib, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R
+from settings import shown
 
 W = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'work')
 RULES = os.path.join(W, 'chain_aim', 'model_point_rules.pkl')
@@ -180,7 +181,7 @@ def cmd_scan(dirs, names=None):
     for rel, path in sorted(_dlc_files(dirs, names).items()):
         raw, D, logs = file_fixes(rel, path)
         if raw is None: print('  (no Xbox source resolved)', rel); continue
-        for l in logs: print('%s [%s] DTP %d (xbox %d) %s @0x%x (elem 0x%x) pc %s -> %s (%s)' % ((rel, os.path.relpath(path, W)) + l))
+        for l in logs: print('%s [%s] DTP %d (xbox %d) %s @0x%x (elem 0x%x) pc %s -> %s (%s)' % ((rel, shown(path, W)) + l))
         tot += len(logs)
     print('TOTAL words', tot)
 
@@ -205,7 +206,7 @@ def cmd_fix(out, dirs, names=None):
         logged = {(l[0], l[3]) for l in logs}
         assert changed <= logged, (changed - logged)
         h = hashlib.md5(o).hexdigest(); md5.append('%s  %s' % (h, rel))
-        print(rel, '<-', os.path.relpath(path, W), 'recheck', len(again), 'words changed', len(changed), 'md5', h)
+        print(rel, '<-', shown(path, W), 'recheck', len(again), 'words changed', len(changed), 'md5', h)
         for l in logs: print('   DTP %d (xbox %d) %s @0x%x (elem 0x%x) %s -> %s (%s)' % l)
     open(os.path.join(out, 'md5.txt'), 'w').write('\n'.join(md5) + '\n')
     return md5

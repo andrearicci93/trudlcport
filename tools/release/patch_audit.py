@@ -379,7 +379,11 @@ def main():
     a = ap.parse_args()
     man = json.load(open(os.path.join(a.kit, 'manifest.json')))
     rows = []; by = collections.defaultdict(lambda: [0, 0, 0, 0, 0])
-    ents = man['files'] + man.get('extra', []) + ([man['exe']] if man.get('exe') else [])
+    ents = man['files'] + man.get('extra', [])
+    x = man.get('exe')
+    if x and x.get('patch'): ents.append(x)
+    elif x:                                                # format 4: the installer makes it (exe catalogue + recipe)
+        print('tru.exe: no patch in the kit, 0 bytes of it carried (profile %s, md5 %s, made from the player\'s exe)' % (x.get('profile'), x['md5']))
     auth = [e for e in ents if not e['patch'].endswith('.bsdiff')]
     if auth: print('port-authored files shipped as they are (not game data):', ', '.join('%s (%d B)' % (e['rel'], e['size']) for e in auth))
     pent = [e for e in ents if e not in auth]

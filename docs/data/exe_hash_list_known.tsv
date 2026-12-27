@@ -1,5 +1,5 @@
 md5	kind	stage	label	source	status
-2d3d469ffad728a7e03efe0c33f2c274	steamless_norealign	-	Steamless output WITHOUT --realign: run Steamless again with --realign (default options of the GUI)	Steamless 3.1.0.5 CLI without options on a copy of the Steam v1.1 exe (2026-12-13)	measured
+2d3d469ffad728a7e03efe0c33f2c274	steamless_norealign	-	Steamless output with the default options (no --realign): fine as it is, the installer aligns it in memory	Steamless 3.1.0.5 CLI without options on a copy of the Steam v1.1 exe (2026-12-13)	measured
 2b7ee74c37394be208195efd0952cd5f	kit	35 cs2	exe of the release kit B270_acqua (chain stage 35 cs2)	kit manifest exe.md5; rebuilt from the GOG exe (normalised) + the kit patch: same md5 (2026-12-17)	measured
 ba0568fb46a6c9f9b6ef1f5bfb7b53a3	fork	-	fork live-test exe (plugin and live-test backups 2026-12-10 .. 12-13), not an upstream chain stage	md5 of the fork backups of 2026-12-10 .. 2026-12-13; which stage it matches is not recorded	unsure
 a077a515b3d674faab281e8651a0d065	fork	-	fork exe on the stage 5 (B138) base + title-update hook 0x6fe790 (2026-12-01)	md5 of the fork test exe of 2026-12-01 (also a backup in the game folder)	measured

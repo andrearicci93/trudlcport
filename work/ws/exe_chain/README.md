@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 52 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 62 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`. The MD5 of every exe the chain
@@ -27,7 +27,17 @@ produced over the git history (stage branches and mask variants included) is in 
 | B310 (played 2026-12-12): the rest of the TU's dialog accept case 8 (DLC 2 from the game without the outfit selection, new-game block, render-hold clear) in `.tucmb` | `817b2ddc362bb9adc85177b892589704` | 49 `mission` |
 | B313 (number provisional, not played): "Continue" after the DLC credits - the checkpoint of an end scene (DLC 2 `dlc2_treasure_room_cine`, DLC 1 record 9459) does not become the save snapshot, in `.tucmb` | `31e73fc7ce89edb1233c24658ef6aa69` | 50 `continue` |
 | B317 (number provisional, not played): the game starts on PCs with more than 31 logical CPUs - the CPU count sees at most 8 CPUs there (GetProcessAffinityMask at 0x4a2238), in `.tucmb` | `6751d4f8532d387b5da06d10d5912eea` | 51 `threadcap` |
-| current (B318, number provisional, not played): the title update's camera on the DLC 2 rock veins - type 22 -> camera mode 61 and, while the doppelganger plays, the camera settings DTP 21237 / 21238 when loaded (needs the generalbank DTPs of the data step; without them = stage 51), in `.tucmb` | `c2b13f5faef10b10eae89ae202085c47` | 52 `veincam` |
+| B318 (number provisional, played): the title update's camera on the DLC 2 rock veins - type 22 -> camera mode 61 and, while the doppelganger plays, the camera settings DTP 21237 / 21238 when loaded (needs the generalbank DTPs of the data step; without them = stage 51), in `.tucmb` | `c2b13f5faef10b10eae89ae202085c47` | 52 `veincam` |
+| B323 (number provisional, not played): main game heap 512 MB instead of 256 MB, against "Out of memory requesting" in DLC 2 after several unit changes, two constants in `.text` | `7f81a6290b3a95c52a8390261ccac922` | 53 `heap512` |
+| B328 (number provisional, not played): room for 6000 loaded animations instead of 3000, against the crash when a save of the other DLC is loaded from the game, in the new section `.tuanm` | `6d3a3a2a4997ba9f9a5d59c005d6ca5e` | 54 `animcap` |
+| B330 (number provisional, this exe not played): the render device deletes its released resources by index, against the crash at `0x47abb7` while the area loads again after a death, 45 bytes in `.text` | `d65cfb6295763611d09e2ce53b6b0797` | 55 `releasewalk` |
+| B331 (number provisional, this exe not played): the melee approach of enemies limits its move per 1/30 s as the title update, so the yeti pounce is no longer twice as fast at 60 fps, two bytes in `.text` | `b1b592f5603fd872095443edb3bd6e66` | 56 `approach` |
+| B332 (number provisional, played 2026-12-24): a grenade or spear no longer touches the equipment its own thrower carries (sticky grenade that stayed in the air next to Lara with the golden shotgun on her back), in `.tucmb` | `c1f8684555ab4ed9efdf9a43d92fb500` | 57 `grenade` |
+| B347 (number provisional, camera played 2026-12-25): the cameras run at normal speed while the shadow power slows the world, and the doppelganger's model knows that a cinematic runs, both as the title update, in `.tucmb` | `ddc07aaaee3b2d6e8ed6fb301e845245` | 58 `slowcam` |
+| B348 (number provisional, colours played 2026-12-25): three questions of the title update's HUD script about the DLC 2 shadow power (strike ready, can start, refill delay) get real answers, in `.tuext`; the script comes with the data step B349_shadowhud | `628efba8a08a7fcea0c4522d683eb177` | 59 `shadowbar` |
+| B356 (number provisional, played 2026-12-26): the game starts without sound when the sound system does not start, instead of crashing, in `.tuclb` | `9d12a21dca2d0637cf2832ad54c4e3e6` | 60 `startguard` |
+| B357 (number provisional, played 2026-12-26): the diagnostic loggers of the stages 20 `log` and 22 `logf` are no longer called, four sites in `.text` back to the code before them | `318e5595aa0bcb578ffb219e033621ca` | 61 `nodiag` |
+| current (B350, number provisional, played 2026-12-26 at a corkscrew): Lara's chart also sends the notification 0 to the unit scripts, as the title update, so the corkscrews of the DLC 2 machine room stop when she stops, in `.tucmb` | `074981bd0556ba1fc59d1fbfc68cb049` | 62 `notify` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -115,6 +125,52 @@ table, GlobalInfo and tracker; GATES `veincam` / `veincamemu`; `missionemu52` ru
 52 output, the single-exe gates `k2fix52` / `fin1008emu52` the stage 43 / 39 gates; `emu_threadcap.py` and
 `emu_continue.py` pass on the stage 52 output except their own check of the mask default, so they are not listed for
 stage 52; detail: `work/ws/stage_veincam/README_veincam.md`). Its script assembles with clang (`asmx.py`).
+Stage 53 `heap512` has a static gate `check_heap512.py IN52.exe NEW.exe NEW.json` and a unicorn gate
+`emu_heap512.py IN52.exe NEW.exe` (heap constructor and growth up to the limit; GATES `heap512` / `heap512emu`;
+`missionemu53` / `veincamemu53` run the stage 49 / 52 unicorn gates on the stage 53 output, the single-exe gates
+`k2fix53` / `fin1008emu53` the stage 43 / 39 gates; detail: `work/ws/stage_heap512/README_heap512.md`).
+Stage 54 `animcap` has a static gate `check_animcap.py IN53.exe NEW.exe NEW.json` and a unicorn gate
+`emu_animcap.py IN53.exe NEW.exe` (the game's own insert, lookup, copy and release with 2660, 3920 and 6000 animations;
+GATES `animcap` / `animcapemu`; `heap512emu54` / `missionemu54` / `veincamemu54` and the single-exe gates `k2fix54` /
+`fin1008emu54` run the earlier gates on the stage 54 output; detail: `work/ws/stage_animcap/README_animcap.md`).
+Stage 55 `releasewalk` has a static gate `check_releasewalk.py IN54.exe NEW.exe NEW.json` and a unicorn gate
+`emu_releasewalk.py IN54.exe NEW.exe` (the game's release loop, append and growth code, lists of 0 to 1025 entries, the crash
+of the two dumps; GATES `releasewalk` / `releasewalkemu`; `animcapemu55` / `heap512emu55` / `missionemu55` / `veincamemu55`
+and the single-exe gates `k2fix55` / `fin1008emu55` run the earlier gates on the stage 55 output; detail:
+`work/ws/stage_releasewalk/README_releasewalk.md`).
+Stage 56 `approach` has a static gate `check_approach.py IN55.exe NEW.exe NEW.json` and a unicorn gate
+`emu_approach.py IN55.exe NEW.exe` (the game's approach function at 30 to 165 fps; GATES `approach` / `approachemu`;
+`releasewalkemu56` / `animcapemu56` / `heap512emu56` / `missionemu56` / `veincamemu56` and the single-exe gates `k2fix56` /
+`fin1008emu56` run the earlier gates on the stage 56 output; detail: `work/ws/stage_approach/README.md`).
+Stage 57 `grenade` has a static gate `check_grenade.py IN56.exe NEW.exe NEW.json` and a unicorn gate
+`emu_grenade.py IN56.exe NEW.exe` (the whole projectile filter 0x48d170 with the game's query and handle functions, the
+launch and the stick path; GATES `grenade` / `grenadeemu`; `releasewalkemu57` / `animcapemu57` / `heap512emu57` /
+`missionemu57` / `veincamemu57` and the single-exe gates `k2fix57` / `fin1008emu57` run the earlier gates on the stage 57
+output; `emu_threadcap.py` and `emu_continue.py` pass on it except their own check of the mask default; detail:
+`work/ws/stage_grenade/README_grenade.md`). Its script assembles with clang (`asmx.py`).
+Stage 58 `slowcam` has a static gate `check_slowcam.py IN57.exe NEW.exe NEW.json` and a unicorn gate
+`emu_slowcam.py IN57.exe NEW.exe` (the five camera functions with world time scales from 0.001 to 2, the stage 28 code with
+the game's own model setter; GATES `slowcam` / `slowcamemu`; `grenadeemu58` / `approachemu58` / `releasewalkemu58` /
+`animcapemu58` / `heap512emu58` / `missionemu58` / `veincamemu58` and the single-exe gates `k2fix58` / `fin1008emu58` run
+the earlier gates on the stage 58 output; `emu_threadcap.py` and `emu_continue.py` pass on it except their own check of the
+mask default; detail: `work/ws/stage_slowcam/README_slowcam.md`). Its script assembles with clang (`asmx.py`).
+Stage 59 `shadowbar` has a static gate `check_shadowbar.py IN58.exe NEW.exe NEW.json` and a unicorn gate
+`emu_shadowbar.py IN58.exe NEW.exe` (the whole `larabase` binder, the three functions in every state, one use of the shadow
+power frame by frame with the exe's own update; GATES `shadowbar` / `shadowbaremu`; the gates with `59` at the end of their
+name run the earlier gates on the stage 59 output; detail: `work/ws/stage_shadowbar/README_shadowbar.md`). Its script
+assembles with clang (`asmx.py`). Its mask cell is its own (0x123d9b8), so the `.tucmb` mask stays as it is.
+Stage 60 `startguard` has a static gate `check_startguard.py IN59.exe NEW.exe NEW.json` and a unicorn gate
+`emu_startguard.py IN59.exe NEW.exe` (the whole sound start with the exe's own FMOD code and an output that fails; GATES
+`startguard` / `startguardemu`; the gates with `60` at the end of their name run the earlier gates on the stage 60 output;
+detail: `work/ws/stage_startguard/README_startguard.md`). Its script assembles with clang (`asmx.py`).
+Stage 61 `nodiag` has a static gate `check_nodiag.py IN60.exe NEW.exe NEW.json` and a unicorn gate `emu_nodiag.py IN60.exe
+NEW.exe` (the three functions that had a logger, on both exes; GATES `nodiag` / `nodiagemu`; the gates with `61` at the end of
+their name run the earlier gates on the stage 61 output; detail: `work/ws/stage_nodiag/README_nodiag.md`).
+Stage 62 `notify` has a static gate `check_notify.py IN61.exe NEW.exe NEW.json` and a unicorn gate
+`emu_notify.py IN61.exe NEW.exe [--chart PLAYER.drm]` (the handler, and the game's own activities of a record on a small chart
+or on the converted DLC 2 player's; GATES `notify` / `notifyemu`; the gates with `62` at the end of their name run the
+earlier gates on the stage 62 output; detail: `work/ws/stage_notify/README_notify.md`). Its script assembles with clang
+(`asmx.py`).
 
 ## Stage scripts
 

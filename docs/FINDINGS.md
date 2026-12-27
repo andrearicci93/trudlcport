@@ -78,7 +78,7 @@ Detail: `docs/ENGINE.md` 5.3, 5.4, 18.2; catalogue `docs/DATA_FIXES.md` D.reclis
 | `FUN_00582200` | audio init | FMOD `System::init` failure leaves three locals uninitialised → AV `0x7b92fb`; `fmod_init_guard` zeroes them |
 | `FUN_0050a5f0` / `FUN_005076e0` | projected light binding | `X+0x418` sometimes holds a pointer to a render view instead of the texture → AV `0x5076fa`; `light_tex_guard` restores it when it differs from the invariant of `FinalizeInitialization` |
 | `FUN_005920b0` | SoundPlex node walker (jump table `0x5923cc`, 14 node types) | type 0 reads a float via `[edi+4]`; null data → AV `0x592218`; `soundplex_guard` hooks `0x5920D5` and returns NULL for null-data nodes (not for types 2 and 8, which handle it) |
-| `FUN_007c493d` | D3D device creation | boot crash `0x3c4984` = infrastructure (driver/VM), not data |
+| `FUN_007c493d` | FMOD, adds an effect to a channel group (not D3D device creation) | boot crash `0x7c4984` (module offset `0x3c4984`) when FMOD did not start; `fmod_empty_guard` |
 | `FUN_004d7680`, `FUN_004d4be0`, `FUN_004d4a00` | UberObject command list / transition | used to trace gate/bridge logic |
 | `FUN_0057ce50` (PC) / `FUN_82223398` (Xbox) | script interpreter, 133 cases | same structure on both |
 
@@ -104,6 +104,7 @@ Detail: `docs/ENGINE.md` 7.6; catalogue `docs/DATA_FIXES.md` D.symplace.
 * Language tracks: the Xbox DLC packages keep 16 `.mul` streams (7 cinematics, 5 DLC 1 radio lines, 4 doppelganger lines) once per speech language (specs `ffffffe1` EN, `ffffe002` FR, `ffffe004` DE, `ffffe008` IT, `ffffe010` ES; no other language). The PC ModLoader loads `<path>_%03d` of the mask `1 << language` before the plain name, so these are 80 files `<name>.mul_001 / _002 / _004 / _008 / _016`; without them every DLC cutscene plays in English. Dutch asks for `_2048` and falls back to the English file (no Dutch speech exists); `_032` is the Japanese slot. Built on the player's PC by `tools/lang_variants_build.py` (offline; German DLC 1 intro heard in game). Detail: `docs/ENGINE.md` 18.6.
 * SoundPlex Wave leaves (node type 2) name their wave by id at data `+0`; there is no relocation on that word, so a wrong id is a silent sound, not a crash. PC `+0` = the PC wave id of the Xbox id (base wave map; DLC-new waves keep their id), `+4` = {u8 priority, u8, u16}. Base game: 750 DTP pairs, 4 718 leaves, 0 against (offline, `tools/soundplex_wave_id_fix.py proof`). B281: 215 wave ids wrong in 22 DLC 2 DRMs (156 converted as DTP ids, 59 not mapped) - `fix` then `scan` exit 0 (offline). Detail: `docs/ENGINE.md` 18.1.
 * `dlc_doppel_costume_a.drm` has no Xbox DRM: it is `doppelganger_casual.drm` with the object id 857 -> 1031 (section id and object `+0x14`). Built before `wave_swap.py`, it keeps the 630 silence stubs (B281). Rebuilt after the swap with `tools/doppel_costume_clone.py`, it carries the real audio; B281 then has 0 silent wave sections in the 5 affected DRMs instead of 1 784 (offline). Detail: `docs/ENGINE.md` 19. Since B321_nodoppel the build leaves it out: the loading screen offers a DLC outfit only when its DRM exists, and the Xbox has none for this one (`docs/COSTUMES.md`).
+* In game (Dec 10, 2026, GOG exe, B270-based DLC 2 tree): after `wave_swap.py` (1 154 stubs -> real audio in `doppelganger_casual` 630, `lara_doppelganger` 489, `wp_dlc_handgun` 34, `player_tru_dlc2_extension` 1) and `soundplex_wave_id_fix.py` (215 words in 22 DLC 2 DRMs), the shadow-power swish plays on every press and the DLC handgun firing sound is audible. After #20 alone, both were still silent; adding #18 restored them. Before the data fixes, the game started both sounds (sound log: gunshot voices on group 62 with 3D volume 0.2–0.3, swish on group 78), but their waves were silence stubs. Steam, other restored sounds, and the alternate costume were not tested.
 * Physics records for custom-range grapple rings (tag `0x404`): the enable byte at `+4` must stay raw.
 * u16-swapped type words in PC SoundPlex nodes (e.g. `0xB0000`) fall to the walker's default case and return NULL harmlessly (costume DTPs, knight_thrall, adren_trap).
 
@@ -472,6 +473,114 @@ Verified in game (Steam build, stage 52 exe + camera DTPs 21237/21238/22194 in `
 * Stage 52 translates both parts, each only when the TU DTP is loaded; without the DTPs it is stage 51. The data step that
   adds the three DTPs to `generalbank.drm` is separate (build step B319_camdtp).
 
+## Out of memory in DLC 2 (stage 53 `heap512`, Dec 2026)
+Detail: `docs/ENGINE.md` 4.5, `docs/EXE_PATCHES.md` `ours.heap512`, `work/ws/stage_heap512/README_heap512.md`.
+The crash seen three times in game (fork build); the stage offline only (static and unicorn gates), not played.
+* The main game heap is one region of 256 MB. After several unit changes its free space is in pieces, and the terrain
+  sections of the machine room (18 576 752 bytes) and goo room (18 239 056 bytes) need one piece each.
+* In the session of 2026-12-22 the largest possible block fell from 88.2 to 16.2 MB on the way from the DLC 2 start to the
+  goo room, while 1.16 GB of address space were free.
+* Stage 53 lets the heap reserve 512 MB. Two constants; memory is still committed only when it is needed.
+
+## Crash when a save of the other DLC is loaded from the game (stage 54 `animcap`, Dec 2026)
+Detail: `docs/ENGINE.md` 4.5, `docs/EXE_PATCHES.md` `ours.animcap`, `work/ws/stage_animcap/README_animcap.md`.
+The crash seen once in game (dump of 2026-12-24); the stage offline only (static and unicorn gates), not played.
+* The game has room for 3000 loaded animations. Lara brings 1744, the DLC 2 player 1361 others, a DLC level about 900.
+* Loading a DLC 2 save while DLC 1 is played keeps Lara's animations loaded: about 3900. The game does not test the end of
+  the table, writes over other data and then copies to address 0.
+* Stage 54 moves the table to a section of its own with 6000 entries.
+
+## Crash while the area loads again after a death (stage 55 `releasewalk`, Dec 2026)
+Detail: `docs/ENGINE.md` 17.2.1, `docs/EXE_PATCHES.md` `ours.releasewalk`, `work/ws/stage_releasewalk/README_releasewalk.md`.
+The crash seen twice in game (fork builds, DLC 1 water area). The 45 bytes of the stage were played on another exe (fork build
+`4acbeb10`, 2026-12-23); the stage 55 exe is checked offline (static and unicorn gates).
+* The game puts released models and textures on a list and deletes the list once per frame. A water surface that is deleted
+  releases its own texture, which goes on the same list. If the list is exactly full at that moment, it moves to a larger
+  buffer, but the loop goes on in the old, freed one and crashes at its end.
+* So the crash needs an exact count (512 in both dumps). The same death passes in most runs.
+* The Xbox release and the title update keep a chain instead of a list, nothing moves there. The PC resources have no field for
+  that chain, so the stage is a protection of our own: the loop counts and looks up the list again every round.
+
+## Enemy pounce too fast above 30 fps (stage 56 `approach`, Dec 2026)
+Detail: `docs/ENGINE.md` 13.13.1, `docs/EXE_PATCHES.md` `ours.approach`, `work/ws/stage_approach/README.md`. Found by
+Sevastopol2269 (PR #163).
+* PC 1.1 limits the approach of a melee attack per picture, the title update per 1/30 s. At 60 fps the DLC 2 yeti therefore
+  pounces twice as fast as on the Xbox.
+* Measured in game at 60 fps (2026-12-24, Steam Machine, position read from memory): about 5660 units per second, calculated
+  5689. With the two bytes of the stage in memory about 2900, calculated 2845; the yeti still attacks. One long pounce on
+  each side. Other enemies and the stage 56 exe itself are not played.
+
+## Sticky grenade that stays in the air (stage 57 `grenade`, Dec 2026)
+Detail: `docs/ENGINE.md` 13.17, `docs/EXE_PATCHES.md` `ours.grenade`, `work/ws/stage_grenade/README_grenade.md`.
+The fault seen in game (fork build, DLC 1). The stage 57 exe was played on 2026-12-24: two throws, both
+14.2 m. Offline: static and unicorn gates.
+* With the golden shotgun on Lara's back a thrown grenade stays next to her hand and explodes there. With the normal
+  shotgun in its place the next throw flew.
+* The physics filter for projectiles drops a pair only when the partner is the grenade launcher. The other things Lara
+  wears can be touched, and a sticky grenade holds on to what it touches. The worn weapon has no body, so the grenade is
+  tied to the world: it hangs in the air.
+* The retail Xbox exe and the title update have the same filter, query and stick code. Stage 57 is a protection of our own:
+  a projectile does not touch its thrower or what the thrower carries.
+
+## Camera in the slow motion of the shadow power (stage 58 `slowcam`, Dec 2026)
+Detail: `docs/ENGINE.md` 22.2, `docs/EXE_PATCHES.md` `ours.slowcam`, `work/ws/stage_slowcam/README_slowcam.md`. Code of the
+title update, the retail Xbox exe and the PC read side by side; static and unicorn gates. The camera part was played on
+2026-12-25, the cinematic part not looked at.
+* The title update divides the frame time of four camera classes and of the camera shake by the world time scale. Retail
+  and PC do not, so while the shadow power slows the world to 0.3 the PC camera runs at 0.3 of its speed too. Measured in
+  game over 1.5 s: 70 degrees without the division, 233 with it.
+* In a cinematic the title update sets InstanceParams[1].x of the player's model to 1, and the doppelganger's shaders then
+  drop their rim light. The PC never sets it.
+* Two more parts of the title update's power start have no effect with the shipped game: a camera bit whose only reader
+  is a camera class that never runs, and the messages 0x1f4 / 0x1f5, which only move two DLC 2 switches between nodes
+  that nothing leads to.
+
+## Colour of the DLC 2 shadow meter (stage 59 `shadowbar`, Dec 2026)
+Detail: `docs/ENGINE.md` 21.3, `docs/EXE_PATCHES.md` `ours.shadowbar`, `work/ws/stage_shadowbar/README_shadowbar.md`.
+Played on 2026-12-25 together with the data step: every colour seen, the pulse not.
+* The title update's HUD script asks the exe three questions about the shadow power before it colours the meter. Stage 7
+  binds the three functions, but they always answer 0. With the script alone the meter would be red all the time.
+* Xbox rule: red from the moment the meter is empty until it is above 150 of 1000 again; white above 750; orange to yellow
+  in between. During the 6 second refill delay after a costly move the colour pulses.
+* Stage 59 gives the three functions the title update's rules on the shadow power the exe already has. Without the new
+  script (data step B349_shadowhud) nothing calls them.
+
+## Start without sound (stage 60 `startguard`, Dec 2026)
+Detail: `docs/ENGINE.md` 18.8, `docs/EXE_PATCHES.md` `ours.startguard`, `work/ws/stage_startguard/README_startguard.md`.
+Found in the code and emulated, then seen in game with a forced error (26 December, Proton, with the stage 60 exe and before
+that in the exe `276ff49e` with one more proposed stage). A real one is not known.
+* The guards of the stages 2 and 17 hold. The game's sound start, run in an emulator with FMOD's own code and a device that
+  cannot be opened, crashes without them at `0x7b92fb` / `0x7c4984`, the two addresses of the old dumps, and runs through with
+  them.
+* A third way was open: the device opens but does not start. FMOD then takes its output down, and the game's channel group
+  "music" writes into it: crash at `0x7bdfe0`, at every such start.
+* Without a sound device the game has always started silent, with FMOD's NoSound output. Stage 60 does the same after any error
+  of the sound start.
+
+## The diagnostic loggers in the exe (stages 20 `log` and 22 `logf`, taken out by stage 61 `nodiag`, Dec 2026)
+Detail: `docs/ENGINE.md` 12.4, `docs/EXE_PATCHES.md` `ours.nodiag`, `work/ws/stage_nodiag/README_nodiag.md`.
+In game (26 December, Proton): the stage 61 exe runs in the main menu, DLC 2, DLC 1 and the main game, the counters stay 0;
+in the exe `074981bd` with one more proposed stage 64 rooms load. The crash of the logger is only emulated.
+* They write into memory, never into a file: three small rings in `.tuext`. No tool of this repository reads the rings; the wall
+  run report (`work/ws/vena_ledge/REPORT.md`) used the condition ring by hand.
+* They are cheap: 29 instructions per condition, 52 per wall test, 64 per animation start (emulated). Four dumps of the
+  running game (129 to 279 s after its start) hold 54 to 84 logged animation starts and 1 171 to 3 328 changed conditions. No gain in frame rate is
+  measured or claimed.
+* The animation logger can crash where the retail code does not: it reads through `ebp`, and one of the three callers passes the
+  track's last argument in it, which may be 0. Emulated (`0x1240e54` reads address 8); no dump of it is known.
+
+## The corkscrew that does not stop (stage 62 `notify`, Dec 2026)
+Detail: `docs/ENGINE.md` 7.10, `docs/EXE_PATCHES.md` `ours.notify`, `work/ws/stage_notify/README_notify.md`. The fault was
+seen in game on the PC, the right behaviour on the Xbox version. The cause was found offline. The stage 62 exe was played at
+corkscrew 11674 on 2026-12-26 (Steam Deck, Proton): it stops when she stops, in both directions.
+* DLC 2 machine room: Lara turns a corkscrew by climbing along it with the shadow power. When she stops, it stops on the
+  Xbox and runs to its end on the PC. The data of the corkscrew are the same.
+* Her moves tell the scripts a number. The script of the room turns the corkscrew at 23 and 24 and stops it at any other
+  number. A move without a number of its own stands for 0. The title update sends that 0, the PC (like the first Xbox
+  version) drops it, so the stop never arrives.
+* The game's own code run in an emulator on the DLC 2 player's chart: without the stage the corkscrew goes on turning in 20 of
+  the 24 records the two moves can go to, with it in none.
+
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and
@@ -571,6 +680,33 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   donors mislead bsdiff (`dlc2_uo_natlapod` 15 KB -> 29 KB), so the kit builder makes both patches and keeps the one
   with fewer literal bytes.
 
+## What the correction bytes of the kit's patches are (#106, offline, Dec 2026)
+* Every one of the 5 120 554 diff bytes that are not zero in the 494 patches traced to its section and field: 2.84 MB
+  collision meshes and 0.91 MB block heads of `.mul` streams, then ids, references and Symbols (0.41 MB), byte order of
+  DTP / script / material words (0.41 MB), sections the port resized (0.17 MB), DRM headers (0.17 MB), `.mus` / `.sam`
+  (0.09 MB). No rounding error and few port fixes: `swapmix` guesses the byte order of a word by its value.
+* `swaptyp` (`tools/typed_swap.py`) takes the place of `swapmix`: the same bytes, but collision meshes (section types 0 and
+  13, the rule of `tools/map_mesh_fix.py` / `generic_type0.py`), pointers, section ids and unit name streams in their
+  exact order. DRM corrections 4 120 376 -> 1 282 484. `dlc_dungeon_map`: 288 506 -> 2.
+* `mulconv` for every `.mul` with audio, not only for cutscenes: the installer makes the silent PC container from the
+  Xbox stream. 908 046 -> 14, literal bytes 380 -> 0.
+* Together: corrections 5 120 554 -> 1 374 630, patches 2.49 -> 1.77 MB. The manifest without indentation: 115 -> 21.6 MB.
+  Whole install with that kit: 574 / 574 files byte-equal to the install of the kit before.
+* `musconv` (`tools/mus_convert.py`) for the 25 `.mus`: the byte order follows from the layout of the file (ENGINE 18.7); the 14
+  words that differ come from the `.mus` of a base game track in the player's `bigfile.000`, the track length from the Xbox
+  `.mul`. The 25 `.sam` are the file of that base game track. 92 080 -> 0 correction bytes, no table.
+* `fieldtyp` (`tools/field_types.py`) takes the place of `swaptyp`: the byte order of scripts, materials, strings, models, state
+  charts and navigation meshes by their layout (ENGINE 2.3).
+* `layout` (`tools/pc_layout.py`): the installer lays out the whole finished DRM (order, section table, relocation tables,
+  sound sizes, PC copies in their place, numbers a rule gives: ENGINE 2.4). The patch only corrects single values.
+* Three optional tables for what the rules do not know, each made from a finished build by a script and without a value of
+  the game: `section_orders.json` (kind of byte order per run of words), `section_numbers.json` (Xbox number -> PC number as
+  runs), `section_fixes.json` (words the port changed, by place and kind;
+  a word that stands elsewhere in the Xbox section only as that place). They belong to one build: those in the
+  repository are of `B333_startscene`; `tools/release/section_<name>_build.py` makes them. Without them the rules work alone.
+* Measured on the build of the fork (494 files), correction bytes in the patches: 1 374 630 (kit before) -> 1 126 430
+  (`musconv`, `fieldtyp`) -> 271 640 with the orders table and `layout` -> 11 891 with all three tables. Same 574 files.
+
 ## The port's shader libraries rebuilt from recipes (#106, offline, Dec 2026)
 * What a port shader is made of (40 sampled, 18 117 instructions, registers normalised): 47 % instructions of the Xbox
   shader translated by `xenos2sm3`, 44 % PC light code (shadow-map filtering, light loops) transplanted from PC base
@@ -588,3 +724,79 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   `work/ws/shader4/f4_build.py make_hash` (blake2b, salt) over the bytecode before those fixes, which keep hashes and ids
   ("entry hashes and ids stay unchanged", `fix_ps.py`); 2 253 others are recomputed (the salt is stored). None of the
   stored hashes occurs in an Xbox or PC shader library.
+* Vertex shaders (played build of the fork, 33 DRMs): the port translated Xbox vertex shaders the PC game has no twin
+  of. The installer translates them itself now (`work/ws/shader4/xenos2sm3_vs.py`, the pixel-shader translator plus
+  vertex fetches, exports and named constants): 5 312 translations byte-equal to the port's builder on the same
+  translator, no stored vertex-shader instruction left (19 664 bytes before).
+* The constant registers of a translated vertex shader come from the player's PC game: over all 15 241 distinct PC
+  vertex shaders every constant name has exactly one register, and the game's common shader libraries
+  (`pc-w\shaderlib.drm` in `bigfile.000`) name all 11 the DLC shaders ask for.
+* No pixel-shader instruction is stored any more (13 696 bytes before: 462 `dp2add` of the transplanted light code, 149
+  `cmp`, 48 `mad`, 31 `rcp`, 9 `add`): each of them has a counterpart in the DRM's translated Xbox shaders or in a PC
+  pixel shader that differs only in register numbers, the register type (constant / temp / input) or the source modifier
+  (`abs`, sign). The matcher offers those now, but only for an instruction nothing closer is found for (`shader_recipe.py`
+  `WMASK` after `PMASK`): offered for every instruction, 34 000 more register changes and 0.7 MB more recipe; as a
+  fallback 2 500 and none. 77 files made again; the installer is unchanged and rebuilds all of them (494 files verified).
+  Left: the 512 bytes of the 64 entry hashes of the upstream knight libraries.
+* Cost of the recipes at install time (one process, all 93 files, 191 s): reading the PC shader rows 112 s (704 DRM reads
+  of only 34 different PC DRMs), translating the Xbox pixel shaders 66 s and the vertex shaders 9.5 s (half of a
+  translation is writing shader text and parsing it again), everything else 3 s.
+
+## Hair lighting: PC vs Xbox (#127, offline + in-game, Dec 2026)
+* **Same data:** base hair textures decode equal (normal maps differ only by DXN vs DXT5 storage, correlated), total hair
+  triangles / indices are equal, blend state `+0x38` (0 / 4) and shader alpha match. Not texture, geometry, blend or
+  alpha.
+* **Shader:** base `lara.drm` hair materials PC 2404 / 2406 (shader tuple `(54,55,56,57)`, pass 2 lib 56) vs Xbox 2603 /
+  2605 (`(67,68,69,70)`, pass 2 lib 69). PC lib 56 occupied slots (0, 2, 4, 6): `MaterialParams` count 2, 7 `pow_pp` with
+  `c101.x` (exponent 1.0), no `log`/`exp`/`crs`, no setup sampler `s1`. Xbox lib 69 occupied slots (0, 1):
+  `MaterialParams` count 3, 14 `log2` / 14 `exp2`, setup sampler `s1`, swizzles for the anisotropic hair lobe (tint
+  `(0)` reddish brown, RGB order; `.zxy` is only the register order, tangent `(1).x/.y`, normal sign `(1).w`,
+  exponent `(2).xx = 50`, highlight strength `(2).y = 0.65`, setup-texture shift factor `(2).z = 0.5`; in the
+  translated code `(2).z` scales the `s1.w` sample that offsets the two lobe vectors, `(2).y` scales the final
+  specular term and `(1).z` multiplies the diffuse texture). Lib 69 also has a soft diffuse light `(1 + N.L) / 2`
+  where lib 56 has `max(N.L, 0)`; that is fixed in the shader, not a `MaterialParams` value. PC params 2 vec4
+  `(1,1,-1/+1,0.65),(1,0.5,0,0)`; Xbox 3 vec4 `(0.1098,0.04314,0.04314,1),(0,1,1,-1/+1),(50,0.65,0.5,0)`. All PC base
+  outfits/characters scanned use the PC tuple except Amanda (`amanda.drm`, `co_amanda.drm`: PC tuple
+  `(500,501,502,503)` / lib 502, params `(1,1,1,0.65)` with `(1,1,0,0)` / `(1,2,0,0)`; Xbox tuple
+  `(448,449,450,451)` / lib 450, tint `(0.678,0.678,0.557)`, exponent 60, highlight shift `(2).z = 1 / 2`). A
+  scan of 2 046 PC DRM type-9 sections found no hair-like `crs` + `MaterialParams` PC shader in use for hair.
+* **VM (offline, caveat):** software emulation of both shaders on the same textures/interpolants gives a small mean
+  difference under the sun (about 0.011 RGB) but max pixel difference 0.13-0.18 and 15.5-17.6 % of pixels above 0.02;
+  alpha identical. Engine `s11-s15` and setup `s1` are stubbed; synthetic scene. In-game visibility is confirmed by
+  the comparison bullet below.
+* **DLC:** Xbox pack 10/11 hair materials (`dlc_costume_b/c/e/f/j/o` 2603/2605, `doppelganger` / `lara_doppelganger`
+  6731-6733, `co_dlc_lara[_f]` 2603/2605, `doppelganger_casual` 26344/26345, `natla_thrall` 26382-26384 with tint
+  `(0.3608,0.3569,0.3294)` and `[1]=(0,1,0.6,1)`) all use lib 69 (slot hashes equal base). Conversion maps lib 69 -> 56,
+  replaces base-id materials with PC ones, and applies the learned 3 -> 2 vec4 rule
+  `(2, [('x',3),('x',6),('x',7),('x',9),('x',3),('x',10),('x',4),('x',11)])` (learned from all base hair pairs,
+  including `co_natla.drm`, which disambiguates `[1].y` from `[1].z`). It keeps `natla_thrall`'s `[1].z = 0.6` as PC
+  `[0].y` (`(1,0.6,1,0.65),(1,0.5,0,0)`); lost are the Xbox tint, exponent and setup-texture `s1` shift. No
+  DLC-specific extra degradation found.
+* **Fix for the DLC files:** step B361_hair (`tools/own_shader_fix.py`, group `hair`) puts lib 69 with its three vec4
+  into the light code of the PC (lib 3757) after the conversion: 12 files, 27 material copies, every slot and light equal
+  to the Xbox shader. The base game keeps lib 56, so the changed materials have numbers of their own (27001 - 27006).
+  The formula of both lights: `docs/ENGINE.md` 17.5. `shader_role_check` reports 69 -> 56 as an error now; it cannot
+  pair the six copies in `doppelganger` and `lara_doppelganger`, whose hair mesh has another number on the Xbox.
+* **Check:** `work/ws/hair_x360/hair_parity_check.py` (read-only; base + optional DLC via `xbox_dlc_dir` / `--dlc`);
+  report `work/ws/hair_x360/REPORT.md`. Gate note: `shader_role_check` on 69 -> 56 measures a mean colour distance of
+  0.0017 to 0.0023, above `SAME = 0.001`, so it compares the texture roles; it stays silent because `s1` changes the
+  colour by less than `REACH = 0.004` and the distance is below `FAR = 0.05`, and the missing slot [1] is in
+  `KNOWN_SLOT` (PC twin has no fade slot either), so it misses the code difference. Steam files scanned offline; GOG
+  untested.
+* **In game (Dec 25, 2026, reported on #221):** start of Lara's Shadow, doppelganger at the same coordinates, camera
+  and FOV: PC RC1, PC with the DLC-only Xbox lib 69 hair shader, and Xbox in Xenia. Hair red/blue in three views:
+  PC 1.24 / 1.28 / 1.44, PC + Xbox hair 2.21 / 2.64 / 2.50, Xbox 2.79 / 2.24 / 4.38. The grey PC sheen is gone and
+  light bands run across the strands as on the Xbox; the dark area above the hair tie is on both. Caveats: the Xbox frame
+  is darker in shadows overall (also on stone), so brightness is not compared; the inside of the hair tie is still
+  orange on PC and dark on Xbox. Steam Machine: 60 fps, GPU load within 1 %, no picture faults or crash; DLC 1 outfit
+  changes little and a base-game outfit is unchanged. The fix (DLC-only lib 69 shader with 3 vec4, 12 files / 27
+  material copies, plus the `shader_role_check` 69 -> 56 error; VM matches Xbox in all 56 comparisons) is reported
+  ready by LukasKurthRocks, PR pending; base-game scope (18 files reported) awaits the maintainer decision.
+* **Comparison images (Dec 2026, mixed sources):** three base-game pairs assembled by the owner. PC_2 / PC_3 are
+  owner in-game Steam captures (exe chain stage 57, per owner; mod state not recorded); PC_1 is an internet image from
+  raidingtheglobe.com (watermark); Xbox images are internet reference captures (capture method unknown). Pairs 1 and 2
+  have closely matching lighting (skin hue nearly equal); pair 3 lighting differs (cabin wall in shadow on PC, sun on
+  Xbox) and is not matched. Xbox hair is warmer / redder in all three: maintainer crown/fringe red/blue PC
+  1.36 / 1.41 / 1.36, Xbox 1.89 / 1.77 / 2.30; in pairs 1 and 2 the PC crown/fringe is lighter, not darker.
+  Capture setups/resolutions differ (not a same-capture test); no DLC footage in these pairs; no shader causal
+  measurement from these images alone (the in-game bullet above gives the same-capture causal comparison).

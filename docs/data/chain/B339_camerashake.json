@@ -1,0 +1,10 @@
+{
+  "parent": "B338_switchglow",
+  "files": 1,
+  "what": "camerashakes.drm: the PC game's file with the 21st camera shake of pack11, which two movements of the DLC 2 player start",
+  "run": [
+    ["tools/camera_shake_add.py", "fix", "{o}"]
+  ],
+  "new_files": ["camerashakes.drm"],
+  "table": "`tools/camera_shake_add.py fix`: `camerashakes.drm` of the PC game with the 21st shake of pack11 (DTP 26087), which two movements of the DLC 2 player start (D.camerashake)"
+}

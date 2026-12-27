@@ -55,10 +55,24 @@ list (`objlist.dat`) names it (offline).
   node sections) stay where the proven rule and the converter disagree inside renumbered base DTPs; they are the
   crash candidates (offline). In the community fork all six converted cleanly through the stage-1 route
   (0 materials and shaders missing, 0 relocation errors) and the DLC 1 / DLC 2 trees stayed byte-equal with the
-  extended tables; not played in game.
+  extended tables. In game (2026-12-26, `dlc_caverns`): all six stand in the outfit menu with name and picture and look
+  right; moving about, cutscenes and sounds are not checked.
+* The fix tools take a data table with a base number for the PC game's own section and leave it alone; in these packs it
+  is not. Run `tools/base_twin_fix.py fix` as the last step: every word against the base game's own Xbox / PC pair of the
+  same table. After the converter it finds 57 016 to 57 237 words per file: 65 tables of single bytes that were turned as
+  u32 (53 500 words), 475 to 535 sound leaves (ENGINE 18.1) and about 2 600 others, and the record lists of the model
+  header and of its copy, DTP 848, that still have the Xbox record length (ENGINE 5.3). It does not judge the player's
+  state chart (1 252 760 bytes): the base game's has another size (offline).
+* `dlc_costume_l` / `_m`: `tools/convert_dlc.py` finds them in `pack20.000`. 65 section numbers are in no other pack;
+  `tools/verify_ids.py extend` gives them their PC numbers and leaves existing entries as they are (offline).
 * A render-table index built from pack10 / pack11 alone misses 5 - 17 materials per costume (k 13, p 17, a 8, h 5,
   l 12, m 6); index the costume packs after pack10 / pack11 so the existing records keep their order (offline).
 * Each costume takes 75 - 90 minutes to convert (DLC 1 costumes: about 90 s), because of the type-7 route above.
+* The player's state chart (the DTP the object names at `+0`, 1 252 760 bytes, e.g. 20122 in `dlc_costume_a`) is the chart
+  of the Xbox base game with names (ENGINE 12.5). After the converter 28 424 of its words are wrong, the same ones in all
+  six files (offline). With a wrong chart the game stops with its "fatal error" box when the outfit is put on
+  (in game, 2026-12-26, `a` and `k`). `tools/costume_chart_fix.py fix` sets them from the base game's own pair; it can run
+  at any point after the converter, also after `tools/engine_walk_check.py --fix` and `tools/wave_swap.py`.
 
 The author's B90 manifest lists `convert_costumes.log` from the test VM's `mods/`: costumes were converted once, but no
 script or notes for it are in the repository.

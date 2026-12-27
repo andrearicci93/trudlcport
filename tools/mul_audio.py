@@ -36,11 +36,14 @@ def riff_xma1_mono(data, rate):
     body = b'WAVE' + b'fmt ' + struct.pack('<I', len(fmt)) + fmt + b'data' + struct.pack('<I', len(data)) + data
     return b'RIFF' + struct.pack('<I', len(body)) + body
 
-def decode_mono(data, rate):
+def decode_mono16(data, rate):
     pr = subprocess.run([FFMPEG, '-v', 'error', '-i', 'pipe:0', '-f', 's16le', '-ac', '1', 'pipe:1'],
                         input=riff_xma1_mono(data, rate), capture_output=True)
     if not pr.stdout: raise ValueError('ffmpeg: ' + pr.stderr.decode()[:200])
-    return np.frombuffer(pr.stdout, dtype='<i2').astype(np.int32)
+    return np.frombuffer(pr.stdout, dtype='<i2')
+
+def decode_mono(data, rate):
+    return decode_mono16(data, rate).astype(np.int32)
 
 def xb_pcm(xd):
     rate, total, nch, chans = xb_channels(xd)

@@ -183,11 +183,11 @@ public static class TruLive
         exePath = sb.ToString();
         // is the exe in memory the one patched by the port?
         byte[] hook = new byte[5], att = new byte[15], sec = new byte[4];
-        bool okHook = Rd(0x441fb0, hook) && hook[0] == 0xE9;
+        bool okHook = Rd(0x785dc6, hook) && hook[0] == 0xE9;   // null action key guard
         bool okAtt = Rd(0x1240f80, att) && att[0] == 0x8d && att[1] == 0x83 && att[2] == 0xa7 && att[3] == 0xfd;
         uint tx; bool okExt = U32(0x1237000, out tx) && tx == 0x0a;
         byte[] fx = new byte[4]; bool okFx = Rd(A_TUFX, fx);
-        patchState = "hook441fb0=" + (okHook ? "ok" : "MISSING") + " cave_attach=" + (okAtt ? "ok" : "MISSING") + " tuext=" + (okExt ? "ok" : "MISSING") + " tufx=" + (okFx ? "ok" : "MISSING");
+        patchState = "hook785dc6=" + (okHook ? "ok" : "MISSING") + " cave_attach=" + (okAtt ? "ok" : "MISSING") + " tuext=" + (okExt ? "ok" : "MISSING") + " tufx=" + (okFx ? "ok" : "MISSING");
         Ev("Attached to tru.exe pid " + pid + "  " + exePath);
         Ev("Exe IN MEMORY: " + patchState + (okAtt && okExt ? "" : "   <-- the running exe is NOT the port's patched exe (wall-run impossible)"));
         Log("A\t" + T() + "\tattach pid=" + pid + " exe=" + exePath + " " + patchState);

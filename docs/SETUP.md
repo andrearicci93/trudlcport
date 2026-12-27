@@ -1,6 +1,6 @@
 # Setup for developers (rebuilding from the raw files)
 
-> **Just want to play?** Use [INSTALL.md](INSTALL.md): the release kit reproduces the reference build B132 from your own files in
+> **Just want to play?** Use [INSTALL.md](INSTALL.md): the installer builds the DLC from your own files in
 > minutes. This page describes the developer route (converters, learned tables, exe patch tools), which is much longer.
 
 The git repository ships **no game files**. Everything below is something you must own and supply yourself.

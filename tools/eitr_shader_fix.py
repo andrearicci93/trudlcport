@@ -49,6 +49,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.normpath(os.path.join(HERE, '..'))
 sys.path[:0] = [HERE, os.path.join(ROOT, 'work', 'ws', 'shader4'), os.path.join(ROOT, 'work', 'ws', 'xenos')]
 import drm_write as DW, drm_reloc as R, shaderlib as SL
+from settings import shown
 
 
 def _require(name, needed_by):
@@ -498,7 +499,7 @@ def run_tree(tree, write, report, out_dir=None, asm_dir=None):
     for l in log: print(l)
     for k in sorted(st): print('  %-60s %d' % (k, st[k]))
     if report:
-        json.dump(dict(tree=os.path.relpath(tree), write=write, stats=dict(st), log=log, refused=refused), open(report, 'w'), indent=1)
+        json.dump(dict(tree=shown(tree), write=write, stats=dict(st), log=log, refused=refused), open(report, 'w'), indent=1)
     return st, refused, written
 
 

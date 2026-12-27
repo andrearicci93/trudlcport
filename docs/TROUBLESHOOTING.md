@@ -1,5 +1,7 @@
 # Troubleshooting (players)
 
+Steam Deck, Steam Machine, Linux: [STEAM_DECK.md](STEAM_DECK.md).
+
 ## Lock the game to 60 fps
 
 Tomb Raider: Underworld ties physics and camera to the frame rate (variable time step, one physics step per frame). Above 60 fps
@@ -14,19 +16,16 @@ boxes, ragdolls and physics puzzles can break, in the base game and even more in
 
 - Start it from the game folder (shortcut, Steam / GOG Galaxy or Explorer). Started with another working directory it
   looks for `BIGFILE.000` there and loops without a window.
-- On CPUs with more than 31 threads the original game crashes in its CPU detection at start (a write past the end of
-  the stack at `0x4a235d`). Exe chain stage 51 `threadcap` (B317) fixes this in the exe: the count then sees 8 threads
-  on such a PC. With an older exe, start it with fewer threads: `start "" /affinity FFFF tru.exe` from the game folder.
-  (Seen on a 36-thread CPU, Dec 2026.)
+- On PCs with 32 or more CPU threads the original game crashes at the start. The `tru.exe` of this port fixes that.
+
+## Crash at the start, now and then
+
+The sound system of the game sometimes fails to start and the game does not check it. Start the game again.
 
 ## "A problem has occurred with your display driver"
 
-**What happened (20-21 Oct 2026).** A player with an AMD RX 9070 XT (Windows 11, Windows' own Direct3D 9) got this box. The native test showed why: the driver refused pixel shaders that use two forms the original PC game never uses.
-
-- `cmp` with an abs/-abs constant source, for example `cmp r0, -|c221|, ...`;
-- `sincos` whose destination is also its source.
-
-**Status.** B133 fixed the 274 shaders of B132. The converter brought the forms back from B147, and B147-B268 contain 240 of them (DLC1 and DLC2). In **B269** they are rewritten (bit-equivalent in our shader VM), the converter is fixed, and a build gate blocks them. This is verified offline only, so please run the test below once on B269 or later.
+Some graphics drivers refuse shaders that others accept. The shaders of this port are checked for the known forms, and it was
+played on Windows' own Direct3D 9. If you still get this message, use DXVK and please send us the test below.
 
 ### Workaround: DXVK (or dgVoodoo2)
 
@@ -37,7 +36,7 @@ Both compile the shaders themselves and do not go through Windows' D3D9 validati
 
 ### Help us: run the native test v3 (2 minutes, changes nothing)
 
-1. Download `trudlcport-native-test-v3.zip` from the latest release (or use [`tools/native_test`](../tools/native_test)) and unzip it anywhere.
+1. Copy the folder [`tools/native_test`](../tools/native_test) from the source code of the release to any place.
 2. Close the game and **move DXVK/dgVoodoo away** for the test.
 3. Double-click `RUN_TEST.bat` and paste the game folder.
 
@@ -61,3 +60,24 @@ If the test reports 0 rejected port shaders and the box still appears, run `RUN_
 
 - It also draws with every shader and can reset the screen once.
 - If the driver resets, `native_progress.txt` names the shader that was being drawn.
+
+## Asking for help: the troubleshooting report (Windows)
+
+Use it when the game does not start, crashes, looks wrong or stutters. It answers what we would ask first. Open PowerShell in the
+folder of the port (the unzipped source code) and run:
+
+    powershell -ExecutionPolicy Bypass -File tools\win_diag\Get-TruDiagnosis.ps1
+
+It only reads, and it changes nothing in the game, the saves or Windows. The report `TruDiagnosis.txt` and a zip go to your temp
+folder; the last lines show where. It lists:
+
+- Windows, processor, memory, graphics card and driver;
+- the game folder, which `tru.exe` and which build of the port are installed, wrappers and plugins;
+- names, sizes and dates of your saves (it does not open them), crash dumps and crash events of the game.
+
+**Stutters:** start the game, load a level, then run the command with `-FpsSeconds 60` at the end. Switch to the game within 5
+seconds and move the camera the whole time. The report then also shows the real frame rate and the longest gaps between two
+images. This needs [ffmpeg](https://ffmpeg.org/) (`winget install Gyan.FFmpeg`, then open a new PowerShell window).
+
+**Read the report before you post it.** The names of your saves are in it. Your Windows user folder is written as `%USERPROFILE%`,
+in the report and in the log. Mostly the text of `TruDiagnosis.txt` is enough.

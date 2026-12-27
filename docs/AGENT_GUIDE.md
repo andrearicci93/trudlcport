@@ -3,10 +3,10 @@
 You are helping a user who owns *Tomb Raider: Underworld* (PC, Steam) and the Xbox 360 files of its DLC. Goal: reproduce, verify, or improve the PC port in this repository. Read `README.md`, `docs/STATUS.md` and `docs/PIPELINE.md` first.
 
 ## Task 0 — the user only wants to play
-Follow `docs/INSTALL.md`: get the latest release (`gh release download -R andrearicci93/trudlcport` or the Releases page), unzip the
-kit to `kit/`, `python -m pip install bsdiff4`, run `python install_dlc.py --game <game> --dlc <xbox files> --kit kit --check`, show the
-user the output, then run it without `--check` only after the user agrees. Make sure ModLoader is in the game folder. Never delete
-the user's files: the installer keeps `mods_backup_*` and `tru.exe.steam_original`.
+Follow `docs/INSTALL.md`: get the newest release (Source code zip) or a checkout of `main`, make sure ModLoader and, on Steam,
+`tru.exe.unpacked.exe` are in the game folder, then run `install.bat --game <game> --dlc <xbox files> --check`
+(Linux: `./install.sh`). Show the user the output and run it without `--check` only after the user agrees. The end
+credits are part of the install. Never delete the user's files: the installer keeps the old `mods` and `tru.exe`.
 
 ## Ground rules
 1. **Never commit game data to git** (DRM/CDRM, bigfiles, exe, converted mods, Xbox files, decompiler output). `.gitignore` already blocks the common extensions; keep it that way. The binary-patch kit is published only as a release asset, by the owner's decision.
@@ -44,6 +44,7 @@ Pick from `docs/INVESTIGATION.md`. Start with item 1 (ask the user for the exact
 |---|---|
 | Read a DRM / dump sections | `tools/drm.py`, `tools/dump_info.py`, `tools/compare_drm.py` |
 | Static gate for a tree | `tools/dlc1_gate.py <mods> --scope overlay --baseline … --compare`, `work/ws/giro6/idref_selfcont.py`, `work/ws/shader4/gate_stesso_id.py`, `work/crash/B84_r6025/tex_lifetime_check.py` |
+| All data gates on a tree | `tools/gates.py scan <mods> --jobs 2` (keeps results; see DEVELOPMENT.md, "Data gates in one run") |
 | Which texture/lib/material is where | `work/ws/giro6/mat_rows.py`, `mat_libs.py`, `tex_selfcont.py`, `uid_refs_all.py` |
 | Shader harness | `work/ws/shader4/f9_common.py` (Env, run), `work/ws/giro5/hall_lit.py`, `web_eval2.py`, `work/ws/giro6/web_calib.py` |
 | Engine function map / patches | `tools/*_guard.py` (each documents the exact bytes), `docs/FINDINGS.md` |

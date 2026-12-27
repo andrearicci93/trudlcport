@@ -12,7 +12,8 @@ Lookup order for a key (the first one that has a value wins):
      one)
 Relative paths in the settings file count from the folder of that file. A value that still starts with `/path/to/`
 (the example's placeholder) counts as not set. A key without a value stops the tool with a message that names the
-key, the settings file and an example line.
+key, the settings file and an example line. Keys that start with `gui_` are the settings of the installer window
+(scripts/tru_setup_gui.py writes them on OK in its settings dialog, leaving every other key as it is).
 
 Usage (from the repository root):
   python -I tools/settings.py --check [KEY ...]
@@ -24,7 +25,8 @@ Usage (from the repository root):
         print the value (for shell scripts); exit 1 when it is not set
   python -I tools/settings.py --selftest
         lookup order, placeholders, relative paths and messages on a temporary settings file (no real paths)
-Library: setting(key, cli_value=None, flag=None, required=True) -> str or None; lookup(key, cli_value=None)
+Library: setting(key, cli_value=None, flag=None, required=True) -> str or None; lookup(key, cli_value=None);
+shown(path, base=None): a path for a message or a report, also when it is on another drive than base
 """
 import importlib.util
 import json
@@ -37,6 +39,9 @@ SETTINGS_NAME = 'trudlc.settings.json'
 EXAMPLE_NAME = 'trudlc.settings.example.json'
 PLACEHOLDER = '/path/to/'
 ENV_FILE = 'TRUDLC_SETTINGS'
+# keys of the installer window (scripts/tru_setup_gui.py: language, appearance, conversion, tool paths, expert flags)
+# share the file; no tool here reads them and --check does not call them unknown
+GUI_PREFIX = 'gui_'
 
 # key -> required for --check, default (relative to the repository, '/' separated), created by the tools, what it is,
 # the tools that read it
@@ -162,6 +167,15 @@ def setting(key, cli_value=None, flag=None, required=True, settings_file=None):
     raise SystemExit(missing_message(key, flag, settings_file, why))
 
 
+def shown(path, base=None):
+    """path for a message or a report: relative to base (default: the working directory), absolute when it is on
+    another drive (Windows; os.path.relpath raises ValueError there)"""
+    try:
+        return os.path.relpath(path, base)
+    except ValueError:
+        return os.path.abspath(path)
+
+
 def state_of(key, value):
     """found / path does not exist / will be created"""
     if os.path.exists(value):
@@ -192,7 +206,7 @@ def check(keys=(), settings_file=None, out=print):
     out('settings file: %s (%s)' % (path, 'found' if os.path.isfile(path) else
                                      'not found: copy %s to %s and enter your paths' % (EXAMPLE_NAME, SETTINGS_NAME)))
     data = load(path)
-    for extra in sorted(k for k in data if k not in KEYS):
+    for extra in sorted(k for k in data if k not in KEYS and not k.startswith(GUI_PREFIX)):
         out('  unknown key in the settings file: %s (typo?)' % extra)
     bad, hints = 0, []
     out('%-14s %-28s %-26s %s' % ('key', 'state', 'from', 'value'))
@@ -239,7 +253,7 @@ def selftest():
                     json.dump(data, handle)
 
             write({'_comment': 'x', 'game_dir': game, 'game_dir_comment': 'x', 'kit_dir': 'kit',
-                   'tree_dir': PLACEHOLDER + 'mods', 'typo_dir': 'x'})
+                   'tree_dir': PLACEHOLDER + 'mods', 'typo_dir': 'x', 'gui_theme': 'dark', 'gui_jobs': 8})
             case('1 settings file value', lookup('game_dir', None, path) == (game, SETTINGS_NAME))
             os.environ['TRUDLC_GAME_DIR'] = os.path.join(tmp, 'env')
             case('2 environment before the file', lookup('game_dir', None, path)[0] == os.path.join(tmp, 'env'))
@@ -266,6 +280,7 @@ def selftest():
             case('10 --check: a set path that does not exist (kit_dir) -> exit 1',
                  code == 1 and any(ln.startswith('kit_dir') and 'path does not exist' in ln for ln in lines))
             case('11 --check reports the unknown key', any('typo_dir' in ln for ln in lines))
+            case('11b --check is silent about the window keys (gui_...)', not any('gui_' in ln for ln in lines))
             write({'game_dir': game, 'python': sys.executable, 'out_dir': os.path.join(tmp, 'out')})
             lines = []
             case('12 --check: all required keys set and present -> exit 0', check((), path, lines.append) == 0)
@@ -299,6 +314,11 @@ def selftest():
             case('20 --check: game_dir missing -> exit 1 (the only required key)',
                  check((), path, lines.append) == 1 and
                  any(ln.startswith('game_dir') and ' missing ' in ln for ln in lines))
+            case('20b shown: relative to the base folder', shown(os.path.join(game, 'x.drm'), tmp) == os.path.join('game', 'x.drm'))
+            here = os.path.splitdrive(os.getcwd())[0].upper()
+            other = os.sep.join([next(d + ':' for d in 'XYZ' if d + ':' != here), 'build', 'mods'])   # the drive need not exist
+            case('20c shown: another drive -> absolute (Windows only)',
+                 os.name != 'nt' or (shown(other) == other and shown(other, tmp) == other))
         example = os.path.join(REPO, EXAMPLE_NAME)
         if os.path.isfile(example):
             with open(example, encoding='utf-8') as handle:

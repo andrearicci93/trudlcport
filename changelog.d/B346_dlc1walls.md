@@ -1,0 +1,6 @@
+## B346_dlc1walls - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B346_dlc1walls | B345_dlc1water + `tools/own_shader_fix.py fix .. dlc1walls`: 8 materials of DLC 1 get the Xbox shading in the light code of the PC: 20167 and 20211 (dungeon halls, had PC 529), 20547 and 21214 (pillory, water wheel, had 1429), 20201 (water tunnel, had 1348), 21164 (dragon slider, had 207; far too bright in the calculation), 20773 and 23462 (water tunnel, dungeon hall). The last two had a translation, but in the place of their texture 6559 / 6498 stood 6549. 21164 is in `dlc1_ei_grapple_wall`, too, there it is the ring of B307_ring; the one of the slider gets the number 27008 (the first loaded copy of a number wins) | in game (Steam Machine, 2026-12-25): four rooms of DLC 1 without spots; the dragon slider was not seen. Offline: 7 files, 12 material copies, all other sections equal; every slot == Xbox (1.000) without light and with each of the seven lights. `shader_role_check.py` on the whole tree: no error and no warning; RC1 has 359 errors, 7 of them went with B338_switchglow. Needs a new build plan |
+| `tools/shared_number_check.py` | the list of open numbers is empty: 21164 was the last one | whole tree: no number with two meanings |

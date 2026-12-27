@@ -79,7 +79,9 @@ def cmd_stats(kit):
                     ('ext', lambda f: os.path.splitext(f['rel'])[1].lower())):
         c = collections.Counter(fn(f) for f in files)
         print('%-12s %s' % (key, ', '.join('%s %d' % kv for kv in sorted(c.items(), key=lambda kv: -kv[1]))))
-    refd = set(f['patch'].replace('\\', '/') for f in files) | ({man['exe']['patch']} if man.get('exe') else set())
+    exe = man.get('exe') if (man.get('exe') or {}).get('patch') else None      # format 4: no exe patch in the kit
+    if man.get('exe') and not exe: print('tru.exe: no patch in the kit (profile %s), made from the player\'s exe' % man['exe'].get('profile'))
+    refd = set(f['patch'].replace('\\', '/') for f in files) | ({exe['patch']} if exe else set())
     have = set('patches/' + n for n in os.listdir(os.path.join(kit, 'patches'))) | set('authored/' + n for n in os.listdir(os.path.join(kit, 'authored')))
     print('patch / authored files in the kit: %d, referenced by the manifest: %d, unreferenced: %s, missing: %s' % (
         len(have), len(refd), sorted(have - refd) or 'none', sorted(refd - have) or 'none'))
@@ -92,7 +94,7 @@ def cmd_stats(kit):
     # patches
     tot = collections.defaultdict(lambda: [0, 0, 0, 0, 0])        # n, new, extra, diff_nonzero, patch size
     rows = []
-    ents = [f for f in files if f['source'] is not None] + ([dict(man['exe'], dlc='exe', mode='plain', aux=[], source={'archive': 'steamless'})] if man.get('exe') else [])
+    ents = [f for f in files if f['source'] is not None] + ([dict(exe, dlc='exe', mode='plain', aux=[], source={'archive': 'steamless'})] if exe else [])
     for f in ents:
         p = K.parse_patch(open(os.path.join(kit, f['patch']), 'rb').read())
         df = np.frombuffer(p['diff'], dtype=np.uint8); nz = int(np.count_nonzero(df))
@@ -190,7 +192,9 @@ def changed_ranges(p, gap):
 def cmd_exesites(kit, our_exe, argv):
     asi = K_arg(argv, '--asi', os.path.join(HERE, '..', 'src', 'asi')); gap = int(K_arg(argv, '--gap', '8'))
     win = int(K_arg(argv, '--win', '16')); rep = K_arg(argv, '--out')
-    man = load(os.path.join(kit, 'manifest.json')); x = man['exe']
+    man = load(os.path.join(kit, 'manifest.json')); x = man.get('exe') or {}
+    if not x.get('patch'): sys.exit('this kit has no exe patch (%s): see tools/exe_patches.py for the sites of its tru.exe' % (
+        'profile %s' % x['profile'] if x.get('profile') else 'no tru.exe in it'))
     pb = open(os.path.join(kit, x['patch']), 'rb').read(); p = K.parse_patch(pb)
     ob = open(our_exe, 'rb').read()
     print('exe patch %s: %d bytes, md5 %s; result %s md5 %s (%d bytes), source = Steamless output md5 %s (%d bytes)' % (

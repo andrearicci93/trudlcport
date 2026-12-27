@@ -9,6 +9,7 @@ Common rules (all types):
 Per-type field layouts: see the conv_* functions and NOTES.md "Generic converter".
 """
 import struct, sys, os, json
+import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R
 W = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'work', 'generic')
@@ -41,10 +42,12 @@ def sw16(b, out, o):
 
 def base_swap32(x):
     """swap every aligned 32-bit word, keep trailing bytes."""
-    out = bytearray(x)
-    n = len(x) // 4 * 4
-    out[:n] = b''.join(x[i:i + 4][::-1] for i in range(0, n, 4)) if n else b''
-    return out
+    n = len(x) // 4
+    return bytearray(np.frombuffer(x, dtype='>u4', count=n).astype('<u4').tobytes() + x[4 * n:]) if n else bytearray(x)
+
+def same_ids(t, v):
+    """the ids mapper that keeps every Xbox id (scripts/install_dlc.py)"""
+    return v
 
 def apply_relocs(x, out, rel, ids):
     for o in rel.pointer_offsets():
@@ -90,12 +93,12 @@ def conv_anim(x, rel, ids, sid):
     out[0x38:0x3a] = x[0x38:0x3a]; sw16(x, out, 0x3a)      # u8 extraChannelCount, u8, u16
     kc, = struct.unpack_from('>H', x, 0x32)
     ml, = struct.unpack_from('>I', x, 0x44)
-    pos = min(0x44 + ml, n)
+    pos = min(0x44 + ml, n); heads = []
     out[0x48:pos] = x[0x48:pos]
     ok = True
     while pos + 4 <= n:
         t, c = struct.unpack_from('>HH', x, pos)
-        sw16(x, out, pos); sw16(x, out, pos + 2)
+        heads.append(pos)
         pos += 4
         if t == 0: pos += 4 * kc
         elif t == 1: pos += 4
@@ -105,6 +108,10 @@ def conv_anim(x, rel, ids, sid):
             pos += (nb + 3) // 4 * 4 + 4 * c
         elif t >= 0x8000: pass                       # extra channel header, segment follows
         else: ok = False; break
+    if heads:                                        # the two u16 of every segment header
+        h = np.array(heads)[:, None]; o = np.frombuffer(out, dtype=np.uint8)
+        o[h + np.arange(4)] = np.frombuffer(x, dtype=np.uint8)[h + np.array([1, 0, 3, 2])]
+        del o
     ok = ok and pos == n
     ANIM_STATS['ok' if ok else 'fail'] += 1
     apply_relocs(x, out, rel, ids)
@@ -113,6 +120,9 @@ def conv_anim(x, rel, ids, sid):
 CONV = {11: conv_obj, 2: conv_anim}
 
 def convert(xdata, sec_type, xreloc, ids, sec_id=None):
+    if ids is same_ids and sec_type != 2:                 # then every rule of conv_default / conv_obj is a 32-bit swap
+        r = R.swap_blob(xreloc)
+        if R.aligned_fields(xreloc, len(xdata)): return bytes(base_swap32(xdata)), r
     rel = R.parse(xreloc, 'be')
     f = CONV.get(sec_type, conv_default)
     return bytes(f(xdata, rel, ids, sec_id)), R.write(rel, 'le')

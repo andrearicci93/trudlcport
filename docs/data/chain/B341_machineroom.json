@@ -1,0 +1,9 @@
+{
+  "parent": "B340_dlc2streams",
+  "files": 3,
+  "what": "machine room of DLC 2: terrain material 26622 and the shell of the goo grinder / goo converter 25165 get their Xbox pixel shaders (2694 / 2464, new libraries 3700 / 3701) instead of 1594 / 70, and the vertex shaders 233 / 75 of the PC game, which compute what the Xbox ones do, instead of 1595 / 71",
+  "run": [
+    ["tools/own_shader_fix.py", "fix", "{cur}", "{o}", "machineroom"]
+  ],
+  "table": "`tools/own_shader_fix.py fix .. machineroom`: machine room terrain 26622 and goo grinder / goo converter 25165 with their Xbox pixel shaders (2694 -> 3700, 2464 -> 3701) and the matching vertex shaders of the PC game (1595 -> 233, 71 -> 75) (D.ownshaders)"
+}

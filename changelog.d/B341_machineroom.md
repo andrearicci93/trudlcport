@@ -1,0 +1,6 @@
+## B341_machineroom - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B341_machineroom | B340_dlc2streams + `tools/own_shader_fix.py fix .. machineroom`: two materials of the DLC 2 machine room that were drawn with a similar shader of the PC game get their own one, translated from the Xbox: the terrain 26622 (Xbox 2694, was 1594) and the shell of the goo grinder and the goo converter 25165 (Xbox 2464, was 70). Their vertex shaders were stand-ins, too: 1595 moves the terrain in waves with values this material does not have, 71 does not pass on the normal. 233 and 75 of the PC game compute exactly what the Xbox ones do | in game (Steam Machine, 2026-12-25): floor, goo columns and goo river look right, the grinder was not looked at closely. Offline: 3 files, one material each, all other sections equal; pixel shaders == Xbox in all 8 slots (1.000), vertex shaders == Xbox in all 36 slots that draw colour. Needs a new build plan |
+| `tools/shader_role_check.py` | textures of both sides are matched by their use, no longer by their place in the list: PC shaders of the base game often come with another order. On the RC1 data 5 materials are no longer named (26347, 26357, 26359, 26360, 20265) and 3 new ones are (22589; 20773 and 23462 with a wrong texture) | selftest 3 / 3 |

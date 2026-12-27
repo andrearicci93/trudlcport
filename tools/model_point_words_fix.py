@@ -36,6 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import drm_write as DW, drm_reloc as R
 import model_point_fix as MP
+from settings import shown
 
 # (kind, word offset in the element) -> byte order(s), base informative samples (proof, 1055 base model pairs)
 # kinds: TP target point 32 B, HS sphere 36 B, HB box 68 B, HC capsule 56 B (model_point_fix docstring)
@@ -115,14 +116,6 @@ def plan_pair(XD, PD, st):
                 continue
             out.append((si, o, pw, bytes.fromhex(new), PD.sections[si].id, kind, e, order))
     return out, odd
-
-
-def shown(path):
-    """path for the report: relative to the working directory, or absolute when it is on another drive"""
-    try:
-        return os.path.relpath(path)
-    except ValueError:
-        return os.path.abspath(path)
 
 
 def drms(tree):

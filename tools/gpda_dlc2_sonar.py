@@ -41,6 +41,7 @@ Usage (from the repository root; nothing touches the game folder):
 import sys, os, struct, json, hashlib, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_write as DW, drm_reloc as R, script_conv as SC
+from settings import shown
 
 SID = 3347
 PH = 0xBEEBBEEB
@@ -345,11 +346,6 @@ def gate(d, r):
 def md5(b): return hashlib.md5(bytes(b)).hexdigest()
 
 
-def safe_rel(p):
-    try: return os.path.relpath(p)
-    except ValueError: return os.path.abspath(p)
-
-
 def main(a):
     if len(a) >= 2 and a[0] == 'status':
         D = DW.read(open(a[1], 'rb').read(), 'le')
@@ -399,8 +395,8 @@ def main(a):
             SID, others or 'yes'))
         for x in g: print('gate: %s' % x)
         rc = 1 if any(x.startswith('FAIL') for x in g) else 0
-        rep = dict(tool='tools/gpda_dlc2_sonar.py apply', input=safe_rel(src), input_md5=md5(raw), mode=mode,
-                   out=safe_rel(fn), md5=md5(blob), stats=dict(st), risks=risk, gates=g,
+        rep = dict(tool='tools/gpda_dlc2_sonar.py apply', input=shown(src), input_md5=md5(raw), mode=mode,
+                   out=shown(fn), md5=md5(blob), stats=dict(st), risks=risk, gates=g,
                    info={k: (v if k != 'words' else {'+0x%x' % o: ['%08x' % x for x in ov] for o, ov in v.items()})
                          for k, v in info.items()})
         json.dump(rep, open(os.path.join(out, 'dlc2_sonar_report.json'), 'w'), indent=1)

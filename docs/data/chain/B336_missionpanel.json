@@ -1,0 +1,9 @@
+{
+  "parent": "B335_hintbox",
+  "files": 1,
+  "what": "DLC mission screen: the dark translucent box of the title update behind the picture, the text and the list (one data member of script 104, read from the title update)",
+  "run": [
+    ["tools/dlc_screen_panel.py", "build", "{cur}/generalbank.drm", "{o}/generalbank.drm"]
+  ],
+  "table": "`tools/dlc_screen_panel.py build`: generalbank script 104 (DLC mission screen) gets the dark translucent box of the title update behind the picture, the text and the list, one data member with the values of TU script 134 (D.missionpanel)"
+}

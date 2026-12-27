@@ -34,6 +34,7 @@ import mul_audio_nch as MN
 import audio_parse as AP
 import wave_convert as WC
 import drm
+import run_cache as RC
 
 TOL_DB = 1.0                       # an install-time channel / Wave may be this much below the SNR the kit lists (#142: 1.0)
 ENCODER = 'game'                   # mul_audio_nch encoder for the .mul audio (#140)
@@ -41,7 +42,8 @@ WAVE_HDR = 16 + 0x30 + 0x50        # pre-header + FSB4 header + sample header (w
 WAVE_HASH = (16 + 0x20, 16)        # FSB4 header hash: md5(name + data[:256]) -> depends on the audio
 WAVE_NAME = b'silence.wav'         # the sample name wave_swap.py wrote (it is part of the hash)
 MIN_PLAN_DB = 30.0                 # a PC Wave is only muted when it decodes this close to our conversion of its Xbox Wave
-FFMPEG_BATCH = 48                  # Xbox Waves decoded by one ffmpeg process (starting ffmpeg costs more than a short Wave)
+FFMPEG_BATCH = 24                  # Xbox Waves decoded by one ffmpeg process (starting ffmpeg costs more than a short Wave)
+FFMPEG_WAVE_MB = 12                # RAM that process takes per Wave (48 at once: 546 MB in 8.0 s for 738 Waves; 24: 287 MB, 8.8 s)
 
 
 def md5(b): return hashlib.md5(b).hexdigest()
@@ -105,7 +107,7 @@ def xbox_mul_record(arcs, rel):
 def mul_snr(pd, pcm):
     """SNR per channel of the audio of pd (decoded as the game does) against pcm [n, nch]"""
     pcm = MN.fit_pcm(pcm, pd)
-    return [round_db(MN.metrics(pcm[:, k], MN.decode_game(b))['snr_db']) for k, b in enumerate(MN.plane_blocks(pd))]
+    return [round_db(MN.snr_db(pcm[:, k], MN.decode_game(b))) for k, b in enumerate(MN.plane_blocks(pd))]
 
 
 def _book(times, key, t0):
@@ -115,12 +117,17 @@ def _book(times, key, t0):
     return now
 
 
-def fill_mul(muted, xd, encoder=ENCODER, jobs=1, threads=1, pool=None, times=None):
+def fill_mul(muted, xd, encoder=ENCODER, jobs=1, threads=1, pool=None, times=None, share=False):
     """muted .mul + Xbox .mul -> (bytes, SNR per channel of the new audio against the decoded Xbox streams);
     threads: encode threads of this process; jobs > 1 or a ProcessPoolExecutor spreads the encode ranges over processes
     (mul_audio_nch.encode_planes: same bytes for every jobs / threads / pool). times: dict that gets the seconds of
-    mul_ffmpeg (XMA decode), mul_encode, mul_pack, mul_snr"""
+    mul_ffmpeg (XMA decode), mul_encode, mul_pack, mul_snr; in one process the first two and the SNR run side by side and
+    count as mul_encode. share: see mul_audio_nch.xbox_planes"""
     t = time.perf_counter()
+    if jobs <= 1 and pool is None:
+        planes, snr, rate = MN.xbox_planes(xd, muted, encoder, threads, share); t = _book(times, 'mul_encode', t)
+        out = MN.pack_planes(muted, planes)[0]; _book(times, 'mul_pack', t)
+        return out, [round_db(x) for x in snr]
     rate, total, pcm = MA.xb_pcm(xd)
     pcm = MN.fit_pcm(pcm, muted); t = _book(times, 'mul_ffmpeg', t)
     planes = MN.encode_planes(pcm, encoder, jobs, pool=pool, threads=threads); t = _book(times, 'mul_encode', t)
@@ -151,7 +158,7 @@ def _wave_pcm_snr(pc_data, xpcm):
     """SNR of a PC Wave (FSB order) against the decoded Xbox samples"""
     y = AP.ima_decode_fsb(pc_data[WAVE_HDR:])
     n = min(len(xpcm), struct.unpack_from('<I', pc_data, 16 + 0x30 + 0x20)[0])
-    return round_db(MN.metrics(xpcm[:n], y[:n])['snr_db'])
+    return round_db(MN.snr_db(xpcm[:n], y[:n]))
 
 
 def _xbox_wave(xdata):
@@ -214,10 +221,9 @@ def xma_decode_many(riffs, batch=FFMPEG_BATCH):
     with tempfile.TemporaryDirectory(prefix='trudlc_xma_') as td:
         for b0 in range(0, len(riffs), batch):
             part = riffs[b0:b0 + batch]
-            cmd = [AP.FFMPEG, '-v', 'error', '-y']
-            for i, r in enumerate(part):
-                with open(os.path.join(td, '%d.xma' % i), 'wb') as f: f.write(r)
-                cmd += ['-i', '%d.xma' % i]
+            cmd = [AP.FFMPEG, '-v', 'error', '-y', '-nostdin']; o = 0
+            with open(os.path.join(td, 'all.bin'), 'wb') as f:      # one input file: half the time of one per Wave
+                for r in part: f.write(r); cmd += ['-f', 'wav', '-i', 'subfile,,start,%d,end,%d,,:all.bin' % (o, o + len(r))]; o += len(r)
             for i in range(len(part)): cmd += ['-map', '%d:a' % i, '-f', 'wav', '%d.wav' % i]
             try:
                 pr = subprocess.run(cmd, cwd=td, capture_output=True)
@@ -257,8 +263,13 @@ def _wave_snrs(news, xpcms):
     snr, a = [], 0
     for d, nb, xpcm in zip(news, nbs, xpcms):
         n = min(len(xpcm), struct.unpack_from('<I', d, 16 + 0x30 + 0x20)[0])
-        snr.append(round_db(MN.metrics(xpcm[:n], y[a:a + n])['snr_db'])); a += nb * 64
+        snr.append(round_db(MN.snr_db(xpcm[:n], y[a:a + n]))); a += nb * 64
     return snr
+
+
+def _cached_db(v):
+    db, = struct.unpack_from('<d', v)
+    return None if db != db else db
 
 
 def fill_waves(muted, raw_xb, pairs, v=1, hdr=None, times=None):
@@ -267,25 +278,31 @@ def fill_waves(muted, raw_xb, pairs, v=1, hdr=None, times=None):
     wave_ffmpeg, wave_encode, wave_snr"""
     t = time.perf_counter()
     pw, xw = waves(muted, 'le'), waves(raw_xb, 'be')
-    out = bytearray(muted); snr = []
-    t = _book(times, 'wave_sections', t)
-    for b0 in range(0, len(pairs), FFMPEG_BATCH):                  # a batch at a time: the samples of all Waves are big
-        part = pairs[b0:b0 + FFMPEG_BATCH]
-        conv = _xbox_waves([xw[xk]['data'] for k, xk, ref in part], times)
+    out = bytearray(muted); snr = [None] * len(pairs); todo = {}
+    def fill(i, new, db):
+        k, xk, ref = pairs[i]; s = pw[k]; d = s['data']
+        if len(new) != len(d) or _mute_wave_bytes(new, v) != d or (v == 2 and wave_header_md5(new) != hdr[i]):
+            raise ValueError('Wave %d: the converted header or length differs from the kit (%d / %d bytes)' % (k, len(new), len(d)))
+        out[s['data_off']:s['data_off'] + s['size']] = new; snr[i] = db
+    for i, (k, xk, ref) in enumerate(pairs):                       # Waves met before in this run (run_cache.py) are copied
+        key = RC.key('wave', xw[xk]['data']); c = RC.get(key) if key not in todo else None
+        if c is None: todo.setdefault(key, []).append(i)
+        else: fill(i, c[8:], _cached_db(c))
+    keys = list(todo); _book(times, 'wave_sections', t)
+    for b0 in range(0, len(keys), FFMPEG_BATCH):                   # a batch at a time: the samples of all Waves are big
+        part = keys[b0:b0 + FFMPEG_BATCH]
+        conv = _xbox_waves([xw[pairs[todo[key][0]][1]]['data'] for key in part], times)
         t = time.perf_counter()
-        for j, ((k, xk, ref), (new, xpcm)) in enumerate(zip(part, conv), b0):
-            s = pw[k]; d = s['data']
-            if len(new) != len(d) or _mute_wave_bytes(new, v) != d or (v == 2 and wave_header_md5(new) != hdr[j]):
-                raise ValueError('Wave %d: the converted header or length differs from the kit (%d / %d bytes)' % (k, len(new), len(d)))
-            out[s['data_off']:s['data_off'] + s['size']] = new
-        snr += _wave_snrs([n for n, x in conv], [x for n, x in conv])
+        for key, (new, xpcm), db in zip(part, conv, _wave_snrs([n for n, x in conv], [x for n, x in conv])):
+            for i in todo[key]: fill(i, new, db)
+            RC.put(key, struct.pack('<d', float('nan') if db is None else db) + new)
         _book(times, 'wave_snr', t)
     return bytes(out), snr
 
 
 def _snr_vs(ref, got):
     """SNR of got against ref (inf when equal)"""
-    x = MN.metrics(ref, got)['snr_db']
+    x = MN.snr_db(ref, got)
     return x if x == float('inf') else round(float(x), 2)
 
 

@@ -9,6 +9,7 @@ Usage (library): xbox_wave_to_pc(payload) ; make_silence_wave(nsamples, rate)
 import struct, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
+import trufast as TF
 from audio_parse import xma_decode, IMA_STEP, IMA_IDX, parse_pc, parse_xb
 
 _ST = np.array(IMA_STEP, dtype=np.int32); _IX = np.array(IMA_IDX, dtype=np.int32)
@@ -31,6 +32,7 @@ def _enc_step(s, pred, idx):
 
 def ima_encode_fsb(pcm):
     """pcm: int16 1-D. Returns (data bytes, nblocks). Pads to a multiple of 64 repeating the last sample."""
+    if TF.lib is not None: return TF.encode_fsb(pcm)
     pcm = np.asarray(pcm, dtype=np.int32)
     n = len(pcm); nb = max(1, -(-n // 64))
     x = np.empty(nb * 64, dtype=np.int32); x[:n] = pcm; x[n:] = pcm[-1] if n else 0
@@ -56,6 +58,7 @@ def ima_encode_fsb(pcm):
 def ima_encode_fsb_many(pcms):
     """ima_encode_fsb of many sounds in one pass (the blocks are encoded side by side; every block depends only on
     itself and the one before it in its own sound): [data bytes]. Faster for many short sounds."""
+    if TF.lib is not None: return [TF.encode_fsb(p)[0] for p in pcms]
     xs, first = [], []
     for pcm in pcms:
         pcm = np.asarray(pcm, dtype=np.int32)

@@ -1,0 +1,9 @@
+{
+  "parent": "B344_dlc2objects",
+  "files": 17,
+  "what": "water of DLC 1 and two surfaces of the DLC 2 treasure room: 14 materials (38 copies) get their Xbox pixel shaders (new libraries 3740 - 3749) and vertex shaders that move the water in the waves of the Xbox (3734 - 3738)",
+  "run": [
+    ["tools/own_shader_fix.py", "fix", "{cur}", "{o}", "dlc1water"]
+  ],
+  "table": "`tools/own_shader_fix.py fix .. dlc1water`: the water surfaces of DLC 1 and two surfaces of the DLC 2 treasure room with their Xbox pixel shaders (3740 - 3749) and vertex shaders 264 / 302 of the PC game or 3734 - 3738 = 302 / 164 + the waves of the Xbox (D.ownshaders)"
+}

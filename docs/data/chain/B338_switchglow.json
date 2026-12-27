@@ -1,0 +1,9 @@
+{
+  "parent": "B337_missiontext",
+  "files": 2,
+  "what": "light inside the DLC 2 punch switch and capsule switch: Xbox pixel shaders 2476 / 2473 translated (new libraries 3670 / 3671) instead of 688, vertex shader 3672 = 689 + the two colours that fade the light; the white glow in the machine room column",
+  "run": [
+    ["tools/switch_glow_fix.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/switch_glow_fix.py fix`: the light inside the DLC 2 switches (`dlc2_uo_punch_switch` 22844, `dlc2_uo_capsuleadren_switch` 26589) drawn with its Xbox pixel shaders (2476 -> 3670, 2473 -> 3671) and with vertex shader 3672 = 689 + the two colours that fade it, so it goes out after use (D.switchglow)"
+}

@@ -60,6 +60,7 @@ import sys, os, json, struct, collections, shutil, tempfile, hashlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import drm_write as DW, drm_reloc as R
+from settings import shown
 
 
 def _require(name, needed_by):
@@ -614,7 +615,7 @@ def proof(xref=None, pref=None):
     got['idword'] = {'records': rec, 'wrong': 0}
     ok = True
     md5 = lambda f: hashlib.md5(open(f, 'rb').read()).hexdigest()
-    print('base pair: %s (md5 %s) / %s (md5 %s)' % (os.path.relpath(ctx.xref), md5(ctx.xref), os.path.relpath(ctx.pref), md5(ctx.pref)))
+    print('base pair: %s (md5 %s) / %s (md5 %s)' % (shown(ctx.xref), md5(ctx.xref), shown(ctx.pref), md5(ctx.pref)))
     for st in STEPS:
         exp = PROOF_EXPECT[st]
         good = all(got[st].get(k) == v for k, v in exp.items())

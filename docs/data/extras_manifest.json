@@ -1,0 +1,77 @@
+{
+ "schema": "trudlc_extras/1",
+ "extras": [
+  {
+   "id": "dof",
+   "name": "TruDoF",
+   "title": "Xbox 360 depth of field",
+   "description": "Blurs distant areas about as much as the Xbox 360, a little more than the PC does. A separate option adds a focus on the character in cutscenes, which the original does not have. Both are off by default. It switches on the game's own depth of field settings in the Windows registry.",
+   "version": "0.2.2",
+   "category": "qol",
+   "license": "MIT",
+   "files": [
+    "TruDoF.asi",
+    "TruDoF.ini"
+   ],
+   "kind": "plugin",
+   "default": "off",
+   "needs_modloader": true,
+   "authors": [
+    "andrearicci93"
+   ],
+   "repo": "https://github.com/andrearicci93/trudlcport",
+   "commit": "919d9f854b3dbc7967f73624edc9f3613de54d5b",
+   "asset": null,
+   "released": false
+  },
+  {
+   "id": "flashshadow",
+   "name": "TruFlashShadow",
+   "title": "Flashlight shadows (Xbox 360)",
+   "description": "Objects and walls lit by Lara's flashlight cast shadows as on the Xbox 360. Off by default; in-game tests so far on GOG and on Steam (short runs).",
+   "version": "0.7.4 (sites; the in-game parity test used 0.7.1, not published)",
+   "category": "parity",
+   "license": "MIT",
+   "files": [
+    "TruFlashShadow.asi",
+    "TruFlashShadow.ini"
+   ],
+   "kind": "plugin",
+   "default": "off",
+   "needs_modloader": true,
+   "authors": [
+    "Sevastopol2269"
+   ],
+   "repo": "https://github.com/Sevastopol2269/trudefinitiveedition",
+   "commit": "8f8ce6c1776a60d4038e205e5646fa337e2360ce",
+   "asset": null,
+   "released": false
+  },
+  {
+   "id": "xboxgamma",
+   "name": "TruXboxGamma",
+   "title": "Xbox 360 colour profile",
+   "description": "Applies the Xbox 360 gamma ramp captured from a gameplay GPU trace: slightly darker image, deeper shadows. Off by default; set the Enabled option in the installer or Enabled=1 in TruXboxGamma.ini. No hotkey by default.",
+   "version": "0.2.1",
+   "category": "parity",
+   "license": "MIT",
+   "files": [
+    "TruXboxGamma.asi",
+    "TruXboxGamma.ini"
+   ],
+   "kind": "plugin",
+   "default": "off",
+   "needs_modloader": true,
+   "authors": [
+    "joeyxo-rgb"
+   ],
+   "repo": "https://github.com/joeyxo-rgb/trudlcport",
+   "commit": "dc4af77f6fb3efba9617200fdbae9f8841045611",
+   "asset": {
+    "name": "TruXboxGamma-0.2.1.zip",
+    "sha256": "3f513612f18f5bb0535f0d363fa6c668ca4204c98d72c10f61bf4f6c47b157a7"
+   },
+   "released": true
+  }
+ ]
+}

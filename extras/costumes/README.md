@@ -88,6 +88,11 @@ not prove that an outfit works**; run `base_twin_fix.py scan` and `costume_chart
 | a | 110 s | nothing left | PASS | `29e00dba286041bbad7f3983187b7f8b` |
 | h | 114 s | nothing left | PASS | `bc4dcd97bfd78964402dd0102b346f62` |
 
+**The same numbers on every PC** [offline]: twelve sections of the DLC files need another number on the PC. They are fixed in
+`docs/data/dlc_new_ids.json`, the numbers the files of the build have. Before, each PC gave its own, and texture 997 of `a` and `h`
+became 7915 on one PC and 7908 on another (found by LukasKurthRocks). A list made on another PC is corrected when a tool reads it.
+Between the two PCs a part of the data tables (type 7) still differs, the reason is not known yet.
+
 Of the 109 to 114 s the converter takes 54 to 59; step 1 takes about 4 minutes, once. `l` / `m` were not built here
 (`pack20.000` is not on that PC). These files were not played yet. The MD5s are of the packed files and hold for Python on
 Windows (zlib-ng); on SteamOS (zlib) the packed files are about 20 KB bigger and the same once unpacked (LukasKurthRocks, a, k).

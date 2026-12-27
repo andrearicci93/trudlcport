@@ -11,7 +11,8 @@ DlcIds(t, xid) -> PC id      (one deterministic table for every agent: work/gene
                           file instead of the learned Symbol part of idmap.json
   other types          : base id map (generic_ids, Xbox<->PC pairs incl. patch.000/TitleUpdate) ;
                           DLC-new ids keep their Xbox value unless it collides with any PC section id of
-                          that type (or a mapped PC id), in which case they get max(...)+1, +2, ...
+                          that type (or a mapped PC id), in which case they get max(...)+1, +2, ... ;
+                          the numbers the files of the build have are fixed (docs/data/dlc_new_ids.json)
 
 convert_drm(xsecs, ...) -> (drm_write.Drm, report) converts every section, routes:
   A 'pc_copy'   generic section whose Xbox id is a base id AND whose content is identical to the Xbox
@@ -78,12 +79,42 @@ class DlcIds:
         if os.path.exists(table_path) and not rebuild:
             d = json.load(open(table_path))
             self.new = {int(t): {int(a): b for a, b in v.items()} for t, v in d['new'].items()}
+            if self.pin(): self.save(table_path)
         else:
             self.new = self.build_new(store, dlc)
-            json.dump({'rule': __doc__.split('\n\n')[1], 'new': {str(t): {str(a): b for a, b in sorted(v.items())} for t, v in self.new.items()},
-                       'sym_info': self.sym_info}, open(table_path, 'w'))
+            self.save(table_path)
 
     SYM_SHIFT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'data', 'dlc_symbol_shift.json')
+
+    NEW_IDS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'data', 'dlc_new_ids.json')
+
+    def fixed(self, t):
+        """{Xbox id: PC id} of docs/data/dlc_new_ids.json for one section type, without what the base map has"""
+        if self._fixed is None:
+            with open(self.NEW_IDS, encoding='utf-8') as f:
+                self._fixed = {int(k): {int(a): b for a, b in v.items()} for k, v in json.load(f)['ids'].items()}
+        bm = self.base.get(t, {})
+        return {a: b for a, b in self._fixed.get(t, {}).items() if a not in bm}
+
+    _fixed = None
+
+    def pin(self):
+        """a table made before docs/data/dlc_new_ids.json, or on another PC: the fixed numbers replace its own, and an id that has
+        one of them without being in the list gets a number above all others. True when something changed"""
+        old = {t: dict(v) for t, v in self.new.items()}
+        self.fixed(5)
+        for t in sorted(self._fixed):
+            fx = self.fixed(t); nd = self.new.setdefault(t, {}); nd.update(fx)
+            nxt = max([0, *nd.values(), *self.base.get(t, {}).values()]) + 1
+            for x in sorted(a for a, b in nd.items() if a not in fx and b in set(fx.values())): nd[x] = nxt; nxt += 1
+        return old != {t: v for t, v in self.new.items() if v or t in old}
+
+    def save(self, path):
+        d = {'rule': __doc__.split('\n\n')[1], 'new': {str(t): {str(a): b for a, b in sorted(v.items())} for t, v in self.new.items()},
+             'sym_info': self.sym_info}
+        tmp = '%s.%d' % (path, os.getpid())
+        with open(tmp, 'w') as f: json.dump(d, f)
+        os.replace(tmp, path)
 
     def _sym_setup(self):
         """the DLC-new Symbol rule uses the fixed numbers of docs/data/dlc_symbol_shift.json, not the learned map's maxima:
@@ -146,7 +177,7 @@ class DlcIds:
         pc_ids = store['pc_ids']; added = collections.Counter()
         for t, xs in sorted(want.items()):
             if t in (11, SYM): continue
-            bm = self.base.get(t, {}); nd = self.new.setdefault(t, {})
+            bm = self.base.get(t, {}); nd = self.new.setdefault(t, {}); nd.update(self.fixed(t))
             todo = sorted(x for x in xs if x not in bm and x not in nd)
             if not todo: continue
             taken = set(pc_ids.get(t, ())) | set(bm.values()) | set(nd.values())
@@ -155,10 +186,7 @@ class DlcIds:
                 if x not in taken: nd[x] = x
                 else: nd[x] = nxt; nxt += 1
                 taken.add(nd[x]); added[t] += 1
-        d = json.load(open(path)) if os.path.exists(path) else {'rule': __doc__.split('\n\n')[1]}
-        d['new'] = {str(t): {str(a): b for a, b in sorted(v.items())} for t, v in self.new.items()}
-        d['sym_info'] = self.sym_info
-        json.dump(d, open(path, 'w'))
+        self.save(path)
         return added
 
     def build_new(self, store, dlc):
@@ -178,10 +206,10 @@ class DlcIds:
         for t, xs in sorted(want.items()):
             if t == 11: continue
             bm = self.base.get(t, {})
-            taken = set(pc_ids.get(t, ())) | set(bm.values())
-            todo = sorted(x for x in xs if x not in bm)
+            d = self.fixed(t)
+            taken = set(pc_ids.get(t, ())) | set(bm.values()) | set(d.values())
+            todo = sorted(x for x in xs if x not in bm and x not in d)
             nxt = max(taken | set(todo) | {0}) + 1
-            d = {}
             for x in todo:
                 if x not in taken: d[x] = x
                 else: d[x] = nxt; nxt += 1
@@ -917,7 +945,28 @@ def convert_file(raw_xbox, ids, store, media=default_media, endian_out='le', cdr
     raw = D.write(endian_out)
     return (DW.cdrm_encode(raw, endian_out) if cdrm else raw), rep
 
+def selftest():
+    """the fixed numbers of docs/data/dlc_new_ids.json, without game files"""
+    def ids(new, base=None):
+        i = object.__new__(DlcIds); i.base = base or {}; i.new = {t: dict(v) for t, v in new.items()}; i.missing = collections.Counter(); i.sym_info = {}
+        return i
+    ok = []
+    def check(what, good): ok.append(good); print('ok  ' if good else 'FAIL', what)
+    i = ids({}); fx = {t: i.fixed(t) for t in (5, 7)}
+    check('no number twice', all(len(set(m.values())) == len(m) for m in fx.values()) and fx[5][997] == 7915)
+    i = ids({t: {**m, 5000: 5000} for t, m in fx.items()}); check('a table with these numbers stays as it is', not i.pin())
+    i = ids({5: {997: 7908, 6500: 7915, 5000: 5000}}); changed = i.pin()
+    check('a table of another PC: the fixed number, and nobody else has it', changed and i(5, 997) == 7915 and i(5, 6500) == 7917 and i(5, 5000) == 5000)
+    i = ids({}, {5: {997: 12}}); i.pin(); check('an id of the base game keeps its number', i(5, 997) == 12)
+    store = {'pc_ids': {5: {997, 6500, 7907}}}
+    i = ids({5: {}}); i.save = lambda path: None; i.extend(store, {5: {997, 6500, 6501}})
+    check('ids that come later', (i(5, 997), i(5, 6500), i(5, 6501)) == (7915, 7917, 6501))
+    i = ids({}); i.new = i.build_new(store, {'x': (None, [dict(type=5, id=x, reloc=b'', data=b'') for x in (997, 6500, 6501)])})
+    check('a new table', (i(5, 997), i(5, 6500), i(5, 6501)) == (7915, 7917, 6501))
+    print('selftest: %s' % ('all ok' if all(ok) else 'FAILED')); return 0 if all(ok) else 1
+
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--selftest']: sys.exit(selftest())
     import generic_store
     store = generic_store.load()
     dlc = pickle.load(open(os.path.join(W, 'dlc_drms.pkl'), 'rb'))

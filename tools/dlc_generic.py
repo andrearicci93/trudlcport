@@ -22,7 +22,7 @@ convert_drm(xsecs, ...) -> (drm_write.Drm, report) converts every section, route
   media types (5,6,9,10,12) are delegated to the callback media(t, xsec, new_id, ids) -> (data, reloc)
   or passed through unconverted when no callback (flagged 'media_passthrough').
 """
-import sys, os, json, struct, bisect, collections, pickle, hashlib
+import sys, os, json, struct, bisect, collections, functools, pickle, hashlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drm_reloc as R
 import generic_learn as G
@@ -221,14 +221,11 @@ _T = None
 class _SlimTable:
     """best-class lookup from the compact numpy index (tools/slim2np.py)."""
     def __init__(self, h, c, vocab):
-        self.h, self.c, self.vocab = h, c, vocab
+        from hash_index import HashIndex
+        self.code, self.vocab = HashIndex(h, c).code, vocab
     def best(self, key):
-        import hashlib, numpy as np
-        hv = np.uint64(int.from_bytes(hashlib.blake2b(repr(key).encode(), digest_size=8).digest(), 'little'))
-        i = int(np.searchsorted(self.h, hv))
-        if i < len(self.h) and self.h[i] == hv:
-            return self.vocab[int(self.c[i])]
-        return None
+        k = self.code(key)
+        return None if k is None else self.vocab[k]
 
 def table():
     global _T
@@ -343,11 +340,13 @@ def reauthored(store, ids):
                 _REAUTH[t, x] = p
     return _REAUTH
 
+@functools.lru_cache(None)                       # reauthored() asks once per section
 def _script_differs():
     """Xbox script ids whose PC content has a word no conversion class reproduces (work/generic/script_pc_differs.json)"""
     p = os.path.join(W, 'script_pc_differs.json')
     return json.load(open(p)) if os.path.exists(p) else {}
 
+@functools.lru_cache(None)
 def _dtp_differs():
     """Xbox DTP ids whose PC content has >= 4 words no conversion class reproduces (work/generic/dtp_pc_differs.json, 97)"""
     p = os.path.join(W, 'dtp_pc_differs.json')

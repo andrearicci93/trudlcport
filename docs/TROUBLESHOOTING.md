@@ -60,3 +60,24 @@ If the test reports 0 rejected port shaders and the box still appears, run `RUN_
 
 - It also draws with every shader and can reset the screen once.
 - If the driver resets, `native_progress.txt` names the shader that was being drawn.
+
+## Asking for help: the troubleshooting report (Windows)
+
+Use it when the game does not start, crashes, looks wrong or stutters. It answers what we would ask first. Open PowerShell in the
+folder of the port (the unzipped source code) and run:
+
+    powershell -ExecutionPolicy Bypass -File tools\win_diag\Get-TruDiagnosis.ps1
+
+It only reads, and it changes nothing in the game, the saves or Windows. The report `TruDiagnosis.txt` and a zip go to your temp
+folder; the last lines show where. It lists:
+
+- Windows, processor, memory, graphics card and driver;
+- the game folder, which `tru.exe` and which build of the port are installed, wrappers and plugins;
+- names, sizes and dates of your saves (it does not open them), crash dumps and crash events of the game.
+
+**Stutters:** start the game, load a level, then run the command with `-FpsSeconds 60` at the end. Switch to the game within 5
+seconds and move the camera the whole time. The report then also shows the real frame rate and the longest gaps between two
+images. This needs [ffmpeg](https://ffmpeg.org/) (`winget install Gyan.FFmpeg`, then open a new PowerShell window).
+
+**Read the report before you post it.** The names of your saves are in it. Your Windows user folder is written as `%USERPROFILE%`,
+in the report and in the log. Mostly the text of `TruDiagnosis.txt` is enough.

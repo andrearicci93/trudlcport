@@ -107,10 +107,15 @@ Short troubleshooting report (Get-TruDiagnosis.ps1)
 ----------------------------------------------------
 One PowerShell script, nothing to install, read only. It finds the game (Steam libraries, GOG or -GameDir) and writes
 one text report plus a zip: Windows, CPU and logical CPU count (32 or more needs exe stage 51 or /affinity), RAM, GPU
-and driver, refresh rate; tru.exe md5 = exe chain stage, d3d9 wrapper, plugin loader and .asi plugins; the save
-folder (names, sizes and dates only); crash dumps, Windows error events for tru.exe and display driver resets; and,
-while the game runs and ffmpeg is on PATH, the real frame rate (camera moving).
+and driver, refresh rate; tru.exe md5 = original exe or exe chain stage, installed build of the port, d3d9 wrapper,
+plugin loader and .asi plugins; the save folder (names, sizes and dates only); crash dumps, Windows error events for
+tru.exe and display driver resets; and, while the game runs and ffmpeg is on PATH, the real frame rate (camera moving)
+and the gaps between two new images: the longest, how many over 50 and 100 ms, and when the longest five were. The
+recording has at most 60 images per second, so shorter stutters are not seen, and a camera that stands still looks
+like a gap. Times in which the recording itself had no image are listed apart.
   powershell -ExecutionPolicy Bypass -File tools\win_diag\Get-TruDiagnosis.ps1
+  ... -FpsSeconds 60                record the game longer (default 15 seconds)
+  ... -FpsVideo <file>              measure a video of the game instead of the running game
   ... -IncludeDumps                 also copy the newest crash dumps into the zip
   ... -HashList <file>              another exe hash list (default: docs\data\exe_hash_list.tsv of this checkout)
   ... -EnableCrashDumps -Apply      administrator PowerShell: Windows writes full dumps of tru.exe from now on

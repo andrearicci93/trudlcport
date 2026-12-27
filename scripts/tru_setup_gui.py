@@ -1692,14 +1692,17 @@ class SetupWindow:
 
     def credits_state(self) -> str:
         """unknown (no check yet); present (both movies are where the install goes: this game folder, or the device as the
-        QuickCheck says); no_wmv (the Xbox files have no credits movies: the main game's stand in); make"""
+        QuickCheck says); no_wmv (the Xbox files have no credits movies: the main game's stand in); make (also when the main game's
+        stand in there and their .wmv is among the Xbox files now)"""
         report = self.report
         if report is None:
             return 'unknown'
         remote = self.prefs['gui_target'] == 'ssh'
+        on_device = bool(remote and self.prefs['gui_device_dlc'] and (self.way.get() or self.default_way()) == 'device')
         if (self.quick or {}).get('game_credits') if remote else self.credits_in_game:
-            return 'present'
-        if remote and self.prefs['gui_device_dlc'] and (self.way.get() or self.default_way()) == 'device':
+            late = T.late_credits((self.quick or {}).get('installed') or {}, None if on_device else wmv_there(report)) if remote else []
+            return 'make' if late else 'present'
+        if on_device:
             return 'make'                              # the Xbox files on the device: its own check looks at them
         files = (report.get('dlc') or {}).get('files') or {}
         no_wmv = bool(files) and any((files.get(n) or {}).get('state') not in OK_STATES for n in CREDIT_SOURCES)
@@ -2974,6 +2977,7 @@ class SetupWindow:
         hw, inputs = self.hw, way_inputs(self.dlc.get(), self.prefs['gui_device_dlc'])
         end_credits = self.makes_credits()
         work, device_game = self.device_work(target), self.prefs['gui_device_game'] or None
+        device_dlc = self.prefs['gui_device_dlc'] or None
         kit = Path(self.kit())
 
         def run() -> Callable[[], str]:
@@ -2981,7 +2985,7 @@ class SetupWindow:
             self.write(self.tr.get('Gui.Dev.QuickStart', target.host))
             result = T.quickcheck(target, QUICKCHECK_DIR, log=self.write, game=device_game)
             if any(place.get('record') for place in (result.get('places') or {}).get('places') or []) and result.get('game_dir'):
-                result['installed'] = T.installed_there(target, result['game_dir'], kit, log=self.write)
+                result['installed'] = T.installed_there(target, result['game_dir'], kit, log=self.write, device_dlc=device_dlc)
             place, measured = compute_place(result, hw, inputs, end_credits)
             work.mkdir(parents=True, exist_ok=True)
             (work / 'quickcheck.json').write_text(json.dumps(dict(quickcheck=result, place=place), indent=1),
@@ -3221,12 +3225,23 @@ class SetupWindow:
 
 
 # ------------------------------------------------------------------ the check in a process of its own
+def wmv_there(report: dict) -> Callable[[str], bool]:
+    """is this file among the Xbox files the setup check found"""
+    files = (report.get('dlc') or {}).get('files') or {}
+    return lambda name: (files.get(name) or {}).get('state') in OK_STATES
+
+
+def credits_whole(game: str | None, report: dict) -> bool:
+    """both end credits are in the game folder, and none is a copy of the main game's whose .wmv is there now (credits_convert.plan)"""
+    if not game or not os.path.isdir(game) or P.check_credits(Path(game)).state != 'ok':
+        return False
+    return not T.late_credits(dict(stand_in=T.tru_recv.stand_in_credits(game)), wmv_there(report))
+
+
 def full_check(options: dict, hw: dict | None) -> tuple:
     """the setup check, the hardware and the credits in the game folder: the arguments of SetupWindow.after_check"""
     report, tu_find = SetupWindow.check_with_tu(options)
-    game = report.get('game')
-    present = bool(game) and os.path.isdir(game) and P.check_credits(Path(game)).state == 'ok'
-    return report, hw or P.hardware(), present, tu_find
+    return report, hw or P.hardware(), credits_whole(report.get('game'), report), tu_find
 
 
 def check_in_process(options: dict, hw: dict | None) -> tuple:
@@ -5212,6 +5227,27 @@ def _credits_checks(window: SetupWindow, base: dict, c: Checks) -> None:
     window.quick = dict(sample_quick(), game_credits=True)
     window.refresh()
     c.check(window.credits_state() == 'present', 'credits already on the device (QuickCheck)')
+    late = {}                                          # the main game's credits stand in on the device
+    for way, device_dlc, wmv in (('pc_copy', '', []), ('device', '/xbox', []), ('device', '/xbox', ['credits_DLC1.wmv'])):
+        window.prefs = dict(gui_values({}), **dict(SAMPLE_DEVICE, gui_device_dlc=device_dlc))
+        window.way.set(way)
+        window.quick = dict(sample_quick(), game_credits=True, installed=dict(stand_in=['1', '2'], device_wmv=wmv))
+        for case, report in (('with', ready), ('without', without)):
+            show(window, report)
+            late[way, bool(wmv), case] = window.credits_state(), '--no-credits' in window.copy_args()
+    c.check(late == {('pc_copy', False, 'with'): ('make', False), ('pc_copy', False, 'without'): ('present', True),
+                     ('device', False, 'with'): ('present', True), ('device', False, 'without'): ('present', True),
+                     ('device', True, 'with'): ('make', False), ('device', True, 'without'): ('make', False)},
+            'a stand-in on the device gives way to a .wmv that is there now: %s' % late)
+    with tempfile.TemporaryDirectory(prefix='trudlc_credits_') as name:
+        movies = Path(name, 'Movies')
+        movies.mkdir()
+        for film in ('credits.bik', 'credits_DLC1.bik', 'credits_DLC2.bik'):
+            (movies / film).write_bytes(b'BIKi main game')
+        stand_in = credits_whole(name, ready), credits_whole(name, without)
+        for film in ('credits_DLC1.bik', 'credits_DLC2.bik'):
+            (movies / film).write_bytes(b'BIKi own')
+        c.check(stand_in == (False, True) and credits_whole(name, ready), 'the same in the game folder of this PC: %s' % (stand_in,))
     for way in ('this', 'pc_copy', 'device'):          # the command and the list of steps say the same
         window.prefs = gui_values({}) if way == 'this' else dict(gui_values({}), **SAMPLE_DEVICE)
         window.way.set('' if way == 'this' else way)

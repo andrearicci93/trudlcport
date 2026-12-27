@@ -17,6 +17,7 @@ launchers only get a Python with the pinned modules and start it.
 | `scripts/tru_setup.py` | setup check, read only: game (incl. SD cards), exe stage, install record, running game, DLC, extras; text or JSON |
 | `scripts/tru_setup_gui.py`, `scripts/tru_language_box.py`, `scripts/tru_device_dialog.py`, `scripts/tru_tools_box.py`, `scripts/tru_run_steps.py` | the window (Tk): small main window with status, steps and "Show more", settings window with tabs (stored as `gui_` keys in `trudlc.settings.json`), English / German / Italian / French / Spanish, light / dark / like the system; the steps read from the lines the programs print |
 | `scripts/lang/tru_setup.<code>.json` | texts of the check and the window, one file per language (English is the reference) |
+| `scripts/tru_archives.py` | archives (`.zip`, `.7z`, `.rar`, `.tar`) the Xbox files may lie in: what is in one, the bytes of one file (section "Archives") |
 | `scripts/tru_packages.py`, `scripts/tru_stfs.py` | the Xbox 360 packages: finds them, checks them, takes the needed files out (section "Xbox packages"); the reader of the package format |
 | `scripts/tru_extras.py` | extras backend (`extras/README.md`, section Installer) |
 | `scripts/tru_platform.py` | has the game run once on this device, what hardware is it, how long would a build take, is it faster to build on the PC and copy; export and import of a finished build with md5 |
@@ -38,7 +39,7 @@ another machine; anything else goes to `install_dlc.py` as before.
 
 When the repository has a build plan, the installer needs no kit: without `--kit` it uses the plan. Without a plan nothing changes, the
 kit is used as before. The plan belongs to one build and is made from the kit of that build with one script; the one in
-the repository is of `B362_hurdle` with exe stage 62 (id `1d19c144`).
+the repository is of `B363_dutchtexts` with exe stage 62 (id `8e51e86e`).
 
 | Part | What an entry means |
 |---|---|
@@ -238,6 +239,33 @@ as it is.
 Self-test: `python -I scripts/tru_packages.py --selftest` (made-up packages: both kinds of hash tables, one to three levels, damaged, cut off
 and hostile ones). `python -I scripts/tru_packages_selftest.py make OUT NAME=FILE ...` makes a package from unpacked files for a test.
 
+### Archives (`scripts/tru_archives.py`)
+
+Files that are missing after the search for unpacked files and packages are looked for in archives, found by their first bytes. An archive
+may hold packages or the unpacked files. An archive inside an archive is not opened.
+
+| Archive | Read by |
+|---|---|
+| `.zip` (stored, deflate, bzip2, lzma) | Python |
+| `.tar`, also with gz, bz2, xz | Python |
+| `.7z` (stored, LZMA, LZMA2) | our own reader with the `lzma` module of Python |
+| `.rar` | Windows: `System32\tar.exe`, part of Windows since version 1803. SteamOS, Linux: `bsdtar` |
+| what these cannot read (deflate64, PPMd, ...) | 7-Zip or UnRAR, when the player has one |
+
+- The `tar.exe` of Windows 10 cannot read a usual `.7z` ("LZMA codec is unsupported", version 3.5.2), so there is a reader for it. The
+  `tar` of Git for Windows is another program (GNU tar) and is never used.
+- **The check** is quick: a released package is known by its first bytes (`RELEASED`, by content id, the checksum of the header must be
+  right). For another one only the places the package reader asks for are read. Every block is checked when the install takes the files out.
+- **Unpacking:** a package comes out of the archive into `trudlcport_xbox_files`, its files are taken out and checked, then this copy is
+  deleted. Unpacked files go there directly.
+- **Not more than needed:** a file in an archive that is bigger than any package (`MAX_PACKAGE`) or has the ending of another kind of file is
+  not looked at. A packed tar has no list of its files, all of it has to be unpacked to see them. So it is only opened when `pack10.000`,
+  `pack11.000` or `TitleUpdate.000` is missing. A line says so before a long look.
+- **When it does not work** the message has the reason: `archive_damaged` (damaged, cut off), `archive_password`, `archive_method` (packed in a
+  rare way), `archive_tool` (no program for it). A broken archive is only named when `pack10.000`, `pack11.000` or `TitleUpdate.000` is missing.
+
+Measured (2026-12-27, both DLC packages and the title update, 2.2 GB): `.zip` found in 1 s, taken out in 20 s; solid `.7z` 7 s and 50 s.
+
 ## Build for another machine (`build-copy`)
 
     python -I scripts/tru_setup.py build-copy --game G --dlc D --kit K --out O [--link-mode auto|hardlink|symlink|copy]
@@ -396,8 +424,8 @@ A change of the writer must be checked with **ModLoader's** `binkw32.dll`: it ho
 the game's own and than ffmpeg. It has room for one row of block types, so each row has its own count (#214).
 
 Level: offline. Without a `.wmv` the main game's `movies/credits.bik` is copied under the missing name; the `.wmv` replaces the
-copy later. `--restore` renames the movies the installer made. Self-test with a made-up movie:
-`python -I scripts/credits_convert.py --selftest`.
+copy later, on this PC and on a device (`tru_recv.py --record` names the copies there). `--restore` renames the
+movies the installer made. Self-test with a made-up movie: `python -I scripts/credits_convert.py --selftest`.
 
 ## Guided mode
 
@@ -483,7 +511,7 @@ device builds):
    right on the device, a line says how many are not sent again.
 - Credits: the tick is on, on every system and for both ways to a device; every install makes the missing movies. Without the tick
   `--no-credits`. No `credits_DLC*.wmv` among the Xbox files: the section in the warning colour, the credits of the main game stand
-  in. Both movies already there: the tick is grey, they stay.
+  in. Both movies already there: the tick is grey, they stay. A stand-in counts as missing as soon as its `.wmv` is there.
 - Extras (optional), only when the release offers some (`OFFERED` in `scripts/tru_extras.py`).
 - Status: INSTALLED (every recorded file right, or an install of this session: how long it took, how to start the game; a line
   when only the end credits are missing; with a device: the QuickCheck found this build there with the choices of the window),
@@ -764,8 +792,9 @@ runs them there with the installer's venv, else `python3`.
   device (`tru_recv.py --record`). When it has the id of this build, the setup check there compares the md5 of every file;
   `tru_remote.install_to_do()` then applies the rules of `install_dlc.py`, ModLoader, `tru.exe` and the end credits included.
   Nothing to do = the run ends there, before a build and before the Xbox files are sent. What this PC cannot know counts as
-  something to do: a record without an id, or optional Xbox files that are only on the device. The QuickCheck of the window asks
-  the same (about 2.3 GB are read there, only when the id is this build's).
+  something to do: a record without an id, or optional Xbox files that are only on the device. Credits of the main game that stand
+  in there are something to do when their `.wmv` is among the Xbox files now; on the device `tru_recv.py --find` looks. The
+  QuickCheck of the window asks the same (about 2.3 GB are read there, only when the id is this build's).
 - **pc-copy**: state → `tru_setup.py build-copy --target-state` into `<work>/build` (the PC's game folder is only
   read) → `build export` into a new `<work>/export_<time>` → copy to the device → finish. Where the
   build goes first on the device (`tru_recv.py --upload-place`, unless `--dest` is given): `trudlc_build` next to the game

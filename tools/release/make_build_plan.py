@@ -10,7 +10,7 @@ The kits stay in the work folder, they are not for players. Written into the rep
 With --update only what changed since the plan in the repository, minutes instead of 1.5 hours:
   sources   as above; every finished file whose md5 is not the one of the plan has changed
   kit       build_patches_kit.py          a kit of the changed files and the exe, with the three tables as they are
-  plan      install_plan_build.py         these files of the plan replaced, all others stay as they are; then every md5 of the plan is
+  plan      install_plan_build.py         these files of the plan replaced, files the build no longer has taken out, all others stay as they are; then every md5 of the plan is
                                           compared with the build
 It does not see a change of the tables, of the rules or of the installer: then make the whole plan.
 usage: python -I tools/release/make_build_plan.py --baseline BUILD --exe-md5 MD5 [--pc DIR] [--dlc DIR] [--xbox-tu FILE] [--work DIR]
@@ -99,14 +99,15 @@ def differences(rows, plan, exe_md5):
     return changed, sorted(set(then) - set(now))
 
 
-def update_commands(a, changed):
+def update_commands(a, changed, gone=()):
     """step -> script and arguments of --update; the exe is always asked for, it takes no time"""
     kit, sources = os.path.join(a.work, 'kit'), os.path.join(a.work, 'sources.json')
     files, jobs = ['--pc', a.pc, '--dlc', a.dlc], ['--jobs', a.jobs] if a.jobs else []
     only = ','.join(sorted({*changed, 'tru.exe'}))
     return dict(kit=['build_patches_kit.py', '--baseline', a.baseline, '--sources', sources, '--out', kit, '--exe-md5', a.exe_md5, '--only', only, *files,
                      '--xbox-tu', a.xbox_tu, *jobs],
-                plan=['install_plan_build.py', '--update', '--kit', kit, *files, '--xbox-tu', a.xbox_tu, '--index', a.work, *jobs])
+                plan=['install_plan_build.py', '--update', '--kit', kit, *files, '--xbox-tu', a.xbox_tu, '--index', a.work, *jobs,
+                      *(['--drop', ','.join(gone)] if gone else [])])
 
 
 def update(a):
@@ -117,13 +118,13 @@ def update(a):
         with open(os.path.join(a.work, 'sources.json'), encoding='utf-8') as fh:
             return differences(json.load(fh)['rows'], install_plan.load(), a.exe_md5)
     changed, gone = compare()
-    if gone:
-        sys.exit('Files of the plan are not in this build: %s. Make the whole plan (without --update)' % ', '.join(gone))
-    if not changed:
+    if not changed and not gone:
         print('Nothing to do: the plan makes this build already.')
         return
     print('%d changed: %s' % (len(changed), ', '.join(changed)), flush=True)
-    steps = update_commands(a, changed)
+    if gone:
+        print('%d leave the plan: %s' % (len(gone), ', '.join(gone)), flush=True)
+    steps = update_commands(a, changed, gone)
     for step in UPDATE[max(1, UPDATE.index(a.first)):]:
         share_indexes(a.index, a.work)
         run(step, steps[step], a.work)
@@ -198,7 +199,8 @@ def selftest():
         steps = commands(a)
         check('every step has a command', tuple(steps) == STEPS)
         few = update_commands(a, ['b', 'c'])
-        check('--update: the changed files and the exe, the plan is updated', few['kit'][few['kit'].index('--only') + 1] == 'b,c,tru.exe' and '--update' in few['plan'])
+        check('--update: the changed files and the exe, the plan is updated', few['kit'][few['kit'].index('--only') + 1] == 'b,c,tru.exe' and '--update' in few['plan'] and '--drop' not in few['plan'])
+        check('--update: a file the build no longer has leaves the plan', update_commands(a, ['b'], ['d'])['plan'][-2:] == ['--drop', 'd'])
         check('every script is there', all(os.path.isfile(os.path.join(HERE, c[0])) for c in steps.values()))
         check('the tables use the first kit, the plan the second', 'kit1' in ' '.join(steps['fixes']) and 'kit2' in ' '.join(steps['plan']) and 'kit1' not in ' '.join(steps['plan']))
         first, second = os.path.join(folder, 'kit1'), os.path.join(folder, 'kit2')

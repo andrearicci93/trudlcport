@@ -10,6 +10,7 @@ warning of a device without systemd, the manual text. Without a POSIX shell the 
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import io
 import ipaddress
@@ -940,11 +941,60 @@ def test_installed_already(tmp: Path, c: Checks, target: T.Target) -> None:
     for case, (answer, wanted) in found.items():
         c.ok(wanted in answer, 'installed there, %s: seen before the build (%r)' % (case, answer))
     c.ok(todo() == '' and todo(('--no-credits', '--jobs', '4', '--modloader')) == '', 'installed there, all right again: nothing to do')
+    main_game, wmv = b'BIKi the credits of the main game', {number: 'credits_DLC%d.wmv' % number for number in (1, 2)}
+    write_files(device, {'Movies/credits.bik': main_game, **{rel: main_game for rel in movies}})
+
+    def credits(more: tuple[str, ...] = (), dlc: Path | None = xbox) -> str:
+        """what an install would have to do with the movies there now; dlc None: the Xbox files are only on the device (device_dlc)"""
+        found = T.installed_there(target, device.as_posix(), kit, tools, lambda line: None, send=False,
+                                  device_dlc=None if dlc else device_dlc.as_posix())
+        return T.install_to_do(found, list(more), kit, dlc)
+    device_dlc = tmp / 'device home' / 'my xbox'
+    write_files(device_dlc, {'pack10.000': b'x'})
+    c.ok(credits() == '' and credits(dlc=None) == '', 'the credits of the main game stand in, no .wmv anywhere: nothing to do (%r, %r)' % (
+        credits(), credits(dlc=None)))
+    write_files(xbox, {wmv[2]: b'x'})
+    c.ok(wmv[2] in credits() and wmv[1] not in credits(), 'a stand-in there and its .wmv on this PC now: the install makes it (%r)' % credits())
+    c.ok(credits(('--no-credits',)) == '' and credits(dlc=None) == '', 'a stand-in there: not with --no-credits, not for files the device does not have')
+    write_files(device_dlc, {wmv[1]: b'x'})
+    c.ok(wmv[1] in credits(dlc=None), 'a stand-in there and its .wmv on the device now: the install makes it (%r)' % credits(dlc=None))
+    lines, log = quiet()
+    T.pc_copy_run(target, pc, xbox, kit, [], tmp / 'work3', device.as_posix(), log=log, build=build, remote_dir=tools)
+    c.ok(len(built) == 1 and any(wmv[2] in line for line in lines), 'a stand-in there: this PC builds (%s)' % lines[-3:])
+    built.clear()
+    write_files(device, movies)
+    c.ok(credits() == '' and credits(dlc=None) == '', 'the real end credits are there: nothing to do')
     (device / 'mods' / 'a.drm').write_bytes(b'z' * 3000)
     lines, log = quiet()
     result = T.pc_copy_run(target, pc, xbox, kit, [], tmp / 'work2', device.as_posix(), log=log, build=build, remote_dir=tools)
     c.ok(len(built) == 1 and not result['ok'] and any('something to do: files are missing' in line for line in lines),
          'a changed file there: this PC builds (%s)' % lines[-3:])
+
+
+def test_late_credits(tmp: Path, c: Checks) -> None:
+    """install_dlc.py on an installed build: the real end credits that come later are seen, unpacked or in an Xbox package"""
+    import install_dlc
+    from tru_packages_selftest import make_package
+    main_game = b'BIKi' + bytes([252, 0, 0, 0]) + b'c' * 248 + bytes(4)
+    game, xbox = tmp / 'game', tmp / 'xbox'
+    write_files(game, {'Movies/%s.bik' % name: main_game for name in ('credits', 'credits_DLC1', 'credits_DLC2')})
+    write_files(xbox, {'readme.txt': b'x'})
+    args = argparse.Namespace(no_credits=False, dlc1_only=False, redo_credits=False, dlc=str(xbox), xbox_tu=None)
+
+    def state() -> tuple[bool, list[str]]:
+        """(there is something to do, the lines of the check)"""
+        return install_dlc.credits_to_do(args, str(game)), install_dlc.credits_lines(args, str(game))
+    c.ok(not state()[0], 'the credits of the main game stand in, no .wmv anywhere: nothing to do (%s)' % state()[1])
+    package = xbox / 'a package'
+    make_package(package, [('credits_DLC2.wmv', b'wmv' * 500)])
+    todo, lines = state()
+    c.ok(todo and 'there already' in lines[0] and 'made from your credits_DLC2.wmv' in lines[1], 'its .wmv is in a package now: the install makes it (%s)' % lines)
+    package.unlink()
+    write_files(xbox, {'credits_DLC1.wmv': b'wmv'})
+    todo, lines = state()
+    c.ok(todo and 'made from your credits_DLC1.wmv' in lines[0], 'its .wmv lies there now: the install makes it (%s)' % lines)
+    write_files(game, {'Movies/credits_DLC1.bik': main_game.replace(b'c', b'd')})
+    c.ok(not state()[0], 'the real end credits are there: nothing to do (%s)' % state()[1])
 
 
 def test_loader_option(c: Checks) -> None:
@@ -1280,7 +1330,7 @@ def run(only: list[str] | None = None) -> int:
                  ('test_network', lambda f: test_network(f, c)),
                  ('test_drives', lambda f: test_drives(f, c)),
                  ('test_same_result', lambda f: test_same_result(c)),('test_xma_rule', lambda f: test_xma_rule(f, c)),
-                 ('test_loader_option', lambda f: test_loader_option(c)),
+                 ('test_loader_option', lambda f: test_loader_option(c)), ('test_late_credits', lambda f: test_late_credits(f, c)),
                  ('test_upload_folder', lambda f: test_upload_folder(f, c)),
                  ('test_upload_place', lambda f: test_upload_place(f, c)),
                  ('test_own_folder', lambda f: test_own_folder(f, c)), ('test_build_notes', lambda f: test_build_notes(c))]

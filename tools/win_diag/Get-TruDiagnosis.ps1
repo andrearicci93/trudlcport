@@ -12,7 +12,8 @@
                folder (names, sizes, dates only - files are not opened)
       Crashes  crash dumps of tru.exe (list; copies with -IncludeDumps), Windows events for tru.exe (application error /
                hang) and display driver resets of the last -Days days, whether Windows writes full dumps for tru.exe
-      Frames   bonus while the game runs and ffmpeg is on PATH: -FpsSeconds of the game window recorded, the images
+      Frames   bonus while the game runs and ffmpeg is there (PATH, or the one the installer keeps in build\tools):
+               -FpsSeconds of the game window recorded, the images
                that differ from the one before counted = real frames per second (overlays may show twice that), and the
                gaps between them = stutters. -FpsVideo measures a video of the game instead
     Nothing in the game folder, the saves or the registry is changed. The only change, and only with -Apply:
@@ -78,12 +79,14 @@ $KnownExe = @{
 }
 # the first stage that starts on PCs with 32 or more logical CPUs (threadcap, #126); every later stage keeps it
 $ThreadFixStage = 51
-# first 8 characters of the build id in the install record -> what it is; only published states
+# first 8 characters of the build id in the install record -> what it is; only published states. A state between two
+# releases gets a text that stays true when it becomes one; then its row can take the name of the release
 $InstallRecord = 'trudlcport_install.json'
 $KnownBuild = @{
     'e4a80f45' = 'release candidate RC1'
-    'f25e1ab3' = 'a state after RC1, not a release'
-    '1d19c144' = 'a state after RC1, not a release'
+    'f25e1ab3' = 'newer than release candidate RC1 (exe chain stage 62)'
+    '1d19c144' = 'newer than release candidate RC1 (B362, exe chain stage 62)'
+    '8e51e86e' = 'newer than release candidate RC1 (B363, exe chain stage 62)'
 }
 # a gap between two images longer than this counts as a stutter, a hole in the recording longer than this is no gap
 $GapLimitMs = 50
@@ -618,12 +621,35 @@ function Invoke-FfmpegQuiet {
     return $ExitCode
 }
 
+function Find-Ffmpeg {
+    # PATH, then the folder the installer unpacks its own ffmpeg into (scripts/tru_find.py tools_dir): TRU_TOOLS_DIR,
+    # else build\tools of this checkout. Empty without one
+    $Command = Get-Command 'ffmpeg' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($Command) {
+        return $Command.Source
+    }
+    $ToolsDir = $env:TRU_TOOLS_DIR
+    if (!$ToolsDir) {
+        $ToolsDir = Join-Path $PSScriptRoot '..\..\build\tools'
+    }
+    $Folders = @(Get-ChildItem -LiteralPath $ToolsDir -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^ffmpeg-[0-9]' } | Sort-Object -Property Name)
+    foreach ($Folder in $Folders) {
+        $Program = Join-Path $Folder.FullName 'ffmpeg.exe'
+        if (Test-Path -LiteralPath $Program -PathType Leaf) {
+            return $Program
+        }
+    }
+    return ''
+}
+
 function Get-FpsBlocker {
     if ($SkipFps) {
         return 'skipped (-SkipFps)'
     }
-    if (!(Get-Command 'ffmpeg' -CommandType Application -ErrorAction SilentlyContinue)) {
-        return ('ffmpeg not found on PATH, so the frame rate was not measured. Install it ("winget install Gyan.FFmpeg" or ' +
+    if (!(Find-Ffmpeg)) {
+        return ('ffmpeg not found on PATH or in build\tools of the installer, so the frame rate was not measured. ' +
+            'Install it ("winget install Gyan.FFmpeg" or ' +
             'https://ffmpeg.org/download.html), open a new PowerShell window, start the game, load a level and run this again')
     }
     if ($FpsVideo) {
@@ -641,7 +667,8 @@ function Get-FpsBlocker {
 function Measure-Images {
     # gdigrab records the game window; mpdecimate drops every image equal to the one before, so what is left are the
     # frames the game really showed. Both lists keep the times of the recording
-    $Ffmpeg = (Get-Command 'ffmpeg' -CommandType Application | Select-Object -First 1).Source
+    $Ffmpeg = Find-Ffmpeg
+    Write-Log "ffmpeg: $Ffmpeg"
     $OwnVideo = Join-Path $OutDir 'fps_check.mp4'
     $RecordedList = Join-Path $OutDir 'fps_check.recorded.txt'
     $NewList = Join-Path $OutDir 'fps_check.new.txt'

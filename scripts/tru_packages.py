@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Xbox 360 packages of the DLCs and of the title update as the installer takes them: found by what is in them (not by
 their name or folder), checked, and the files the install needs taken out. The packages are only read. Standard library only,
-the same on Windows, Linux and SteamOS.
+the same on Windows, Linux and SteamOS. The packages and the files may also be in archives (.zip, .7z, .rar, .tar: tru_archives.py).
 
   wanted(dlc, tu)            {name: path} of the Xbox files that lie there unpacked
   search(folders, names)     Search: which package holds which of these names, and the packages that cannot be used
@@ -18,18 +18,21 @@ the same on Windows, Linux and SteamOS.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import os
+import re
 import shutil
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Iterator
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
+import tru_archives  # noqa: E402
 import tru_stfs  # noqa: E402
 
 TITLE_ID = 0x534307EC                                  # Tomb Raider: Underworld
@@ -45,6 +48,7 @@ REFERENCE: dict[str, tuple[int | None, str | None]] = {
     'pack20.000': (64448512, '25a719f154cc74e478a58974e96999b8'),
     TITLE_UPDATE: (1914880, '9da8461e4d3aaf92117f071ae2e71cd8'),
 }
+NEEDED = ('pack10.000', 'pack11.000', TITLE_UPDATE)     # a broken archive is only worth a word when one of these is missing
 DLC2_FILES = ('pack11.000', 'credits_DLC2.wmv')
 # packages from before the release (content id: name). Their packs have the names of the final ones and other contents
 PROTOTYPES = {
@@ -62,9 +66,22 @@ PROTOTYPES = {
     'd39f6f53f48487bf98a986b8aa3bd103e07bbaa7': 'Classic Costumes',
     '2617f5be710963f4dea9d8f0d3cc8bfd80cc3be7': 'Designer Costumes',
 }
+# the released packages (content id: their files). In an archive the first bytes of one are enough to know it
+RELEASED = {
+    '9ca70cf0eda43654d158c2e37470d301dfa850e7': ('pack10.000', 'credits_DLC1.wmv'),
+    '600a12643fcdac84003e6e0dbd0a1a8f7dae9dd1': ('pack11.000', 'credits_DLC2.wmv'),
+    'ac0089f81b621cd0e0c156b6176efcc6c844705d': ('pack20.000',),
+    'dcf6074cd5440b6afe517f752a297c7eefd7af01': (TITLE_UPDATE,),
+}
 FOLDER = 'trudlcport_xbox_files'                       # the files taken out of the packages
 MARGIN = 256 << 20                                     # bytes that stay free
 SAY_EVERY_S = 2.0
+PEEK = 1 << 20                                         # bytes read at once from a package in an archive
+MAX_PEEKS = 12                                         # so often its archive is read from the front to find its list of files
+MIN_PACKAGE, MAX_PACKAGE = 1 << 20, 2 << 30            # the title update has 2 MB, Lara's Shadow 1.2 GB
+LONG_LOOK = 200 << 20                                  # a line before a bigger archive is looked into
+MAX_LOOKS = 12                                         # so many files of one archive are looked at
+OTHER_FILE = re.compile(r'\.(?!live$|pirs$|con$|bin$|dat$)[a-z][a-z0-9]{1,4}$', re.I)      # .exe, .iso, .mp4: no package
 ISSUES = 'https://github.com/andrearicci93/trudlcport/issues'
 UNPACKING = 'Unpacking the Xbox packages'              # the step of the window (tru_run_steps.py)
 
@@ -75,7 +92,9 @@ class Problem(Exception):
 
 @dataclass
 class Source:
-    """one package below the folder. state: ok / prototype / title (another game or edition) / cut / damaged"""
+    """one package below the folder. state: ok / prototype / title (another game or edition) / cut / damaged, or archive_damaged /
+    archive_password / archive_method / archive_tool: an archive that cannot be unpacked. In an archive: path is the archive,
+    member the file in it; loose: that file is no package but an Xbox file itself; unpacked: where the package lies for the moment"""
     path: str
     state: str = 'ok'
     why: str = ''
@@ -86,11 +105,19 @@ class Source:
     content_id: str = ''
     kind: int = 0
     files: dict[str, tru_stfs.Entry] = field(default_factory=dict)      # by the installer's names
+    member: tru_archives.Member | None = None
+    loose: bool = False
+    unpacked: str = ''
 
     def text(self) -> str:
         """what the package calls itself, for a report"""
         return '%s (title %08X, media %08X, version %08X, content id %s)' % (
             self.title or '-', self.title_id, self.media_id, self.version, self.content_id or '-')
+
+    def label(self) -> str:
+        """where a file comes from, for the lines of the install"""
+        name = os.path.basename(self.path)
+        return 'the archive %s' % name if self.loose else 'the package %s in %s' % (self.member.base, name) if self.member else 'the package %s' % name
 
 
 @dataclass
@@ -100,8 +127,9 @@ class Search:
     bad: list[Source] = field(default_factory=list)
 
     def bytes(self) -> int:
-        """the size of all files to take out"""
-        return sum(source.files[name].size for name, source in self.take.items())
+        """the space it takes: all files to take out, and the biggest package that has to come out of its archive first"""
+        whole = [source.member.size for source in self.take.values() if source.member and not source.loose]
+        return sum(source.files[name].size for name, source in self.take.items()) + max(whole, default=0)
 
 
 # ------------------------------------------------------------------ find
@@ -141,11 +169,107 @@ def package_files(folder: str) -> list[str]:
             if tru_stfs.is_package(path)]
 
 
-def look(path: str) -> Source | None:
+def archive_files(folder: str) -> list[str]:
+    """every archive below folder (folder may be the archive itself)"""
+    if os.path.isfile(folder):
+        return [folder] if tru_archives.kind(folder) else []
+    return [path for base, files in _walk(folder) for path in (os.path.join(base, name) for name in files) if tru_archives.kind(path)]
+
+
+_looked: dict[tuple[str, int, int], list[Source]] = {}      # a window asks more than once for the same archives
+
+
+def in_archive(path: str) -> list[Source]:
+    """what an archive has for the install: Xbox files and packages; or one source that says why it cannot be read"""
+    stat = os.stat(path)
+    key = (os.path.realpath(path), stat.st_size, stat.st_mtime_ns)
+    if key not in _looked:
+        try:
+            _looked[key] = _look_into(path)
+        except tru_archives.Problem as exc:
+            _looked[key] = [Source(path, 'archive_' + exc.state, str(exc))]
+    return [replace(source, files=dict(source.files)) for source in _looked[key]]
+
+
+def _look_into(path: str) -> list[Source]:
+    """in_archive() without the memory"""
+    want, out, others = {name.casefold(): name for name in REFERENCE}, [], []
+    for member in tru_archives.members(path):
+        name = want.get(member.base.casefold())
+        if name:
+            out.append(Source(path, files={name: tru_stfs.Entry(name, member.size, 0, True)}, member=member, loose=True))
+        elif MIN_PACKAGE <= member.size <= MAX_PACKAGE and not OTHER_FILE.search(member.base):
+            others.append(member)
+    others.sort(key=lambda one: ('%08X' % TITLE_ID not in one.name.upper(), -one.size))
+    return out + [source for source in (_look_inside(path, member) for member in others[:MAX_LOOKS]) if source]
+
+
+class _Missing(Exception):
+    """a place of a package in an archive that was not read yet"""
+
+
+class _Places:
+    """the parts of a package in an archive that were read so far, as a file"""
+
+    def __init__(self) -> None:
+        self.parts: dict[int, bytes] = {}
+        self.at = 0
+
+    def seek(self, place: int) -> None:
+        self.at = place
+
+    def read(self, size: int) -> bytes:
+        for start, data in self.parts.items():
+            if start <= self.at and self.at + size <= start + len(data):
+                self.at += size
+                return data[self.at - size - start:self.at - start]
+        raise _Missing(self.at)
+
+    def close(self) -> None:
+        """nothing is open"""
+
+    def fetch(self, path: str, member: tru_archives.Member, place: int) -> bool:
+        """PEEK bytes from place on out of the archive; False when it is no package"""
+        with tru_archives.opened(path, member) as stream:
+            left, data = place, b''
+            while left:
+                skipped = len(stream.read(min(left, PEEK)))
+                if not skipped:
+                    raise tru_archives.Problem(tru_archives.DAMAGED, '%s ends after %d of %d bytes' % (member.base, place - left, member.size))
+                left -= skipped
+            while len(data) < min(PEEK, member.size - place) and (more := stream.read(PEEK - len(data))):
+                data += more
+        self.parts[place] = data
+        return place > 0 or data[:4] in tru_stfs.MAGICS
+
+
+def _look_inside(path: str, member: tru_archives.Member) -> Source | None:
+    """look() for a package in an archive"""
+    places, place = _Places(), 0
+    for _ in range(MAX_PEEKS):
+        if not places.fetch(path, member, place):
+            return None
+        places.seek(0)
+        try:
+            return look(path, member, places)
+        except _Missing as exc:
+            place = min(exc.args[0], max(0, member.size - tru_stfs.BLOCK)) if exc.args[0] < member.size else -1
+            if place < 0:
+                break
+    return Source(path, 'damaged', 'its list of files cannot be read', title_id=TITLE_ID, member=member)
+
+
+def _released(package: tru_stfs.Package) -> dict[str, tru_stfs.Entry]:
+    """the files of a released package, when its header is whole"""
+    names = RELEASED.get(package.content_id, ())
+    return {name: tru_stfs.Entry(name, REFERENCE[name][0] or 0, 0, True) for name in names} if names and package.header_ok() else {}
+
+
+def look(path: str, member: tru_archives.Member | None = None, places: _Places | None = None) -> Source | None:
     """what one package is (header and list of files, less than a second); None when it is no DLC and no title update"""
-    source = Source(path)
+    source = Source(path, member=member)
     try:
-        with tru_stfs.Package(path) as package:
+        with tru_stfs.Package(path, places, member.size if member else 0) as package:
             source.title, source.title_id, source.kind = package.title, package.title_id, package.content_type
             source.media_id, source.version, source.content_id = package.media_id, package.version, package.content_id
             if package.content_type not in (tru_stfs.MARKETPLACE, tru_stfs.TITLE_UPDATE):
@@ -156,6 +280,9 @@ def look(path: str) -> Source | None:
             package.layout()
             if package.size < package.need:
                 raise tru_stfs.CutOff(package.size, package.need)
+            source.files = _released(package) if member else {}
+            if source.files:
+                return source
             want = {name.casefold(): name for name in REFERENCE}
             source.files = {want[e.name.casefold()]: e for e in package.entries() if e.name.casefold() in want}
     except tru_stfs.CutOff as exc:
@@ -170,18 +297,41 @@ def look(path: str) -> Source | None:
     return source if not source.title_id and content_root(path) else None      # no whole header, but in the folder of this game
 
 
-def search(folders: Iterable[str], names: Iterable[str]) -> Search:
-    """the packages below these folders that hold one of names. Two packages with the same file: the one with the known size
-    counts, then the first"""
-    out, seen = Search(), set()
-    for path in (path for folder in folders for path in package_files(str(folder))):
+def search(folders: Iterable[str], names: Iterable[str], say: Callable[[str], None] = lambda line: None) -> Search:
+    """the packages below these folders that hold one of names; what they do not have is looked for in archives. Two packages
+    with the same file: the one with the known size counts, then the first. An archive that is slow to look into is only opened
+    for a file no install can do without; say gets a line before a long look"""
+    folders, names, out, broken = [str(folder) for folder in folders], list(names), Search(), []
+    _choose(filter(None, map(look, _once(folders, package_files))), names, out)
+    if any(name not in out.take for name in names):
+        needed = any(name in names and name not in out.take for name in NEEDED)
+        inside = []
+        for path in _once(folders, archive_files):
+            if tru_archives.slow(path) and not needed:
+                continue
+            if os.path.getsize(path) > LONG_LOOK or tru_archives.slow(path):
+                say('Looking for the Xbox files in %s (%.0f MB) ...' % (path, os.path.getsize(path) / 1e6))
+            inside += in_archive(path)
+        broken = [source for source in inside if source.state.startswith('archive_')]
+        _choose((source for source in inside if source not in broken), [name for name in names if name not in out.take], out)
+    if any(name in names and name not in out.take for name in NEEDED):
+        out.bad += broken
+    return out
+
+
+def _once(folders: list[str], files: Callable[[str], list[str]]) -> Iterator[str]:
+    """files() of every folder, a file that is found twice only once"""
+    seen: set[str] = set()
+    for path in (path for folder in folders for path in files(folder)):
         real = os.path.realpath(path)
-        if real in seen:
-            continue
-        seen.add(real)
-        source = look(path)
-        if source is None:
-            continue
+        if real not in seen:
+            seen.add(real)
+            yield path
+
+
+def _choose(sources: Iterable[Source], names: list[str], out: Search) -> None:
+    """the best source of every name into out"""
+    for source in sources:
         if source.state != 'ok':
             out.bad.append(source)
             continue
@@ -189,7 +339,6 @@ def search(folders: Iterable[str], names: Iterable[str]) -> Search:
             other = out.take.get(name)
             if other is None or (other.files[name].size != REFERENCE[name][0] == source.files[name].size):
                 out.take[name] = source
-    return out
 
 
 def content_root(folder: str) -> Path | None:
@@ -313,8 +462,11 @@ def copy_out(source: Source, name: str, out: Path | None, tick: Callable[[int], 
     when it is whole; Damaged or CutOff leaves nothing"""
     entry, digest = source.files[name], hashlib.md5()
     part = out.with_name(out.name + '.part') if out else None
+    if source.loose and out:
+        md5 = _from_archive(source, out, tick)
+        return dict(size=entry.size, md5=md5, known=REFERENCE[name] in ((entry.size, md5), (None, None)))
     try:
-        with tru_stfs.Package(source.path) as package:
+        with tru_stfs.Package(source.unpacked or source.path) as package:
             handle = open(part, 'wb') if part else None
             try:
                 for data in package.read(entry):
@@ -337,6 +489,47 @@ def copy_out(source: Source, name: str, out: Path | None, tick: Callable[[int], 
     return dict(size=entry.size, md5=md5, known=known)
 
 
+def _from_archive(source: Source, out: Path, tick: Callable[[int], None]) -> str:
+    """the file of source comes out of its archive into out: its MD5. It has its name only when it is whole"""
+    digest, part, size = hashlib.md5(), out.with_name(out.name + '.part'), 0
+    try:
+        with tru_archives.opened(source.path, source.member) as stream, open(part, 'wb') as handle:
+            while data := stream.read():
+                handle.write(data)
+                digest.update(data)
+                size += len(data)
+                tick(len(data))
+        if size != source.member.size:
+            raise tru_archives.Problem(tru_archives.DAMAGED, '%d of %d bytes' % (size, source.member.size))
+        os.replace(part, out)
+    finally:
+        if part.exists():
+            part.unlink()
+    return digest.hexdigest()
+
+
+@contextlib.contextmanager
+def _whole(source: Source, place: Path, tick: Callable[[int], None]) -> Iterator[None]:
+    """a package in an archive lies in place as long as its files are taken out"""
+    if not source.member or source.loose:
+        yield
+        return
+    package = place / 'package_from_archive'
+    try:
+        _from_archive(source, package, tick)
+        source.unpacked = str(package)
+        with tru_stfs.Package(source.unpacked) as whole:
+            there = {entry.name.casefold(): entry for entry in whole.entries()}
+        if any(name.casefold() not in there for name in source.files):
+            raise tru_stfs.Damaged('its list of files is not the known one')
+        source.files = {name: there[name.casefold()] for name in source.files}
+        yield
+    finally:
+        source.unpacked = ''
+        if package.exists():
+            package.unlink()
+
+
 def unknown_text(source: Source, name: str, size: int, md5: str) -> str:
     """a whole package of another version than the known one: what to report"""
     return ('%s in %s is whole, but another version than the one this port knows: %s, %d bytes, MD5 %s. Please report '
@@ -349,7 +542,11 @@ def bad_text(source: Source) -> str:
             'title': '%s belongs to another game or to another edition of this one and is not used: %s. If it is Tomb Raider: '
                      'Underworld, please report this line: ' + ISSUES,
             'cut': '%s is cut off (%s): copy it from the console again',
-            'damaged': '%s is damaged (%s): copy it from the console again'}[source.state] % (source.path, source.why)
+            'damaged': '%s is damaged (%s): copy it from the console again',
+            'archive_damaged': '%s cannot be unpacked (%s): the archive is damaged or not complete. Download or copy it again',
+            'archive_password': '%s cannot be unpacked (%s): unpack it yourself with its password',
+            'archive_method': '%s cannot be unpacked (%s): unpack it yourself, for example with 7-Zip',
+            'archive_tool': '%s cannot be unpacked (%s): unpack it yourself, or install 7-Zip and start again'}[source.state] % (source.path, source.why)
 
 
 def take_out(found: Search, place: Path, say: Callable[[str], None] = print) -> None:
@@ -357,25 +554,38 @@ def take_out(found: Search, place: Path, say: Callable[[str], None] = print) -> 
     names = sorted(found.take)
     say('%s: %d file(s), %.0f MB -> %s (%.0f GB free). The packages stay as they are.' % (
         UNPACKING, len(names), found.bytes() / 1e6, place, free_bytes(place) / 1e9))
-    progress, start = _Progress(found.bytes(), say), time.monotonic()
-    for name in names:
-        source = found.take[name]
-        try:
-            row = copy_out(source, name, place / name, progress.add)
-        except tru_stfs.CutOff as exc:
-            source.state, source.why = 'cut', str(exc)
-        except tru_stfs.Damaged as exc:
-            source.state, source.why = 'damaged', str(exc)
-        except OSError as exc:
-            raise Problem('%s could not be unpacked into %s: %s' % (name, place, exc)) from exc
-        if source.state != 'ok':
-            raise Problem(bad_text(source))
-        say('  %s from the package %s: %s' % (name, os.path.basename(source.path), 'size and MD5 right' if row['known']
-                                              and REFERENCE[name][1] else 'whole' if row['known'] else 'another version'))
-        if not row['known']:
-            say('NOTE: ' + unknown_text(source, name, row['size'], row['md5']))
+    sources = list({id(found.take[name]): found.take[name] for name in names}.values())
+    whole = sum(source.member.size for source in sources if source.member and not source.loose)
+    progress = _Progress(sum(found.take[name].files[name].size for name in names) + whole, say)
+    start = time.monotonic()
+    for source in sources:
+        _take_source(source, [name for name in names if found.take[name] is source], place, progress, say)
     say('Unpacked in %.0f s. The folder can be deleted after the install; the next one then unpacks again.' % (
         time.monotonic() - start))
+
+
+def _take_source(source: Source, names: list[str], place: Path, progress: _Progress, say: Callable[[str], None]) -> None:
+    """the files names of one package or archive into place"""
+    rows, name = {}, names[0]
+    try:
+        with _whole(source, place, progress.add):
+            for name in names:
+                rows[name] = copy_out(source, name, place / name, progress.add)
+    except tru_archives.Problem as exc:
+        source.state, source.why = 'archive_' + exc.state, str(exc)
+    except tru_stfs.CutOff as exc:
+        source.state, source.why = 'cut', str(exc)
+    except tru_stfs.Damaged as exc:
+        source.state, source.why = 'damaged', str(exc)
+    except OSError as exc:
+        raise Problem('%s could not be unpacked into %s: %s' % (name, place, exc)) from exc
+    if source.state != 'ok':
+        raise Problem(bad_text(source))
+    for name, row in rows.items():
+        say('  %s from %s: %s' % (name, source.label(), 'size and MD5 right' if row['known'] and REFERENCE[name][1]
+                                  else 'whole' if row['known'] else 'another version'))
+        if not row['known']:
+            say('NOTE: ' + unknown_text(source, name, row['size'], row['md5']))
 
 
 def ready(dlc: str, tu: str | None, game: str | None, names: Iterable[str], roots: Iterable[Path] = ()) -> dict[str, str]:
@@ -396,7 +606,7 @@ def prepare(dlc: str, tu: str | None, game: str | None, names: Iterable[str], re
     missing = [name for name in names if name not in have]
     # another version taken out earlier gives way to a package with the known one
     old = [name for name, path in have.items() if Path(path).parent.name == FOLDER and REFERENCE[name][0] not in (None, os.path.getsize(path))]
-    found = search(package_folders(dlc, tu, roots), missing + old) if missing or old else Search()
+    found = search(package_folders(dlc, tu, roots), missing + old, say) if missing or old else Search()
     found.take = {name: source for name, source in found.take.items() if name in missing or source.files[name].size == REFERENCE[name][0]}
     for source in found.bad:
         say('NOTE: ' + bad_text(source))
@@ -461,7 +671,7 @@ def main(argv: list[str] | None = None) -> int:
         return tru_packages_selftest.run()
     if not args.folder:
         ap.error('a folder is needed')
-    found = search([args.folder], REFERENCE)
+    found = search([args.folder], REFERENCE, print)
     for source in found.bad:
         print(bad_text(source))
     if args.out and found.take:
@@ -475,6 +685,9 @@ def main(argv: list[str] | None = None) -> int:
             print(exc)
             return 1
     for name, source in [] if args.out else sorted(found.take.items()):
+        if source.member:
+            print('%s: %d bytes, in %s (%s), only checked when it is taken out' % (name, source.files[name].size, source.label(), source.path))
+            continue
         try:
             row = copy_out(source, name, None)
         except tru_stfs.Damaged as exc:

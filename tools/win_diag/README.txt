@@ -109,8 +109,8 @@ One PowerShell script, nothing to install, read only. It finds the game (Steam l
 one text report plus a zip: Windows, CPU and logical CPU count (32 or more needs exe stage 51 or /affinity), RAM, GPU
 and driver, refresh rate; tru.exe md5 = original exe or exe chain stage, installed build of the port, d3d9 wrapper,
 plugin loader and .asi plugins; the save folder (names, sizes and dates only); crash dumps, Windows error events for
-tru.exe and display driver resets; and, while the game runs and ffmpeg is on PATH, the real frame rate (camera moving)
-and the gaps between two new images: the longest, how many over 50 and 100 ms, and when the longest five were. The
+tru.exe and display driver resets; and, while the game runs and ffmpeg is there (on PATH, or the one the installer
+keeps in build\tools), the real frame rate (camera moving) and the gaps between two new images: the longest, how many over 50 and 100 ms, and when the longest five were. The
 recording has at most 60 images per second, so shorter stutters are not seen, and a camera that stands still looks
 like a gap. Times in which the recording itself had no image are listed apart.
   powershell -ExecutionPolicy Bypass -File tools\win_diag\Get-TruDiagnosis.ps1

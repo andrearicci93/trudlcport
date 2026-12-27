@@ -1148,7 +1148,7 @@
 "local/locals.bin_004":{"size":123463,"copy":[[2621334,123463]]},
 "local/locals.bin_008":{"size":123742,"copy":[[2621334,123742]]},
 "local/locals.bin_016":{"size":119367,"copy":[[2621334,119367]]},
-"local/locals.bin_032":{"size":118273,"copy":[[2621334,118273]]},
+"local/locals.bin_2048":{"size":118273,"copy":[[2621334,118273]]},
 "ma_ani_adren_trap.drm":{"size":4230751,"sections":[
   ["data table 20965, pointers",1915244,[[240,8328704]],[]]]},
 "music/dlc2_ceremony_room_amb_01/dlc2_ceremony_room_amb_01.mul":{"size":13103744,"copy":[[6579072,13103744]]},

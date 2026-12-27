@@ -18,6 +18,7 @@ Classification per candidate word (installed PC word pv, Xbox word xv, want = id
 CLI: tools/venv/bin/python -I tools/dtpid_sweep.py scan DIR[,DIR..] [name.drm ..]       (dirs: later wins)
      tools/venv/bin/python -I tools/dtpid_sweep.py patch OUTDIR DIR[,DIR..] name.drm ..  (fix REAL words only)
      tools/venv/bin/python -I tools/dtpid_sweep.py base                                 (precision of the rule on base pairs)
+     tools/venv/bin/python -I tools/dtpid_sweep.py selftest                             (fieldmates on made-up tables, no game data)
 """
 import sys, os, struct, collections, pickle
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -97,7 +98,7 @@ def candidates(xs, D, ids, store):
         if len(pdat) != len(s['data']): continue
         rel = R.parse(s['reloc'], 'be')
         skip = set(rel.pointer_offsets()) | set(rel.id_offsets())
-        xd = s['data']; an = None; pcb = None; tw = None
+        xd = s['data']; an = None; pcb = None; tw = None; mates = {}
         if s['id'] in ids.base.get(7, {}):
             rec = store['pc_store'].get((7, ids.base[7][s['id']]))
             xb = store['xb_store'].get((7, s['id']))
@@ -135,7 +136,7 @@ def candidates(xs, D, ids, store):
                                    'idsame' if am == axv and apv == axv else 'other')
             if 'pcw' not in c and c.get('aclass') is None and c.get('tclass') is None and c['st'] != 'ok':
                 c['local'] = local_analog(xd, o, store, ids)
-                c['mates'] = fieldmates(xd, rel, o, xdtp)
+                c['mates'] = fieldmates(xd, rel, o, xdtp, cache=mates)
             out.append(c)
     return out
 
@@ -201,26 +202,58 @@ def classify(c, store=None, ids=None):
     if n and r < 0.5 * n: return 'FP:value'
     return 'REVIEW:local_mixed' if la else 'REVIEW:value_mixed'
 
-def fieldmates(xd, rel, o, xdtp, maxkey=0x40):
+def fieldmates(xd, rel, o, xdtp, maxkey=0x40, cache=None):
     """index-field veto: key = distance of o from the nearest preceding pointer slot; mates = words at the same key
     after every other pointer slot of the section.  Returns (n mates with a small non-zero int, n of them that are DTP
     ids of the same DRM) or None.  Nav/path node records {ptr, u32 index, 0, f32 xyz ..} (dlc_dungeon 20256: 817, 818,
-    .. 876) carry sequential indices that sometimes equal a DTP id: their mates are mostly NOT ids."""
+    .. 876) carry sequential indices that sometimes equal a DTP id: their mates are mostly NOT ids.
+    cache: a dict of the caller for this section, each key is counted once. (Searching the list of the 46 000 pointers of a costume's
+    state chart for every one of them took 19 s per word, half an hour per outfit.)"""
     import bisect
-    ps = sorted(set(rel.pointer_offsets()))
+    cache = {} if cache is None else cache
+    if 'ps' not in cache: cache['ps'] = sorted(set(rel.pointer_offsets()))
+    ps = cache['ps']
     i = bisect.bisect_left(ps, o) - 1
     if i < 0: return None
     key = o - ps[i]
     if key > maxkey: return None
+    if key not in cache: cache[key] = _mates_at(xd, ps, key, xdtp)
+    n, nid = cache[key]
+    v = struct.unpack_from('>I', xd, o)[0] if o + 4 <= len(xd) and (i + 1 == len(ps) or ps[i + 1] != o) else 0
+    return (n - 1, nid - (v in xdtp)) if 0 < v < 0x10000 else (n, nid)      # the word itself is not its own mate
+
+def _mates_at(xd, ps, key, xdtp):
+    """fieldmates() of one key, the word asked about included: the word at key after every pointer slot of ps (sorted) that has no
+    other pointer slot in between"""
     n = nid = 0
-    for p in ps:
+    for p, after in zip(ps, ps[1:] + [len(xd) + key + 1]):
         q = p + key
-        if q == o or q + 4 > len(xd) or q in ps: continue
-        if bisect.bisect_left(ps, q) and ps[bisect.bisect_left(ps, q) - 1] != p: continue   # another ptr in between
+        if q >= after or q + 4 > len(xd): continue
         v = struct.unpack_from('>I', xd, q)[0]
         if 0 < v < 0x10000:
             n += 1; nid += v in xdtp
     return n, nid
+
+def selftest():
+    """fieldmates() with and without the cache against its own definition, word by word"""
+    import random, types
+    rnd = random.Random(5); n = some = 0
+    for _ in range(300):
+        size = 4 * rnd.choice((2, 10, 50, 150))
+        words = [rnd.choice((0, rnd.randrange(60), rnd.randrange(1 << 32))) for _ in range(size // 4)]
+        xd = struct.pack('>%dI' % len(words), *words); xdtp = set(rnd.sample(range(60), 20))
+        ps = sorted(rnd.sample(range(0, size, 4), min(size // 4, rnd.choice((0, 1, 3, 12, 30)))))
+        rel = types.SimpleNamespace(pointer_offsets=lambda: ps); cache = {}
+        before = lambda q: max((p for p in ps if p < q), default=None)
+        for o in (o for o in range(0, size, 4) if o not in ps):
+            p, want = before(o), None
+            if p is not None and o - p <= 0x40:
+                mates = [words[q // 4] for q in (x + o - p for x in ps) if q != o and q < size and q not in ps and before(q) == q - (o - p)]
+                mates = [v for v in mates if 0 < v < 0x10000]; want = (len(mates), sum(v in xdtp for v in mates))
+            if fieldmates(xd, rel, o, xdtp) != want or fieldmates(xd, rel, o, xdtp, cache=cache) != want:
+                print('FAIL', o, want); return 1
+            n += 1; some += bool(want and want[0])
+    print('fieldmates: %d words as defined, %d of them with mates' % (n, some)); return 0
 
 def classify2(cs, sigs):
     """same-section: a word whose value is a slot-confirmed REAL id elsewhere in the SAME section (lists of ids);
@@ -332,3 +365,5 @@ if __name__ == '__main__':
             if new is not None:
                 op = os.path.join(out_dir, name); os.makedirs(os.path.dirname(op), exist_ok=True)
                 open(op, 'wb').write(new); print('   wrote', op, hashlib.md5(new).hexdigest())
+    elif cmd == 'selftest':
+        sys.exit(selftest())

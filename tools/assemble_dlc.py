@@ -24,7 +24,8 @@ from drm import cdrm_decode, sections_with_data
 W = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'work')
 SHADER = 9
 
-def make_media(wave='silence', material='dlc'):
+def make_media(wave='silence', material='dlc', decoded=None):
+    """decoded: {wave payload: wave_convert.decode_waves answer}, so that no wave needs an ffmpeg process of its own"""
     def media(t, s, nid, ids):
         xd, xr = s['data'], s['reloc']
         if t == SHADER:
@@ -32,6 +33,10 @@ def make_media(wave='silence', material='dlc'):
         if t == 10 and material == 'dlc':
             import material_dlc
             return material_dlc.material_for_writer(s['id'], xd, xr, lambda x: ids(5, x))
+        if t == 6 and decoded and xd in decoded:
+            import wave_convert
+            if wave == 'silence': return wave_convert.silence_for_xbox_wave(xd, decoded=decoded[xd]), b''
+            return wave_convert.xbox_wave_to_pc(xd, decoded=decoded[xd])[0], b''
         return DG.default_media(t, s, nid, ids, wave=wave)
     return media
 
@@ -53,9 +58,14 @@ def _remap_ext(sec, newidx, removed):
 def assemble(raw_xbox, ids, store, shader_src, wave='silence', pc_copy=True, template=True, keep_shaders=False, material='dlc', reauthored=True):
     X = DW.read(raw_xbox, 'be')
     h, xsecs = sections_with_data(cdrm_decode(raw_xbox, 'be'), 'be')
+    waves = list(dict.fromkeys(s['data'] for s in xsecs if s['type'] == 6 and s['data']))
+    decoded = {}
+    if waves:
+        import wave_convert
+        decoded = {p: d for p, d in zip(waves, wave_convert.decode_waves(waves)) if d[0] is not None}
     import contextlib, analog_idcoin      # guard: analog id-coincidence (dungeon_main DTP 23793-96 +0x10: 8 -> 213, crash 0x5c019f)
     with (analog_idcoin.guarded() if material == 'dlc' else contextlib.nullcontext()):
-        secs, rep = DG.convert_drm(xsecs, ids, store, make_media(wave, material), use_pc_copy=pc_copy, use_template=template,
+        secs, rep = DG.convert_drm(xsecs, ids, store, make_media(wave, material, decoded), use_pc_copy=pc_copy, use_template=template,
                                    use_pc_reauthored=reauthored, extra_fixes=(material == 'dlc'))
     routes = collections.Counter((t, route) for _, t, _, _, route in rep)
     bad = [(k, t, xid, route) for k, t, xid, nid, route in rep

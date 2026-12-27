@@ -61,6 +61,7 @@ def tree_tables(tree):
     out = {}
     for sfx in SFX:
         p = os.path.join(tree, 'local', 'locals.bin_' + sfx)
+        if sfx == '032' and not os.path.exists(p): p = p[:-3] + '2048'      # from B363 on (tools/locals_dutch_slot.py)
         if os.path.exists(p): out[sfx] = parse_table(open(p, 'rb').read())
     return out
 

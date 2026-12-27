@@ -1,0 +1,11 @@
+{
+  "parent": "B362_hurdle",
+  "files": 2,
+  "what": "the Dutch text table has the name a Dutch game asks for, locals.bin_2048 (language 11) instead of locals.bin_032 (language 5, Japanese): a Dutch game showed no text of the DLCs",
+  "run": [
+    ["tools/locals_dutch_slot.py", "fix", "{cur}", "{o}"],
+    ["REMOVE", "local/locals.bin_032"]
+  ],
+  "new_files": ["locals.bin_2048"],
+  "table": "`tools/locals_dutch_slot.py fix`: the Dutch text table is `local/locals.bin_2048`, the name a Dutch game asks for, and `REMOVE`: `local/locals.bin_032`, the name of Japanese, leaves the tree; the bytes are the same (D.dutchtexts)"
+}

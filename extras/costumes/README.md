@@ -62,8 +62,8 @@ them as rules (section 4).
 1. `tools/render_tables_build.py` - rebuilds `work/render/` (materials, shader libs, mesh / terrain tables). Three of
    its tables had no generator ("Finding 28"); a second run gives the same 14 files byte for byte.
 2. `tools/convert_dlc.py OUT dlc_costume_<x>.drm` - about a minute per pack costume with #252; before it 13 - 20 min
-   on a Mac M5 and 75 - 90 min measured by LukasKurthRocks (eight DLC files are
-   byte-equal between the two versions; no pack costume was compared).
+   on a Mac M5 and 75 - 90 min measured by LukasKurthRocks (eight DLC files and
+   the costumes a and k are the same with the old and the new version, a and k compared by LukasKurthRocks).
 3. `tools/costume_fixes.py fix` - the structural fixes the core made to the DLC 1 costumes, as rules (B175 u16model,
    B176 override, B90 texture 259, and the dtp_audit FP / IDR words).
 4. `tools/engine_walk_check.py --dir D --fix OUT` - anim event lists and animinfo counts (its fixers, proved on the
@@ -89,7 +89,8 @@ not prove that an outfit works**; run `base_twin_fix.py scan` and `costume_chart
 | h | 114 s | nothing left | PASS | `bc4dcd97bfd78964402dd0102b346f62` |
 
 Of the 109 to 114 s the converter takes 54 to 59; step 1 takes about 4 minutes, once. `l` / `m` were not built here
-(`pack20.000` is not on that PC). These files were not played yet.
+(`pack20.000` is not on that PC). These files were not played yet. The MD5s are of the packed files and hold for Python on
+Windows (zlib-ng); on SteamOS (zlib) the packed files are about 20 KB bigger and the same once unpacked (LukasKurthRocks, a, k).
 
 The numbers from here to the end of the section are offline, Mac M5, 2026-12-14, steps 1 to 5, `a` / `h` / `k` / `p` only.
 

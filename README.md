@@ -53,30 +53,15 @@ The aim is the DLC **as on the Xbox 360 with its title update**:
 | What | Notes |
 |---|---|
 | **Tomb Raider: Underworld for PC** | Steam (exe v1.1) or GOG |
-| **The two DLCs from your Xbox 360** | `pack10.000` and `credits_DLC1.wmv` (Beneath the Ashes), `pack11.000` and `credits_DLC2.wmv` (Lara's Shadow) |
-| **The title update from your Xbox 360** | `TitleUpdate.000`, the data of the official patch |
+| **The two DLCs from your Xbox 360** | Beneath the Ashes and Lara's Shadow |
+| **The title update from your Xbox 360** | the official patch of the Xbox game. The console offered it when you started the game online. It is not part of the DLCs |
 
-You do not need the Xbox 360 disc of the game: the DLCs are not on it.
+You do not need the Xbox 360 disc of the game.
 
-**What are these files?** The Xbox 360 saves every DLC and every title update as one package. The files are inside:
+**Put these three Xbox packages into one folder and choose it in the installer.** That is all: it unpacks them, builds the DLCs for
+the PC and takes what it needs from the title update. Files you have unpacked already are fine too.
 
-| File | What it is | Size |
-|---|---|---|
-| `pack10.000`, `pack11.000` | the two DLCs | 973 MB, 1.19 GB |
-| `credits_DLC1.wmv`, `credits_DLC2.wmv` | their end credits, in the same packages | 44 MB, 46 MB |
-| `TitleUpdate.000` | the data of the **title update**, see below | 1.9 MB |
-
-**What is the title update?** The official patch for the Xbox 360 game. The console offered it when you started the game online.
-It is a package of its own, so having both DLCs is not enough.
-
-**What happens with all this?** You only choose the folder with your packages. The installer does the rest:
-
-- It unpacks the packages by itself. Files that are unpacked already are fine too.
-- It builds the DLCs for the PC from them.
-- It brings the title update into the PC game: it takes what the DLCs need from your `TitleUpdate.000`, you do not have to
-  install or copy anything from it.
-
-More: [Where the Xbox files are](docs/INSTALL.md#where-the-xbox-files-are).
+Which files these are and where to find them: [Where the Xbox files are](docs/INSTALL.md#where-the-xbox-files-are).
 
 **The tools** come with the install. The installer looks for [ModLoader](https://github.com/TombRaiderModding/ModLoader),
 [ffmpeg](https://ffmpeg.org/) and, for the Steam version, [Steamless](https://github.com/atom0s/Steamless). It asks once, then

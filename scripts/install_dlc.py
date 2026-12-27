@@ -2388,11 +2388,20 @@ def credits_module():
 def credits_numbers(a): return ('1',) if a.dlc1_only else ('1', '2')
 
 
+def credits_plan(a, g):
+    """credits_convert.plan(); a .wmv that is still in an Xbox package counts, too: unpack_xbox takes it out before the movie is made"""
+    C, rows = credits_module(), []
+    for n, what, src in C.plan(g, a.dlc, credits_numbers(a), a.redo_credits):
+        wanting = what in (C.STAND_IN, C.MISSING) or (what == C.KEEP and not src and C.is_stand_in(g, n))
+        rows.append((n, C.MAKE if wanting and a.dlc and optional_there(a, 'credits_DLC%s.wmv' % n) else what, src))
+    return rows
+
+
 def credits_to_do(a, g):
     """an end credits movie can be made now (or, without its .wmv, stood in for) that is not there, or they lie in a second folder"""
     if a.no_credits: return False
     C = credits_module()
-    return bool(C.second_folders(g)) or any(what in (C.MAKE, C.STAND_IN) for _, what, _ in C.plan(g, a.dlc, credits_numbers(a), a.redo_credits))
+    return bool(C.second_folders(g)) or any(what in (C.MAKE, C.STAND_IN) for _, what, _ in credits_plan(a, g))
 
 
 def credits_lines(a, g):
@@ -2403,7 +2412,7 @@ def credits_lines(a, g):
             C.STAND_IN: 'credits_DLC%s.wmv not found: the credits of the main game will play instead',
             C.MISSING: 'credits_DLC%s.wmv not found: the game will stay on a black screen after the final cutscene'}
     return ['End credits: a second folder %s is there, its credits movies move into %s' % (o, C.folder(g)) for o in C.second_folders(g)] + [
-            'End credits of DLC %s: %s' % (n, text[what] % n) for n, what, _ in C.plan(g, a.dlc, credits_numbers(a), a.redo_credits)]
+            'End credits of DLC %s: %s' % (n, text[what] % n) for n, what, _ in credits_plan(a, g)]
 
 
 def run_credits(a, g, old, ffmpeg):

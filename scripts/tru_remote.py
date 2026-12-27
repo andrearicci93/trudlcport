@@ -915,11 +915,14 @@ def final_check(target: Target, remote_dir: str, game: str, log: Callable[[str],
 
 
 def installed_there(target: Target, game: str, kit: Path | None, remote_dir: str = DEVICE_DIR,
-                    log: Callable[[str], None] = print, tar: str | None | bool = True, send: bool = True) -> dict:
+                    log: Callable[[str], None] = print, tar: str | None | bool = True, send: bool = True,
+                    device_dlc: str | None = None) -> dict:
     """what is installed in the game folder of the device (reads only): dict(game, record = the install record as written or None,
-    credits = both end credits are there, check = final_check, the md5 of every recorded file). check is None when the record
-    is not of this kit: then an install has something to do anyway. send: the scripts go to remote_dir first"""
-    found = dict(game=game, record=None, credits=False, check=None)
+    credits = both end credits are there, stand_in = the DLC numbers whose end credits are a copy of the main game's, device_wmv =
+    the .wmv for them in device_dlc, the folder of the Xbox files on the device, check = final_check, the md5 of every recorded
+    file). check is None when the record is not of this kit: then an install has something to do anyway. send: the scripts go to
+    remote_dir first"""
+    found = dict(game=game, record=None, credits=False, stand_in=[], device_wmv=[], check=None)
     if send:
         sent = send_tools(target, remote_dir, tar=tar)
         if sent['rc'] != 0:
@@ -927,10 +930,26 @@ def installed_there(target: Target, game: str, kit: Path | None, remote_dir: str
             return found
     line = tool_line(target, remote_dir, ['scripts/tru_recv.py', '--record', game])
     answer = json_at(run_remote(target, line, 120)['out']) or {}
-    found.update(record=answer.get('record'), credits=bool(answer.get('credits')))
+    found.update(record=answer.get('record'), credits=bool(answer.get('credits')), stand_in=answer.get('stand_in') or [])
+    if found['stand_in'] and device_dlc:
+        names = ','.join(credits_wmv(number) for number in found['stand_in'])
+        line = tool_line(target, remote_dir, ['scripts/tru_recv.py', '--find', device_dlc, '--names', names])
+        found['device_wmv'] = sorted((json_at(run_remote(target, line, 120)['out']) or {}).get('found') or {})
     if found['record'] and same_build(found['record'], kit):
         found['check'] = final_check(target, remote_dir, game, log, device_built=False, title='what is installed')
     return found
+
+
+def credits_wmv(number: str) -> str:
+    """the Xbox file the end credits of this DLC are made from"""
+    return 'credits_DLC%s.wmv' % number
+
+
+def late_credits(found: dict, there: Callable[[str], bool] | None) -> list[str]:
+    """the .wmv files that came after the install: the device (found = installed_there) still has the main game's credits in their place.
+    there(name) = is it among the Xbox files of this PC; None = the Xbox files are on the device"""
+    names = [credits_wmv(number) for number in found.get('stand_in') or []]
+    return [name for name in names if (there(name) if there else name in (found.get('device_wmv') or []))]
 
 
 def same_build(record: dict, kit: Path | None) -> bool:
@@ -979,14 +998,21 @@ def install_to_do(found: dict, more: list[str], kit: Path | None, dlc: Path | No
         return 'tru.exe there is not the one of this build'
     if not args.no_credits and not found.get('credits'):
         return 'the end credits are not there'
+    wanted = [] if args.no_credits else [credits_wmv(number) for number in install_dlc.credits_numbers(args)]
+    late = late_credits(found, (lambda name: install_dlc.optional_there(args, name)) if dlc else None) if wanted else []
+    late = [name for name in late if name in wanted]
+    if late:
+        return 'the credits of the main game stand in there, and %s is among the Xbox files now' % ', '.join(late)
     return ''
 
 
 def _nothing_to_do(target: Target, game: str, more: list[str], kit: Path | None, dlc: Path | None, remote_dir: str,
-                   log: Callable[[str], None], result: dict, tar: str | None | bool = True, send: bool = False) -> bool:
+                   log: Callable[[str], None], result: dict, tar: str | None | bool = True, send: bool = False,
+                   device_dlc: str | None = None) -> bool:
     """before a build for the device: the device has the result of this install already. Then result is that of a good run, with
-    nothing=True and the check of the device; nothing is built or changed. send: the scripts are not on the device yet"""
-    found = installed_there(target, game, kit, remote_dir, log, tar, send)
+    nothing=True and the check of the device; nothing is built or changed. send: the scripts are not on the device yet.
+    device_dlc: the folder of the Xbox files on the device, when they are there"""
+    found = installed_there(target, game, kit, remote_dir, log, tar, send, device_dlc)
     todo = install_to_do(found, more, kit, dlc)
     if todo:
         log('device: the install has something to do: %s' % todo)
@@ -1440,7 +1466,8 @@ def device_run(target: Target, pc_dlc: Path | None, device_dlc: str | None, game
         if not state['ok']:
             return result
         game = result['game'] = state['game']
-    if _nothing_to_do(target, game, more, kit, None if device_dlc else pc_dlc, remote_dir, log, result, tar, send=known):
+    if _nothing_to_do(target, game, more, kit, None if device_dlc else pc_dlc, remote_dir, log, result, tar, send=known,
+                      device_dlc=device_dlc):
         return result
     import tru_packages
     dlc = device_dlc

@@ -1,7 +1,7 @@
 {
  "what": "how the installer makes the DLC files from the files of the player; what the parts are: tools/install_plan.py",
  "format": 5,
- "build": "B361_hair",
+ "build": "B362_hurdle",
  "exe": {
   "rel": "tru.exe",
   "md5": "074981bd0556ba1fc59d1fbfc68cb049",
@@ -41,11 +41,11 @@
  },
  "parts": {
   "files.json": {
-   "md5": "b57e91dfd536566e4c00d19ed7005414",
+   "md5": "5adb6e8b9f89848190e4766c0f73e2bd",
    "entries": 489
   },
   "corrections.json": {
-   "md5": "0f7be3977b5196e5707842666689e743",
+   "md5": "89bac8d24b32d94db5e380d28592e50a",
    "entries": 489
   },
   "places.json.xz": {
@@ -53,7 +53,7 @@
    "entries": 287
   },
   "sounds.json.xz": {
-   "md5": "0d2cda956ded0cab0b72abc15cabffbb",
+   "md5": "125cc6a6cf2337bce04d568775ba44f5",
    "entries": 223
   },
   "shaders.json.xz": {

@@ -53,13 +53,16 @@ The aim is the DLC **as on the Xbox 360 with its title update**:
 | What | Notes |
 |---|---|
 | **Tomb Raider: Underworld for PC** | Steam (exe v1.1) or GOG |
-| **The two DLCs from your Xbox 360** | Beneath the Ashes and Lara's Shadow |
-| **The title update from your Xbox 360** | the official patch of the Xbox game. The console offered it when you started the game online. It is not part of the DLCs |
+| **The two DLCs from your Xbox 360** | Beneath the Ashes (`pack10.000` and `credits_DLC1.wmv`) and Lara's Shadow (`pack11.000` and `credits_DLC2.wmv`) |
+| **The title update from your Xbox 360** | the official patch of the Xbox game (`TitleUpdate.000`). The console offered it when you started the game online. It is not part of the DLCs |
 
 You do not need the Xbox 360 disc of the game.
 
-**Put these three Xbox packages into one folder and choose it in the installer.** That is all: it unpacks them, builds the DLCs for
-the PC and takes what it needs from the title update. Files you have unpacked already are fine too.
+**Put these three into one folder and choose it in the installer.** It builds the DLCs for the PC and takes what it needs from the
+title update.
+
+*You do not have to unpack anything: on the Xbox 360 each of the three is one package, a file with a long name, and the files above
+are inside. The installer takes them out, and the name of a package does not matter. Files you have unpacked already are fine too.*
 
 Which files these are and where to find them: [Where the Xbox files are](docs/INSTALL.md#where-the-xbox-files-are).
 

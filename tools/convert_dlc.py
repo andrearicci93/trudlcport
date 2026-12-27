@@ -1,4 +1,4 @@
-"""Convert DLC Xbox DRMs (from pack10/pack11/pack1/pack2) to PC with the full DLC pipeline.
+"""Convert DLC Xbox DRMs (from pack10/pack11/pack1/pack2/pack20) to PC with the full DLC pipeline.
 usage: tools/venv/bin/python -I tools/convert_dlc.py OUTDIR name1.drm name2.drm ..."""
 import sys, os, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -13,12 +13,15 @@ R = '/path/to/Xenia-SteveRepack/Content/534307EC/00000002/'
 # paths) searched after the packs.
 PACKS = ['600A12643FCDAC84003E6E0DBD0A1A8F7DAE9DD153/pack11.000', '9CA70CF0EDA43654D158C2E37470D301DFA850E753/pack10.000',
          '9FDDD06617D1016DE468ACF53AC663E8BA2AD41853/pack2.000', 'E5AFB2B959A72C52120D73678AED11BD8752686753/pack1.000']
+# the Designer Costume Pack (dlc_costume_l / _m), searched last. Not in PACKS: other tools open every pack of that list, and not everybody
+# has this one; its two DRMs are in no other pack
+PACK20 = 'AC0089F81B621CD0E0C156B6176EFCC6C844705D53/pack20.000'
 
 
 def search_order():
     first = os.environ.get('TRUDLC_PACK_FIRST', '').strip().lower()
     if first.endswith('.000'): first = first[:-4]
-    order = sorted((R + p for p in PACKS), key=lambda q: 0 if first and q.lower().endswith('/' + first + '.000') else 1)
+    order = sorted((R + p for p in PACKS + [PACK20]), key=lambda q: 0 if first and q.lower().endswith('/' + first + '.000') else 1)
     return order + [x for x in os.environ.get('TRUDLC_EXTRA_XBOX', '').split(os.pathsep) if x.strip()]
 
 

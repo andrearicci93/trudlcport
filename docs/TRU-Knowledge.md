@@ -210,6 +210,7 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 |---|---|---|---|
 | What the DLC 2 player loads | The DLC 2 player (the doppelganger) names a few objects that are loaded with it. Two of these numbers were not translated to the PC numbering, so it names a spear and a thor-bolt projectile instead of the camera shakes and the health pack object. A fix tool translates them as the base game does | offline | ENGINE 12.1 |
 | Order of the player's moves | For each move state the game tries the possible next moves in a fixed order and takes the first that fits. In two states of the DLC 2 player two entries were swapped; these two can never fit at the same time, so the swap changes nothing - the fix only restores the Xbox order | offline | ENGINE 12.1 |
+| Going over a low obstacle in DLC 1 | When Lara walks or runs against a low obstacle, the game has a move that takes her over it. In the DLC 1 outfits one value in the rule for this move was wrong: the rule asked for two things that exclude each other, so the move could never start. She ran against the edge and stayed there. With the right value she goes over it by herself again, as in the outfits of the main game | seen in the game with all six outfits | ENGINE 12.1 |
 | Costume copy | The extra doppelganger costume is a copy of the DLC 2 player and has the same two faults; built again from the fixed file it has them fixed | offline | ENGINE 12.1, 19.1 |
 | In game | What the two wrong object numbers change in game was not checked | hypothesis | ENGINE 12.1 |
 

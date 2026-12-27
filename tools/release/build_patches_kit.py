@@ -531,7 +531,8 @@ def xdrm_plan(name, dirs):
     return dict(archive='TitleUpdate.000', name=name, spec=0xffffffff, md5=hashlib.md5(b).hexdigest(), **(dict(numbers=numbers_md5()) if NUMBERS else {}))
 
 
-LOC_SPEC = {'001': 0xfffff7e1, '002': 0xfffff7e2, '004': 0xfffff7e4, '008': 0xfffff7e8, '016': 0xfffff7f0, '032': 0xffffffe0}
+LOC_SPEC = {'001': 0xfffff7e1, '002': 0xfffff7e2, '004': 0xfffff7e4, '008': 0xfffff7e8, '016': 0xfffff7f0, '032': 0xffffffe0,
+            '2048': 0xffffffe0}      # Dutch, up to B362 named 032 (tools/locals_dutch_slot.py)
 # tools/locals.py unwrap_descriptions (PC 456 / 457): every line break of the Xbox string becomes a blank. As a 'loc'
 # row that is loc_wrap with rewrap and a width no string reaches (scripts/install_dlc.py: no wrap, the breaks joined),
 # so an installer that reads 'loc' today rebuilds it unchanged

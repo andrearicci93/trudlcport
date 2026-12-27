@@ -135,6 +135,14 @@ More help: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 - **Hold LB or RB** for her shadow power: the world slows down, she does not. It drains the shadow meter, which refills.
 - **LB or RB with A** at a rock vein: she jumps to it and climbs. When the meter is empty, she falls.
 
+## Questions
+
+- **Is this a repack or a recompilation?** Neither. It converts the data of the two DLCs and builds them into the PC game you own. It
+  is no ready-made download, and it does not run the Xbox game on the PC.
+- **Can I still play the main story?** Yes. The DLCs are extra entries in the main menu.
+- **Why do I need my own files?** The DLCs belong to the publisher of the game, so we cannot share them.
+- **Does it work on the Steam Deck?** Yes, see [Steam Deck and Steam Machine](#steam-deck-and-steam-machine).
+
 ## Status
 
 This is the first public version. Please [report](https://github.com/andrearicci93/trudlcport/issues) what does not work, with

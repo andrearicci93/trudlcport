@@ -32,7 +32,8 @@
                    and tru.exe.* by md5)? {"have": name or null, "exes": [the md5 of all of them]}; with --name N
                    --md5sum M stdin = that exe from the player's PC: written as GAME/N when none is there, N is
                    free and its md5 is M. {"have", "written": bool, "why"}
-  --find FOLDER --names F,...   the first file with each of these names below FOLDER (any case; reads only): {"found": {name: path}}
+  --find FOLDER --names F,...   the first file with each of these names below FOLDER (any case; reads only), else the Xbox package it is
+                   in: {"found": {name: path}}
   --mark-upload DEST   before a copy into the upload folder DEST (its name must be UPLOAD_NAME): DEST/.trudlc_upload
                    says the installer owns the folder - made now, or there before holding only a build export and the
                    copy's working folders. {"owned": bool, "existed": bool, "why": ...}
@@ -199,6 +200,23 @@ def find_files(folder: str, names: list[str]) -> dict[str, str]:
             if name.lower() in want:
                 found.setdefault(want[name.lower()], os.path.join(base, name))
     return found
+
+
+def find_xbox(folder: str, names: list[str]) -> dict[str, str]:
+    """find_files; what is not found so is looked for in the Xbox packages (then the path is the package) and in the title update folder of
+    the content tree folder lies in, with tru_packages.py next to this file (in the installer's tree)"""
+    found = find_files(folder, names)
+    missing = [name for name in names if name not in found]
+    if not missing or not os.path.isdir(folder):
+        return found
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import tru_packages
+    except ImportError:
+        return found
+    found.update(tru_packages.wanted(folder, names=missing))
+    packages = tru_packages.search(tru_packages.package_folders(folder), missing)
+    return dict({name: source.path for name, source in packages.take.items()}, **found)
 
 
 def exe_md5s(game: str) -> dict[str, str]:
@@ -827,7 +845,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.remove_package:
         result = remove_package(args.remove_package)
     elif args.find:
-        result = dict(found=find_files(os.path.expanduser(args.find), (args.names or '').split(',')))
+        result = dict(found=find_xbox(os.path.expanduser(args.find), (args.names or '').split(',')))
     elif args.remove_upload:
         result = remove_upload(os.path.expanduser(args.remove_upload))
     else:

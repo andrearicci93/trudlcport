@@ -27,13 +27,16 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import asdict
 from pathlib import Path
 from typing import Callable
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
+import tru_packages  # noqa: E402
 import tru_setup as S  # noqa: E402
+from tru_packages_selftest import make_package  # noqa: E402
 
 GAME_NAME = 'Tomb Raider Underworld'
 DUMMY = '''import os, signal, sys, time
@@ -250,7 +253,7 @@ def test_dlc(tmp: Path, c: Checks) -> None:
 
 
 def test_xenia_tu(tmp: Path, c: Checks, emudeck_content: Path) -> None:
-    """I2: the TU in Xenia's 000B0000 folder; I3: packages Xenia copied without extracting"""
+    """I2: the TU in Xenia's 000B0000 folder; I3: files that are still in their Xbox packages, and packages that cannot be used"""
     content = tmp / 'xenia' / 'content'
     title = content / '0000000000000000' / S.XENIA_TITLE
     dlc_package = title / S.XENIA_CONTENT_TYPE / 'ABCDEF'
@@ -259,7 +262,7 @@ def test_xenia_tu(tmp: Path, c: Checks, emudeck_content: Path) -> None:
     (title / S.XENIA_TU_TYPE / 'TU_PACKAGE').mkdir(parents=True)
     (title / S.XENIA_TU_TYPE / 'TU_PACKAGE' / 'TitleUpdate.000').write_bytes(b'tu')
     rep = S.dlc_report(dlc_package, hashed=False)
-    c.ok(rep['files'][S.TITLE_UPDATE]['path'] is not None and rep['packed'] == [],
+    c.ok(rep['files'][S.TITLE_UPDATE]['path'] is not None and rep['packed'] == [] and rep['unpack'] is None and rep['bad'] == [],
          'TU found in 000B0000 next to the DLC package (I2): %s' % rep['files'][S.TITLE_UPDATE])
     emu_title = emudeck_content / '0000000000000000' / S.XENIA_TITLE / S.XENIA_TU_TYPE / 'P'
     emu_title.mkdir(parents=True)
@@ -268,16 +271,48 @@ def test_xenia_tu(tmp: Path, c: Checks, emudeck_content: Path) -> None:
     plain.mkdir()
     rep = S.dlc_report(plain, hashed=False, content_roots=[emudeck_content])
     c.ok(rep['files'][S.TITLE_UPDATE]['path'] is not None, 'TU found in the EmuDeck content folder (I2)')
-    (title / S.XENIA_CONTENT_TYPE / '600A1264ABCD').write_bytes(b'LIVE' + bytes(60))
-    (title / S.XENIA_TU_TYPE / 'TU_RAW').write_bytes(b'CON ' + bytes(60))
+    package, name = title / S.XENIA_CONTENT_TYPE / '600A1264ABCD', 'pack11.000'
     (title / S.XENIA_CONTENT_TYPE / 'notes.txt').write_bytes(b'text')
-    rep = S.dlc_report(content, hashed=False)
-    c.ok(sorted(Path(p).name for p in rep['packed']) == ['600A1264ABCD', 'TU_RAW'],
-         'unextracted packages LIVE / CON found, other files not (I3): %s' % rep['packed'])
-    problems: list[S.Finding] = []
-    notes: list[S.Finding] = []
-    S._dlc_findings(rep, S.kit_inputs(None), problems, notes)
-    c.ok('dlc_packed' in [p.code for p in problems], 'packed packages and a missing pack11: a problem')
+
+    def findings(hashed: bool = True, installed: bool = False) -> tuple[dict, list[str], list[str]]:
+        """(the report, codes of the problems, codes of the notes); pack10.000 is there unpacked"""
+        rep = S.dlc_report(content, hashed=hashed, tu=title / S.XENIA_TU_TYPE)
+        problems, notes = [], []
+        S._dlc_findings(rep, S.kit_inputs(None), problems, notes)
+        S._package_findings(rep, S.kit_inputs(None), installed, problems, notes)
+        english = S.Texts('en')
+        c.ok(all('{' not in S.finding_text(asdict(f), english) for f in problems + notes), 'every {n} of the texts is filled in')
+        return rep, [p.code for p in problems if p.code != 'dlc_size'], [n.code for n in notes if n.code != 'dlc_size']
+    saved, data = dict(S.DLC_REFERENCE), b'pack eleven' * 900
+    try:
+        S.DLC_REFERENCE['pack10.000'], S.DLC_REFERENCE[name] = (1, None), (len(data), hashlib.md5(data).hexdigest())
+        make_package(package, [('spa.bin', b'x'), (name, data)])
+        for hashed, state in ((True, 'ok'), (False, 'found')):
+            rep, problems, notes = findings(hashed)
+            c.ok(rep['files'][name]['state'] == state and rep['packed'] == [str(package)] and rep['required_ok'] and rep['unpack']['names'] == [name]
+                 and problems == [] and notes == ['dlc_packed'], 'a file in a package counts, %s: %s %s %s' % (state, rep['files'][name], problems, notes))
+            c.ok(rep['unpack']['place'] == str(content / tru_packages.FOLDER) and not (content / tru_packages.FOLDER).exists(), 'the check only says where to')
+        free, tru_packages.free_bytes = tru_packages.free_bytes, lambda folder: 0
+        try:
+            c.ok(findings()[1:] == (['pkg_space'], []) and findings(installed=True)[1:] == ([], ['pkg_space']), 'no room to unpack: a problem before an install')
+        finally:
+            tru_packages.free_bytes = free
+        make_package(package, [(name, b'!' + data[1:])])
+        rep, problems, notes = findings()
+        c.ok(rep['files'][name]['state'] == 'version' and rep['required_ok'] and problems == [] and notes == ['dlc_version', 'dlc_packed'],
+             'another version is no damaged one: %s %s' % (problems, notes))
+        raw = package.read_bytes()
+        package.write_bytes(raw[:-9])
+        c.ok(findings()[1] == ['pkg_cut', 'dlc_missing'], 'a package that is cut off is the first problem: %s' % findings()[1])
+        package.write_bytes(raw[:-9000] + b'!' + raw[-8999:])
+        c.ok(findings()[1] == ['pkg_damaged', 'dlc_missing'] and findings(hashed=False)[1] == [], 'a damaged one: seen when every byte is read')
+        (package.parent / 'unpacked').mkdir()
+        (package.parent / 'unpacked' / name).write_bytes(data)
+        package.write_bytes(raw[:-9])
+        c.ok(findings()[1:] == ([], ['pkg_cut']), 'the file is there unpacked: the bad package is only a note')
+    finally:
+        S.DLC_REFERENCE.clear()
+        S.DLC_REFERENCE.update(saved)
 
 
 def test_tu_near(tmp: Path, c: Checks) -> None:
@@ -1336,7 +1371,8 @@ def sample_report() -> dict:
     finding_codes = ('not_game', 'no_game', 'norealign', 'exe_unknown', 'exe_newer', 'exe_no_way',
                      'exe_no_way_skipped', 'record_bad', 'running',
                      'no_dlc', 'dlc_size', 'dlc_md5', 'dlc_missing', 'low_space', 'modules', 'no_ffmpeg', 'no_xma',
-                     'no_tk', 'modloader', 'tu_missing', 'tu_optional', 'dlc_packed', 'proton_launch',
+                     'no_tk', 'modloader', 'tu_missing', 'tu_optional', 'dlc_packed', 'dlc_version', 'pkg_cut', 'pkg_damaged', 'pkg_prototype',
+                     'pkg_title', 'pkg_space', 'proton_launch',
                      'flatpak_cards', 'no_numpy', 'native_missing',
                      'ffmpeg_way_windows', 'ffmpeg_way_steamos', 'ffmpeg_way_linux', 'ffmpeg_way_macos')
     findings = [dict(code=code, args=['a', 'b'], text='') for code in finding_codes]
@@ -1345,8 +1381,8 @@ def sample_report() -> dict:
         'abcdefg'), text='m')]) for code in install_dlc.EXE_MESSAGES]          # every translated no-way message
     findings.append(dict(code='exe_migrate_no', args=['a', 'b', 'c', 'd'], text='', parts=['a', 'b', 'c', dict(
         key='Setup.MigReason.clang', args=['50'], text='d')]))
-    files = {n: dict(path='p' if s != 'missing' else None, size=1, md5=None, state=s) for n, s in zip(
-        S.DLC_REFERENCE, ('ok', 'size', 'md5', 'found', 'missing', 'missing', 'ok', 'missing'))}
+    files = {n: dict(path='p' if s != 'missing' else None, size=1, md5=None, state=s, packed=s == 'version') for n, s in zip(
+        S.DLC_REFERENCE, ('ok', 'size', 'md5', 'found', 'missing', 'version', 'ok', 'missing'))}
     return dict(platform=dict(system='Linux', machine='x86_64', steam_deck=True),
                 environment=dict(python='3.13', executable='py', venv=True, tkinter='yes', modules={
                     'numpy': [None, '2']}, ffmpeg=dict(path='ff', version='v', xma=False), native=dict(

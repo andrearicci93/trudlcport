@@ -121,7 +121,7 @@ WRAP = 640                                            # text width of the main w
 SPEECH = ('EN', 'FR', 'DE', 'IT', 'ES')              # the speech languages of install_dlc.py --languages (its default)
 CREDIT_SOURCES = ('credits_DLC1.wmv', 'credits_DLC2.wmv')
 COSTUMES = ('pack1.000', 'pack2.000')
-OK_STATES = ('ok', 'found')
+OK_STATES = S.DLC_GOOD
 CREDITS_WARN = ('no_wmv',)                              # credits states with the section in the warning colour
 TICK, CROSS = '✔', '✖'
 TABS = ('general', 'devices', 'build', 'tools', 'places', 'expert')
@@ -1206,7 +1206,8 @@ class SetupWindow:
                  '%s %s' % (tr.get('Gui.Dlc.Tu'), mark(S.TITLE_UPDATE)),
                  '%s %s' % (tr.get('Gui.Dlc.Costumes', costumes, len(COSTUMES)),
                             TICK if costumes == len(COSTUMES) else '')]
-        return bool(dlc['required_ok']), dlc['folder'], ' · '.join(p.strip() for p in parts)
+        packed = [window_finding(note, tr) for note in report['notes'] if note['code'] == 'dlc_packed']
+        return bool(dlc['required_ok']), dlc['folder'], '\n'.join([' · '.join(p.strip() for p in parts)] + packed)
 
     def build_target(self, parent: 'ttk.Frame') -> None:
         """two frames, one shown: this device (minutes, conversion) or a device over ssh (build_device)"""
@@ -2029,7 +2030,7 @@ class SetupWindow:
         tr = self.tr
         if part.get('kind') == 'files':
             return tr.get('Gui.ProgressFiles', part['done'], part['total'], round(part['share'] * 100))
-        if part.get('kind') == 'copy':
+        if part.get('kind') in ('copy', 'unpack'):
             return tr.get('Gui.ProgressCopy', part['done'], part['total'])
         if part.get('kind') == 'fetch':
             return tr.get('Gui.ProgressFetch', part['name'], part['done'], part['total'])
@@ -2626,7 +2627,7 @@ class SetupWindow:
         """fill the fields, log the details and the verdict"""
         self.checking = False
         if tu_find is not None:
-            self.take_tu(tu_find)
+            self.take_tu(tu_find, report)
         self.report, self.hw, self.credits_in_game = report, hw, credits_in_game
         self.games = [g['path'] for g in report['games']]
         if not self.game.get() and report['game']:
@@ -2637,14 +2638,15 @@ class SetupWindow:
         self.refresh()
         self.log_report(report)
 
-    def take_tu(self, search: dict) -> None:
+    def take_tu(self, search: dict, report: dict) -> None:
         """the title update search of a check into the field, the log and the settings (gui_tu: the next start has
         it); every further find and every file that failed the check is named in the log"""
         tr = self.tr
         if search.get('gone'):
             self.write(tr.get('Gui.Tu.Gone', search['gone']))
-        if not search['path']:
-            self.write(tr.get('Gui.Tu.None', search['folder']))
+        if not search['path']:                         # the check may have it all the same: in its Xbox package
+            if (((report.get('dlc') or {}).get('files') or {}).get(S.TITLE_UPDATE) or {}).get('state') not in OK_STATES:
+                self.write(tr.get('Gui.Tu.None', search['folder']))
         else:
             self.tu.set(search['path'])
             self.write(tr.get('Gui.Tu.Found', search['path']))
@@ -2922,9 +2924,14 @@ class SetupWindow:
         """the steps of a build that do not apply: the end credits without their tick, the tools when none has to come"""
         return (() if self.makes_credits() else ('credits',)) + (() if self.tools.coming()[0] else ('tools',))
 
+    def unpack_steps(self) -> tuple[str, ...]:
+        """the step 'unpack' to leave out when the check found nothing to take out of Xbox packages here"""
+        return () if ((self.report or {}).get('dlc') or {}).get('unpack') else ('unpack',)
+
     def steps_here(self) -> 'R.RunSteps':
         """the steps of an install on this PC"""
-        return R.run_steps('this', (self.estimate or {}).get('seconds') or 0, leave_out=self.left_out_steps(), load_mb=self.tools.coming()[1])
+        return R.run_steps('this', (self.estimate or {}).get('seconds') or 0, leave_out=self.left_out_steps() + self.unpack_steps(),
+                           load_mb=self.tools.coming()[1])
 
     def start_install(self, work: Callable[[], Callable[[], str]], what: str, steps: 'R.RunSteps') -> None:
         """run an install with its step list (the list and the status are there before its first line)"""
@@ -3073,7 +3080,9 @@ class SetupWindow:
         parts = option.get('parts') or []
         build = sum(p['seconds'] for p in parts if p['what'].startswith('build '))
         copy = sum(p['seconds'] for p in parts if p['what'].startswith('copy '))
-        return R.run_steps(way, build, copy, self.left_out_steps() + (('xbox',) if xbox_there else ()), load_mb=self.tools.coming()[1])
+        # the device unpacks only its own packages, and nobody here knows whether it has some; the ones of this PC are unpacked here
+        unpack = self.unpack_steps() if way == 'pc_copy' else () if xbox_there else ('unpack',)
+        return R.run_steps(way, build, copy, self.left_out_steps() + unpack + (('xbox',) if xbox_there else ()), load_mb=self.tools.coming()[1])
 
     def after_remote(self, result: dict) -> None:
         """the result of the run on the device into the window and the log"""
@@ -3922,10 +3931,10 @@ class FakeClock:
         return self.at
 
 
-def played(kind: str, until: float = 1e9, **options: object) -> tuple['R.RunSteps', FakeClock, list[int]]:
-    """the sample run of a kind played up to a time: (steps, its clock, the percent after every line)"""
+def played(kind: str, until: float = 1e9, leave_out: tuple[str, ...] = (), **options: object) -> tuple['R.RunSteps', FakeClock, list[int]]:
+    """the sample run of a kind (without Xbox packages) played up to a time: (steps, its clock, the percent after every line)"""
     clock = FakeClock()
-    steps = R.run_steps(kind, 259, 256, now=clock, **options)
+    steps = R.run_steps(kind, 259, 256, leave_out + ('unpack',), now=clock, **options)
     percents = []
     for first, second in SAMPLE_RUNS[kind]:
         at, line = (second, None) if isinstance(first, str) else (first, second)
@@ -3946,7 +3955,7 @@ def _steps_checks(c: Checks) -> None:
     for kind, end in (('this', 573), ('pc_copy', 942), ('device', 640)):
         steps, clock, percents = played(kind)
         codes = [row['code'] for row in steps.rows() if row['state'] in (R.DONE, R.RUNNING)]
-        c.check(codes == list(R.KINDS[kind]) and steps.current == len(steps.steps) - 1,
+        c.check(codes == [code for code in R.KINDS[kind] if code != 'unpack'] and steps.current == len(steps.steps) - 1,
                 '%s: every step reached in its order: %s' % (kind, codes))
         c.check(percents == sorted(percents) and 0 <= percents[0] and percents[-1] <= 99 and len(set(percents)) > 5,
                 '%s: one percent over the whole run, never back: %s' % (kind, percents))
@@ -3978,7 +3987,7 @@ def _steps_checks(c: Checks) -> None:
     c.check(len(steps.steps) == 6 and steps.running() == 'verify', 'without the credits tick: no steps for them')
     for kind in R.KINDS:
         steps, clock, _percents = played(kind, leave_out=('tools',))
-        c.check([row['code'] for row in steps.rows()] == [code for code in R.KINDS[kind] if code != 'tools'] and
+        c.check([row['code'] for row in steps.rows()] == [code for code in R.KINDS[kind] if code not in ('tools', 'unpack')] and
                 all(row['state'] in (R.DONE, R.RUNNING) for row in steps.rows()), '%s: no tool to download: no step for it, the others as before' % kind)
         steps, clock, _percents = played(kind, until=dict(this=3, pc_copy=13, device=144)[kind])
         c.check(steps.running() == 'tools' and steps.part.get('name') == 'ffmpeg 9.0.2', '%s: a download is the step tools: %s %s' % (
@@ -3994,12 +4003,29 @@ def _steps_checks(c: Checks) -> None:
         steps.begin('prepare')
         steps.feed('  Processing 566 files with 18 worker processes (18 cores), 2 threads each')
         c.check(steps.running() == 'files' and R.SKIPPED not in [row['state'] for row in steps.rows()], 'after it every step comes, none is passed over')
+    for kind, first, prefix in (('this', 'check', ''), ('pc_copy', '[2/5] build', ''), ('device', 'device: install.sh', 'device: ')):
+        steps = R.run_steps(kind, 259, 256)            # with Xbox packages: a step of its own between the tools and the build
+        steps.begin(first) if first == 'check' else steps.feed(first)
+        for line in ('  ffmpeg 9.0.2: https://made-up (114.8 MB)', '  Unpacking the Xbox packages: 5 file(s), 2255 MB -> <folder>',
+                     '    Unpacking: 1128 of 2255 MB'):
+            steps.feed(prefix + line)
+        c.check(steps.running() == 'unpack' and steps.part == dict(kind='unpack', done=1128, total=2255, share=1128 / 2255),
+                '%s: unpacking is a step and says how far it is: %s %s' % (kind, steps.running(), steps.part))
+        if kind == 'this':
+            steps.begin('tools')                       # the install after the check: ModLoader is missing
+            c.check(steps.running() == 'prepare', 'after the unpacking the install goes on: %s' % steps.running())
+        steps.feed(prefix + '  Processing 566 files with 18 worker processes (18 cores), 2 threads each')
+        c.check(steps.running() == 'files', '%s: then the build' % kind)
     slow, fast = (R.run_steps('this', 100, load_mb=mb).steps[1]['expected'] for mb in (117, 0))
     c.check(slow > fast > 0, 'the time for the tools follows their size: %s %s' % (slow, fast))
     steps, clock, _percents = played('this', leave_out=('credits',))
     c.check(not steps.begin('files') and not steps.feed('  something else'), 'never back, other lines change nothing')
     for code, line in (('kit', '  No manifest.json in <folder>'), ('ffmpeg', '  this step needs ffmpeg'),
                        ('space', "OSError: [WinError 112] There is not enough space on the disk"),
+                       ('space', '  ' + S.tru_packages.no_room([], 5)),
+                       ('package', '  pack11.000 not found: ' + S.tru_packages.bad_text(S.tru_packages.Source('p', 'cut', '1 / 2 bytes'))),
+                       ('package', '  ' + S.tru_packages.bad_text(S.tru_packages.Source('p', 'damaged', 'block 1 is wrong'))),
+                       ('package', '  ' + S.tru_packages.bad_text(S.tru_packages.Source('p', 'prototype', 'x'))),
                        ('access', "PermissionError: [WinError 5] Access is denied: 'tru.exe'"),
                        ('network', '  ssh connection lost'), ('modules', '  Missing module: bsdiff4'),
                        ('unlock', '  stopped, nothing was copied or built: ' + T.LOCKED % 'Steamless: not fetched (Connection refused)'),
@@ -4113,7 +4139,15 @@ def _run_window_checks(window: SetupWindow, base: dict, c: Checks) -> None:
         tr = window.tr
         window.forget_run()
         show(window, ready)
-        planned = [str(window.widgets['step_%d' % index].cget('text')) for index in range(len(R.KINDS['this']))]
+        planned = [str(window.widgets['step_%d' % index].cget('text')) for index in range(len(window.steps_here().steps))]
+        packed = json.loads(json.dumps(ready))         # files in Xbox packages: the DLC line says so, the run has its step
+        packed['dlc'].update(unpack=dict(names=['pack10.000']), packed=['p'])
+        packed['notes'] = [S.asdict(S._finding('dlc_packed', 1, 1.0, SAMPLE_DLC, 50.0))]
+        show(window, packed)
+        c.check(S.finding_text(packed['notes'][0], tr) in str(window.widgets['dlc_state'].cget('text')) and tr.get('Gui.Step.unpack') in [
+            tr.get('Gui.Step.' + step['code']) for step in window.steps_here().steps], '%s: files in Xbox packages are named' % code)
+        show(window, ready)
+        c.check('unpack' not in [step['code'] for step in window.steps_here().steps], '%s: no package, no step' % code)
         c.check(not visible(window.widgets['steps']) and planned[0] == '○ ' + tr.get('Gui.Step.check') and
                 all(line.startswith('○ ') for line in planned) and float(window.widgets['progress_bar'].cget('value')) == 0
                 and window.widgets['step_total'].cget('text') == '',
@@ -4121,7 +4155,7 @@ def _run_window_checks(window: SetupWindow, base: dict, c: Checks) -> None:
         window.steps, clock, _percents = played('this', until=350)
         window.run, window.busy = dict(what='install', button='install', start=time.monotonic() - 65), True
         show(window, ready)
-        rows = [str(window.widgets['step_%d' % index].cget('text')) for index in range(len(R.KINDS['this']))]
+        rows = [str(window.widgets['step_%d' % index].cget('text')) for index in range(len(window.steps.steps))]
         c.check(visible(window.widgets['steps']) and visible(window.widgets['step_%d' % (len(rows) - 1)]) and
                 rows[0] == '✓ %s · 00:01' % tr.get('Gui.Step.check') and rows[1] == '✓ %s · 00:06' % tr.get('Gui.Step.tools') and
                 rows[4] == '▶ %s · 00:50' % tr.get('Gui.Step.credits') and rows[-1] == '○ ' + tr.get('Gui.Step.verify'),

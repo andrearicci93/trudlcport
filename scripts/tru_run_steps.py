@@ -20,24 +20,27 @@ from typing import Callable
 OPEN, RUNNING, DONE, FAILED, SKIPPED = 'open', 'running', 'done', 'failed', 'skipped'
 # tools: the downloads of missing tools. They come where the installer needs them: here in the check before the install and at the start of
 # the install (ModLoader), in the two other runs after the build has started. The step lasts from the first one to the next real step
+# unpack: the files come out of the Xbox packages (tru_packages.py), like the tools here in the check
 KINDS = {
-    'this': ('check', 'tools', 'prepare', 'files', 'credits', 'final', 'verify'),
-    'pc_copy': ('state', 'prepare', 'tools', 'files', 'credits', 'final', 'export', 'copy', 'finish'),
-    'device': ('state', 'xbox', 'send', 'prepare', 'tools', 'files', 'credits', 'final', 'finish'),
+    'this': ('check', 'tools', 'unpack', 'prepare', 'files', 'credits', 'final', 'verify'),
+    'pc_copy': ('state', 'prepare', 'tools', 'unpack', 'files', 'credits', 'final', 'export', 'copy', 'finish'),
+    'device': ('state', 'xbox', 'send', 'prepare', 'tools', 'unpack', 'files', 'credits', 'final', 'finish'),
 }
 # seconds of the short steps for the share of the whole run (a player's run 2026-12-21: 942 s; the build's own parts
 # come from the estimate). They only weigh the progress bar and the time left
-SECONDS = dict(check=8, prepare=5, final=6, verify=8, state=10, export=20, finish=75, xbox=60, send=30)
+SECONDS = dict(check=8, prepare=5, final=6, verify=8, state=10, export=20, finish=75, xbox=60, send=30, unpack=20)
 CREDITS_S = 49                                        # both end credits (credits_convert.py, measured 2026-12-24)
 STARTS = (('[1/5]', 'state'), ('[2/5]', 'prepare'), ('[3/5]', 'export'), ('[4/5]', 'copy'), ('[5/5]', 'finish'),
           ('the Xbox files of this PC ->', 'xbox'), ('device: the installer (', 'send'),
           ('device: install.sh', 'prepare'), ('device: setup check', 'finish'), ('Processing ', 'files'),
           ('End credits: making', 'credits'),
-          ('Installed: ', 'final'), ('Final check of the installed files', 'final'), ('Installed build ', 'verify'))
+          ('Installed: ', 'final'), ('Final check of the installed files', 'final'), ('Installed build ', 'verify'),
+          ('Unpacking the Xbox packages', 'unpack'))
 FILES = re.compile(r'(\d+)/(\d+) files\s+(\d+)% of the work')
 COPY = re.compile(r'sent (\d+) MB of (\d+) MB(?:, ([\d.]+) MB/s)?')
 TOOLS = re.compile(r'(?:ffmpeg|Steamless) \S+: https?://|The release has it ready: |ModLoader \S+ from |Downloading ')     # a tool comes
 LOADER_IN = re.compile(r'ModLoader: (?:\S+ installed \(|there already)')     # in a run on this PC the last tool
+UNPACK = re.compile(r'Unpacking: (\d+) of (\d+) MB')
 LOAD_MB_S = 8                                         # for the time a download of tools is given in the bar
 FETCH = re.compile(r'Downloading (\S+ \S+): (\d+) of (\d+) MB')
 THERE = re.compile(r'(\d+) of (\d+) files already on the device')
@@ -50,6 +53,7 @@ REASONS = (('unlock', re.compile(r'still locked by Steam')),
            ('kit', re.compile(r'build plan docs|kit manifest|No manifest\.json|kits of format|This kit needs a newer|made with another docs/data', re.I)),
            ('modules', re.compile(r'Missing module|does not load', re.I)),
            ('ffmpeg', re.compile(r'needs ffmpeg|no ffmpeg|xma decoder', re.I)),
+           ('package', re.compile(r'is (?:cut off|damaged|a prototype) \(')),
            ('dlc', re.compile(r'pack1[01]\.000.*not found', re.I)),
            ('space', re.compile(r'No space left|not enough (?:free )?space|WinError 112', re.I)),
            ('access', re.compile(r'Permission denied|Access is denied|WinError 5\b|WinError 32\b', re.I)),
@@ -110,11 +114,13 @@ class RunSteps:
     def begin(self, code: str) -> bool:
         """the window starts the step code (a new program); False when it is not in this run or not after the running one"""
         self.checking = code == 'check'
+        if code == 'tools' and self.running() == 'unpack':     # the check unpacked: the tool that comes now belongs to the next step
+            return self._begin('prepare')
         return self._begin(code)
 
     def _begin(self, code: str) -> bool:
-        """the step code starts. The lines of the check can only start the downloads, not a step of the build"""
-        if self.checking and code not in ('check', 'tools'):
+        """the step code starts. The lines of the check can only start the downloads and the unpacking, not a step of the build"""
+        if self.checking and code not in ('check', 'tools', 'unpack'):
             self.part = {}
             return False
         index = next((i for i, step in enumerate(self.steps) if step['code'] == code), None)
@@ -177,6 +183,10 @@ class RunSteps:
         if found and running in ('copy', 'xbox', 'send'):
             done, total = int(found.group(1)), int(found.group(2))
             return dict(kind='copy', done=done, total=total, mb_s=float(found.group(3) or 0), share=done / max(1, total))
+        found = UNPACK.search(text)
+        if found and running == 'unpack':
+            done, total = int(found.group(1)), int(found.group(2))
+            return dict(kind='unpack', done=done, total=total, share=done / max(1, total))
         found = FETCH.search(text)                     # a tool the install downloads (tru_tools.progress_line)
         if found:
             return dict(kind='fetch', name=found.group(1), done=int(found.group(2)), total=int(found.group(3)))

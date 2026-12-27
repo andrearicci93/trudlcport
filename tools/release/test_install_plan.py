@@ -5,7 +5,7 @@
 #     with MD5.txt, and none from a kit with another ready-made file, which is named;
 #  4. whole installs with a plan in the place of a kit: without --kit options, a costume pack put there later, first without and then with
 #     tru.exe, a stopped install of another build, input files of another version (named before anything is written),
-#     a plan that needs the title update, without and with it;
+#     a plan that needs the title update, without and with it, the Xbox files still in their packages;
 #  5. the plan of the repository: complete, made with the tables that lie next to it, no own word looks like a text.
 # usage: python -I tools/release/test_install_plan.py   (exit 0 = all checks passed)
 import collections
@@ -19,6 +19,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -243,6 +244,38 @@ def title_update(tmp):
     kept = rc == 1 and 'needs the Xbox title update' in text and 'is required' not in text; check(kept, 'a kit without it: as before%s' % ('' if kept else text[-600:]))
 
 
+def in_packages(tmp):
+    """the Xbox files as the console has them: taken out, the same install; the made-up files are 'another version', which is said and decided by the
+    parts the plan needs; a package that is cut off stops before the build"""
+    from tru_packages_selftest import make_package
+    m = Made(tmp); update = b'title update file!'; place = dict(archive=I.TITLE_UPDATE, name='room.bin', spec=ANY, md5=md5(update)); need = os.path.join(tmp, 'need')
+    fix = {'room.bin': dict(size=200, copy=[[-1, 200]], update=place, sections=[['file', 0, [[196, 4711]], [[0, 'file', 0, 49, 1]]]]), 'suit.bin': dict(size=360)}
+    write_plan(need, m.files, fix)
+
+    def console(name, room=None):
+        g, dlc = m.game(name, ('pack10.000', 'pack11.000', 'pack2.000'), room); X._bigfile(os.path.join(dlc, I.TITLE_UPDATE), {'room.bin': (ANY, update)})
+        content = os.path.join(tmp, name + ' content'); where = {}
+        for n in ('pack10.000', 'pack11.000', 'pack2.000', I.TITLE_UPDATE):
+            folder = os.path.join(content, '0' * 16, '534307EC', '000B0000' if n == I.TITLE_UPDATE else '00000002'); os.makedirs(folder, exist_ok=True)
+            where[n] = Path(folder, md5(n.encode())); make_package(where[n], [('spa.bin', b'x'), (n, open(os.path.join(dlc, n), 'rb').read())], kind=0xB0000 if n == I.TITLE_UPDATE else 2)
+        return g, content, os.path.dirname(where['pack10.000']), where
+    tree = lambda folder: {p.relative_to(folder).as_posix(): p.read_bytes() for p in Path(folder).rglob('*') if p.is_file()}
+    g, content, dlcs, where = console('console'); before = tree(content); rc, text = m.install(g, dlcs, '--check-inputs', recipe=need)
+    taken = os.path.join(content, 'trudlcport_xbox_files')
+    check(rc == 0 and sorted(os.listdir(taken)) == sorted(where) and 'mods' not in os.listdir(g), 'packages: the check takes the files out, the game folder stays (exit %d)%s' % (rc, '' if rc == 0 else text[-900:]))
+    check(text.count('another version') >= 4 and 'damaged' not in text and 'content id' in text, 'another version is named as one')
+    rc, text = m.install(g, dlcs, recipe=need); done = lambda n: open(os.path.join(g, 'mods', n), 'rb').read()
+    check(rc == 0 and done('room.bin') == m.done and done('suit.bin') == m.suit and 'Unpacking' not in text, 'the install uses them, the result is the same (exit %d)%s' % (rc, '' if rc == 0 else text[-900:]))
+    check({k: v for k, v in tree(content).items() if 'trudlcport_xbox_files' not in k} == before, 'the packages stay as they are')
+    for n in os.listdir(taken): os.remove(os.path.join(taken, n))
+    os.rmdir(taken); rc, text = m.install(g, dlcs, recipe=need); check('nothing to do' in text and not os.path.exists(taken), 'installed already: nothing is taken out again')
+    g, content, dlcs, where = console('cut'); before = bytes_of(g); os.truncate(where['pack11.000'], os.path.getsize(where['pack11.000']) - 1)
+    rc, text = m.install(g, content, recipe=need)
+    check(rc == 1 and 'pack11.000 not found' in text and 'is cut off' in text and 'Processing' not in text and bytes_of(g) == before, 'a package that is cut off: a clear stop%s' % ('' if rc == 1 else text[-600:]))
+    g, content, dlcs, where = console('misfit', m.room[:-1] + b'!'); before = bytes_of(g); rc, text = m.install(g, content, recipe=need)
+    check(rc == 1 and 'another version' in text and 'room.bin' in text and 'Processing' not in text and bytes_of(g) == before, 'another version that does not fit: named before the build')
+
+
 def packages():
     new, old = dict(exe=dict(md5='1')), dict(exe=dict(md5='1', patch='patches/exe')); one, both = {'pack10.000': ''}, {'pack10.000': '', 'pack11.000': ''}
     M = I.packs_missing
@@ -280,7 +313,7 @@ def repository():
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
-        for part, name in ((reading, 'r'), (correcting, None), (twinned, None), (building, 'b'), (kitting, 'k'), (updating, 'u'), (installing, 'i'), (title_update, 't'), (packages, None), (pc_archive, 'p')):
+        for part, name in ((reading, 'r'), (correcting, None), (twinned, None), (building, 'b'), (kitting, 'k'), (updating, 'u'), (installing, 'i'), (title_update, 't'), (in_packages, 'x'), (packages, None), (pc_archive, 'p')):
             if name: os.makedirs(os.path.join(tmp, name)); part(os.path.join(tmp, name))
             else: part()
     repository(); print('%d checks failed' % len(FAILS) if FAILS else 'all checks passed')

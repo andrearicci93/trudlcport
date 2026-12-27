@@ -105,8 +105,24 @@ def choose_kit(a, ui):
     return k
 
 
-def choose_dlc(a, ui):
-    """(folder, {name: path}) with the Xbox files the install needs; asks again until they are there"""
+def packed_files(d, found, game=None):
+    """the Xbox files that are still in their packages go into found (the package as their path): ({name: text}, [notes]). The notes: what
+    the install takes out and where to, and the packages that cannot be used with the reason"""
+    import install_dlc, tru_packages as P
+    roots = install_dlc.content_roots()
+    for n, path in P.ready(d, None, game, F.DLC_FILES, roots).items(): found.setdefault(n, path)
+    packages = P.search(P.package_folders(d, None, roots), [n for n in F.DLC_FILES if n not in found])
+    texts = {n: 'in the Xbox package %s (%.0f MB)' % (s.path, s.files[n].size / 1e6) for n, s in packages.take.items()}
+    found.update({n: s.path for n, s in packages.take.items()}); notes = ['NOTE: ' + P.bad_text(s) for s in packages.bad]
+    if packages.take:
+        places = P.places(d, game); place = P.room(places, packages.bytes())
+        notes.append('The install takes the files out of the packages: %.1f GB into %s. The packages stay as they are.' % (packages.bytes() / 1e9, place)
+                     if place else P.no_room(places, packages.bytes()))
+    return texts, notes
+
+
+def choose_dlc(a, ui, game=None):
+    """(folder, {name: path}) with the Xbox files the install needs, unpacked or in their packages; asks again until they are there"""
     import install_dlc
     need = ['pack10.000'] + ([] if a.dlc1_only else ['pack11.000'])
     if not a.kit and install_dlc.is_plan(install_dlc.PLAN): need.append('TitleUpdate.000')     # a kit can do without it
@@ -115,7 +131,10 @@ def choose_dlc(a, ui):
         if not a.dlc and d.lower() == 'q': raise Stop('Nothing was changed')
         found = F.dlc_files(d)
         if d and os.path.isdir(d):
-            for n in F.DLC_FILES: ui.out('   %-17s %s' % (n, ('%s (%.0f MB)' % (found[n], os.path.getsize(found[n]) / 1e6)) if n in found else '- ' + F.DLC_ROLE[n]))
+            packed, notes = packed_files(d, found, game)
+            for n in F.DLC_FILES: ui.out('   %-17s %s' % (n, packed.get(n) or (
+                ('%s (%.0f MB)' % (found[n], os.path.getsize(found[n]) / 1e6)) if n in found else '- ' + F.DLC_ROLE[n])))
+            for note in notes: ui.say(note)
         miss = [n for n in need if n not in found]
         if not miss: return d, found
         why = ('Not found in %s: %s' % (d, ', '.join(miss)) if d and os.path.isdir(d) else 'This folder does not exist: %s' % d if d
@@ -392,7 +411,7 @@ def wizard(a, ui):
         ask_download(a, ui, missing_rows(a, g) if on - installed else [])
         return run(['--game', g, '--extras-only'] + args + common(a) + (['--dlc', a.dlc] if a.dlc else []), ui, 'Extras')
     ui.step('Xbox 360 DLC files')
-    dlc, found = choose_dlc(a, ui)
+    dlc, found = choose_dlc(a, ui, g)
     kit = choose_kit(a, ui)
     man = kit_manifest(kit)
     ui.say('Build: %s, %d files%s' % (man.get('build'), len(man.get('files', [])), ' (kit: %s)' % kit if a.kit else ''))

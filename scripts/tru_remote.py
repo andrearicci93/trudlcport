@@ -80,7 +80,7 @@ QC_SMALL = (200, 50 * 1000)       # files, bytes each (QuickCheck 20.12.2026: th
 QC_LARGE = (2, 15 * 1000 * 1000)
 # what the device needs for the QuickCheck (the receiver, the platform step, the encoder and what it imports)
 QC_BUNDLE = ('scripts/tru_recv.py', 'scripts/tru_platform.py', 'scripts/tru_find.py', 'scripts/tru_setup.py', 'scripts/tru_tools.py',
-             'scripts/tru_native.py', 'docs/data/native_library.json',
+             'scripts/tru_packages.py', 'scripts/tru_stfs.py', 'scripts/tru_native.py', 'docs/data/native_library.json',
              'scripts/tru_awake.py', 'scripts/lang/tru_setup.en.json', 'scripts/lang/tru_setup.de.json',
              'scripts/lang/tru_setup.it.json', 'scripts/lang/tru_setup.fr.json', 'scripts/lang/tru_setup.es.json',
              'tools/mul_audio_nch.py', 'tools/mul_audio.py', 'tools/mul_convert.py',
@@ -645,6 +645,7 @@ def render_quickcheck(result: dict) -> list[str]:
 # (install_dlc.py + tools/exe_migrate.py + the exe catalogue and recipe: the check asks them for the exe way when it
 # finds a kit there)
 DEVICE_BUNDLE = ('scripts/tru_recv.py', 'scripts/tru_setup.py', 'scripts/tru_find.py', 'scripts/tru_platform.py',
+                 'scripts/tru_packages.py', 'scripts/tru_stfs.py',
                  'scripts/tru_tools.py', 'scripts/tru_native.py', 'docs/data/native_library.json', 'scripts/tru_awake.py',
                  'scripts/run_log.py', 'scripts/install_dlc.py',
                  'scripts/tru_extras.py', 'scripts/tru_proton_reg.py', 'scripts/credits_convert.py', 'tools/exe_migrate.py',
@@ -970,7 +971,7 @@ def install_to_do(found: dict, more: list[str], kit: Path | None, dlc: Path | No
             sorted(record.get('extras') or {}) != sorted(extras):
         return 'it was installed with other choices'
     lacked = install_dlc.missing_inputs(args, content, record)
-    if lacked and (dlc is None or any(install_dlc.optional_input(args, name) for name in lacked)):
+    if lacked and (dlc is None or any(install_dlc.optional_there(args, name) for name in lacked)):
         return 'parts of it were made without %s' % ', '.join(lacked)
     if not check or not check.get('ready'):
         return 'files are missing or changed, or the game does not load them'
@@ -1102,18 +1103,45 @@ def needs_update(kit: Path | None, more: list[str], tree: Path) -> bool:
     return bool(install_dlc.made_from_update([f for f in files if '--dlc1-only' not in more or f.get('dlc') != 'dlc2']))
 
 
-def update_for_device(there: bool, pc_tu: Path | None, kit: Path | None, more: list[str], tree: Path) -> Path | None:
-    """the title update of this PC (pc_tu = the file or its folder) for a device that builds itself, when the Xbox files it gets
-    have none (there = they have). None = nothing to send; CannotBuild when the build needs it and it is nowhere"""
+def update_for_device(there: bool, pc_tu: Path | None, kit: Path | None, more: list[str], tree: Path,
+                      log: Callable[[str], None] = print) -> Path | None:
+    """the title update of this PC (pc_tu = the file, its folder or its Xbox package, which is unpacked here) for a device that builds
+    itself, when the Xbox files it gets have none (there = they have). None = nothing to send; CannotBuild when the build needs it
+    and it is nowhere"""
+    import tru_packages
     import tru_setup
     if there or tru_setup.option_value(more, '--xbox-tu'):
         return None
-    found = tru_setup.find_names(pc_tu, [tru_setup.TITLE_UPDATE]) if pc_tu else {}
-    if found:
-        return Path(found[tru_setup.TITLE_UPDATE])
+    if pc_tu and Path(pc_tu).exists():
+        folder = pc_tu if Path(pc_tu).is_dir() else Path(pc_tu).parent
+        try:
+            tu = tru_packages.prepare(str(folder), str(pc_tu), None, [tru_setup.TITLE_UPDATE], say=lambda line: log('this PC: ' + line))[1]
+        except tru_packages.Problem as exc:
+            raise CannotBuild('title update', str(exc)) from exc
+        if tu and os.path.isfile(tu) and os.path.basename(tu).casefold() == tru_setup.TITLE_UPDATE.casefold():
+            return Path(tu)
     if needs_update(kit, more, tree):
         raise CannotBuild('title update', NO_UPDATE)
     return None
+
+
+def xbox_here(pc_dlc: Path, pc_game: Path | None, more: list[str], log: Callable[[str], None]) -> tuple[Path, list[str] | None, Path | None]:
+    """the Xbox files of this PC ready for a device: the ones that are only in Xbox packages are taken out here first, so the device needs
+    no room for the packages too. Returns (their folder, the files of it to send, the title update when it lies elsewhere); None
+    instead of the files = the whole folder, when there is no package in it. CannotBuild when a package cannot be used"""
+    import tru_packages
+    names = [name for name in tru_packages.REFERENCE if not ('--dlc1-only' in more and name in tru_packages.DLC2_FILES)]
+    needed = [name for name in ('pack10.000', 'pack11.000') if name in names]
+    try:
+        folder, tu = tru_packages.prepare(str(pc_dlc), None, str(pc_game) if pc_game else None, names, needed,
+                                          say=lambda line: log('this PC: ' + line))
+    except tru_packages.Problem as exc:
+        raise CannotBuild('send xbox files', str(exc)) from exc
+    found = tru_packages.find_names(folder, names)
+    only = None
+    if folder != str(pc_dlc) or tru_packages.package_files(folder):
+        only = [Path(path).relative_to(folder).as_posix() for path in found.values()]
+    return Path(folder), only, Path(tu) if tu and tru_packages.TITLE_UPDATE not in found else None
 
 
 def update_there(target: Target, remote_dir: str, dlc: str) -> bool:
@@ -1150,7 +1178,7 @@ def install_on_device(target: Target, game: str, dlc: str, kit: Path | None, mor
         return result
     try:
         own = exe_for_device(target, remote_dir, game, pc_game, more, log, pc_exe)
-        update = update_for_device(update_there(target, remote_dir, dlc), pc_tu, kit, more, tree)
+        update = update_for_device(update_there(target, remote_dir, dlc), pc_tu, kit, more, tree, log)
     except CannotBuild as exc:
         return stop_before_copy(exc, log, result)
     if own is not None:                                # without it the install there says itself what is missing
@@ -1414,6 +1442,7 @@ def device_run(target: Target, pc_dlc: Path | None, device_dlc: str | None, game
         game = result['game'] = state['game']
     if _nothing_to_do(target, game, more, kit, None if device_dlc else pc_dlc, remote_dir, log, result, tar, send=known):
         return result
+    import tru_packages
     dlc = device_dlc
     if not dlc:
         if pc_dlc is None:
@@ -1425,11 +1454,13 @@ def device_run(target: Target, pc_dlc: Path | None, device_dlc: str | None, game
             return result
         try:                                           # before gigabytes are copied: install_on_device asks again and sends it
             exe_for_device(target, remote_dir, game, pc_game, more, log, pc_exe)
-            update_for_device(bool(tru_recv.find_files(str(pc_dlc), ['TitleUpdate.000'])), pc_tu, kit, more, tree)
+            update_for_device(tru_packages.holds(str(pc_dlc), tru_packages.TITLE_UPDATE), pc_tu, kit, more, tree, log)
+            pc_dlc, only, own_tu = xbox_here(pc_dlc, pc_game, more, log)
+            pc_tu = own_tu or pc_tu
         except CannotBuild as exc:
             return stop_before_copy(exc, log, result)
         log('the Xbox files of this PC -> %s:%s' % (target.host, dlc_dest))
-        copied = copy_folder(target, pc_dlc, dlc_dest, tar=tar, log=log, why='copying the Xbox files')
+        copied = copy_folder(target, pc_dlc, dlc_dest, tar=tar, log=log, why='copying the Xbox files', only=only)
         result['steps'].append(dict(step='send xbox files', rc=0 if copied['ok'] else 1))
         if not copied['ok']:
             return result

@@ -53,20 +53,18 @@ The aim is the DLC **as on the Xbox 360 with its title update**:
 | What | Notes |
 |---|---|
 | **Tomb Raider: Underworld for PC** | Steam (exe v1.1) or GOG |
-| **The two DLCs from your Xbox 360** | `pack10.000` and `credits_DLC1.wmv` (Beneath the Ashes), `pack11.000` and `credits_DLC2.wmv` (Lara's Shadow) |
-| **The title update from your Xbox 360** | `TitleUpdate.000` |
+| **The two DLCs from your Xbox 360** | Beneath the Ashes (`pack10.000` and `credits_DLC1.wmv`) and Lara's Shadow (`pack11.000` and `credits_DLC2.wmv`) |
+| **The title update from your Xbox 360** | the official patch of the Xbox game (`TitleUpdate.000`). The console offered it when you started the game online. It is not part of the DLCs |
 
-You do not need the Xbox 360 disc of the game: the DLCs are not on it.
+You do not need the Xbox 360 disc of the game.
 
-**What are these files?** The Xbox 360 saves every DLC and every title update as one package. The files are inside:
+**Put these three into one folder and choose it in the installer.** It builds the DLCs for the PC and takes what it needs from the
+title update.
 
-| File | What it is | Size |
-|---|---|---|
-| `pack10.000`, `pack11.000` | the two DLCs | 973 MB, 1.19 GB |
-| `credits_DLC1.wmv`, `credits_DLC2.wmv` | their end credits, in the same packages | 44 MB, 46 MB |
-| `TitleUpdate.000` | the **title update**, the official patch of the Xbox 360 game. It is a download of its own, not part of the DLCs. Parts of the DLCs are made from it | 1.9 MB |
+*You do not have to unpack anything: on the Xbox 360 each of the three is one package, a file with a long name, and the files above
+are inside. The installer takes them out, and the name of a package does not matter. Files you have unpacked already are fine too.*
 
-How to get them out of the packages: [Where the Xbox files are](docs/INSTALL.md#where-the-xbox-files-are).
+Which files these are and where to find them: [Where the Xbox files are](docs/INSTALL.md#where-the-xbox-files-are).
 
 **The tools** come with the install. The installer looks for [ModLoader](https://github.com/TombRaiderModding/ModLoader),
 [ffmpeg](https://ffmpeg.org/) and, for the Steam version, [Steamless](https://github.com/atom0s/Steamless). It asks once, then
@@ -76,7 +74,7 @@ downloads what is missing from the projects' own release pages. Python is set up
 [from a Windows PC over your network](#steam-deck-and-steam-machine), then the PC does this step. Or do it
 [by hand](docs/INSTALL.md#linux-and-the-steam-version).
 
-The install needs 6 GB of free space.
+The install needs 6 GB of free space, and 2.5 GB more to unpack the packages.
 
 ## Install
 

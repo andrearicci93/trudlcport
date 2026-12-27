@@ -15,7 +15,8 @@ What it reports (text in one of LANGUAGES, or JSON with a stable schema):
               Linux SIGTERM), waits up to 15 s and forces only after a second question. In test mode (selftest or
               TRU_SETUP_TEST_MODE=1) it refuses every process this module did not start itself.
   dlc         pack10.000 / pack11.000 (+ pack1 / pack2 / credits) in a plain folder or in the Xenia layout
-              (content/<profile>/534307EC/00000002/...), size and md5 against the known files; EmuDeck's Xenia
+              (content/<profile>/534307EC/00000002/...), size and md5 against the known files, unpacked or still in the
+              Xbox 360 packages (tru_packages.py); EmuDeck's Xenia
               content folder (<romsPath>/xbox360/content, romsPath from ~/.config/EmuDeck/settings.sh) is offered.
   environment Python, venv, tkinter, the installer modules (bsdiff4, numpy), ffmpeg with the XMA decoders, free space,
               what a build here converts with (native C library, numpy = same bytes, slower, or none).
@@ -42,7 +43,9 @@ appid, proton_prefix, sd_card}], game (chosen path or null), stages{exe{name, md
 status}, backups[exe...], record{build, time, files, ok, missing, changed, hashed, extras[]} or null, kit{path, build,
 exe_md5, exe_stage, relation} or null, exe_way{kind: same|source|gog|migrate|null, tru_exe, source, steps[], how:
 catalogue|patch|null, profile, problem, msg{code, args} or null} or null}, running[{pid, name, path, under_game}],
-dlc{folder, layout, required_ok, files{name: {path, size, md5, state}}} or null, extras{available[{id, title, category, default, installed}],
+dlc{folder, layout, required_ok, files{name: {path, size, md5, state, packed}} (packed: path is the package the file is in),
+packed[packages the install takes files from], unpack{names, gb, place, free_gb, places[{path, free_gb}]} or null,
+bad[{path, state, why}] (packages that cannot be used)} or null, extras{available[{id, title, category, default, installed}],
 cheats_hidden}, free_gb{game, out}, problems[{code, args, text, parts}], notes[{code, args, text, parts}], ready (no
 problem: nothing the player must solve blocks an install), launcher_sets_up[module names this Python lacks], build_ready
 (ready and no module missing: a build can run with this Python now), no_exe (checked for an install with --no-exe),
@@ -75,6 +78,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import tru_find  # noqa: E402  (scripts/ of this checkout)
 import tru_native  # noqa: E402
+import tru_packages  # noqa: E402
 import tru_tools  # noqa: E402
 
 SCHEMA = 'tru_setup/1'
@@ -83,7 +87,6 @@ GOG_ID = '1900745791'
 XENIA_TITLE = '534307EC'
 XENIA_CONTENT_TYPE = '00000002'
 XENIA_TU_TYPE = '000B0000'                      # Xenia's content type of a title update (kInstaller)
-PACKAGE_MAGICS = (b'LIVE', b'PIRS', b'CON ')    # an Xbox content package that Xenia has not extracted
 PROTON_LAUNCH_OPTION = 'WINEDLLOVERRIDES="binkw32=n,b" %command%'
 FLATPAK_STEAM = 'com.valvesoftware.Steam'
 RECORD = 'trudlcport_install.json'
@@ -99,19 +102,10 @@ GAME_ARCHIVES = re.compile(r'^(bigfile|patch)\.\d{3}$', re.IGNORECASE)
 EXE_COPY_NAMES = ('tru.exe', 'tru.exe.unpacked.exe', 'tru.exe.steam_original', 'tru.exe.steam_original.unpacked.exe',
                   'tru.exe.steamless_original', 'ModLoader.asi', 'binkw32.dll')
 OWN_EXE = 'tru.exe.unpacked.exe'                # the name the player's own exe gets on another device
-# size and md5 of the Xbox 360 files, measured on the project's own copies
-DLC_REFERENCE: dict[str, tuple[int | None, str | None]] = {
-    'pack10.000': (973111296, '5568bcf26ff41c37eb676805bb55da93'),
-    'pack11.000': (1189642240, '2af94eb5ab87be1b05c9c863dc2c088d'),
-    'credits_DLC1.wmv': (44101260, '386ee1c176ce7f296873733fd45b91b9'),
-    'credits_DLC2.wmv': (46498561, '7842a2bcbd015f0f47265a337461628d'),
-    'pack1.000': (None, None),
-    'pack2.000': (None, None),
-    'pack20.000': (64448512, '25a719f154cc74e478a58974e96999b8'),
-    'TitleUpdate.000': (1914880, '9da8461e4d3aaf92117f071ae2e71cd8'),
-}
+DLC_REFERENCE = tru_packages.REFERENCE          # size and md5 of the Xbox 360 files
 DLC_REQUIRED = ('pack10.000', 'pack11.000')
-TITLE_UPDATE = 'TitleUpdate.000'
+DLC_GOOD = ('ok', 'found', 'version')           # states of a file an install can start with ('version': tru_packages)
+TITLE_UPDATE = tru_packages.TITLE_UPDATE
 ORIGINAL_KINDS = ('steam_original', 'gog_original', 'steamless', 'steamless_norealign')
 
 
@@ -589,7 +583,9 @@ def exe_way_report(game: Path, kit: Path | None, more: Iterable[str] = (), only:
     installer = _installer()
     pack11 = installer.PACK11_LATER                    # missing for a normal install: a finding of its own
     if '--dlc1-only' in options and dlc is not None:
-        pack11 = tru_find.dlc_files(str(dlc)).get('pack11.000')
+        packages = tru_packages.search([str(dlc)], ['pack11.000']).take
+        pack11 = tru_packages.ready(str(dlc), None, str(game), ['pack11.000']).get('pack11.000') or (
+            pack11 if packages else None)
     way = installer.exe_way(str(game), exe, raw_record(game), option_value(options, '--exe-source'),
                             '--no-exe-migrate' in options, option_value(options, '--clang'), run=False,
                             say=lambda line: None, only=set(only) if only is not None else None, pack11=pack11)
@@ -1102,40 +1098,6 @@ def emudeck_paths(home: str | None = None, mounts: Iterable[Path] = ()) -> list[
     return out
 
 
-def find_names(folder: Path, names: Iterable[str]) -> dict[str, str]:
-    """{name: path} of the first file per name under folder (case-insensitive); folder may be the file itself"""
-    want = {n.casefold(): n for n in names}
-    if folder.is_file():
-        name = want.get(folder.name.casefold())
-        return {name: str(folder)} if name else {}
-    out: dict[str, str] = {}
-    for dirpath, _dirs, files in os.walk(folder, followlinks=True):
-        for file_name in files:
-            name = want.get(file_name.casefold())
-            if name and name not in out:
-                out[name] = os.path.join(dirpath, file_name)
-    return out
-
-
-def find_inputs(folder: Path, tu: Path | None = None, content_roots: Iterable[Path] = ()) -> dict[str, str]:
-    """{name: path} of every DLC_REFERENCE file: the packs install_dlc.py looks for, the further references
-    (pack20.000, TitleUpdate.000) under folder; tu (file or folder, like install_dlc.py --xbox-tu) wins for the TU.
-    Without --tu the TU is also looked for in Xenia's title update folders (<content>/*/534307EC/000B0000) of the
-    content root folder lies in and of content_roots (EmuDeck)."""
-    found = tru_find.dlc_files(str(folder)) if folder.is_dir() else {}
-    rest = [n for n in DLC_REFERENCE if n not in found]
-    found.update(find_names(folder, rest) if rest else {})
-    if tu is not None:
-        found.update(find_names(tu, [TITLE_UPDATE]))
-    if TITLE_UPDATE in found:
-        return found
-    for tu_dir in xenia_type_dirs(xenia_roots(folder, content_roots), XENIA_TU_TYPE):
-        found.update(find_names(tu_dir, [TITLE_UPDATE]))
-        if TITLE_UPDATE in found:
-            break
-    return found
-
-
 TU_NEAR_DEPTH = 2                                      # folders below a sibling of the DLC folder that are looked in
 
 
@@ -1186,62 +1148,12 @@ def find_title_update(dlc: Path, reference: tuple[int | None, str | None] | None
     return dict(path=valid[0] if valid else None, valid=valid, other=other)
 
 
-def xenia_content_root(folder: Path) -> Path | None:
-    """<content> when folder lies inside Xenia's <content>/<XUID>/534307EC/... tree"""
-    parts = [p.casefold() for p in folder.parts]
-    if XENIA_TITLE.casefold() not in parts:
-        return None
-    index = parts.index(XENIA_TITLE.casefold())
-    return Path(*folder.parts[:index - 1]) if index >= 2 else None
-
-
-def xenia_roots(folder: Path, content_roots: Iterable[Path] = ()) -> list[Path]:
-    """content folders to look in: the one folder lies in (or folder itself), then content_roots"""
-    roots: list[Path] = []
-    for root in [xenia_content_root(folder) or folder] + list(content_roots):
-        if root.is_dir() and root not in roots:
-            roots.append(root)
-    return roots
-
-
-def xenia_type_dirs(roots: Iterable[Path], content_type: str) -> list[Path]:
-    """<root>/<XUID>/534307EC/<content_type> folders (DLC 00000002, title update 000B0000)"""
-    out: list[Path] = []
-    for root in roots:
-        for xuid in _subdirs(root):
-            for title in _subdirs(xuid):
-                if title.name.casefold() != XENIA_TITLE.casefold():
-                    continue
-                out += [d for d in _subdirs(title) if d.name.casefold() == content_type.casefold()]
-    return out
-
-
-def packed_files(roots: Iterable[Path]) -> list[str]:
-    """Xbox packages Xenia has not extracted: files lying directly in a DLC / TU content folder whose first bytes
-    are LIVE, PIRS or CON (an extracted package is a folder named like the package)"""
-    out: list[str] = []
-    for type_dir in xenia_type_dirs(roots, XENIA_CONTENT_TYPE) + xenia_type_dirs(roots, XENIA_TU_TYPE):
-        for item in _files(type_dir):
-            if _magic(item) in PACKAGE_MAGICS:
-                out.append(str(item))
-    return out
-
-
 def _files(folder: Path) -> list[Path]:
     """the files in folder, sorted ([] when it cannot be read)"""
     try:
         return sorted(p for p in folder.iterdir() if p.is_file())
     except OSError:
         return []
-
-
-def _magic(path: Path) -> bytes:
-    """the first four bytes of a file (b'' when it cannot be read)"""
-    try:
-        with open(path, 'rb') as handle:
-            return handle.read(4)
-    except OSError:
-        return b''
 
 
 def input_state(path: str | None, reference: tuple[int | None, str | None], hashed: bool) -> dict:
@@ -1261,19 +1173,53 @@ def input_state(path: str | None, reference: tuple[int | None, str | None], hash
 
 
 def dlc_report(folder: Path | None, hashed: bool = True, tu: Path | None = None,
-               content_roots: Iterable[Path] = ()) -> dict | None:
-    """the Xbox files under folder with size / md5 state; required_ok when pack10 and pack11 are there and match;
-    packed = Xbox packages in Xenia's content folders that were not extracted"""
+               content_roots: Iterable[Path] = (), game: Path | None = None) -> dict | None:
+    """the Xbox files under folder with size / md5 state, unpacked or in an Xbox package (there every byte is checked too when
+    hashed); required_ok when an install can start with pack10 and pack11. Nothing is written (keys: the module docstring)"""
     if folder is None:
         return None
-    roots = list(content_roots)
-    found = find_inputs(folder, tu, roots)
-    marker = ('%s/%s' % (XENIA_TITLE, XENIA_CONTENT_TYPE)).casefold()
-    layout = 'xenia' if any(marker in p.replace('\\', '/').casefold() for p in found.values()) else 'folder'
+    roots, update, home = list(content_roots), str(tu) if tu else None, str(game) if game else None
+    found = tru_packages.ready(str(folder), update, home, DLC_REFERENCE, roots)
     files = {name: input_state(found.get(name), reference, hashed) for name, reference in DLC_REFERENCE.items()}
-    required_ok = all(files[n]['state'] in ('ok', 'found') for n in DLC_REQUIRED)
-    return dict(folder=str(folder), layout=layout, required_ok=required_ok, files=files,
-                packed=packed_files(xenia_roots(folder, roots)))
+    missing = [name for name in DLC_REFERENCE if name not in found]
+    packages = tru_packages.search(tru_packages.package_folders(str(folder), update, roots), missing) if missing else tru_packages.Search()
+    for name in list(packages.take):
+        files[name] = packed_state(packages, name, hashed)
+    marker = ('%s/%s' % (XENIA_TITLE, XENIA_CONTENT_TYPE)).casefold()
+    layout = 'xenia' if any(marker in (f['path'] or '').replace('\\', '/').casefold() for f in files.values()) else 'folder'
+    return dict(folder=str(folder), layout=layout, required_ok=all(files[n]['state'] in DLC_GOOD for n in DLC_REQUIRED), files=files,
+                packed=sorted({source.path for source in packages.take.values()}), unpack=unpack_report(packages, str(folder), home),
+                bad=[dict(path=source.path, state=source.state, why=source.why) for source in packages.bad])
+
+
+def packed_state(packages: tru_packages.Search, name: str, hashed: bool) -> dict:
+    """input_state of a file in an Xbox package: 'version' = whole, but not the known one; a damaged package goes to
+    packages.bad and the file counts as missing"""
+    source = packages.take[name]
+    size, md5 = source.files[name].size, None
+    known = DLC_REFERENCE[name][0] in (None, size)
+    if hashed:
+        try:
+            row = tru_packages.copy_out(source, name, None)
+        except (tru_packages.tru_stfs.Damaged, OSError) as exc:
+            source.state, source.why = 'damaged', str(exc)
+            packages.bad += [source] if source not in packages.bad else []
+            del packages.take[name]
+            return input_state(None, DLC_REFERENCE[name], hashed)
+        md5, known = row['md5'], row['known']
+    state = 'version' if not known else 'ok' if md5 and DLC_REFERENCE[name][1] else 'found'
+    return dict(path=source.path, size=size, md5=md5, state=state, packed=True, version=None if known else source.text())
+
+
+def unpack_report(packages: tru_packages.Search, folder: str, game: str | None) -> dict | None:
+    """what the install takes out of the packages and where to (place None: no room anywhere); None when nothing"""
+    if not packages.take:
+        return None
+    places = tru_packages.places(folder, game)
+    place = tru_packages.room(places, packages.bytes())
+    free = lambda path: round(tru_packages.free_bytes(path) / 1e9, 1)
+    return dict(names=sorted(packages.take), gb=round(packages.bytes() / 1e9, 1), place=str(place) if place else None,
+                free_gb=free(place) if place else None, places=[dict(path=str(p.parent), free_gb=free(p)) for p in places])
 
 
 def kit_inputs(kit: Path | None) -> dict:
@@ -1444,13 +1390,14 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
     running = [asdict(p) for p in list_processes(game=chosen)]
     for proc in running:
         (problems if proc['under_game'] else notes).append(_finding('running', proc['pid'], proc['path']))
-    dlc_info = dlc_report(dlc_folder, hashed, Path(tu) if tu else None, content_roots)
+    dlc_info = dlc_report(dlc_folder, hashed, Path(tu) if tu else None, content_roots, Path(chosen) if stages else None)
     needs = kit_inputs(kit_path)
     if '--dlc1-only' in more:                          # not needed for the DLC files; for tru.exe the exe way says it
         needs['required'].remove('pack11.000')
     if dlc_info is not None:
         dlc_info['needs'] = needs
     _dlc_findings(dlc_info, needs, problems, notes)
+    _package_findings(dlc_info, needs, bool((stages or {}).get('record')), problems, notes)
     chosen_game = next((g for g in games if chosen and os.path.normcase(g.path) == os.path.normcase(chosen)), None)
     notes += prefix_findings(chosen_game)
     launch = proton_launch(chosen, games)
@@ -1470,6 +1417,10 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
         if space['game'] < needed:
             problems.append(_finding('low_space', space['game'], needed))
     record = (stages or {}).get('record')
+    unpack = (dlc_info or {}).get('unpack')
+    if unpack and unpack['place'] and not record and same_drive(chosen, unpack['place']) and \
+            FREE_GB_NEEDED <= (space['game'] or 0) < FREE_GB_NEEDED + unpack['gb']:
+        problems.append(_finding('low_space', space['game'], round(FREE_GB_NEEDED + unpack['gb'], 1)))
     setup = launcher_sets_up(env)
     return dict(schema=SCHEMA, time=time.strftime('%Y-%m-%dT%H:%M:%S'),
                 platform=dict(system=platform.system(), machine=platform.machine(),
@@ -1478,6 +1429,14 @@ def check(game: str | None = None, dlc: str | None = None, kit: str | None = Non
                 dlc=dlc_info, extras=extras_report(record, allow_cheats), free_gb=space, proton_launch=launch,
                 problems=[asdict(p) for p in problems], notes=[asdict(n) for n in notes], ready=not problems,
                 launcher_sets_up=setup, build_ready=not problems and not setup, no_exe=no_exe, fetch=fetch, library=library)
+
+
+def same_drive(game: str | None, place: str) -> bool:
+    """the folder place (or the one it will be made in) is on the drive of the game folder"""
+    try:
+        return bool(game) and os.stat(game).st_dev == os.stat(os.path.dirname(place)).st_dev
+    except OSError:
+        return False
 
 
 def fetch_rows(env: dict, way: dict | None, audio: bool, no_exe: bool, more: Iterable[str], ffmpeg_path: str | None) -> list[dict]:
@@ -1564,12 +1523,11 @@ def _dlc_findings(dlc: dict | None, needs: dict, problems: list[Finding], notes:
     if dlc is None:
         problems.append(_finding('no_dlc'))
         return
-    packed = dlc.get('packed') or []
-    if packed:                                         # Xenia "Install content" copies the package unextracted
-        (notes if dlc['required_ok'] else problems).append(_finding('dlc_packed', len(packed), packed[0]))
     for name, info in dlc['files'].items():
         state = info['state']
-        if state in ('ok', 'found'):
+        if state == 'version':
+            notes.append(_finding('dlc_version', name, info['path'], info['version'], info['size'], info['md5'] or '-', tru_packages.ISSUES))
+        if state in DLC_GOOD:
             continue
         if name == TITLE_UPDATE and state == 'missing':
             _tu_missing(needs, problems, notes)
@@ -1577,6 +1535,25 @@ def _dlc_findings(dlc: dict | None, needs: dict, problems: list[Finding], notes:
             problems.append(_finding('dlc_' + state, name))
         elif state != 'missing':
             notes.append(_finding('dlc_' + state, name))
+
+
+def _package_findings(dlc: dict | None, needs: dict, installed: bool, problems: list[Finding], notes: list[Finding]) -> None:
+    """the Xbox packages: a note what the install takes out of them, a problem when there is no room for it (not when the
+    DLC is installed already); packages that cannot be used: problems (first in the list) while a needed file is missing"""
+    if dlc is None:
+        return
+    unpack = dlc.get('unpack')
+    if unpack and unpack['place']:
+        notes.append(_finding('dlc_packed', len(dlc['packed']), unpack['gb'], unpack['place'], unpack['free_gb']))
+    elif unpack:
+        room = '; '.join('%s: %s GB' % (p['path'], p['free_gb']) for p in unpack['places'])
+        (notes if installed else problems).append(_finding('pkg_space', unpack['gb'], room))
+    lost = any(dlc['files'][name]['state'] == 'missing' for name in needs['required'])
+    bad = [_finding('pkg_' + row['state'], row['path'], row['why'], tru_packages.ISSUES) for row in dlc.get('bad') or []]
+    if lost:
+        problems[:0] = bad
+    else:
+        notes += bad
 
 
 def _tu_missing(needs: dict, problems: list[Finding], notes: list[Finding]) -> None:
@@ -1743,9 +1720,10 @@ def _render_dlc(dlc: dict | None, tr: Texts) -> list[str]:
         return [tr.get('Setup.NoDlc')]
     out = [tr.get('Setup.Dlc', dlc['folder'], tr.get('Setup.DlcLayout.' + dlc['layout']))]
     for name, info in dlc['files'].items():
-        out.append('  %-17s %s%s' % (name, tr.get('Setup.DlcState.' + info['state']),
-                                     ' - ' + info['path'] if info['path'] else ''))
-    out += ['  ' + tr.get('Setup.DlcPacked', path) for path in dlc.get('packed') or []]
+        text = tr.get('Setup.DlcState.' + info['state'])
+        if info.get('packed'):
+            text += ', ' + tr.get('Setup.DlcPacked')
+        out.append('  %-17s %s%s' % (name, text, ' - ' + info['path'] if info['path'] else ''))
     return out
 
 

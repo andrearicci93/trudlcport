@@ -7,7 +7,8 @@ tools/install_plan.py: places, numbers, checksums and the port's own corrections
     see README); GOG: its tru.exe is used as it is (no Steamless). The port's tru.exe is made from that exe with the exe
     catalogue and recipe of this repository (docs/data/exe_patches.json, exe_range_recipe.json, tools/exe_from_catalogue.py)
     and a few values of your pack11.000; a kit's own exe patch is only used when its exe is not in the catalogue,
-  * the Xbox 360 DLC packages: pack10.000 (Beneath the Ashes) and pack11.000 (Lara's Shadow),
+  * the Xbox 360 DLC packages: pack10.000 (Beneath the Ashes) and pack11.000 (Lara's Shadow), unpacked or still in the packages as the
+    console has them (tru_packages.py takes the files out, into a folder of their own),
   * credits_DLC1.wmv / credits_DLC2.wmv of the same packages (end credits, made into .bik movies here: credits_convert.py).
 How: each DRM is decompressed, its Xbox textures are converted on your PC (tex_convert.py), then the corrections of the plan (a
 kit: a binary patch, bsdiff4) turn that into the PC file, which is recompressed. DRM sections the port takes unchanged from the base game (animations,
@@ -1040,6 +1041,7 @@ def loc_build(entry, arcs, skip=()):
 
 
 TITLE_UPDATE = 'TitleUpdate.000'
+CREDITS_WMV = ('credits_DLC1.wmv', 'credits_DLC2.wmv')
 OPTIONAL_ARCHIVES = ('pack1.000', 'pack2.000', 'pack20.000', TITLE_UPDATE)   # Xbox files a player may not have (fallback(),
 # and the costume packs Wetsuit / Classic / Designer: a file whose source is one of them is left out when it is missing). A build plan
 # can need the title update: made_from_update()
@@ -2625,6 +2627,7 @@ def main():
         note_id(g, rec, man); add_modloader(a, g)
         if credits_to_do(a, g):
             print('Build %s is already installed, every file intact: only the end credits are made.' % this)
+            unpack_xbox(a, CREDITS_WMV)
             stop_if_running(g); rec['credits'] = run_credits(a, g, rec, ffmpeg); json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
             return 0
         print('Build %s is already installed, same version, every file intact: nothing to do (exit 0).\n'
@@ -2637,13 +2640,15 @@ def main():
         if not os.path.isfile(os.path.join(g, f)): sys.exit('Not a TRU game folder (missing %s): %s' % (f, g))
     if not a.check: stop_if_running(g)                     # before the long work, and again right before writing
     packs = {}
+    chosen = [f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')]
+    updated = made_from_update(chosen) if plan else []
+    unpack_xbox(a, ('pack10.000', 'pack11.000') + OPTIONAL_ARCHIVES + (() if a.no_credits else CREDITS_WMV),
+                ('pack10.000', 'pack11.000') + ((TITLE_UPDATE,) if updated else ()))
     for p in ('pack10.000', 'pack11.000'):
         q = find_file(a.dlc, p)
         if q: packs[p] = q; print('found', p, '->', q)
     why = packs_missing(packs, man, a.dlc1_only)
     if why: sys.exit('%s not found under %s.%s' % (why[0], a.dlc, why[1]))
-    chosen = [f for f in man['files'] if not (a.dlc1_only and f['dlc'] == 'dlc2')]
-    updated = made_from_update(chosen) if plan else []
     for p in OPTIONAL_ARCHIVES:                            # optional: exact Xbox bytes of two small parts (fallback())
         q = optional_input(a, p)
         if q: packs[p] = q; print('found', p, '->', q, *([] if p == TITLE_UPDATE and updated else ['(optional)']))
@@ -2956,12 +2961,41 @@ def missing_inputs(a, man, rec):
 
 def more_to_install(a, man, rec, g):
     """what an install of the same build would do now that the recorded one could not: '' = nothing, else in words"""
-    found = [n for n in missing_inputs(a, man, rec) if a.dlc and optional_input(a, n)]
+    found = [n for n in missing_inputs(a, man, rec) if a.dlc and optional_there(a, n)]
     if found: return '%s is there now' % found[0]
     x, exe = man.get('exe'), os.path.join(g, 'tru.exe')
     if x and not a.no_exe and os.path.isfile(exe) and 'tru.exe' not in (rec.get('extra') or {}) and md5_file(exe) != x['md5']:
         return 'tru.exe was left as it is by the last install'
     return ''
+
+
+def optional_there(a, p):
+    """the optional Xbox file p is there, unpacked or in an Xbox package (more_to_install, tru_remote.py: nothing is unpacked yet)"""
+    return packages_module().holds(a.dlc, p, a.xbox_tu, content_roots())
+
+
+def packages_module():
+    """scripts/tru_packages.py: Xbox files that are still in their packages"""
+    if HERE not in sys.path: sys.path.insert(0, HERE)
+    import tru_packages
+    return tru_packages
+
+
+def content_roots():
+    """EmuDeck's content folders (the title update may be there), as the setup check looks for them"""
+    if os.name == 'nt': return []
+    if HERE not in sys.path: sys.path.insert(0, HERE)
+    import tru_setup
+    return tru_setup.emudeck_paths(mounts=tru_setup.sd_mounts())
+
+
+def unpack_xbox(a, names, required=()):
+    """the Xbox files names, as far as they are only in packages, are taken out into a folder of their own (tru_packages.prepare); then
+    a.dlc and a.xbox_tu name the unpacked files. Nothing happens when all of them are there"""
+    P = packages_module()
+    names = [n for n in names if not (a.dlc1_only and n in P.DLC2_FILES)]
+    try: a.dlc, a.xbox_tu = P.prepare(a.dlc, a.xbox_tu, a.game, names, [n for n in required if n in names], content_roots(), lambda ln: print(ln, flush=True))
+    except P.Problem as e: sys.exit('%s\nNothing was built, the game folder was not changed.' % e)
 
 
 def optional_input(a, p):

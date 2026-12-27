@@ -695,6 +695,44 @@ def test_unlock_for_device(tmp: Path, c: Checks, target: T.Target) -> None:
              'unlock, %s: the install on the device decides, as before (%s)' % (name, result['steps']))
 
 
+def test_xbox_packages(tmp: Path, c: Checks, target: T.Target, tree: Path, plan: Path) -> None:
+    """a device that builds itself and Xbox files that are still in their packages: the ones of this PC are taken out here and only the needed
+    files go over; a package that cannot be used stops before anything is copied; the ones on the device are seen there"""
+    import tru_run_steps
+    from tru_packages_selftest import make_package
+    name, xbox = 'TitleUpdate.000', tmp / 'content'
+    title = xbox / '0000000000000000' / '534307EC'
+    folders = {'pack10.000': title / '00000002', name: title / '000B0000'}
+    for number, (file_name, folder) in enumerate(folders.items()):
+        folder.mkdir(parents=True)
+        make_package(folder / ('P%d' % number), [('spa.bin', b'x'), (file_name, file_name.encode() * 50)], kind=0xB0000 if number else 2)
+    write_files(xbox, {'another game/big.bin': b'not for the device'})
+
+    def run(case: str, pc: Path | None, there: Path | None, given: Path | None = None) -> tuple:
+        """(steps, the log, the files on the device)"""
+        _pc, device = fake_games(tmp / case)
+        home, (lines, log) = tmp / case / 'home', quiet()
+        result = T.device_run(target, pc, there.as_posix() if there else None, device.as_posix(), plan, ['--no-exe'], log=log,
+                              dlc_dest=(home / 'xbox').as_posix(), tree=tree, dest=(home / 'installer').as_posix(),
+                              remote_dir=(tmp / case / 'scripts').as_posix(), pc_tu=given)
+        sent = sorted(p.name for p in (home / 'xbox').rglob('*') if p.is_file()) if home.is_dir() else []
+        return {s['step']: s['rc'] for s in result['steps']}, lines, sent
+    for case, folder in (('content', xbox), ('deeper', title / '00000002')):
+        steps, lines, sent = run(case, folder, None)
+        c.ok(steps.get('install') == 0 and sent == ['TitleUpdate.000', 'pack10.000'] and any('--xbox-tu' in x for x in lines) is False,
+             'packages of this PC, %s folder: only the needed files go over (%s, %s)' % (case, steps, sent))
+    c.ok((xbox / 'trudlcport_xbox_files' / 'pack10.000').read_bytes() == b'pack10.000' * 50, 'the files are taken out beside the packages')
+    write_files(tmp / 'plain', {'pack10.000': b'made-up pack'})
+    steps, lines, sent = run('update', tmp / 'plain', None, title / '000B0000' / 'P1')
+    c.ok(steps.get('title update') == 0 and steps.get('install') == 0 and sent == ['TitleUpdate.000', 'pack10.000'], 'the title update named as a package: %s %s' % (steps, sent))
+    steps, lines, sent = run('there', None, title / '00000002')
+    c.ok('title update' not in steps and not sent, 'packages on the device: the title update in its own folder is seen (%s)' % steps)
+    shutil.copytree(title, tmp / 'cut' / '534307EC')
+    os.truncate(tmp / 'cut' / '534307EC' / '00000002' / 'P0', 50000)
+    steps, lines, sent = run('stopped', tmp / 'cut', None)
+    c.ok('install' not in steps and not sent and tru_run_steps.reason(lines)[0] == 'package', 'a package that is cut off: a stop before the copy (%s, %s)' % (steps, lines[-1:]))
+
+
 def test_update_for_device(tmp: Path, c: Checks, target: T.Target) -> None:
     """the device builds itself with the build plan, which needs the title update: the one of this PC goes with it when the Xbox
     files the device uses have none; without one anywhere the run stops before anything is copied. install.sh is a stand-in
@@ -741,6 +779,7 @@ def test_update_for_device(tmp: Path, c: Checks, target: T.Target) -> None:
         c.ok(steps.pop('not running', 0) == 0 and steps == {'title update': 1} and not copied and kept, 'title update, %s: stopped before anything is '
              'copied (%s, %s)' % (case, steps, copied))
         c.ok(tru_run_steps.reason(lines)[0] == 'update', 'title update, %s: the last line says why (%s)' % (case, lines[-1:]))
+    test_xbox_packages(tmp / 'packages', c, target, tree, plan)
     _pc, device = fake_games(tmp / 'direct')
     dest, (lines, log) = tmp / 'direct' / 'installer', quiet()
     result = T.install_on_device(target, device.as_posix(), (tmp / 'direct' / 'none').as_posix(), plan, ['--no-exe'], tree, dest.as_posix(),

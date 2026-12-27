@@ -17,6 +17,7 @@ launchers only get a Python with the pinned modules and start it.
 | `scripts/tru_setup.py` | setup check, read only: game (incl. SD cards), exe stage, install record, running game, DLC, extras; text or JSON |
 | `scripts/tru_setup_gui.py`, `scripts/tru_language_box.py`, `scripts/tru_device_dialog.py`, `scripts/tru_tools_box.py`, `scripts/tru_run_steps.py` | the window (Tk): small main window with status, steps and "Show more", settings window with tabs (stored as `gui_` keys in `trudlc.settings.json`), English / German / Italian / French / Spanish, light / dark / like the system; the steps read from the lines the programs print |
 | `scripts/lang/tru_setup.<code>.json` | texts of the check and the window, one file per language (English is the reference) |
+| `scripts/tru_packages.py`, `scripts/tru_stfs.py` | the Xbox 360 packages: finds them, checks them, takes the needed files out (section "Xbox packages"); the reader of the package format |
 | `scripts/tru_extras.py` | extras backend (`extras/README.md`, section Installer) |
 | `scripts/tru_platform.py` | has the game run once on this device, what hardware is it, how long would a build take, is it faster to build on the PC and copy; export and import of a finished build with md5 |
 | `scripts/tru_remote.py`, `scripts/tru_recv.py`, `scripts/tru_net.py`, `scripts/tru_login.py` | a device over ssh: QuickCheck, copy with md5 and resume, install there; the part that runs on the device; both ends of the connection |
@@ -186,12 +187,56 @@ The TU is searched under `--dlc` or taken from `--tu <file or folder>` (`install
 missing follows the kit (`dlc.needs` in the JSON): a kit that builds files from the TU (`xdrm` parts) needs it
 (problem `tu_missing`); a kit whose fallbacks only use it reports a note (`tu_optional`). Without `--tu` the TU is also
 looked for in Xenia's title update folders `<content>/*/534307EC/000B0000/` (the content folder `--dlc` lies in, and
-the EmuDeck ones). Files lying directly in a `.../534307EC/00000002/` or `000B0000/` folder that start with `LIVE`,
-`PIRS` or `CON ` are Xbox packages Xenia did not extract (`dlc_packed`: choose Extract in Xenia's content list).
+the EmuDeck ones), by the check and by the install. A file that is only in an Xbox package counts as there (next section).
 
 Closing the game: `close_process()` asks first (Windows: `WM_CLOSE` to its windows, Linux: `SIGTERM`), waits up to
 15 s and forces only after a second question. It only closes `tru.exe` running from the chosen game folder; in test
 mode (`--selftest`, `TRU_SETUP_TEST_MODE=1`) only processes the test started itself.
+
+## Xbox packages (`scripts/tru_packages.py`)
+
+The console keeps a DLC and a title update as one file (STFS, begins with `LIVE`, `PIRS` or `CON `). The installer takes them as they
+are, on every system the same way, with the Python standard library only.
+
+    python -I scripts/tru_packages.py FOLDER             what is in the packages below FOLDER, every byte checked; writes nothing
+    python -I scripts/tru_packages.py FOLDER --out DIR   takes the files out
+
+- **Found by content:** the first bytes, title `534307EC`, content type `00000002` (DLC) or `000B0000` (title update). Name and folder do
+  not matter. Looked for below `--dlc` and `--xbox-tu`, and in the title update folders named above. Unpacked files come first; packages
+  are only read for the files that are missing.
+- **Checked:** every block against its SHA-1, every hash table against the one above it, the top one against the header. Then size and MD5
+  of the file against the known version (`REFERENCE`).
+- **Where to:** `trudlcport_xbox_files` in the folder of `--dlc`. When `--dlc` lies inside a console or Xenia content tree, next to that
+  tree's profiles, because Xenia takes a folder deeper in it for a package. Without room or write access there: in the game folder. Never the
+  temporary folder. A file gets its name only when it is whole. The next run uses the files again.
+- **When:** at the start of `install_dlc.py`, also with `--check` and `--check-inputs`, because they read the packs. The game folder is only
+  used when there is no other room. `tru_setup.py check` writes nothing: it reads the packages, says what the install will take out and
+  where to (`dlc.unpack`), and lists packages that cannot be used (`dlc.bad`).
+- **Onto a device in the network:** packages on this PC are unpacked here, and only the needed files are sent. Packages on the device are
+  unpacked there, next to them (on an SD card: on the card).
+
+| Package | What the installer says |
+|---|---|
+| ends too early | `is cut off`, with both sizes |
+| a checksum is wrong, or the header has impossible numbers | `is damaged`, with the place |
+| one of the 13 known prototypes (`PROTOTYPES`, by content id) | `is a prototype`, not used |
+| another title id, but with the file names of this game | another game or another edition, not used, please report |
+| whole, but size or MD5 not the known ones | another version (`dlc_version`): name, title id, media id, version, content id, size, MD5, please report. The files are taken out, and the check of every archive entry decides whether they fit |
+
+What is known about versions (2026-12-27): one version of each file, the one in `REFERENCE`. The packages we have unpacked files of: content
+id `9CA70CF0...` (Beneath the Ashes), `600A1264...` (Lara's Shadow). The Xbox game disc we have carries media id `45247B70` and no region lock.
+A title update belongs to a media id. Whether other discs, title updates or DLC packages of this game exist is not proven.
+
+A package is a file from outside, so the reader trusts nothing in it: numbers are checked against the size of the file, a chain of blocks
+that runs in a circle stops, and a name from the package is never used as a path, only compared with the names the installer knows.
+
+**Why unpacked and not read directly:** measured with `pack11.000` (382 entries, 1195 MB, PC with 18 cores): from the unpacked file 0.6 s, out
+of the package 2.0 s, with every block checked 3.8 s, about 1 MB of memory for the tables. It would work, but the archives are opened by path
+in many tools and in every worker process, and ffmpeg needs the credits as files. Unpacking takes 8 s once and 2.3 GB, and the build stays
+as it is.
+
+Self-test: `python -I scripts/tru_packages.py --selftest` (made-up packages: both kinds of hash tables, one to three levels, damaged, cut off
+and hostile ones). `python -I scripts/tru_packages_selftest.py make OUT NAME=FILE ...` makes a package from unpacked files for a test.
 
 ## Build for another machine (`build-copy`)
 

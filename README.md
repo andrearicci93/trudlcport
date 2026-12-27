@@ -58,6 +58,16 @@ The aim is the DLC **as on the Xbox 360 with its title update**:
 
 You do not need the Xbox 360 disc of the game: the DLCs are not on it.
 
+**What are these files?** The Xbox 360 saves every DLC and every title update as one package. The files are inside:
+
+| File | What it is | Size |
+|---|---|---|
+| `pack10.000`, `pack11.000` | the two DLCs | 973 MB, 1.19 GB |
+| `credits_DLC1.wmv`, `credits_DLC2.wmv` | their end credits, in the same packages | 44 MB, 46 MB |
+| `TitleUpdate.000` | the **title update**, the official patch of the Xbox 360 game. It is a download of its own, not part of the DLCs. Parts of the DLCs are made from it | 1.9 MB |
+
+How to get them out of the packages: [Where the Xbox files are](docs/INSTALL.md#where-the-xbox-files-are).
+
 **The tools** come with the install. The installer looks for [ModLoader](https://github.com/TombRaiderModding/ModLoader),
 [ffmpeg](https://ffmpeg.org/) and, for the Steam version, [Steamless](https://github.com/atom0s/Steamless). It asks once, then
 downloads what is missing from the projects' own release pages. Python is set up too if you have none.

@@ -204,6 +204,7 @@ Filled topic by topic like `docs/ENGINE.md`. Level of each line: **in game** (se
 |---|---|---|---|
 | Doppelganger costume | The extra doppelganger costume has no Xbox file of its own; it is a copy of the doppelganger's normal file with a new object number. Copied before the audio was filled in, it stayed silent - copied afterwards, it has the real sounds | offline | ENGINE 19.1 |
 | Costume controls in DLC 1 | The copy carries the DLC 2 player's controls; two of them listened to the left stick, so in DLC 1 the stick fired the grapple. The copy now takes these two from the normal Lara | offline | ENGINE 19.1 |
+| Moves in the costume packs | Every outfit file brings the full list of Lara's moves and of what leads from one to the next. In the six outfits of the three separate costume packs this list is the one of the base game, with a name for every move ("ground", "RunningJump"). After the conversion many of its values are wrong, and the game stops when the outfit is put on. A fix tool reads the right values off the base game | the stop: in game; the fix: offline | ENGINE 12.5 |
 
 ## Player
 

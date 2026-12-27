@@ -582,6 +582,18 @@ init block (DataMember +16 -> word -> block). Same offsets on PC and Xbox TU (ev
 | Stage 61 `nodiag` | the four sites hold the code from before the loggers: retail bytes at `0x441fb0`, `0x7594c0`, `0x7595a7`, the jump to `0x123db03` at `0x785967`. Gates `check_nodiag.py` 33 / 33, `emu_nodiag.py` 32 / 32 | offline, in game (next row) |
 | In game (Proton, 2026-12-26) | the exe `276ff49e` (with the loggers), Lara stands still: the count of the conditions `0x1240b10` goes up by about 360 a second, the one of the animation starts `0x123fa00` goes up too. The stage 61 exe: main menu, then three levels (DLC 2, DLC 1, base game) with running, jumping and shooting: both stay 0, where the stage 60 exe has 665 animation starts and 16 297 conditions after the same three levels. The bytes of `nodiag` in the exe `074981bd` (with one more proposed stage, `notify`): both stay 0 while 64 rooms are loaded, no crash. A wall run and a whole fight were not played | in game |
 
+### 12.5 Player chart of the costume packs (`dlc_costume_a`, `_h`, `_k`, `_l`, `_m`, `_p`)
+
+| Item | PC | Level |
+|---|---|---|
+| What it is | the DTP the object names at `+0`, 1 252 760 bytes: the chart of the Xbox base game (DTP 12647, 549 808 bytes) built with names. All 15 494 blocks of the base chart are in it with the same words; only the numbers of the file's own sections differ (15 times the chart itself, `+0xd8` the mesh, three child tables). 6 539 pointers more lead to texts, at places where the base game holds 0: state record `+0x24` ("default", "ground"), transition `+0x10` ("to_goto_state"), jump record ("RunningJump"), helper records of 0x20 and 0x34 bytes | offline |
+| Behind it | a list of 24 250 memory blocks {u32 hash, u32, u32 0, pointer} with an array of pointers to them. No pointer of the chart or of another section leads there, so nothing reads it; the byte order is not known | offline; not read: hypothesis |
+| Base pair | Xbox DTP 12647 / PC DTP 850, blocks matched over the pointers: every word is another byte order of the same value but for transition numbers (one transition more on the PC, at 364: the later ones count one more, also in the u32 lists of 72 records of 20 bytes, "to_goto_state"), numbers of data tables (own chart, the child tables, activities of type 3 and 5), numbers of objects (`[+0x48]`, `+0x70c` of the block at `[+0xc8]`) and about 30 words with other content | offline |
+| Rule | the PC word at the same place. A transition number keeps the Xbox value, because the costume keeps the array of the Xbox; a table number becomes the one of the file. `tools/costume_chart_fix.py proof`: the ten Lara files, each with the pair of another file, 1 115 304 words, 0 wrong. The ten charts differ in 19 to 21 words only, so this proves the matching and the numbers, not ten different charts | offline |
+| Wrong after the converter | 28 424 words, the same in all six files. After `costume_fixes.py` (state records with an empty list `+0x20`) and `engine_walk_check.py --fix` 23 384: 10 301 in conditions, 5 146 in activities, 1 707 in heads and lists of the state records, 1 224 in heads of transitions, 5 006 in other blocks (jump records, tune values, the count of the transitions). 1 464 of the 6 129 activities then name a number that is in none of the tables of the exe | offline |
+| Open | four words: `+0xd8`, `+0x36800` (60, on the PC 64, meaning not known), the value of activity 1102 in two lists that have one entry more on the PC. The converter writes all four as a u32 | offline |
+| In game | with such a chart the game stops when the outfit is put on (`a` and `k`, 2026-12-26). Which kind of record does it is not known | in game |
+
 ## 13. Enemies
 
 ### 13.1 Instance -> brain

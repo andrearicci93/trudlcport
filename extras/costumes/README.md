@@ -57,12 +57,13 @@ them as rules (section 4).
 
 ## 4. Conversion recipe and results
 
-Recipe (each step a repository tool; the commands are in section 6):
+`tools/costume_build.py` runs steps 2 to 7 and both scans in one command (section 6). Each step is a repository tool:
 
 1. `tools/render_tables_build.py` - rebuilds `work/render/` (materials, shader libs, mesh / terrain tables). Three of
    its tables had no generator ("Finding 28"); a second run gives the same 14 files byte for byte.
-2. `tools/convert_dlc.py OUT dlc_costume_<x>.drm` - 13 - 20 min per pack costume on a Mac M5, 75 - 90 min measured by
-   LukasKurthRocks; a DLC 1 costume 20 to 90 s.
+2. `tools/convert_dlc.py OUT dlc_costume_<x>.drm` - about a minute per pack costume with #252; before it 13 - 20 min
+   on a Mac M5 and 75 - 90 min measured by LukasKurthRocks (eight DLC files are
+   byte-equal between the two versions; no pack costume was compared).
 3. `tools/costume_fixes.py fix` - the structural fixes the core made to the DLC 1 costumes, as rules (B175 u16model,
    B176 override, B90 texture 259, and the dtp_audit FP / IDR words).
 4. `tools/engine_walk_check.py --dir D --fix OUT` - anim event lists and animinfo counts (its fixers, proved on the
@@ -77,7 +78,18 @@ Recipe (each step a repository tool; the commands are in section 6):
 
 Steps 6 and 7 came after the results below: the gate passed on files that stopped the game. **A PASS of the gate alone does
 not prove that an outfit works**; run `base_twin_fix.py scan` and `costume_chart_fix.py scan` too, both must find nothing.
-The gate was not run again on files with steps 6 and 7.
+
+**The whole recipe as it is now** [offline, Windows 11, 7 GB of memory, 2026-12-27, reference and `--tree` = B361_hair]:
+
+| Costume | Steps 2 to 7 and both scans | Both scans | Gate | MD5 |
+|---|---|---|---|---|
+| k | 109 s | nothing left | PASS | `6f24fb23321dea1692d313777bffa16d` |
+| p | 113 s | nothing left | PASS | `bba6de09c54bb99dcb23463351dfb3f7` |
+| a | 110 s | nothing left | PASS | `29e00dba286041bbad7f3983187b7f8b` |
+| h | 114 s | nothing left | PASS | `bc4dcd97bfd78964402dd0102b346f62` |
+
+Of the 109 to 114 s the converter takes 54 to 59; step 1 takes about 4 minutes, once. `l` / `m` were not built here
+(`pack20.000` is not on that PC). These files were not played yet.
 
 The numbers from here to the end of the section are offline, Mac M5, 2026-12-14, steps 1 to 5, `a` / `h` / `k` / `p` only.
 
@@ -166,6 +178,10 @@ every source and result.
 ## 6. Commands (repository root, `main`; paths as in `tools/pairs.py` / `tools/convert_dlc.py`)
 
     python -I tools/render_tables_build.py                              # once: work/render/
+    python -I tools/costume_build.py FINAL dlc_costume_k.drm            # everything below but the gate; more names in a row
+
+Step by step:
+
     python -I tools/convert_dlc.py OUT dlc_costume_k.drm                # also p, a, h, l, m
     python -I tools/costume_fixes.py fix OUT/dlc_costume_k.drm S1/dlc_costume_k.drm
     python -I tools/engine_walk_check.py --dir S1 --fix S2              # writes S2/dir/<file> when it fixes something

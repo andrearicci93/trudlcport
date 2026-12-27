@@ -99,10 +99,11 @@ def build_pc_wave(pcm, rate, name=b'converted.wav', pre2=0, pre3=100, hash16=Non
     fsb = b'FSB4' + struct.pack('<5I', 1, 0x50, len(data), 0x00040000, 0x22) + b'\0' * 8 + hash16 + sh + data
     return struct.pack('<IIII', rate, 0, pre2, pre3) + fsb
 
-def xbox_wave_to_pc(payload, name=b'converted.wav'):
-    """Returns (pc_payload, info). Rate/pre2/pre3 taken from the Xbox pre-header; length = decoded sample count."""
+def xbox_wave_to_pc(payload, name=b'converted.wav', decoded=None):
+    """Returns (pc_payload, info). Rate/pre2/pre3 taken from the Xbox pre-header; length = decoded sample count.
+    decoded: the answer of xma_decode when it is there already (decode_waves)"""
     rate, z, pre2, pre3 = struct.unpack('>IIII', payload[:16])
-    a, sr, ch, err = xma_decode(payload[16:])
+    a, sr, ch, err = decoded or xma_decode(payload[16:])
     if a is None: raise ValueError('xma decode failed: ' + err[:200])
     if ch != 1: a = a[:, 0:1]  # PC waves are all mono (stereo/XMA2 not seen in base game)
     pcm = a[:, 0]
@@ -113,10 +114,20 @@ def make_silence_wave(nsamples, rate=44100, name=b'silence.wav', pre3=100):
     """Minimal valid PC wave section payload: digital silence of nsamples (rounded up to 64-sample blocks in data)."""
     return build_pc_wave(np.zeros(max(nsamples, 64), dtype=np.int16), rate, name, 0, pre3, hash16=b'\0' * 16, nsamples=max(nsamples, 64))
 
-def silence_for_xbox_wave(payload, name=b'silence.wav'):
-    """Silence stub with the same rate/length as an Xbox wave (length from XMA decode; falls back to data size estimate)."""
+def decode_waves(payloads, jobs=2):
+    """xma_decode of many Xbox wave payloads, in the same order: many waves per ffmpeg process (audio_fill.xma_decode_many) and jobs
+    processes at a time (about 290 MB each). Starting ffmpeg once for every short wave took a third of the conversion of an outfit"""
+    from concurrent.futures import ThreadPoolExecutor
+    import audio_fill
+    parts = [payloads[k:k + audio_fill.FFMPEG_BATCH] for k in range(0, len(payloads), audio_fill.FFMPEG_BATCH)]
+    with ThreadPoolExecutor(jobs) as pool:
+        return [one for part in pool.map(lambda part: audio_fill.xma_decode_many([p[16:] for p in part]), parts) for one in part]
+
+def silence_for_xbox_wave(payload, name=b'silence.wav', decoded=None):
+    """Silence stub with the same rate/length as an Xbox wave (length from XMA decode; falls back to data size estimate).
+    decoded: as in xbox_wave_to_pc"""
     rate, z, pre2, pre3 = struct.unpack('>IIII', payload[:16])
-    a, sr, ch, err = xma_decode(payload[16:])
+    a, sr, ch, err = decoded or xma_decode(payload[16:])
     n = len(a) if a is not None else 44100
     return make_silence_wave(n, sr or rate, name, pre3)
 

@@ -41,7 +41,7 @@ def is_silent(p):
     return len(d) > 0 and d.count(0) >= 0.97 * len(d)
 
 def swap_file(args):
-    src, out = args
+    src, out, decoders = args
     name = os.path.basename(src)
     rep = dict(file=name, waves=0, swapped=0, status='')
     blob = open(src, 'rb').read()
@@ -61,12 +61,11 @@ def swap_file(args):
         rep['status'] = 'SKIP wave count differs xbox=%d pc=%d' % (len(xw), len(pw)); return rep
     buf = bytearray(raw)
     errs = []
-    for k, (p, x) in enumerate(zip(pw, xw)):
-        if not is_silent(p['data']):
-            continue                                # already real audio: do not touch
+    todo = [(k, p, x) for k, (p, x) in enumerate(zip(pw, xw)) if is_silent(p['data'])]      # real audio already: do not touch
+    for (k, p, x), decoded in zip(todo, WC.decode_waves([x['data'] for _, _, x in todo], decoders)):
         rate, length, comp = pc_wave_info(p['data'])
         try:
-            new, info = WC.xbox_wave_to_pc(x['data'], name=b'silence.wav')
+            new, info = WC.xbox_wave_to_pc(x['data'], name=b'silence.wav', decoded=decoded)
         except Exception as e:
             errs.append('k%d decode: %s' % (k, str(e)[:80])); continue
         if info['rate'] != rate or max(info['samples'], 64) != length:
@@ -93,7 +92,7 @@ def swap_file(args):
 if __name__ == '__main__':
     src, dst = sys.argv[1], sys.argv[2]
     names = sys.argv[3:] or sorted(f for f in os.listdir(src) if f.endswith('.drm'))
-    jobs = [(os.path.join(src, n), os.path.join(dst, n)) for n in names]
+    jobs = [(os.path.join(src, n), os.path.join(dst, n), 1 if len(names) > 1 else 2) for n in names]
     reps = []
     with ProcessPoolExecutor(max_workers=os.cpu_count()) as ex:
         for r in ex.map(swap_file, jobs):

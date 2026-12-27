@@ -83,6 +83,7 @@ $InstallRecord = 'trudlcport_install.json'
 $KnownBuild = @{
     'e4a80f45' = 'release candidate RC1'
     'f25e1ab3' = 'a state after RC1, not a release'
+    '1d19c144' = 'a state after RC1, not a release'
 }
 # a gap between two images longer than this counts as a stutter, a hole in the recording longer than this is no gap
 $GapLimitMs = 50

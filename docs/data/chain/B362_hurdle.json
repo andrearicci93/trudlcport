@@ -1,0 +1,9 @@
+{
+  "parent": "B361_hair",
+  "files": 7,
+  "what": "one condition in the player's state chart of the six DLC 1 outfits and lara_doppelganger: the way \"ground to hurdle\" could never be taken, because its list asked for a value and for its opposite",
+  "run": [
+    ["tools/dlc2_player_chart_fix.py", "fix", "{cur}", "{o}", "--rules", "conditions", "--names", "dlc_costume_b.drm,dlc_costume_c.drm,dlc_costume_e.drm,dlc_costume_f.drm,dlc_costume_j.drm,dlc_costume_o.drm,lara_doppelganger.drm"]
+  ],
+  "table": "`tools/dlc2_player_chart_fix.py fix --rules conditions`: one condition of the player's state chart in the six DLC 1 outfits and `lara_doppelganger` as on the Xbox and in the base game (\"is not 0\" instead of \"is 1\"); with the wrong one the way from the ground to a hurdle could never be taken (D.playerchart.conditions)"
+}

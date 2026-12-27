@@ -242,16 +242,12 @@ class SlimTable:
     def __init__(self, path):
         import numpy as np
         z = np.load(path, allow_pickle=False)
-        self.h, self.c = z['h'], z['c']
+        from hash_index import HashIndex
+        self.code = HashIndex(z['h'], z['c']).code
         self.vocab = json.load(open(path[:-4] + '_vocab.json'))
-        self._np = np
     def best(self, key):
-        hv = self._np.uint64(_khash(key))
-        i = int(self._np.searchsorted(self.h, hv))
-        if i < len(self.h) and self.h[i] == hv:
-            v = self.vocab[int(self.c[i])]
-            return v if v != '' else None
-        return None
+        k = self.code(key)
+        return None if k is None else self.vocab[k] or None
 
 def slim(pkl, out):
     """Table0 pickle -> npz (keys whose best() is None are dropped)"""

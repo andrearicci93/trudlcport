@@ -77,7 +77,8 @@ folder; the last lines show where. It lists:
 
 **Stutters:** start the game, load a level, then run the command with `-FpsSeconds 60` at the end. Switch to the game within 5
 seconds and move the camera the whole time. The report then also shows the real frame rate and the longest gaps between two
-images. This needs [ffmpeg](https://ffmpeg.org/) (`winget install Gyan.FFmpeg`, then open a new PowerShell window).
+images. This needs [ffmpeg](https://ffmpeg.org/). The one the installer downloaded into `build\tools` is found by itself; without
+one: `winget install Gyan.FFmpeg`, then open a new PowerShell window.
 
 **Read the report before you post it.** The names of your saves are in it. Your Windows user folder is written as `%USERPROFILE%`,
 in the report and in the log. Mostly the text of `TruDiagnosis.txt` is enough.

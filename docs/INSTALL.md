@@ -15,9 +15,10 @@ It checks every file before it changes anything, keeps your old files and can un
 | **Title update** (Xbox 360), the official patch of the Xbox game | `TitleUpdate.000`, 1,914,880 bytes, MD5 `9da8461e4d3aaf92117f071ae2e71cd8` |
 
 Put the Xbox files anywhere below one folder; the installer searches it. It takes the packages as they come from the console and
-unpacked files. You do not need the Xbox 360 disc of the game.
+unpacked files, also inside a `.zip`, `.7z`, `.rar` or `.tar`. You do not need the Xbox 360 disc of the game.
 
-**Space:** 6 GB free on the drive of the game. Packages need 2.5 GB more, next to them or on the drive of the game.
+**Space:** 6 GB free on the drive of the game. Packages need 2.5 GB more, next to them or on the drive of the game, packages in an
+archive 4 GB.
 
 ### Where the Xbox files are
 
@@ -31,6 +32,9 @@ package of its own, so having both DLCs is not enough.
 **You do not have to unpack them.** The installer knows a package by its content: the name of the file and the folder do not matter.
 It checks the package and takes the files out into a folder `trudlcport_xbox_files` next to the packages, or in the game folder when
 there is no room. The packages stay as they are. You can delete `trudlcport_xbox_files` after the install.
+
+**An archive is fine, too.** The installer looks into every `.zip`, `.7z`, `.rar`, `.tar`, `.tar.gz`, `.tar.bz2` and `.tar.xz` below the
+folder and takes out what it needs. An archive with a password you have to unpack yourself.
 
 **Unpacked files work as before,** and they come first. The emulator [Xenia](https://xenia.jp/) keeps the DLCs in its content
 folder. Choose the `content` folder in the installer; packages and unpacked folders in it are both fine. `534307EC` is the number
@@ -148,6 +152,7 @@ out, remove `ModLoader.asi` and `binkw32.dll` and give `binkw32.dll.before_trudl
 | `pack11.000 (Lara's Shadow) not found` | put `pack11.000` below the folder with the Xbox files |
 | `TitleUpdate.000 ... not found` | it is in the title update, not in the DLCs: [Where the Xbox files are](#where-the-xbox-files-are). Put it below the same folder, or name it with `--xbox-tu <file>` |
 | `... is cut off` or `... is damaged` | copy this package from the console again |
+| `... cannot be unpacked` | the reason is in the brackets. Damaged or not complete: download or copy the archive again. With a password, or packed in a rare way: unpack it yourself |
 | `... is a prototype` | a package from before the release. The port needs the released DLC |
 | `not enough free space to unpack the Xbox packages` | make room on one of the drives in the message |
 | `source ... has a different MD5` | the file is another version or damaged. On Steam use "Verify integrity of game files" |

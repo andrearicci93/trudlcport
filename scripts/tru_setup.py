@@ -1198,7 +1198,9 @@ def packed_state(packages: tru_packages.Search, name: str, hashed: bool) -> dict
     source = packages.take[name]
     size, md5 = source.files[name].size, None
     known = DLC_REFERENCE[name][0] in (None, size)
-    if hashed:
+    if source.loose and not known:                     # no package that proves it is whole
+        return dict(path=source.path, size=size, md5=None, state='size', packed=True, version=None)
+    if hashed and not source.member:                   # in an archive: checked when the install takes it out
         try:
             row = tru_packages.copy_out(source, name, None)
         except (tru_packages.tru_stfs.Damaged, OSError) as exc:

@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
-"""Self-test of tru_stfs.py and tru_packages.py with made-up packages (no game data): both kinds of hash tables, all three
+"""Self-test of tru_stfs.py, tru_archives.py and tru_packages.py with made-up packages (no game data): both kinds of hash tables, all three
 levels, files in a row and in chains, damaged, cut off and hostile packages, other versions, where the files go.
 
 make_package() writes a package with a right hash tree, front to back and without the place formulas of the reader."""
 from __future__ import annotations
 
 import hashlib
+import io
 import json
+import lzma
 import os
 import struct
 import sys
+import tarfile
 import tempfile
 import time
+import zipfile
+import zlib
 from pathlib import Path
 from typing import Callable
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
+import tru_archives as A  # noqa: E402
 import tru_packages as P  # noqa: E402
 import tru_stfs as S  # noqa: E402
 
@@ -424,6 +430,129 @@ def test_bad(tmp: Path, c: Checks) -> None:
         c.ok(md5s(tmp / 'hostile') == before and not lines, 'names with a path are not taken: %s' % lines)
 
 
+def _number(value: int) -> bytes:
+    """a number of a 7z header, here always the long form"""
+    return b'\xff' + struct.pack('<Q', value)
+
+
+def make_seven(path: Path, files: 'list[tuple[str, bytes]]', method: bytes = A.LZMA2, broken: bytes = b'') -> None:
+    """a solid .7z with these files; broken: other bytes in the middle of the packed ones"""
+    data = b''.join(content for _, content in files)
+    spec = dict(id=lzma.FILTER_LZMA2 if method == A.LZMA2 else lzma.FILTER_LZMA1, dict_size=1 << 20, lc=3, lp=0, pb=2)
+    packed = data if method not in (A.LZMA2, A.LZMA1) else lzma.compress(data, lzma.FORMAT_RAW, filters=[spec])
+    props = {A.LZMA2: bytes([16]), A.LZMA1: struct.pack('<BI', 93, 1 << 20)}.get(method, b'')
+    packed = packed[:len(packed) // 2] + broken + packed[len(packed) // 2 + len(broken):]
+    names = b''.join(name.encode('utf-16-le') + b'\0\0' for name, _ in files)
+    header = b''.join([
+        b'\x01\x04', b'\x06', _number(0), _number(1), b'\x09', _number(len(packed)), b'\x00',
+        b'\x07\x0b', _number(1), b'\x00', _number(1), bytes([len(method) | (0x20 if props else 0)]), method, _number(len(props)) + props if props else b'',
+        b'\x0c', _number(len(data)), b'\x00',
+        b'\x08\x0d', _number(len(files)), b'\x09', *(_number(len(content)) for _, content in files[:-1]),
+        b'\x0a\x01', *(struct.pack('<I', zlib.crc32(content)) for _, content in files), b'\x00\x00',
+        b'\x05', _number(len(files)), b'\x11', _number(len(names) + 1), b'\x00', names, b'\x00\x00'])
+    start = struct.pack('<QQI', len(packed), len(header), zlib.crc32(header))
+    path.write_bytes(A.SEVEN + b'\0\4' + struct.pack('<I', zlib.crc32(start)) + start + packed + header)
+
+
+def _packed_packages(tmp: Path) -> 'list[tuple[str, bytes]]':
+    """the packages of console() as (name, bytes), with their folders"""
+    packages = console(tmp)
+    return [(path.relative_to(tmp).as_posix(), path.read_bytes()) for path in packages.values()]
+
+
+def test_archives(tmp: Path, c: Checks) -> None:
+    """packages and files in archives of every kind; broken, locked and rare ones are named with the reason"""
+    lines: list[str] = []
+    least, P.MIN_PACKAGE = P.MIN_PACKAGE, 1            # the made-up packages are small
+
+    def take(folder: Path) -> 'tuple[str, bool]':
+        """what prepare stops with ('' when it does not) and whether the files are right after it"""
+        lines.clear()
+        try:
+            dlc, update = P.prepare(str(folder), None, None, P.REFERENCE, FILES, say=lines.append)
+        except P.Problem as exc:
+            return str(exc), False
+        finally:
+            c.ok(not list(folder.rglob('*.part')) and not list(folder.rglob('package_from_archive')), 'nothing half is left in %s' % folder.name)
+        return '', right(dlc, update)
+    try:
+        with known():
+            packages = _packed_packages(tmp / 'console')
+            loose = [('My files/' + name, data) for name, data in FILES.items()] + [('My files/read me.txt', b'x')]
+            for kind, files in (('packages', packages), ('files', loose)):
+                for method in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA):
+                    folder = tmp / ('zip_%s_%d' % (kind, method))
+                    folder.mkdir()
+                    with zipfile.ZipFile(folder / 'a.zip', 'w', method) as archive:
+                        for name, data in files:
+                            archive.writestr(name, data)
+                    c.ok(take(folder) == ('', True), '%s in a zip, method %d: %s' % (kind, method, lines))
+                    before = list(lines)
+                    c.ok(take(folder) == ('', True) and before and not lines, 'the second run takes nothing out again')
+                for way in ('', 'gz', 'bz2', 'xz'):
+                    folder = tmp / ('tar_%s_%s' % (kind, way))
+                    folder.mkdir()
+                    with tarfile.open(folder / 'a.dat', 'w:' + way) as archive:
+                        for name, data in files:
+                            info = tarfile.TarInfo(name)
+                            info.size = len(data)
+                            archive.addfile(info, io.BytesIO(data))
+                    c.ok(take(folder) == ('', True), '%s in a tar %s: %s' % (kind, way, lines))
+                for method in (A.COPY, A.LZMA1, A.LZMA2):
+                    folder = tmp / ('seven_%s_%s' % (kind, method.hex()))
+                    folder.mkdir()
+                    make_seven(folder / 'a.7z', files, method)
+                    c.ok(take(folder) == ('', True), '%s in a 7z, method %s: %s' % (kind, method.hex(), lines))
+            for name, change_it, words in _bad_archives(packages):
+                folder = tmp / name
+                folder.mkdir()
+                change_it(folder / 'my.archive')
+                text = take(folder)[0]
+                c.ok('my.archive' in text and all(word in text for word in words), '%s: %s' % (name, text))
+                c.ok(P.search([str(folder)], ['credits_DLC1.wmv']).bad == [] or 'damaged' in text, '%s: no word when only an optional file is missing' % name)
+            folder = tmp / 'escape'
+            folder.mkdir()
+            with zipfile.ZipFile(folder / 'a.zip', 'w') as archive:
+                for name, data in FILES.items():
+                    archive.writestr('../../' + name, data)
+            outside = md5s(tmp / 'console')
+            c.ok(take(folder) == ('', True) and md5s(tmp / 'console') == outside and not (tmp / 'pack10.000').exists() and
+                 not (tmp.parent / 'pack10.000').exists(), 'a name that leaves the folder is only a name')
+    finally:
+        P.MIN_PACKAGE = least
+
+
+def _bad_archives(files: 'list[tuple[str, bytes]]') -> 'list[tuple[str, Callable[[Path], None], tuple[str, ...]]]':
+    """(what, how to make it, words of the message)"""
+    def zipped(path: Path) -> None:
+        with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for name, data in files:
+                archive.writestr(name, data)
+
+    def cut_zip(path: Path) -> None:
+        zipped(path)
+        os.truncate(path, path.stat().st_size // 2)
+
+    def locked_zip(path: Path) -> None:
+        zipped(path)
+        raw = bytearray(path.read_bytes())             # the flag "encrypted" in both lists of files
+        for mark, at in ((b'PK\3\4', 6), (b'PK\1\2', 8)):
+            place = raw.find(mark)
+            while place >= 0:
+                raw[place + at] |= 1
+                place = raw.find(mark, place + 4)
+        path.write_bytes(raw)
+
+    def cut_seven(path: Path) -> None:
+        make_seven(path, files)
+        os.truncate(path, path.stat().st_size - 40)
+
+    return [('cut_zip', cut_zip, ('cannot be unpacked', 'its end is missing', 'not complete')),
+            ('locked_zip', locked_zip, ('cannot be unpacked', 'password')),
+            ('cut_seven', cut_seven, ('cannot be unpacked', 'cut off', 'not complete')),
+            ('locked_seven', lambda path: make_seven(path, files, A.AES), ('cannot be unpacked', 'password'))]
+
+
 def test_links(tmp: Path, c: Checks) -> None:
     """a link back up does not make the search endless (where links can be made)"""
     (tmp / 'a' / 'b').mkdir(parents=True)
@@ -440,7 +569,7 @@ def run() -> int:
     """all tests; exit code 1 on a failure"""
     c = Checks()
     with tempfile.TemporaryDirectory() as tmp_name:
-        for test in (test_format, test_broken, test_prepare, test_places, test_bad, test_links):
+        for test in (test_format, test_broken, test_prepare, test_places, test_bad, test_archives, test_links):
             folder = Path(os.path.realpath(tmp_name)) / test.__name__
             folder.mkdir()
             before = c.count

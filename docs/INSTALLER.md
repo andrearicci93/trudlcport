@@ -17,6 +17,7 @@ launchers only get a Python with the pinned modules and start it.
 | `scripts/tru_setup.py` | setup check, read only: game (incl. SD cards), exe stage, install record, running game, DLC, extras; text or JSON |
 | `scripts/tru_setup_gui.py`, `scripts/tru_language_box.py`, `scripts/tru_device_dialog.py`, `scripts/tru_tools_box.py`, `scripts/tru_run_steps.py` | the window (Tk): small main window with status, steps and "Show more", settings window with tabs (stored as `gui_` keys in `trudlc.settings.json`), English / German / Italian / French / Spanish, light / dark / like the system; the steps read from the lines the programs print |
 | `scripts/lang/tru_setup.<code>.json` | texts of the check and the window, one file per language (English is the reference) |
+| `scripts/tru_archives.py` | archives (`.zip`, `.7z`, `.rar`, `.tar`) the Xbox files may lie in: what is in one, the bytes of one file (section "Archives") |
 | `scripts/tru_packages.py`, `scripts/tru_stfs.py` | the Xbox 360 packages: finds them, checks them, takes the needed files out (section "Xbox packages"); the reader of the package format |
 | `scripts/tru_extras.py` | extras backend (`extras/README.md`, section Installer) |
 | `scripts/tru_platform.py` | has the game run once on this device, what hardware is it, how long would a build take, is it faster to build on the PC and copy; export and import of a finished build with md5 |
@@ -237,6 +238,30 @@ as it is.
 
 Self-test: `python -I scripts/tru_packages.py --selftest` (made-up packages: both kinds of hash tables, one to three levels, damaged, cut off
 and hostile ones). `python -I scripts/tru_packages_selftest.py make OUT NAME=FILE ...` makes a package from unpacked files for a test.
+
+### Archives (`scripts/tru_archives.py`)
+
+Files that are missing after the search for unpacked files and packages are looked for in archives, found by their first bytes. An archive
+may hold packages or the unpacked files. An archive inside an archive is not opened.
+
+| Archive | Read by |
+|---|---|
+| `.zip` (stored, deflate, bzip2, lzma) | Python |
+| `.tar`, also with gz, bz2, xz | Python |
+| `.7z` (stored, LZMA, LZMA2) | our own reader with the `lzma` module of Python |
+| `.rar` | Windows: `System32\tar.exe`, part of Windows since version 1803. SteamOS, Linux: `bsdtar` |
+| what these cannot read (deflate64, PPMd, ...) | 7-Zip or UnRAR, when the player has one |
+
+- The `tar.exe` of Windows 10 cannot read a usual `.7z` ("LZMA codec is unsupported", version 3.5.2), so there is a reader for it. The
+  `tar` of Git for Windows is another program (GNU tar) and is never used.
+- **The check** is quick: a released package is known by its first bytes (`RELEASED`, by content id, the checksum of the header must be
+  right). For another one only the places the package reader asks for are read. Every block is checked when the install takes the files out.
+- **Unpacking:** a package comes out of the archive into `trudlcport_xbox_files`, its files are taken out and checked, then this copy is
+  deleted. Unpacked files go there directly.
+- **When it does not work** the message has the reason: `archive_damaged` (damaged, cut off), `archive_password`, `archive_method` (packed in a
+  rare way), `archive_tool` (no program for it). A broken archive is only named when `pack10.000`, `pack11.000` or `TitleUpdate.000` is missing.
+
+Measured (2026-12-27, both DLC packages and the title update, 2.2 GB): `.zip` found in 1 s, taken out in 20 s; solid `.7z` 7 s and 50 s.
 
 ## Build for another machine (`build-copy`)
 

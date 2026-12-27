@@ -80,7 +80,7 @@ QC_SMALL = (200, 50 * 1000)       # files, bytes each (QuickCheck 20.12.2026: th
 QC_LARGE = (2, 15 * 1000 * 1000)
 # what the device needs for the QuickCheck (the receiver, the platform step, the encoder and what it imports)
 QC_BUNDLE = ('scripts/tru_recv.py', 'scripts/tru_platform.py', 'scripts/tru_find.py', 'scripts/tru_setup.py', 'scripts/tru_tools.py',
-             'scripts/tru_packages.py', 'scripts/tru_stfs.py', 'scripts/tru_native.py', 'docs/data/native_library.json',
+             'scripts/tru_packages.py', 'scripts/tru_archives.py', 'scripts/tru_stfs.py', 'scripts/tru_native.py', 'docs/data/native_library.json',
              'scripts/tru_awake.py', 'scripts/lang/tru_setup.en.json', 'scripts/lang/tru_setup.de.json',
              'scripts/lang/tru_setup.it.json', 'scripts/lang/tru_setup.fr.json', 'scripts/lang/tru_setup.es.json',
              'tools/mul_audio_nch.py', 'tools/mul_audio.py', 'tools/mul_convert.py',
@@ -645,7 +645,7 @@ def render_quickcheck(result: dict) -> list[str]:
 # (install_dlc.py + tools/exe_migrate.py + the exe catalogue and recipe: the check asks them for the exe way when it
 # finds a kit there)
 DEVICE_BUNDLE = ('scripts/tru_recv.py', 'scripts/tru_setup.py', 'scripts/tru_find.py', 'scripts/tru_platform.py',
-                 'scripts/tru_packages.py', 'scripts/tru_stfs.py',
+                 'scripts/tru_packages.py', 'scripts/tru_archives.py', 'scripts/tru_stfs.py',
                  'scripts/tru_tools.py', 'scripts/tru_native.py', 'docs/data/native_library.json', 'scripts/tru_awake.py',
                  'scripts/run_log.py', 'scripts/install_dlc.py',
                  'scripts/tru_extras.py', 'scripts/tru_proton_reg.py', 'scripts/credits_convert.py', 'tools/exe_migrate.py',

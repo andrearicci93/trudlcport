@@ -322,6 +322,16 @@ def test_prepare(tmp: Path, c: Checks) -> None:
         (plain / P.TITLE_UPDATE).unlink()
         folder, tu = P.prepare(str(plain), str(one['tu']), None, FILES, FILES, say=lines.append)
         c.ok(right(folder, tu), 'the title update named as a package: %s %s' % (folder, tu))
+        other = tmp / 'other' / '0000000000000000' / '534307EC' / '000B0000' / 'TU_1'
+        other.mkdir(parents=True)
+        (other / P.TITLE_UPDATE).write_bytes(b'from an emulator')
+        chosen, roots = console(tmp / 'chosen'), [tmp / 'other']
+        folder, tu = P.prepare(str(tmp / 'chosen'), None, None, FILES, FILES, roots, lines.append)
+        c.ok(right(folder, tu), 'a package in the chosen folder comes before a file in another content folder: %s' % tu)
+        bare = tmp / 'bare'
+        bare.mkdir()
+        c.ok(P.wanted(str(bare), str(chosen['tu']), roots, [P.TITLE_UPDATE]) == {}, 'the same for a package that is named')
+        c.ok(P.wanted(str(bare), None, roots, [P.TITLE_UPDATE]) == {P.TITLE_UPDATE: str(other / P.TITLE_UPDATE)}, 'the other folder is used when nothing was chosen')
 
 
 def test_places(tmp: Path, c: Checks) -> None:

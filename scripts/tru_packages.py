@@ -221,12 +221,15 @@ def _subdirs(folder: Path) -> list[Path]:
 
 def wanted(dlc: str, tu: str | None = None, roots: Iterable[Path] = (), names: Iterable[str] = tuple(REFERENCE)) -> dict[str, str]:
     """{name: path} of the files that lie there unpacked. The title update: tu (file or folder) wins, then dlc, then the
-    title update folders of the content tree dlc lies in and of roots (more content folders)"""
+    title update folders of the content tree dlc lies in and of roots (more content folders), but only when tu and dlc have it
+    in no package either: what the player chose comes before a file somewhere else"""
     out = find_names(dlc, names)
     if TITLE_UPDATE not in names:
         return out
     out.update(find_names(tu, [TITLE_UPDATE]))
-    for folder in [] if TITLE_UPDATE in out else update_folders(_roots(dlc, roots)):
+    if TITLE_UPDATE in out or TITLE_UPDATE in search([tu, dlc] if tu else [dlc], [TITLE_UPDATE]).take:
+        return out
+    for folder in update_folders(_roots(dlc, roots)):
         out.update(find_names(str(folder), [TITLE_UPDATE]))
         if TITLE_UPDATE in out:
             break

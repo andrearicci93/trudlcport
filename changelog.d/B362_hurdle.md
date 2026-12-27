@@ -1,0 +1,6 @@
+## B362_hurdle - Dec 2026 (data; number provisional; seen in the game)
+
+| Build | Change | Status |
+|---|---|---|
+| B362_hurdle | B361_hair + `tools/dlc2_player_chart_fix.py fix --rules conditions`: one word in 7 files (`dlc_costume_b` / `c` / `e` / `f` / `j` / `o`, `lara_doppelganger`), player chart `+0x7584c`. The way from the ground to a hurdle (transition 85) had the condition "660 is 1" where the Xbox files, the Xbox base game and all ten Lara files of the PC game have "660 is not 0". The next condition of the same list is "660 is not 1", so Lara could never take this way in a DLC 1 outfit. Release candidate 1 has the same word | offline: `proof` on the ten Lara files of the base game, 56 470 conditions, 0 against the rule; scan before 7 words, after the step 0; `doppelganger_casual` has the right word. Seen in the game (2026-12-27, Mexico, `l4_ballcourt`, four edges of 0.3 to 0.9 m, all six outfits): over the edge 0 of 28 times before, 27 of 28 with the step; base outfit 4 of 4. Needs a new build plan |
+| `tools/dlc2_player_chart_fix.py` | new rule `conditions`, only with `--rules conditions`; the default rules and step B284 are unchanged | `proof --rules translist` as before |

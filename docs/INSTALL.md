@@ -32,8 +32,6 @@ package of its own, so having both DLCs is not enough.
 It checks the package and takes the files out into a folder `trudlcport_xbox_files` next to the packages, or in the game folder when
 there is no room. The packages stay as they are. You can delete `trudlcport_xbox_files` after the install.
 
-If your packages are in a `.zip` or `.rar` file, unpack that one first. The packages inside can stay as they are.
-
 **Unpacked files work as before,** and they come first. The emulator [Xenia](https://xenia.jp/) keeps the DLCs in its content
 folder. Choose the `content` folder in the installer; packages and unpacked folders in it are both fine. `534307EC` is the number
 of the game:

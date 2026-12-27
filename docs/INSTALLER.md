@@ -258,6 +258,9 @@ may hold packages or the unpacked files. An archive inside an archive is not ope
   right). For another one only the places the package reader asks for are read. Every block is checked when the install takes the files out.
 - **Unpacking:** a package comes out of the archive into `trudlcport_xbox_files`, its files are taken out and checked, then this copy is
   deleted. Unpacked files go there directly.
+- **Not more than needed:** a file in an archive that is bigger than any package (`MAX_PACKAGE`) or has the ending of another kind of file is
+  not looked at. A packed tar has no list of its files, all of it has to be unpacked to see them. So it is only opened when `pack10.000`,
+  `pack11.000` or `TitleUpdate.000` is missing. A line says so before a long look.
 - **When it does not work** the message has the reason: `archive_damaged` (damaged, cut off), `archive_password`, `archive_method` (packed in a
   rare way), `archive_tool` (no program for it). A broken archive is only named when `pack10.000`, `pack11.000` or `TitleUpdate.000` is missing.
 

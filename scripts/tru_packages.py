@@ -78,7 +78,8 @@ MARGIN = 256 << 20                                     # bytes that stay free
 SAY_EVERY_S = 2.0
 PEEK = 1 << 20                                         # bytes read at once from a package in an archive
 MAX_PEEKS = 12                                         # so often its archive is read from the front to find its list of files
-MIN_PACKAGE = 1 << 20                                  # the title update has 2 MB
+MIN_PACKAGE, MAX_PACKAGE = 1 << 20, 2 << 30            # the title update has 2 MB, Lara's Shadow 1.2 GB
+LONG_LOOK = 200 << 20                                  # a line before a bigger archive is looked into
 MAX_LOOKS = 12                                         # so many files of one archive are looked at
 OTHER_FILE = re.compile(r'\.(?!live$|pirs$|con$|bin$|dat$)[a-z][a-z0-9]{1,4}$', re.I)      # .exe, .iso, .mp4: no package
 ISSUES = 'https://github.com/andrearicci93/trudlcport/issues'
@@ -197,7 +198,7 @@ def _look_into(path: str) -> list[Source]:
         name = want.get(member.base.casefold())
         if name:
             out.append(Source(path, files={name: tru_stfs.Entry(name, member.size, 0, True)}, member=member, loose=True))
-        elif member.size >= MIN_PACKAGE and not OTHER_FILE.search(member.base):
+        elif MIN_PACKAGE <= member.size <= MAX_PACKAGE and not OTHER_FILE.search(member.base):
             others.append(member)
     others.sort(key=lambda one: ('%08X' % TITLE_ID not in one.name.upper(), -one.size))
     return out + [source for source in (_look_inside(path, member) for member in others[:MAX_LOOKS]) if source]
@@ -232,7 +233,10 @@ class _Places:
         with tru_archives.opened(path, member) as stream:
             left, data = place, b''
             while left:
-                left -= len(stream.read(min(left, PEEK)))
+                skipped = len(stream.read(min(left, PEEK)))
+                if not skipped:
+                    raise tru_archives.Problem(tru_archives.DAMAGED, '%s ends after %d of %d bytes' % (member.base, place - left, member.size))
+                left -= skipped
             while len(data) < min(PEEK, member.size - place) and (more := stream.read(PEEK - len(data))):
                 data += more
         self.parts[place] = data
@@ -293,13 +297,21 @@ def look(path: str, member: tru_archives.Member | None = None, places: _Places |
     return source if not source.title_id and content_root(path) else None      # no whole header, but in the folder of this game
 
 
-def search(folders: Iterable[str], names: Iterable[str]) -> Search:
+def search(folders: Iterable[str], names: Iterable[str], say: Callable[[str], None] = lambda line: None) -> Search:
     """the packages below these folders that hold one of names; what they do not have is looked for in archives. Two packages
-    with the same file: the one with the known size counts, then the first"""
+    with the same file: the one with the known size counts, then the first. An archive that is slow to look into is only opened
+    for a file no install can do without; say gets a line before a long look"""
     folders, names, out, broken = [str(folder) for folder in folders], list(names), Search(), []
     _choose(filter(None, map(look, _once(folders, package_files))), names, out)
     if any(name not in out.take for name in names):
-        inside = [source for path in _once(folders, archive_files) for source in in_archive(path)]
+        needed = any(name in names and name not in out.take for name in NEEDED)
+        inside = []
+        for path in _once(folders, archive_files):
+            if tru_archives.slow(path) and not needed:
+                continue
+            if os.path.getsize(path) > LONG_LOOK or tru_archives.slow(path):
+                say('Looking for the Xbox files in %s (%.0f MB) ...' % (path, os.path.getsize(path) / 1e6))
+            inside += in_archive(path)
         broken = [source for source in inside if source.state.startswith('archive_')]
         _choose((source for source in inside if source not in broken), [name for name in names if name not in out.take], out)
     if any(name in names and name not in out.take for name in NEEDED):
@@ -594,7 +606,7 @@ def prepare(dlc: str, tu: str | None, game: str | None, names: Iterable[str], re
     missing = [name for name in names if name not in have]
     # another version taken out earlier gives way to a package with the known one
     old = [name for name, path in have.items() if Path(path).parent.name == FOLDER and REFERENCE[name][0] not in (None, os.path.getsize(path))]
-    found = search(package_folders(dlc, tu, roots), missing + old) if missing or old else Search()
+    found = search(package_folders(dlc, tu, roots), missing + old, say) if missing or old else Search()
     found.take = {name: source for name, source in found.take.items() if name in missing or source.files[name].size == REFERENCE[name][0]}
     for source in found.bad:
         say('NOTE: ' + bad_text(source))
@@ -659,7 +671,7 @@ def main(argv: list[str] | None = None) -> int:
         return tru_packages_selftest.run()
     if not args.folder:
         ap.error('a folder is needed')
-    found = search([args.folder], REFERENCE)
+    found = search([args.folder], REFERENCE, print)
     for source in found.bad:
         print(bad_text(source))
     if args.out and found.take:

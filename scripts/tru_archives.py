@@ -12,6 +12,7 @@ comes with Git is another program and cannot read any of these, so tar.exe is on
 
   kind(path)              'zip' / '7z' / 'rar' / 'tar' or None
   members(path)           the files in it, Problem when it cannot be read
+  slow(path)              to list the files all of it has to be unpacked (.tar.gz, .tar.bz2, .tar.xz)
   opened(path, member)    a file object with the bytes of one file, to be read from the front; Problem on the way when they are damaged
 """
 from __future__ import annotations
@@ -69,6 +70,14 @@ def kind(path: str) -> str | None:
     except OSError:
         return None
     return next((name for magic, name in MAGICS if head.startswith(magic)), 'tar' if head[257:262] == b'ustar' else None)
+
+
+def slow(path: str) -> bool:
+    """a packed tar has no list of its files: all of it has to be unpacked to see them"""
+    if kind(path) != 'tar':
+        return False
+    with open(path, 'rb') as handle:
+        return handle.read(262)[257:] != b'ustar'
 
 
 def members(path: str) -> list[Member]:

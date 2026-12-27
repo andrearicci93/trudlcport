@@ -510,6 +510,35 @@ def test_archives(tmp: Path, c: Checks) -> None:
                 text = take(folder)[0]
                 c.ok('my.archive' in text and all(word in text for word in words), '%s: %s' % (name, text))
                 c.ok(P.search([str(folder)], ['credits_DLC1.wmv']).bad == [] or 'damaged' in text, '%s: no word when only an optional file is missing' % name)
+            folder = tmp / 'short'
+            folder.mkdir()
+            data = max((content for _, content in packages), key=len)
+            with zipfile.ZipFile(folder / 'my.archive', 'w', zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr('534307EC/P0', data)
+            raw = bytearray((folder / 'my.archive').read_bytes())      # says it is bigger than it is
+            for mark, at in ((b'PK\3\4', 22), (b'PK\1\2', 24)):
+                raw[raw.find(mark) + at:raw.find(mark) + at + 4] = struct.pack('<I', len(data) * 9)
+            (folder / 'my.archive').write_bytes(raw)
+            member, places = A.members(str(folder / 'my.archive'))[0], P._Places()
+            exc = raises(A.Problem, lambda: places.fetch(str(folder / 'my.archive'), member, len(data) * 8))
+            c.ok(exc is not None and exc.state == A.DAMAGED and 'ends after %d of' % len(data) in str(exc), 'a file shorter than its archive says: no endless loop (%s)' % exc)
+            c.ok(take(folder)[0] != '', 'such an archive stops the install')
+            folder = tmp / 'unrelated'
+            folder.mkdir()
+            for name in FILES:
+                if name in P.NEEDED:
+                    (folder / name).write_bytes(FILES[name])
+            with tarfile.open(folder / 'photos.tar.gz', 'w:gz') as archive:
+                archive.addfile(tarfile.TarInfo('x'))
+            opened, A_members = [], A.members
+            A.members = lambda path: opened.append(path) or A_members(path)
+            try:
+                c.ok(take(folder)[0] == '' and not opened, 'only optional files are missing: a packed tar stays closed (%s)' % opened)
+                (folder / 'pack11.000').unlink()
+                take(folder)
+                c.ok(opened and any('Looking for' in line for line in lines), 'a needed file is missing: it is opened, with a line before (%s)' % lines)
+            finally:
+                A.members = A_members
             folder = tmp / 'escape'
             folder.mkdir()
             with zipfile.ZipFile(folder / 'a.zip', 'w') as archive:

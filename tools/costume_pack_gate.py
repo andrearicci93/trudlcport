@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""costume_pack_gate.py - offline gate for converted Xbox costume DRMs (extra `costumes`: dlc_costume_a / h / k / p).
+"""costume_pack_gate.py - offline gate for converted Xbox costume DRMs (extra `costumes`: dlc_costume_a / h / k / l / m / p).
 
 Runs the per-file and per-overlay checks of tools/dlc1_gate.py (which cannot run on Windows: fork + symlinks) on each
 candidate DRM, one subprocess per tool and file, and compares them with REFERENCE costumes that already passed the
@@ -23,6 +23,8 @@ Checks per file (the file is copied alone into a temporary folder, so dir-level 
 Usage (repository root; the tools read work/generic, work/script, work/chain_aim, pc/ as dlc1_gate does):
   python -I tools/costume_pack_gate.py CAND_DIR REF_DIR [--tree MODS] [--json OUT] [--keep TMP]
 Nothing is written outside a temporary folder (and OUT).
+A PASS alone does not prove that an outfit works: files that passed stopped the game with a wrong state chart (#148). Run
+tools/base_twin_fix.py scan and tools/costume_chart_fix.py scan too.
 """
 import argparse
 import ast

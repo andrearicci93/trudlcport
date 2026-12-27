@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """costume_fixes.py - the structural DTP fixes the core applied to the DLC 1 costumes (b / c / e / f / j / o), as rules
-that need no baseline: for a costume DRM converted by tools/convert_dlc.py (extra `costumes`: a / h / k / p).
+that need no baseline: for a costume DRM converted by tools/convert_dlc.py (extra `costumes`: a / h / k / l / m / p).
 
 Rules (levels as in AGENTS.md; all offline):
   u16model  (core step B175) DTP 'model' (magic 04c20453): array A (10-byte records, pointer +0x24, count +0x20) and
@@ -10,8 +10,6 @@ Rules (levels as in AGENTS.md; all offline):
   override  (core step B176) override table (word 0 = 6, size = 52 + 32 n): the count at +0x10 is n on all 139 base
             DTPs; the converter remaps the count as an id (n - 1). The rule writes n when the Xbox count is n; a count
             that equals the Xbox one is left alone (pack2 DTP 818: 9 in a 17-row table, on the Xbox as well).
-  statechart  player state chart: state record headers and transition lists = swap16(Xbox) (base pair 12647 / 850,
-            1418 records, proved here); only charts converted word by word (the pack costumes), see rule_statechart.
   basetex   (core step B90) texture 259: the DLC 1 costumes' materials use it, the DRM did not hold it, and the
             texture cache frees it with the DRM that does (R6025 / AV 0x5076fa, work/crash/B84_r6025). The core
             appends the PC base game's texture 259 (lara.drm, byte for byte) as the last section; the rule does the
@@ -21,7 +19,10 @@ Rules (levels as in AGENTS.md; all offline):
             On the six DLC 1 costumes converted again this is exactly 1 word each (override table +0x1c), and `want`
             is the core's value. IDR findings (an id that should be remapped; held-out false-flag rate 4.8e-05) are
             written when the wanted id exists (wave section of the DRM; DTP of the DRM or of the PC base game).
+            A file can hold a table twice (dlc_costume_a: 1277): every copy with the flagged word gets it.
   evlist / animinfo: run `tools/engine_walk_check.py --dir DIR --fix OUT` (its fixers are proved on the base pairs).
+Not here: the player's state chart (tools/costume_chart_fix.py) and the other data tables and sound numbers of the pack
+costumes (tools/base_twin_fix.py, the last step). Both take every word from the base game's own pair.
 Proof (2026-12-14): the six DLC 1 costumes converted again with tools/convert_dlc.py, fixed with this tool and
 engine_walk_check --fix, with tools/wave_swap.py audio, equal the core's files (baseline B320) in every section except
 one word of the player chart (core step B211, oracle 12647 / 850) and the core's later shader / material fixes of f
@@ -31,6 +32,7 @@ Usage (repository root):
   python -I tools/costume_fixes.py fix IN.drm OUT.drm [--name dlc_costume_x.drm]   Xbox original via convert_dlc.raw_dlc
   python -I tools/costume_fixes.py scan IN.drm [--name ...]                        count what the rules would change
                                                                                    (not the dtpaudit pass), write nothing
+  python -I tools/costume_fixes.py selftest                                        made-up tables, no game file
 Exit 1 when a rule finds a section it cannot handle (no Xbox twin, pointers inside an array, an unexpected count).
 """
 import argparse
@@ -113,48 +115,6 @@ def rule_override(pc, xb, log, problems):
     return n
 
 
-def rule_statechart(pc, xb, log, problems):
-    """player state chart (tools/state_translist_fix.py): every state record (0x28 bytes) has a 16-byte header of eight
-    u16 fields and a list of `count` u16 transition indices. Base pair Xbox 12647 / PC 850 (1418 records each, paired
-    by order): every header field and every list entry is swap16(Xbox) in byte order (9 records differ in content by
-    +1 in field 5, same byte order). The converter swaps some of them as u32. Only DTPs whose Xbox and PC copies have
-    the same size and the same number of state records are touched (the converted pack charts; the DLC 1 charts are
-    PC templates of another size and are left alone)."""
-    import types
-    import state_translist_fix as ST
-    n = 0
-    for s in pc:
-        x = xb.get(id(s))
-        if x is None or len(x['data']) != len(s.data) or len(s.data) < 0x10000:
-            continue
-        xs = types.SimpleNamespace(data=bytes(x['data']), reloc=bytes(x['reloc']))
-        xr = ST.state_records(xs, 'be')
-        if len(xr) < 100:
-            continue
-        pr = ST.state_records(s, 'le')
-        if len(pr) != len(xr):
-            problems.append('statechart: DTP %d has %d Xbox and %d PC state records' % (s.id, len(xr), len(pr)))
-            continue
-        xd = xs.data
-        b = bytearray(s.data)
-        k = 0
-        for (xo, _, xc, xl), (po, _, pcn, pl) in zip(xr, pr):
-            if xo != po or xl != pl:
-                problems.append('statechart: DTP %d record +%#x moved' % (s.id, xo))
-                continue
-            for lo, hi in ((xo, xo + 16), (xl, xl + 2 * xc)):
-                want = swap16(xd[lo:hi])
-                for i in range(0, hi - lo, 2):
-                    if bytes(b[lo + i:lo + i + 2]) != want[i:i + 2]:
-                        b[lo + i:lo + i + 2] = want[i:i + 2]
-                        k += 1
-        if k:
-            s.data = bytes(b)
-            log.append(('statechart', s.id, k))
-            n += k
-    return n
-
-
 BASE_TEXTURES = {259: 'lara.drm'}     # texture id -> PC base DRM the core copies it from
 
 
@@ -183,7 +143,7 @@ def basetex(D, log, problems):
         log.append(('basetex', tid, 1))
 
 
-RULES = (('u16model', rule_u16model), ('override', rule_override), ('statechart', rule_statechart))
+RULES = (('u16model', rule_u16model), ('override', rule_override))
 
 
 def run(path, name):
@@ -207,13 +167,25 @@ def run(path, name):
     return raw, D, pack, log, problems
 
 
+def set_word(copies, off, old, new):
+    """the word at off in every copy of a table that still has the flagged value. The audit names each copy of a table that
+    is there twice, so the word may be set already; False = no copy has the old or the new value"""
+    done = [s for s in copies if s.data[off:off + 4] == new]
+    todo = [s for s in copies if s.data[off:off + 4] == old]
+    for s in todo:
+        s.data = s.data[:off] + new + s.data[off + 4:]
+    return bool(done or todo)
+
+
 def dtpaudit_pass(path, name):
     """second pass on a written file: (raw, D, log, idr) with the FP words of tools/dtp_audit.py applied"""
     import dtp_audit as DA
     raw = open(path, 'rb').read()
     _, finds = DA.audit_file(name, path, DA.rules())
     D = DW.read(raw, 'le')
-    secs = {(s.type, s.id): s for s in D.sections}
+    secs = {}
+    for s in D.sections:
+        secs.setdefault((s.type, s.id), []).append(s)
     log, idr = [], []
     local = {}
     for s in D.sections:
@@ -237,12 +209,8 @@ def dtpaudit_pass(path, name):
                 continue
         elif f['det'] != 'FP':
             continue
-        s = secs[(f['type'], f['id'])]
-        o = f['off']
-        assert s.data[o:o + 4].hex() == f['pc'], (f['id'], hex(o))
-        b = bytearray(s.data)
-        b[o:o + 4] = bytes.fromhex(f['want'])
-        s.data = bytes(b)
+        if not set_word(secs[f['type'], f['id']], f['off'], bytes.fromhex(f['pc']), bytes.fromhex(f['want'])):
+            raise SystemExit('%s: DTP %d +%#x does not hold the flagged word %s' % (name, f['id'], f['off'], f['pc']))
         log.append(('dtpaudit' if f['det'] == 'FP' else 'idr', f['id'], 1))
     return raw, D, log, idr
 
@@ -259,13 +227,35 @@ def write(raw, D, out):
     open(out, 'wb').write(o)
 
 
+def selftest():
+    """set_word on a table that is there once, twice, and twice with other contents"""
+    from types import SimpleNamespace as NS
+    old, new, other = b'\1\2\3\4', b'\4\3\2\1', b'nine'
+    once, twice = [NS(data=b'head' + old + b'tail')], [NS(data=old + old), NS(data=old + old)]
+    mixed = [NS(data=old), NS(data=other)]
+    checks = [
+        ('one copy', set_word(once, 4, old, new) and once[0].data == b'head' + new + b'tail'),
+        ('two copies, first finding', set_word(twice, 4, old, new) and [s.data for s in twice] == [old + new] * 2),
+        ('two copies, second finding', set_word(twice, 4, old, new) and [s.data for s in twice] == [old + new] * 2),
+        ('another content stays', set_word(mixed, 0, old, new) and [s.data for s in mixed] == [new, other]),
+        ('no copy fits', not set_word([NS(data=other)], 0, old, new)),
+    ]
+    for what, ok in checks:
+        print('%-4s %s' % ('ok' if ok else 'FAIL', what))
+    return 0 if all(ok for _, ok in checks) else 1
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('cmd', choices=('fix', 'scan'))
-    ap.add_argument('src')
+    ap.add_argument('cmd', choices=('fix', 'scan', 'selftest'))
+    ap.add_argument('src', nargs='?')
     ap.add_argument('out', nargs='?')
     ap.add_argument('--name', help='DRM name in the Xbox packs (default: the file name)')
     a = ap.parse_args()
+    if a.cmd == 'selftest':
+        return selftest()
+    if not a.src:
+        ap.error('%s needs IN.drm' % a.cmd)
     name = a.name or os.path.basename(a.src)
     raw, D, pack, log, problems = run(a.src, name)
     by = {}

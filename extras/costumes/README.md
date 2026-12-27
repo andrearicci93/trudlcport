@@ -91,11 +91,12 @@ not prove that an outfit works**; run `base_twin_fix.py scan` and `costume_chart
 **The same numbers on every PC** [offline]: twelve sections of the DLC files need another number on the PC. They are fixed in
 `docs/data/dlc_new_ids.json`, the numbers the files of the build have. Before, each PC gave its own, and texture 997 of `a` and `h`
 became 7915 on one PC and 7908 on another (found by LukasKurthRocks). A list made on another PC is corrected when a tool reads it.
-Between the two PCs a part of the data tables (type 7) still differs, the reason is not known yet.
+With the same numbers and all learned tables in `work/generic`, `a`, `h`, `k` and `p` built by LukasKurthRocks have the MD5s above.
+Without `animfx_table.pkl` 19 words of an animation's sound list come out wrong, without a message; #265 makes the converter stop.
 
 Of the 109 to 114 s the converter takes 54 to 59; step 1 takes about 4 minutes, once. `l` / `m` were not built here
-(`pack20.000` is not on that PC). These files were not played yet. The MD5s are of the packed files and hold for Python on
-Windows (zlib-ng); on SteamOS (zlib) the packed files are about 20 KB bigger and the same once unpacked (LukasKurthRocks, a, k).
+(`pack20.000` is not on that PC). These files were not played yet. The MD5s are of the packed files and hold for
+Python with zlib 1.3.1 (3.12); with zlib-ng (3.14) the packed files are different and the same once unpacked (LukasKurthRocks).
 
 The numbers from here to the end of the section are offline, Mac M5, 2026-12-14, steps 1 to 5, `a` / `h` / `k` / `p` only.
 

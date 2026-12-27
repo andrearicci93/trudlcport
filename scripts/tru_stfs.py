@@ -21,7 +21,7 @@ import hashlib
 import os
 import struct
 from dataclasses import dataclass
-from typing import Iterator
+from typing import IO, Iterator
 
 MAGICS = (b'LIVE', b'PIRS', b'CON ')
 MARKETPLACE, TITLE_UPDATE = 0x00000002, 0x000B0000     # content types: a DLC, a title update
@@ -70,11 +70,11 @@ def is_package(path: str) -> bool:
 class Package:
     """an open package; use it in a with statement. What it is (title_id, content_type, title, ...) is known at once"""
 
-    def __init__(self, path: str) -> None:
-        """reads the header; Damaged when it is none"""
+    def __init__(self, path: str, start: IO[bytes] | None = None, size: int = 0) -> None:
+        """reads the header; Damaged when it is none. start: the first bytes of a package of size bytes that is still in an archive"""
         self.path = path
-        self.size = os.path.getsize(path)
-        self.handle = open(path, 'rb')
+        self.size = size if start else os.path.getsize(path)
+        self.handle = start or open(path, 'rb')
         try:
             self._header()
         except BaseException:

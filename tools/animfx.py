@@ -139,7 +139,9 @@ _T = None
 def table():
     global _T
     if _T is None:
-        _T = pickle.load(open(TABLE, 'rb')) if os.path.exists(TABLE) else {}
+        if not os.path.exists(TABLE):      # an empty table would leave wrong words without a message
+            raise SystemExit('%s is missing, without it the sounds and effects of animations get wrong words. Make it once: python -I tools/animfx.py learn' % os.path.normpath(TABLE))
+        with open(TABLE, 'rb') as f: _T = pickle.load(f)
     return _T
 
 def choose(e):

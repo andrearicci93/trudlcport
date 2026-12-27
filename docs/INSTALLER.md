@@ -396,8 +396,8 @@ A change of the writer must be checked with **ModLoader's** `binkw32.dll`: it ho
 the game's own and than ffmpeg. It has room for one row of block types, so each row has its own count (#214).
 
 Level: offline. Without a `.wmv` the main game's `movies/credits.bik` is copied under the missing name; the `.wmv` replaces the
-copy later. `--restore` renames the movies the installer made. Self-test with a made-up movie:
-`python -I scripts/credits_convert.py --selftest`.
+copy later, on this PC and on a device (`tru_recv.py --record` names the copies there). `--restore` renames the
+movies the installer made. Self-test with a made-up movie: `python -I scripts/credits_convert.py --selftest`.
 
 ## Guided mode
 
@@ -483,7 +483,7 @@ device builds):
    right on the device, a line says how many are not sent again.
 - Credits: the tick is on, on every system and for both ways to a device; every install makes the missing movies. Without the tick
   `--no-credits`. No `credits_DLC*.wmv` among the Xbox files: the section in the warning colour, the credits of the main game stand
-  in. Both movies already there: the tick is grey, they stay.
+  in. Both movies already there: the tick is grey, they stay. A stand-in counts as missing as soon as its `.wmv` is there.
 - Extras (optional), only when the release offers some (`OFFERED` in `scripts/tru_extras.py`).
 - Status: INSTALLED (every recorded file right, or an install of this session: how long it took, how to start the game; a line
   when only the end credits are missing; with a device: the QuickCheck found this build there with the choices of the window),
@@ -764,8 +764,9 @@ runs them there with the installer's venv, else `python3`.
   device (`tru_recv.py --record`). When it has the id of this build, the setup check there compares the md5 of every file;
   `tru_remote.install_to_do()` then applies the rules of `install_dlc.py`, ModLoader, `tru.exe` and the end credits included.
   Nothing to do = the run ends there, before a build and before the Xbox files are sent. What this PC cannot know counts as
-  something to do: a record without an id, or optional Xbox files that are only on the device. The QuickCheck of the window asks
-  the same (about 2.3 GB are read there, only when the id is this build's).
+  something to do: a record without an id, or optional Xbox files that are only on the device. Credits of the main game that stand
+  in there are something to do when their `.wmv` is among the Xbox files now; on the device `tru_recv.py --find` looks. The
+  QuickCheck of the window asks the same (about 2.3 GB are read there, only when the id is this build's).
 - **pc-copy**: state → `tru_setup.py build-copy --target-state` into `<work>/build` (the PC's game folder is only
   read) → `build export` into a new `<work>/export_<time>` → copy to the device → finish. Where the
   build goes first on the device (`tru_recv.py --upload-place`, unless `--dest` is given): `trudlc_build` next to the game

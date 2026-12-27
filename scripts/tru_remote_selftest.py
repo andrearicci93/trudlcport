@@ -940,6 +940,29 @@ def test_installed_already(tmp: Path, c: Checks, target: T.Target) -> None:
     for case, (answer, wanted) in found.items():
         c.ok(wanted in answer, 'installed there, %s: seen before the build (%r)' % (case, answer))
     c.ok(todo() == '' and todo(('--no-credits', '--jobs', '4', '--modloader')) == '', 'installed there, all right again: nothing to do')
+    main_game, wmv = b'BIKi the credits of the main game', {number: 'credits_DLC%d.wmv' % number for number in (1, 2)}
+    write_files(device, {'Movies/credits.bik': main_game, **{rel: main_game for rel in movies}})
+
+    def credits(more: tuple[str, ...] = (), dlc: Path | None = xbox) -> str:
+        """what an install would have to do with the movies there now; dlc None: the Xbox files are only on the device (device_dlc)"""
+        found = T.installed_there(target, device.as_posix(), kit, tools, lambda line: None, send=False,
+                                  device_dlc=None if dlc else device_dlc.as_posix())
+        return T.install_to_do(found, list(more), kit, dlc)
+    device_dlc = tmp / 'device home' / 'my xbox'
+    write_files(device_dlc, {'pack10.000': b'x'})
+    c.ok(credits() == '' and credits(dlc=None) == '', 'the credits of the main game stand in, no .wmv anywhere: nothing to do (%r, %r)' % (
+        credits(), credits(dlc=None)))
+    write_files(xbox, {wmv[2]: b'x'})
+    c.ok(wmv[2] in credits() and wmv[1] not in credits(), 'a stand-in there and its .wmv on this PC now: the install makes it (%r)' % credits())
+    c.ok(credits(('--no-credits',)) == '' and credits(dlc=None) == '', 'a stand-in there: not with --no-credits, not for files the device does not have')
+    write_files(device_dlc, {wmv[1]: b'x'})
+    c.ok(wmv[1] in credits(dlc=None), 'a stand-in there and its .wmv on the device now: the install makes it (%r)' % credits(dlc=None))
+    lines, log = quiet()
+    T.pc_copy_run(target, pc, xbox, kit, [], tmp / 'work3', device.as_posix(), log=log, build=build, remote_dir=tools)
+    c.ok(len(built) == 1 and any(wmv[2] in line for line in lines), 'a stand-in there: this PC builds (%s)' % lines[-3:])
+    built.clear()
+    write_files(device, movies)
+    c.ok(credits() == '' and credits(dlc=None) == '', 'the real end credits are there: nothing to do')
     (device / 'mods' / 'a.drm').write_bytes(b'z' * 3000)
     lines, log = quiet()
     result = T.pc_copy_run(target, pc, xbox, kit, [], tmp / 'work2', device.as_posix(), log=log, build=build, remote_dir=tools)

@@ -25,7 +25,8 @@
                    and that folder are removed. {"drives": [{"path", "drive": {name, model, kind}, "free_mb",
                    "write_mb_s", "read_mb_s", "small_mb_s", "error", "same_as" (a drive measured before)}]}
   --record GAME    the install record in a game folder as it was written, and whether both end credits are there (reads only):
-                   {"record": {...} or null, "credits": bool}
+                   {"record": {...} or null, "credits": bool, "stand_in": [the DLC numbers whose movie is a copy of the main
+                   game's credits]}
   --same-files GAME    stdin = the manifest of a build export: which of its files the game folder has already with their size
                    and md5 (any case; reads only): {"same": [rel, ...]}
   --own-exe GAME --accept MD5,...   does the game folder have an exe of the player the port's tru.exe can be made from (tru.exe
@@ -615,6 +616,16 @@ def has_credits(game: str) -> bool:
     return all(name in names for name in CREDIT_FILES)
 
 
+def stand_in_credits(game: str) -> list[str]:
+    """the DLC numbers whose end credits here are a copy of the main game's (credits_convert.py next to this file)"""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import credits_convert
+        return [number for number in ('1', '2') if credits_convert.is_stand_in(game, number)]
+    except (ImportError, OSError):
+        return []
+
+
 def install_record(game: str) -> dict | None:
     """build, time and file count of the install record in a game folder; None without a readable one"""
     record = read_json(os.path.join(game, RECORD))
@@ -828,7 +839,7 @@ def main(argv: list[str] | None = None) -> int:
         result = drive_speeds(args.drives)
     elif args.record:
         game = os.path.expanduser(args.record)
-        result = dict(record=read_json(os.path.join(game, RECORD)) or None, credits=has_credits(game))
+        result = dict(record=read_json(os.path.join(game, RECORD)) or None, credits=has_credits(game), stand_in=stand_in_credits(game))
     elif args.same_files:
         result = same_files(args.same_files, json.load(sys.stdin)['files'])
     elif args.own_exe:

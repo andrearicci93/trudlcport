@@ -7,9 +7,9 @@ game bytes are shipped.
 Levels as in `AGENTS.md`: **offline** = read from the data or the code, **in game** = seen, **hypothesis**.
 
 **Status: all six outfits work in the game after the whole recipe of section 4** (in game, LukasKurthRocks, 2026-12-26/27,
-Steam Machine with Proton, build `f25e1ab3`, `dlc_caverns`: put on, jump, run, roll, fire, no crash; `a` also a deadly
-fall and the reload; made with the version of `costume_fixes.py` before the changes named in section 4). Not checked:
-climbing, swimming, cutscenes, and nobody has listened to the sounds. **Not installable yet** (no entries in the build
+Steam Machine with Proton, build `f25e1ab3`). All six: put on, jump, run, roll, fire (`dlc_caverns`), climb (same place), swim
+(`l1_seatop`). `a` also a deadly fall with the reload, and two level changes. `k` and `a` in the cutscene at the start of the
+Mediterranean. Not checked: the other four in a cutscene, and nobody has judged the sounds. **Not installable yet** (no entries in the build
 plan, no installer switch).
 
 ## 1. What the packs hold [offline]
@@ -100,7 +100,7 @@ meshes, DTPs - except:
 
 | Costume | Differences to B320 | Core step not in the recipe |
 |---|---|---|
-| b, c, e, o | 1 word of the player chart DTP (`+0x7584c`) | B211, oracle 12647 / 850 with shifted blocks |
+| b, c, e, o | 1 word of the player chart DTP (`+0x7584c`). The core was wrong there, the recipe has the word of the Xbox; corrected in the core by B362 (#254) | B211, oracle 12647 / 850 with shifted blocks |
 | f | the same word, 1 material (2 words), 2 / 3 shader libs | B83 / B133 / B271 shader fixes |
 | j | the same word, 1 material (9 words) | B41 MaterialParams |
 
@@ -198,10 +198,4 @@ Next: kit entries and installer switch (section 5); the open points of section 4
 
 ## 7. To check in game
 
-Done for all six in `dlc_caverns`: see the status at the top. Still open: climbing, swimming, cutscenes, listening to the
-sounds, a base game level, the outfit after a level change.
-
-Steam, core B320 (or later) + the files: finished save -> PDA -> Revisit Location -> a DLC 1 and a base level:
-the outfit list shows Classic Lara / Legend Lara / Wetsuit / Blue Wetsuit / the two designer outfits next to the DLC 1
-outfits; each loads, Lara moves, climbs, swims (wetsuits), uses weapons, dies and reloads; the outfit stays after a level
-change. DLC 2 is not affected (the doppelganger has its own costume).
+Done: see the status at the top. Still open: `h`, `l`, `m`, `p` in a cutscene, listening to the sounds.

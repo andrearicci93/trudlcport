@@ -196,13 +196,17 @@ def updating(tmp):
     check(sorted(after) == ['room.bin', 'suit.bin', 'zoo.bin'] and after['suit.bin'] == was['suit.bin'] and after['room.bin']['md5'] == 'new' and after['room.bin']['fix'] == dict(size=9) and tables == old,
           'an update: the files of the kit replaced or added, the others as they were')
 
-    def refused(head, tables, word):
-        try: PB.updated(m.plan, head, tables, parts(m.files[0]))
+    got, tables, new = PB.updated(m.plan, head, {}, parts(more), ['room.bin']); out = os.path.join(tmp, 'renamed'); P.dump(out, dict(got, tables=tables), new)
+    check(sorted(e['rel'] for e in P.load(out)['files']) == ['suit.bin', 'zoo.bin'] and not any('room.bin' in new[n] for n in new if n != P.FILES), 'an update: a file the build no longer has leaves every part of the plan')
+
+    def refused(head, tables, word, drop=()):
+        try: PB.updated(m.plan, head, tables, parts(m.files[0]), drop)
         except ValueError as e: return word in str(e)
         return False
     with mock.patch.object(P, 'read_part', lambda folder, name, read=P.read_part: dict(read(folder, name), tables=dict(orders='a')) if name == P.HEAD else read(folder, name)):
         check(refused(head, dict(orders='b'), 'orders'), 'a kit made with another table: refused, the table is named')
     check(refused(dict(head, archives='other'), {}, 'other game files') and refused(dict(head, exe=None), {}, 'tru.exe'), 'other game files or a kit without the exe: refused')
+    check(refused(head, {}, 'nothing.bin', ['nothing.bin']) and refused(head, {}, 'room.bin', ['room.bin']), 'to leave out: a file the plan does not have, or one of the kit: refused')
 
 
 def installing(tmp):

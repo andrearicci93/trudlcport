@@ -9,75 +9,140 @@ not change the gallery's lock state. Off by default; delete `TruCinematics.asi` 
 
 ## What it does
 
-All facts below are **offline** (read from the exe, the scripts or the data), unless marked otherwise; 0.1 has
-not been played in game yet.
+All engine facts below are **offline** (read from the exe, the scripts or the data) unless marked otherwise.
 
 1. **Opens the gallery without editing `generalbank.drm`.** Stock Script 7 f8 selects member `0xb58` (Script
    110) with the bytecode word `0x10000b58`; the gallery is member `0xb54` (Script 116). On the first call of
    Script 7 f8, the plugin finds that word in the loaded function's code and writes `0x10000b54` in memory. It
    checks the old word first and logs what it did; a DRM that already holds the test redirect (`0x10000b54`) is
    left alone. Script 7 f8 can arrive through the VM call helpers or through the engine's C++ script callback
-   helper, so all three script call entry points are hooked.
+   helper, so all three script call entry points are hooked. Function entries are classified once and cached
+   (with a prototype-pointer check) so hot script loops do not repeatedly scan the 4928-word code array.
 2. **Captures the selected gallery item.** Script 116 checks the selected item with the native
-   `unlockablecinematic` f0 (unlocked flag, handler `0x79da00`). Its first argument is the runtime record
-   wrapper; the wrapper's first dword is the index in the `unlockablecinematic` record table (`0x5d6700`,
-   count `0x5d66c0`). The plugin hooks the `call 0x778b70` inside that handler (`0x79da04`) and records the
-   index; the lock check itself is unchanged.
-3. **Plays the stream on confirm.** Script 116 f10 calls its own f13 (vtIndex 38) when an unlocked entry is
-   confirmed; stock f13 only shows warning text 471. When f13 is entered, the plugin reads the record's name at
-   `record + 0xc` (the same name Script 116 f2 shows as thumbnail image), opens it with the game's own stream
-   manager `5b2460(name, 0)` and activates it with `5b2520(handle)`. The game's normal per-frame stream tick
-   (`0x47afd0 -> 0x5904d0`) and cinematic draw (`0x5da132 -> 0x454bc0`) do the rest. The plugin then replaces
-   the first bytecode word of f13 (`0x000000c5`) with `0x7b000000` (return) after checking the stock words, so
-   the dead-end warning is not drawn over the video. If the stream cannot be created the word is left alone and
-   the stock warning still appears.
+   `unlockablecinematic` f0 (unlocked flag, handler `0x79d8f0`; class descriptor `0x8637d0`, binder
+   `0x7ad530`). Its first argument is the runtime record wrapper; the wrapper's first dword is the index in the
+   `unlockablecinematic` record table (`0x5d6670`, count `0x5d6630`). The plugin hooks the `call 0x778aa0`
+   inside that handler (`0x79d8f4`) and records the index; the lock check itself is unchanged.
+3. **Starts the selected entry's scene.** Script 116 f10 calls its own f13 (vtIndex 38) when an unlocked entry
+   is confirmed; stock f13 only shows warning text 471. On confirm the plugin reads the record's name at
+   `record + 0x14` (the same name Script 116 f2 shows as thumbnail image), replaces f13's first bytecode word
+   by a return (`0x7b000000`) so the warning is not drawn, writes the entry's scene unit name (from the
+   cinstream `.mul` headers) over the initial scene string at `0x855298`, stops the front-end movie start
+   (`0x4a12b0` temporarily returns 0) and forces front-end action 8 (new game path) once. The engine loads
+   that scene with its normal loading screen; the scene string and movie bytes are restored as soon as the
+   front-end is left / on return.
+4. **Plays the cutscene stream.** Once the scene and player are loaded (`mainState == 1`, player non-null),
+   the plugin opens `cinstream\<name>` with `5b2460(name, 0)`. It waits for the stream to reach state 2, for
+   the cutscene readiness check `454490`, and for the audio object/track data to be present (`audio+0x18`
+   count > 0, `audio+0x14` array pointer non-null, track 0 field `+0x0c` non-null), then activates it with
+   `5b2520(handle)`. The engine's own start routine (`585ce0` -> `585d37` -> `595f70`) builds the per-track
+   players during activation and then checks the last track's player; waiting for that player before calling
+   `5b2520` is circular and never triggers. Activating before the audio data is loaded made the engine stop
+   some streams on the spot.
+5. **Follows the active cutscene back to the menu.** Some scenes start their own scripted cutscene after load
+   (for example `L1_seatop` plays `030_med_yacht` itself); when that happens the engine stops our pending
+   stream. The plugin watches the global cutscene pointer `[0xe7f1c0]`; whether the picture is our stream or the
+   scene's own cutscene, when it ends (`globalCine == 0`) the plugin closes its stream, requests the engine's
+   front-end transition `5df760(2)`, and restores f13's bytecode word, the movie start bytes and the initial
+   scene string. The transition hook (`0x5df811`) also redirects an engine-requested doneType 4 to doneType 2
+   while a gallery cutscene is running. When that redirect skips a scripted level change, the plugin clears
+   the `uigamedata` special-load byte `0xfae8db` (set by the `l3_main_hall` end-of-prologue script before its
+   `l1_seatop` request): the loading screen (generalbank Script 6 f2) would otherwise consume it on the next
+   gallery load and show the white Eidos / Crystal Dynamics "Present" screen instead of the normal loading
+   background. The byte is also cleared when a gallery entry starts.
+6. **Keeps the session clean.** During a gallery session the music and ambience stream creators (`0x58ac60`,
+   `0x58ad60`) return 0. Without that, loading a scene leaves its looping music stream (`l3_bedroom_mus_01`)
+   alive after the cutscene and the returned menu stutters; blocking creation avoids touching objects the audio
+   owner still references.
 
-If another unlocked entry is confirmed while a stream is still active, the plugin keeps the current stream and
-suppresses the warning; the gallery stays usable after playback ends. The stream manager cleans its slot in
-its normal frame housekeeping (`0x5b22a0`).
+If the stream cannot be created the word is left alone and the stock warning still appears. Entries 5
+(`049_med_krakendeath`) and 37 (`260_shp_intro`) have no `cinstream` stream at all on the PC data; selecting
+them leaves the stock dead-end warning.
 
-## Exe sites (all guarded byte for byte before anything is written)
+## Known limitations (0.2)
+
+- **Scene state is the new-game default.** The cutscene picture is the live 3D level scene, not a video. The
+  plugin loads the entry's scene through the new-game path, so puzzle/world progress from the player's save is
+  not present (e.g. `040_med_ruin` shows unlit puzzle lights and the default outfit/scuba gear in a scene where
+  the story state differs). Most cutscenes look right; fixing the stateful ones would need loading the relevant
+  save/checkpoint or restoring the scene's puzzle and outfit state.
+- **Brief gameplay glimpse.** Between the end of the loading screen and cutscene activation (and while the
+  scene's own scripted cutscene starts, if any), the freshly loaded scene can be visible for a moment.
+- **In-memory Script 7 redirect.** The in-memory `0x10000b58 -> 0x10000b54` rewrite is proven offline; the
+  in-game runs so far used the existing test redirect in `mods\generalbank.drm`, where the plugin sees
+  `0x10000b54` and leaves it alone.
+
+## Exe sites (all 11 checked byte for byte before anything is written)
+
+`Enabled=1` validates every site below first; any differing byte refuses the whole plugin (no hook, no write).
+The first nine are jmp detours installed at startup; the last two are data patches written only when an entry
+is confirmed.
 
 | VA | Bytes | What | Uses |
 |---|---|---|---|
-| `0x79da04` | `e8 67 b1 fd ff` | call `0x778b70` in `unlockablecinematic` f0 (`0x79da00`) | records selected index, then calls `0x778b70` itself |
-| `0x57ad10` | `51 53 55 8d 41 10` | VM script-call helper prologue | inspects every script function call |
-| `0x57af00` | `53 55 56 8b d9` | VM leave-loop script-call helper prologue | same |
-| `0x57b380` | `55 56 8b 74 24 0c` | C++ to script call helper prologue | same |
+| `0x79d8f4` | `e8 a7 b1 fd ff` (5) | call `0x778aa0` in `unlockablecinematic` f0 (`0x79d8f0`) | records selected index, then calls `0x778aa0` itself |
+| `0x57ad10` | `51 53 55 8d 41 10` (6) | VM script-call helper prologue | inspects every script function call |
+| `0x57af00` | `53 55 56 8b d9` (5) | VM leave-loop script-call helper prologue | same |
+| `0x57b380` | `55 56 8b 74 24 0c` (6) | C++ to script call helper prologue | same |
+| `0x5dae69` | `0f b6 0d da e8 fa 00` (7) | front-end action dispatch (`movzx ecx, byte ptr [0xfae8da]`) | one-shot forces action 8 while a gallery entry starts |
+| `0x47afd0` | `d9 44 24 04 51` (5) | global frame tick prologue | drives stream create/activate and cutscene-end detection during a session |
+| `0x5df811` | `53 8b 5c 24 08` (5) | transition request `0x5df760` prologue | directs the transition to doneType 2 (front-end) and closes our stream |
+| `0x58ac60` | `a1 ac 9c cd 00` (5) | music stream creator prologue | returns 0 while a session is active |
+| `0x58ad60` | `a1 ac 9c cd 00` (5) | ambience stream creator prologue | returns 0 while a session is active |
+| `0x4a12b0` | `8b 4c 24 04` (4) | movie start prologue | overwritten with `xor eax,eax; ret; nop` during launch, restored on return |
+| `0x855298` | 30 bytes (`L3_main_bedroom`, `medsea_loop`) | initial scene string | overwritten with the entry's scene name, restored when leaving the front-end |
 
-In-memory script bytecode is also checked before writing: Script 7 f8 must hold `0x10000b58` (or already
-`0x10000b54`), and Script 116 f13 must start with `0x000000c5`, `0x0f0001a4` (or already `0x7b000000`). The
-`.asi` refuses to install any hook when `Enabled=0` or when an exe guard differs.
+Script functions are recognised without the loaded prototype's first word (the loader replaces it with a
+relocated pointer): Script 7 f8 is the vtIndex-17 function whose code array holds `0x10000b58` (or already
+`0x10000b54`); Script 116 f13 is the vtIndex-38 function whose first words are `0x000000c5`, `0x0f0001a4` (or
+`0x7b000000` after suppression). Runtime BSS fields written: byte `0xa039b8` = 1 (stop front-end movie loop),
+byte `0xfae8da` = 4 (leave menu loop) and byte `0xfae8db` = 0 (clear the special L1 loading-screen flag on
+launch and when redirecting the end-of-cutscene level change), plus the in-memory Script 7 f8 and Script 116 f13
+code words above.
 
 ## Ini
 
 | Key | Default | Meaning |
 |---|---|---|
-| `[Cinematics] Enabled` | 0 | 1 = open the gallery from Extras and play unlocked entries as streams |
+| `[Cinematics] Enabled` | 0 | 1 = open the gallery from Extras and play unlocked entries as cutscenes |
 
-The plugin writes `TruCinematics.log` next to the `.asi` (startup, guards, the Script 7 redirect, each launch
-with item index/name/stream handle).
+The plugin writes `TruCinematics.log` next to the `.asi` (startup, guards, Script 7 redirect, each launch with
+item index/name/scene, stream create/activate, active scene cutscene, return to front-end and cleanup).
 
 ## Build
 
     call extras\build_plugin.cmd cinematics TruCinematics
 
-## Checked offline (0.1)
+## Checked offline (0.2)
 
-- `tools/extras_check.py` on the stage-62 core exe (`074981bd`): all 4 sites match, no overlap with the core
-  patch catalogue; no clash with the other extras.
-- MSVC x86 `/W4 /WX` build clean (`TruCinematics.asi`, 127 KB).
+- `tools/extras_check.py` on the stage-62 core exe (`074981bd`): all 11 sites match, no overlap with the core
+  patch catalogue, no clash with the other extras.
+- MSVC x86 `/W4 /WX` build clean (`TruCinematics.asi`).
 - `test/hook_check.cmd tru.exe` over a mapped `tru.exe` image (no exe code runs): `RESULT PASS` - with
-  `Enabled=1` all four sites become `jmp` into the ASI; with `Enabled=0` all four stay unchanged; with one
-  guard byte changed the plugin refuses and writes nothing (log: `refused: bytes at ... differ`).
-- Static reading of the stock `generalbank.drm` (Script 7 f8 word index 4656 = `0x10000b58`; Script 116 f13
-  words `0x000000c5`, `0x0f0001a4`) and of the core exe (stream creation `5b2460` / `5b2520`, record table
-  `5d6700`, unlockablecinematic f0 handler) supports the path above.
+  `Enabled=1` all nine hook sites become `jmp` into the ASI and the two data sites stay unchanged; with
+  `Enabled=0` nothing changes; a changed late hook byte or a changed scene byte makes the plugin refuse and
+  write nothing.
+- Static reading of the stock `generalbank.drm` (Script 7 f8 word `0x10000b58`; Script 116 f13 words
+  `0x000000c5`, `0x0f0001a4`) and of the 44 available `cinstream` streams (`.mul`/`.drm` pairs, scene names from
+  the `.mul` headers; records 5 and 37 have no stream) supports the path above.
 
-## Still to check in game (0.1)
+## Tested in game (0.2, Steam, core exe stage 62 `074981bd`, 2026-12-28)
 
-1. `Enabled=1`: log shows the four hooks and, on opening Extras -> the CINEMATICS entry, the Script 7 f8 word
-   redirect; the gallery opens on stock `generalbank.drm`.
-2. Select an unlocked entry: the log names the item and starts `<name>`; the real cutscene stream plays on
-   screen without the warning panel; returning to the gallery and selecting another entry starts that stream.
-3. Locked entries still show their lock state and start nothing.
+Test build had the existing test redirect in `mods\generalbank.drm`; the test machine is the project's Windows
+VM with dgVoodoo2.
+
+- `01 My God!` (`001_pro_corridor`, scene `L3_main_bedroom`, injected stream): plays and returns to the main
+  menu; stream end is detected from `globalCine == 0`.
+- `010_pro_surprise` (`010_pro_surprise`, scene `l3_main_hall`): plays and returns to the menu. Viewed twice
+  in a row after the `0xfae8db` clear: the first and the second loading both show the normal mansion loading
+  background (no white Eidos / Crystal Dynamics "Present" screen) and both cutscenes return to the menu; the
+  log shows `cleared special loading-screen byte 0xfae8db` after each cutscene end (in game, 2026-12-29).
+- `03 I only want the truth` (`030_med_yacht`, scene `L1_seatop`): the loaded scene script itself starts and
+  plays its 84 s cutscene; the plugin stops its own pending stream when the engine does, follows the scene
+  cutscene and returns to the menu when it ends.
+- `04 Niflheim, World of Mist` (`040_med_ruin`, scene `L1_kraken_entrance`): plays and returns to the menu;
+  puzzle lights are off and the outfit is the new-game default (the state limitation above).
+- `270_shp_escape` (`270_shp_escape`, scene `L6_ship_natla_room`): plays and returns to the menu.
+- Cutscene and returned menu run smoothly (60 FPS; the earlier 1-5 FPS stutter was a once-per-call full code
+  scan of the script-call hook) and repeated entries in one session work (01, 02 and 03 repeated, also with
+  the upstream WIP TruFastLoad 0.2 enabled for faster loads).

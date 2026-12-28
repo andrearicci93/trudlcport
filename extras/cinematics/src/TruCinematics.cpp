@@ -1,27 +1,22 @@
-// TruCinematics 0.1 - optional enhancement extra for Tomb Raider: Underworld (Steam PC 1.1, x86).
+// TruCinematics 0.2 - optional enhancement extra for Tomb Raider: Underworld (Steam PC 1.1, x86).
 // MIT License (see LICENSE in the repository root).
 //
 // Makes the orphaned pre-release CINEMATICS gallery in generalbank Script 116 play its entries as the real
-// in-game cutscene streams (cinstream\<name>.drm + .mul) instead of doing nothing:
-//  - generalbank Script 7 f8 normally selects Script 110 (TRAILERS & CREDITS) in its list entry word
-//    0x10000b58. On the first call of Script 7 f8 the plugin changes that word in memory to 0x10000b54
-//    (Script 116), without touching generalbank.drm. The word is checked before it is written.
-//  - Script 116 f13 is the function that shows the dead-end warning text when an unlocked gallery entry is
-//    confirmed. The plugin launches the selected stream and replaces f13's first bytecode word by a
-//    return (0x7b000000) so the warning panel is not shown. Script 116's lock checks stay untouched.
-//  - The selected gallery index is captured from the native `unlockablecinematic` f0 handler (0x79da00).
-//    The runtime record (0x5d6700(index), record + 0xc = name string) gives the stream name.
-//  - Playback uses the game's own stream manager: 5b2460(name, 0) opens the stream and 5b2520(handle)
-//    activates it. The game's frame tick (0x47afd0 -> 5904d0) and frame draw (0x5da132 -> 454bc0) then
-//    update and show the stream; no separate renderer is needed.
+// in-game cutscene streams (cinstream\<name>.drm + .mul) instead of showing the dead-end warning:
+//  - Script 7 f8 selects member 0xb58 (Script 110, TRAILERS & CREDITS); the plugin rewrites its select word
+//    0x10000b58 to 0x10000b54 (Script 116) in memory when Script 7 f8 is called.
+//  - unlockablecinematic f0 is hooked to record the selected gallery index; the record name at +0x14 is the
+//    cinstream name.
+//  - Script 116 f13 (vtIndex 38) is the warning panel shown on confirm. On confirm the plugin starts the
+//    cutscene path: it forces the front-end new-game action 8 with the scene name of the gallery entry, opens
+//    the cutscene stream once the scene/player are loaded, waits for the stream audio tracks, activates it,
+//    redirects the end-of-cutscene transition (doneType 4) to the front-end (doneType 2), and blocks the
+//    level music/ambience stream creators during the gallery session so no level music loop is left behind.
+//  - f13's first bytecode word is replaced by a return while the gallery session is active so the warning is
+//    not drawn (and restored when the session ends).
 //
-// The only exe code patched is four guarded jmp detours:
-//   0x79da04 (5 bytes, the call to 778b70 inside unlockablecinematic f0) -> F0Stub
-//   0x57ad10 (6 bytes, prologue of the VM self/virtual call helper) -> CallFunctionStub
-//   0x57af00 (5 bytes, prologue of its leave-loop variant) -> CallLeaveStub
-//   0x57b380 (6 bytes, prologue of the C++ -> script callback helper) -> ScriptCallStub
-// All sites are compared byte for byte before anything is written; with Enabled=0 nothing is patched.
-// Enabled in TruCinematics.ini decides at start.
+// Every exe site is compared byte for byte before anything is written; with Enabled=0 or any differing byte
+// nothing is patched. Enabled in TruCinematics.ini decides at start.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
@@ -30,58 +25,145 @@
 
 namespace {
 
-const char kVersion[] = "0.1";
+const char kVersion[] = "0.2";
 
 // exe sites (image base 0x400000)
-const DWORD kF0Site = 0x0079da04;   // call 0x778b70 inside unlockablecinematic f0 handler 0x79da00
-const BYTE kF0Bytes[5] = {0xe8, 0x67, 0xb1, 0xfd, 0xff};
-const DWORD kUnlockableF0 = 0x00778b70;
-const DWORD kCallSite = 0x0057ad10; // VM call helper: push ecx; push ebx; push ebp; lea eax,[ecx+0x10]
+const DWORD kF0Site = 0x0079d8f4;       // call 0x778aa0 inside unlockablecinematic f0 handler 0x79d8f0
+const BYTE kF0Bytes[5] = {0xe8, 0xa7, 0xb1, 0xfd, 0xff};
+const DWORD kCallSite = 0x0057ad10;     // VM call helper: push ecx; push ebx; push ebp; lea eax,[ecx+0x10]
 const BYTE kCallBytes[6] = {0x51, 0x53, 0x55, 0x8d, 0x41, 0x10};
 const DWORD kCallLeaveSite = 0x0057af00; // leave-loop variant: push ebx; push ebp; push esi; mov ebx,ecx
 const BYTE kCallLeaveBytes[5] = {0x53, 0x55, 0x56, 0x8b, 0xd9};
 const DWORD kScriptCallSite = 0x0057b380; // C++ -> script call: push ebp; push esi; mov esi,[esp+0xc]
 const BYTE kScriptCallBytes[6] = {0x55, 0x56, 0x8b, 0x74, 0x24, 0x0c};
+const DWORD kAction8Site = 0x005dae69;  // movzx ecx, byte ptr [0xfae8da] (front-end action dispatch)
+const BYTE kAction8Bytes[7] = {0x0f, 0xb6, 0x0d, 0xda, 0xe8, 0xfa, 0x00};
+const DWORD kFrameTickSite = 0x0047afd0; // fld dword ptr [esp+4]; push ecx (global frame tick)
+const BYTE kFrameTickBytes[5] = {0xd9, 0x44, 0x24, 0x04, 0x51};
+const DWORD kDoneTypeSite = 0x005df811; // push ebx; mov ebx,[esp+8] (transition request 0x5df760)
+const BYTE kDoneTypeBytes[5] = {0x53, 0x8b, 0x5c, 0x24, 0x08};
+const DWORD kMusicASite = 0x0058ac60;   // mov eax,[0xcd9cac] (music stream creator)
+const DWORD kMusicBSite = 0x0058ad60;   // mov eax,[0xcd9cac] (ambience stream creator)
+const BYTE kMusicBytes[5] = {0xa1, 0xac, 0x9c, 0xcd, 0x00};
+const DWORD kMovieSite = 0x004a12b0;    // mov ecx,[esp+4]; mov al,[esp+8] (introduction movie start)
+const BYTE kMovieOrig[4] = {0x8b, 0x4c, 0x24, 0x04};
+const BYTE kMovieStub[4] = {0x31, 0xc0, 0xc3, 0x90}; // xor eax,eax; ret; nop
+
+// 0x855298: global initial-scene string ("L3_main_bedroom", followed by "medsea_loop"). Script names can be
+// longer than this 16-byte slot, so the plugin only overwrites the bytes it needs (name + NUL) and restores
+// them as soon as the game leaves the front end (the engine copies the C string first).
+const DWORD kSceneSite = 0x00855298;
+const size_t kSceneLen = 0x1e;
+const BYTE kSceneOrig[kSceneLen] = {
+    0x4c, 0x33, 0x5f, 0x6d, 0x61, 0x69, 0x6e, 0x5f, 0x62, 0x65, 0x64, 0x72, 0x6f, 0x6f, 0x6d, 0x00,
+    0x6d, 0x65, 0x64, 0x73, 0x65, 0x61, 0x5f, 0x6c, 0x6f, 0x6f, 0x70, 0x00, 0x00, 0x00
+};
+
+// exe data (BSS) fields written at run time
+const DWORD kMovieFlag = 0x00a039b8; // ubyte = 1 stops the front-end movie loop (uigamedata f22 does this)
+const DWORD kActionByte = 0x00fae8da; // front-end action; 4 leaves the menu, the hook forces 8 (new game)
+// uigamedata f17/f18 byte: set by l3_main_hall script 11568 f0 before its special load to l1_seatop; the
+// loading screen (generalbank Script 6 f2) consumes it to open the white Eidos/Crystal "Present" screen instead
+// of the normal loading background. Our gallery redirect skips the l1_seatop load, so the flag must be cleared.
+const DWORD kSpecialLoadByte = 0x00fae8db;
 
 // engine functions used by the plugin (all cdecl unless noted)
 const DWORD kSlotFind = 0x005b2240;    // slot* (handle): scans the 8 stream slots
 const DWORD kStreamOf = 0x005b2280;    // stream* (handle)
 const DWORD kStreamCreate = 0x005b2460; // handle (name, word)
 const DWORD kStreamActivate = 0x005b2520; // void (handle)
-const DWORD kUnlockCount = 0x005d66c0; // count of the unlockablecinematic record table
-const DWORD kUnlockRecord = 0x005d6700; // record* (index), stride 0x1c, +0xc = name string
+const DWORD kStreamClose = 0x005b2550; // void (handle)
+const DWORD kRequestTransition = 0x005df760; // void (doneType); 2 -> front-end state 10
+const DWORD kUnlockCount = 0x005d6630; // count of the unlockablecinematic record table
+const DWORD kUnlockRecord = 0x005d6670; // record* (index), stride 0x1c, +0x14 = name string
+const DWORD kCineReady = 0x00454490;   // bool cine->isReady() (scene unit, actor intros, player)
+
+// global state read by the plugin
+const DWORD kMainState = 0x00e7ed60;   // 10 front end, 2 load, 1 gameplay
+const DWORD kCurLevel = 0x00e7f090;
+const DWORD kCurUnit = 0x00e7f148;
+const DWORD kPlayer = 0x00e7f094;
+const DWORD kGlobalCine = 0x00e7f1c0;
 
 // generalbank Script 7 f8: word 0x10000b58 (select member 0xb58, Script 110) -> 0x10000b54 (Script 116)
-const DWORD kScript7 = 7;
-const WORD kScript7F8Vt = 17;
 const DWORD kScript7Word = 0x10000b58;
 const DWORD kScript7Redirect = 0x10000b54;
 
 // generalbank Script 116 f13: first two bytecode words (line 0xc5; member_addr 0x1a4)
-const DWORD kScript116 = 116;
+const WORD kScript7F8Vt = 17;
 const WORD kScript116F13Vt = 38;
 const DWORD kF13Word0 = 0x000000c5;
 const DWORD kF13Word1 = 0x0f0001a4;
 const DWORD kReturnWord = 0x7b000000;
 
+// scene unit of each gallery entry (from the cinstream .mul headers; entries 5 and 37 have no stream)
+const char *const kSceneNames[46] = {
+    "L3_main_bedroom", "l3_main_hall", "L1_seatop", "L1_kraken_entrance", "L1_Kraken_Room",
+    "", "L1_baldrs_tomb", "L1_baldrs_tomb", "L1_CineSeaTop", "L1_ship_upper_hallway",
+    "l1_ship_natla_room", "l1_cine_ship_sinking", "L2_cliffclimb", "l2_puzzleroom", "L2_norsehall",
+    "L2_maproom", "L2_maproom", "l2_maproom", "L2_Cliffclimb", "L3_caverns_start",
+    "L3_secretchamber", "L3_secretchamber", "L3_main_hall", "L3_main_hall", "l3_mansion_exterior_afterburn",
+    "L4_trailstart", "l4_ballcourt", "l4_ballcourt", "l4_traprooms", "L4_ragnarok_room",
+    "l4_pool", "l4_ballcourt", "L5_StartSnow", "L5_valgrind", "l5_valgrind",
+    "L5_valaskjalf", "L5_valaskjalf", "", "L6_ship_natla_room", "L7_thin_ice",
+    "L7_helheim01", "L7_helheim01", "L7_yggdrasil", "L7_yggdrasil_end", "L7_yggdrasil_end",
+    "L7_yggdrasil_end"
+};
+
 typedef DWORD (__cdecl *SlotFindFn)(DWORD handle);
 typedef DWORD (__cdecl *StreamOfFn)(DWORD handle);
 typedef DWORD (__cdecl *StreamCreateFn)(const char *name, DWORD word);
 typedef void (__cdecl *StreamActivateFn)(DWORD handle);
+typedef DWORD (__cdecl *StreamCloseFn)(DWORD handle);
 typedef DWORD (__cdecl *UnlockCountFn)();
 typedef void *(__cdecl *UnlockRecordFn)(int index);
+typedef BYTE (__thiscall *CineReadyFn)(void *self);
 
 char g_logPath[MAX_PATH];
 bool g_enabled = false;
-bool g_f13Suppressed = false;
-bool g_script7Logged = false;
-int g_selectedIndex = -1;
-DWORD g_lastHandle = 0;
 volatile LONG g_busy = 0;
+
 DWORD g_f0Tramp = 0;
 DWORD g_callTramp = 0;
 DWORD g_callLeaveTramp = 0;
 DWORD g_scriptCallTramp = 0;
+DWORD g_actionTramp = 0;
+DWORD g_frameTramp = 0;
+DWORD g_doneTramp = 0;
+DWORD g_musicATramp = 0;
+DWORD g_musicBTramp = 0;
+
+int g_selectedIndex = -1;
+bool g_script7Logged = false;
+
+volatile LONG g_actionArmed = 0;
+volatile LONG g_sessionActive = 0;
+volatile LONG g_musicBlocked = 0;
+volatile LONG g_activated = 0;
+volatile LONG g_redirectDone = 0;
+volatile LONG g_transitionPending = 0;
+
+char g_streamName[96];
+DWORD g_handle = 0;
+DWORD g_streamPtr = 0;
+bool g_streamCreated = false;
+bool g_streamCreateFailed = false;
+bool g_cutsceneActive = false;
+bool g_otherCutsceneSeen = false;
+DWORD g_streamLostTick = 0;
+
+BYTE g_sceneBackup[kSceneLen];
+size_t g_sceneBackupLen = 0;
+bool g_sceneSaved = false;
+bool g_moviePatched = false;
+DWORD g_f13Code = 0;
+
+struct CallCacheEntry {
+    DWORD funcEntry;
+    DWORD proto;
+    BYTE kind; // 0 normal, 1 Script 7 f8 (not patched yet), 2 Script 116 f13, 3 Script 7 f8 patched
+};
+CallCacheEntry g_callCache[2048];
 
 void Log(const char *fmt, ...) {
     if (!g_logPath[0]) return;
@@ -124,6 +206,15 @@ bool ReadWord(DWORD va, WORD *out) {
     return true;
 }
 
+bool FastReadDword(DWORD va, DWORD *out) {
+    __try {
+        *out = *reinterpret_cast<const volatile DWORD *>(va);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 bool WriteBytes(DWORD va, const void *bytes, size_t len) {
     if (!Readable(va, len)) return false;
     DWORD old = 0;
@@ -135,7 +226,14 @@ bool WriteBytes(DWORD va, const void *bytes, size_t len) {
     return true;
 }
 
+bool WriteByte(DWORD va, BYTE value) {
+    if (!Readable(va, 1)) return false;
+    *reinterpret_cast<volatile BYTE *>(va) = value;
+    return true;
+}
+
 bool HookJump(DWORD site, const BYTE *orig, size_t len, void *stub, DWORD *tramp) {
+    if (!Holds(site, orig, len)) return false;
     BYTE *t = static_cast<BYTE *>(VirtualAlloc(nullptr, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
     if (!t) return false;
     memcpy(t, orig, len);
@@ -150,7 +248,65 @@ bool HookJump(DWORD site, const BYTE *orig, size_t len, void *stub, DWORD *tramp
     return WriteBytes(site, jmp, len);
 }
 
-// ------------------------------------------------------------------ hooks
+// ------------------------------------------------------------------ gallery / playback
+
+void CloseStream() {
+    if (!g_handle) return;
+    DWORD handle = g_handle;
+    DWORD stream = g_streamPtr;
+    g_handle = 0;
+    g_streamPtr = 0;
+    StreamCloseFn closeStream = reinterpret_cast<StreamCloseFn>(kStreamClose);
+    Log("play: closing cutscene stream handle=0x%lx stream=0x%08lx", (unsigned long)handle, (unsigned long)stream);
+    closeStream(handle);
+}
+
+void RestoreSceneLiteral() {
+    if (!g_sceneSaved) return;
+    if (WriteBytes(kSceneSite, g_sceneBackup, g_sceneBackupLen))
+        Log("play: restored initial scene string (%u bytes)", (unsigned)g_sceneBackupLen);
+    g_sceneSaved = false;
+    g_sceneBackupLen = 0;
+}
+
+void RestoreMovieLoop() {
+    if (!g_moviePatched) return;
+    if (WriteBytes(kMovieSite, kMovieOrig, sizeof(kMovieOrig)))
+        Log("play: restored 0x4a12b0 movie start bytes");
+    g_moviePatched = false;
+}
+
+void RestoreF13Word() {
+    if (!g_f13Code) return;
+    DWORD w = 0;
+    if (ReadDword(g_f13Code, &w) && w == kReturnWord) {
+        DWORD orig = kF13Word0;
+        if (WriteBytes(g_f13Code, &orig, sizeof(orig)))
+            Log("play: restored Script 116 f13 first bytecode word");
+    }
+    g_f13Code = 0;
+}
+
+void CleanupSession(const char *reason) {
+    if (!g_sessionActive) return;
+    CloseStream();
+    RestoreSceneLiteral();
+    RestoreMovieLoop();
+    RestoreF13Word();
+    g_streamName[0] = 0;
+    g_streamCreated = false;
+    g_streamCreateFailed = false;
+    g_cutsceneActive = false;
+    g_otherCutsceneSeen = false;
+    g_streamLostTick = 0;
+    InterlockedExchange(&g_actionArmed, 0);
+    InterlockedExchange(&g_musicBlocked, 0);
+    InterlockedExchange(&g_activated, 0);
+    InterlockedExchange(&g_redirectDone, 0);
+    InterlockedExchange(&g_transitionPending, 0);
+    InterlockedExchange(&g_sessionActive, 0);
+    Log("play: back in front-end state 10 (%s) - cleanup done", reason);
+}
 
 bool OverwriteWithReturn(DWORD funcEntry) {
     DWORD code = 0;
@@ -158,39 +314,79 @@ bool OverwriteWithReturn(DWORD funcEntry) {
     DWORD w0 = 0, w1 = 0;
     ReadDword(code, &w0);
     ReadDword(code + 4, &w1);
-    if (w0 == kReturnWord) return true; // already suppressed
+    if (w0 == kReturnWord) {
+        g_f13Code = code;
+        return true;
+    }
     if (w0 != kF13Word0 || w1 != kF13Word1) {
-        Log("Script 116 f13: unexpected first words %08lx %08lx - warning not suppressed", (unsigned long)w0, (unsigned long)w1);
+        Log("Script 116 f13: unexpected first words %08lx %08lx - warning not suppressed",
+            (unsigned long)w0, (unsigned long)w1);
         return false;
     }
     DWORD ret = kReturnWord;
-    if (!WriteBytes(code, &ret, sizeof(ret))) {
-        Log("Script 116 f13: could not write return word at 0x%08lx", (unsigned long)code);
-        return false;
-    }
-    Log("Script 116 f13: first bytecode word 0x%08lx -> 0x7b000000 (warning panel suppressed)", (unsigned long)w0);
+    if (!WriteBytes(code, &ret, sizeof(ret))) return false;
+    g_f13Code = code;
+    Log("Script 116 f13: warning panel suppressed (0x000000c5 -> 0x7b000000)");
     return true;
 }
 
-bool StreamIsPlaying() {
-    if (!g_lastHandle) return false;
-    SlotFindFn slotFind = reinterpret_cast<SlotFindFn>(kSlotFind);
-    DWORD slot = slotFind(g_lastHandle);
-    if (!slot) {
-        g_lastHandle = 0;
-        return false;
+bool GetCode(DWORD funcEntry, DWORD *code, DWORD *count) {
+    if (!ReadDword(funcEntry + 0x18, code) || !*code) return false;
+    if (!ReadDword(*code - 4, count) || *count < 8 || *count > 100000) return false;
+    if (*count > (0xffffffffu / 4)) return false;
+    return Readable(*code, static_cast<size_t>(*count) * 4);
+}
+
+// Script 7 f8 is identified without the loaded prototype's first word (a relocated pointer): the loaded
+// function has vtIndex 17 and its code array (4928 words in stock generalbank) holds the select word.
+bool IsScript7F8(DWORD funcEntry) {
+    DWORD code = 0, count = 0;
+    if (!GetCode(funcEntry, &code, &count)) return false;
+    if (count < 4000 || count > 6000) return false;
+    for (DWORD i = 0; i < count; ++i) {
+        DWORD w = 0;
+        if (!ReadDword(code + i * 4, &w)) return false;
+        if (w == kScript7Word || w == kScript7Redirect) return true;
     }
-    DWORD stream = 0;
-    if (!ReadDword(slot + 0x10, &stream) || !stream) {
-        g_lastHandle = 0;
-        return false;
-    }
-    DWORD state = 0;
-    if (!ReadDword(stream + 0x18, &state)) return false;
-    if (state >= 1 && state <= 4) return true;
-    // finished, stopped or failed: let the game's slot housekeeping (5b22a0) release it
-    g_lastHandle = 0;
     return false;
+}
+
+// Script 116 f13 starts with line 0xc5; member_addr 0x1a4 (stock) or, once suppressed, the return word.
+bool IsScript116F13(DWORD funcEntry) {
+    DWORD code = 0, count = 0;
+    if (!GetCode(funcEntry, &code, &count)) return false;
+    DWORD w0 = 0, w1 = 0;
+    return ReadDword(code, &w0) && ReadDword(code + 4, &w1) && w1 == kF13Word1 &&
+           (w0 == kF13Word0 || w0 == kReturnWord);
+}
+
+void PatchScript7Select(DWORD funcEntry) {
+    DWORD code = 0, count = 0;
+    if (!GetCode(funcEntry, &code, &count)) {
+        Log("Script 7 f8: code array unavailable");
+        return;
+    }
+    for (DWORD i = 0; i < count; ++i) {
+        DWORD w = 0;
+        if (!ReadDword(code + i * 4, &w)) return;
+        if (w == kScript7Word) {
+            if (WriteBytes(code + i * 4, &kScript7Redirect, sizeof(DWORD))) {
+                Log("Script 7 f8: word %lu of %lu: 0x10000b58 -> 0x10000b54 (CINEMATICS gallery selected)",
+                    (unsigned long)i, (unsigned long)count);
+                return;
+            }
+            Log("Script 7 f8: could not write redirect at 0x%08lx", (unsigned long)(code + i * 4));
+            return;
+        }
+        if (w == kScript7Redirect) {
+            if (!g_script7Logged) {
+                g_script7Logged = true;
+                Log("Script 7 f8: gallery already selected (0x10000b54)");
+            }
+            return;
+        }
+    }
+    Log("Script 7 f8: neither 0x10000b58 nor 0x10000b54 found in %lu code words", (unsigned long)count);
 }
 
 bool ReadName(DWORD ptr, char *out, size_t outSize) {
@@ -211,6 +407,7 @@ bool ReadName(DWORD ptr, char *out, size_t outSize) {
 }
 
 bool TryLaunchSelected() {
+    if (g_sessionActive) return true;
     int index = g_selectedIndex;
     if (index < 0) {
         Log("gallery confirm: no selected gallery index captured yet");
@@ -233,100 +430,273 @@ bool TryLaunchSelected() {
         return false;
     }
     DWORD namePtr = 0;
-    ReadDword(record + 0x0c, &namePtr);
+    ReadDword(record + 0x14, &namePtr);
     char name[96];
     if (!ReadName(namePtr, name, sizeof(name))) {
         Log("gallery confirm: record %d has no usable name pointer (0x%08lx)", index, (unsigned long)namePtr);
         return false;
     }
-
-    StreamCreateFn streamCreate = reinterpret_cast<StreamCreateFn>(kStreamCreate);
-    StreamOfFn streamOf = reinterpret_cast<StreamOfFn>(kStreamOf);
-    StreamActivateFn streamActivate = reinterpret_cast<StreamActivateFn>(kStreamActivate);
-    DWORD handle = streamCreate(name, 0);
-    DWORD stream = streamOf(handle);
-    if (!stream) {
-        Log("gallery confirm: stream '%s' could not be created (handle 0x%lx)", name, (unsigned long)handle);
+    const char *scene = (static_cast<DWORD>(index) < 46) ? kSceneNames[index] : "";
+    if (!scene || !scene[0]) {
+        Log("gallery confirm: item %d '%s' has no cutscene stream (missing beta stream) - warning left", index, name);
         return false;
     }
-    g_lastHandle = handle;
-    Log("gallery confirm: item %d '%s' -> stream 0x%08lx, handle 0x%lx: activating", index, name,
-        (unsigned long)stream, (unsigned long)handle);
-    streamActivate(handle);
+    size_t sceneLen = strlen(scene);
+    if (sceneLen + 1 > kSceneLen) {
+        Log("gallery confirm: scene name '%s' too long", scene);
+        return false;
+    }
+    if (!Holds(kSceneSite, kSceneOrig, kSceneLen)) {
+        Log("gallery confirm: scene string site differs - nothing started");
+        return false;
+    }
+    if (!Holds(kMovieSite, kMovieOrig, sizeof(kMovieOrig))) {
+        Log("gallery confirm: movie start site differs - nothing started");
+        return false;
+    }
+    g_sceneBackupLen = sceneLen + 1;
+    memcpy(g_sceneBackup, reinterpret_cast<const void *>(kSceneSite), g_sceneBackupLen);
+    if (!WriteBytes(kSceneSite, scene, g_sceneBackupLen)) {
+        Log("gallery confirm: could not write scene string");
+        g_sceneBackupLen = 0;
+        return false;
+    }
+    g_sceneSaved = true;
+    if (!WriteBytes(kMovieSite, kMovieStub, sizeof(kMovieStub))) {
+        RestoreSceneLiteral();
+        Log("gallery confirm: could not patch movie start site");
+        return false;
+    }
+    g_moviePatched = true;
+    if (!WriteByte(kMovieFlag, 1) || !WriteByte(kActionByte, 4) || !WriteByte(kSpecialLoadByte, 0)) {
+        RestoreMovieLoop();
+        RestoreSceneLiteral();
+        Log("gallery confirm: could not set front-end action state");
+        return false;
+    }
+    strncpy(g_streamName, name, sizeof(g_streamName) - 1);
+    g_streamName[sizeof(g_streamName) - 1] = 0;
+    g_handle = 0;
+    g_streamPtr = 0;
+    g_streamCreated = false;
+    g_streamCreateFailed = false;
+    g_cutsceneActive = false;
+    g_otherCutsceneSeen = false;
+    g_streamLostTick = 0;
+    InterlockedExchange(&g_activated, 0);
+    InterlockedExchange(&g_redirectDone, 0);
+    InterlockedExchange(&g_transitionPending, 0);
+    InterlockedExchange(&g_actionArmed, 1);
+    InterlockedExchange(&g_musicBlocked, 1);
+    InterlockedExchange(&g_sessionActive, 1);
+    Log("gallery confirm: item %d '%s' scene '%s' - starting cutscene path", index, name, scene);
     return true;
 }
 
 void HandleGalleryConfirm(DWORD funcEntry) {
-    if (!g_f13Suppressed) {
-        if (StreamIsPlaying()) {
-            // a stream is already on screen; keep suppressing the warning and do not restart it
-            g_f13Suppressed = true;
-        } else if (TryLaunchSelected()) {
-            g_f13Suppressed = true;
-        }
+    if (!g_sessionActive) {
+        if (!TryLaunchSelected()) return; // leave the stock warning in place
     }
-    if (g_f13Suppressed) OverwriteWithReturn(funcEntry);
-}
-
-void PatchScript7Select(DWORD funcEntry) {
-    DWORD code = 0;
-    if (!ReadDword(funcEntry + 0x18, &code) || !code) return;
-    DWORD count = 0;
-    if (!ReadDword(code - 4, &count) || count < 16 || count > 100000) {
-        Log("Script 7 f8: code count at 0x%08lx unavailable or wrong", (unsigned long)(code - 4));
-        return;
-    }
-    for (DWORD i = 0; i < count; ++i) {
-        DWORD w = 0;
-        if (!ReadDword(code + i * 4, &w)) return;
-        if (w == kScript7Word) {
-            if (WriteBytes(code + i * 4, &kScript7Redirect, sizeof(DWORD))) {
-                Log("Script 7 f8: word %lu of %lu: 0x10000b58 -> 0x10000b54 (CINEMATICS gallery selected)",
-                    (unsigned long)i, (unsigned long)count);
-                return;
-            }
-            Log("Script 7 f8: could not write redirect at 0x%08lx", (unsigned long)(code + i * 4));
-            return;
-        }
-        if (w == kScript7Redirect) {
-            if (!g_script7Logged) {
-                g_script7Logged = true;
-                Log("Script 7 f8: word %lu already 0x10000b54 (gallery already selected)", (unsigned long)i);
-            }
-            return;
-        }
-    }
-    Log("Script 7 f8: neither 0x10000b58 nor 0x10000b54 found in %lu code words", (unsigned long)count);
+    OverwriteWithReturn(funcEntry);
 }
 
 void __cdecl OnUnlockableF0(void *object) {
     if (!g_enabled || !object) return;
     DWORD index = 0;
-    if (ReadDword(reinterpret_cast<DWORD>(object), &index) && index < 4096) {
+    if (ReadDword(reinterpret_cast<DWORD>(object), &index) && index < 4096)
         g_selectedIndex = static_cast<int>(index);
-    }
 }
 
 void __cdecl OnCallFunction(DWORD arg1, DWORD funcEntry) {
     (void)arg1;
-    if (!g_enabled) return;
+    if (!g_enabled || !funcEntry) return;
     if (InterlockedCompareExchange(&g_busy, 1, 0) != 0) return;
+    CallCacheEntry &ce = g_callCache[((funcEntry >> 2) * 2654435761u >> 21) & 2047];
     DWORD proto = 0;
-    if (ReadDword(funcEntry, &proto) && Readable(proto, 8)) {
-        WORD scriptId = 0, vtIndex = 0;
-        if (ReadWord(proto, &scriptId) && ReadWord(proto + 6, &vtIndex)) {
-            if (scriptId == kScript7 && vtIndex == kScript7F8Vt) {
-                PatchScript7Select(funcEntry);
-            } else if (scriptId == kScript116 && vtIndex == kScript116F13Vt) {
-                HandleGalleryConfirm(funcEntry);
+    BYTE kind = 0;
+    bool ok = false;
+    if (ce.funcEntry == funcEntry && FastReadDword(funcEntry, &proto) && proto == ce.proto) {
+        ok = true;
+        kind = ce.kind;
+    } else {
+        DWORD p = 0;
+        if (ReadDword(funcEntry, &p) && Readable(p, 8)) {
+            WORD scriptId = 0, vtIndex = 0;
+            if (ReadWord(p, &scriptId) && ReadWord(p + 6, &vtIndex)) {
+                (void)scriptId;
+                ok = true;
+                if (vtIndex == kScript7F8Vt && IsScript7F8(funcEntry)) kind = 1;
+                else if (vtIndex == kScript116F13Vt && IsScript116F13(funcEntry)) kind = 2;
+                ce.funcEntry = funcEntry;
+                ce.proto = p;
+                ce.kind = kind;
             }
+        }
+    }
+    if (ok) {
+        if (kind == 1) {
+            PatchScript7Select(funcEntry);
+            ce.kind = 3;
+        } else if (kind == 2) {
+            HandleGalleryConfirm(funcEntry);
         }
     }
     InterlockedExchange(&g_busy, 0);
 }
 
-// 0x79da04 is the original `call 0x778b70` inside unlockablecinematic f0; its caller has already loaded
-// ecx = this at 0x79da00. The handler returns a byte and writes it through [esp+0x10].
+void __cdecl OnAction8Forced() {
+    InterlockedExchange(&g_actionArmed, 0);
+    Log("play: forced front-end action 8 (new game path)");
+}
+
+void StartStreamIfLoaded() {
+    if (g_streamCreated || !g_streamName[0] || g_streamCreateFailed) return;
+    DWORD ms = 0, curLevel = 0, curUnit = 0xffffffff, player = 0;
+    ReadDword(kMainState, &ms);
+    ReadDword(kCurLevel, &curLevel);
+    ReadDword(kCurUnit, &curUnit);
+    ReadDword(kPlayer, &player);
+    if (!(ms == 1 && curLevel && static_cast<LONG>(curUnit) >= 0 && player)) return;
+    g_streamCreated = true;
+    StreamCreateFn streamCreate = reinterpret_cast<StreamCreateFn>(kStreamCreate);
+    StreamOfFn streamOf = reinterpret_cast<StreamOfFn>(kStreamOf);
+    DWORD handle = streamCreate(g_streamName, 0);
+    DWORD stream = handle ? streamOf(handle) : 0;
+    if (!handle || !stream) {
+        g_streamCreateFailed = true;
+        Log("play: could not create cutscene stream '%s' (handle=0x%lx stream=0x%08lx)",
+            g_streamName, (unsigned long)handle, (unsigned long)stream);
+        return;
+    }
+    g_handle = handle;
+    g_streamPtr = stream;
+    Log("play: loading finished (state=%lu level=0x%08lx unit=%ld player=0x%08lx) -> create '%s' handle=0x%lx stream=0x%08lx",
+        (unsigned long)ms, (unsigned long)curLevel, (long)curUnit, (unsigned long)player,
+        g_streamName, (unsigned long)handle, (unsigned long)stream);
+}
+
+void ActivateStreamIfReady() {
+    if (g_activated || !g_handle || !g_streamPtr) return;
+    SlotFindFn slotFind = reinterpret_cast<SlotFindFn>(kSlotFind);
+    DWORD slot = slotFind(g_handle);
+    DWORD slotStream = 0;
+    if (!slot) {
+        g_handle = 0;
+        g_streamPtr = 0;
+        g_streamLostTick = GetTickCount();
+        return;
+    }
+    ReadDword(slot + 0x10, &slotStream);
+    if (slotStream != g_streamPtr) {
+        g_handle = 0;
+        g_streamPtr = 0;
+        g_streamLostTick = GetTickCount();
+        return;
+    }
+    DWORD state = 0, cine = 0, audio = 0, acnt = 0, aptr = 0, tc = 0;
+    ReadDword(g_streamPtr + 0x18, &state);
+    if (state < 2) return;
+    ReadDword(g_streamPtr + 0x77c, &cine);
+    if (!cine) return;
+    CineReadyFn readyFn = reinterpret_cast<CineReadyFn>(kCineReady);
+    if (!readyFn(reinterpret_cast<void *>(cine))) return;
+    ReadDword(g_streamPtr + 0x778, &audio);
+    if (!audio) return;
+    ReadDword(audio + 0x18, &acnt);
+    ReadDword(audio + 0x14, &aptr);
+    if (acnt == 0 || acnt > 64 || aptr == 0) return;
+    ReadDword(aptr + 0x0c, &tc);
+    if (tc == 0) return;
+    DWORD gc = 0;
+    ReadDword(kGlobalCine, &gc);
+    InterlockedExchange(&g_activated, 1);
+    InterlockedExchange(&g_redirectDone, 1);
+    StreamActivateFn streamActivate = reinterpret_cast<StreamActivateFn>(kStreamActivate);
+    Log("play: activating stream handle=0x%lx stream=0x%08lx cine=0x%08lx globalCine=0x%08lx state=%lu",
+        (unsigned long)g_handle, (unsigned long)g_streamPtr, (unsigned long)cine, (unsigned long)gc,
+        (unsigned long)state);
+    streamActivate(g_handle);
+}
+
+void RequestFrontEnd(const char *why) {
+    Log("play: %s - returning to front-end", why);
+    CloseStream();
+    typedef void (__cdecl *TransitionFn)(DWORD doneType);
+    TransitionFn request = reinterpret_cast<TransitionFn>(kRequestTransition);
+    request(2);
+    InterlockedExchange(&g_transitionPending, 1);
+}
+
+void OnFrameTick() {
+    if (!g_sessionActive) return;
+    DWORD ms = 0;
+    ReadDword(kMainState, &ms);
+    if (g_sceneSaved && ms != 10) RestoreSceneLiteral();
+    if (ms == 10) {
+        if (g_transitionPending) CleanupSession("returned to menu");
+        return; // still in the front end before the launch action is served
+    }
+    if (g_transitionPending) return;
+
+    DWORD myCine = 0;
+    if (g_handle && g_streamPtr) {
+        SlotFindFn slotFind = reinterpret_cast<SlotFindFn>(kSlotFind);
+        DWORD slot = slotFind(g_handle);
+        DWORD slotStream = 0;
+        if (!slot || !ReadDword(slot + 0x10, &slotStream) || slotStream != g_streamPtr) {
+            Log("play: stream slot lost (handle=0x%lx stream=0x%08lx)",
+                (unsigned long)g_handle, (unsigned long)g_streamPtr);
+            g_handle = 0;
+            g_streamPtr = 0;
+            g_streamLostTick = GetTickCount();
+        } else {
+            ReadDword(slotStream + 0x77c, &myCine);
+        }
+    }
+
+    DWORD gc = 0;
+    ReadDword(kGlobalCine, &gc);
+    if (gc != 0) {
+        g_cutsceneActive = true;
+        if (myCine == 0 || gc != myCine) {
+            if (!g_otherCutsceneSeen)
+                Log("play: scene cutscene active (cine=0x%08lx)", (unsigned long)gc);
+            g_otherCutsceneSeen = true;
+        }
+    } else if (g_cutsceneActive) {
+        if (g_activated || g_otherCutsceneSeen) {
+            RequestFrontEnd("cutscene finished (globalCine=0)");
+            return;
+        }
+        g_cutsceneActive = false; // pending stream was stopped before activation
+    }
+
+    if (!g_streamCreated) StartStreamIfLoaded();
+    if (!g_activated && g_handle) ActivateStreamIfReady();
+    else if (g_streamCreated && !g_handle && !g_cutsceneActive) {
+        DWORD now = GetTickCount();
+        if (!g_streamLostTick) g_streamLostTick = now;
+        else if (now - g_streamLostTick > 5000) RequestFrontEnd("cutscene stream lost");
+    }
+}
+
+void OnDoneTypeRedirect() {
+    Log("play: cutscene ended (transition directed to front-end, doneType 2)");
+    BYTE special = 0;
+    if (Readable(kSpecialLoadByte, 1)) {
+        special = *reinterpret_cast<const volatile BYTE *>(kSpecialLoadByte);
+        if (special) {
+            WriteByte(kSpecialLoadByte, 0);
+            Log("play: cleared special loading-screen byte 0xfae8db (skipped l1_seatop Present screen)");
+        }
+    }
+    InterlockedExchange(&g_redirectDone, 0);
+    InterlockedExchange(&g_transitionPending, 1);
+    CloseStream();
+}
+
+// ------------------------------------------------------------------ hooks
+
 __declspec(naked) void F0Stub() {
     __asm {
         pushad
@@ -336,7 +706,7 @@ __declspec(naked) void F0Stub() {
         add esp, 4
         popfd
         popad
-        mov eax, 0x00778b70
+        mov eax, 0x00778aa0
         call eax
         mov ecx, dword ptr [esp + 0x10]
         mov byte ptr [ecx], al
@@ -344,8 +714,6 @@ __declspec(naked) void F0Stub() {
     }
 }
 
-// 0x57ad10 and 0x57af00 are the two VM call helpers (this/function entry in the first two stack args).
-// Each trampoline replays the overwritten prologue and jumps back.
 __declspec(naked) void CallFunctionStub() {
     __asm {
         pushad
@@ -374,7 +742,6 @@ __declspec(naked) void CallLeaveStub() {
     }
 }
 
-// 0x57b380 is called from engine code with (ecx = script object, stack arg1 = function entry).
 __declspec(naked) void ScriptCallStub() {
     __asm {
         pushad
@@ -389,6 +756,111 @@ __declspec(naked) void ScriptCallStub() {
     }
 }
 
+__declspec(naked) void Action8Stub() {
+    __asm {
+        cmp dword ptr [g_actionArmed], 0
+        je normal_action
+        pushad
+        pushfd
+        call OnAction8Forced
+        popfd
+        popad
+        mov ecx, 8
+        mov eax, 0x005dae70
+        jmp eax
+    normal_action:
+        mov eax, 0x00fae8da
+        movzx ecx, byte ptr [eax]
+        mov eax, 0x005dae70
+        jmp eax
+    }
+}
+
+__declspec(naked) void FrameTickStub() {
+    __asm {
+        cmp dword ptr [g_sessionActive], 0
+        je tick_pass
+        pushad
+        pushfd
+        call OnFrameTick
+        popfd
+        popad
+    tick_pass:
+        fld dword ptr [esp + 4]
+        push ecx
+        mov eax, 0x0047afd5
+        jmp eax
+    }
+}
+
+__declspec(naked) void DoneTypeStub() {
+    __asm {
+        cmp dword ptr [g_redirectDone], 0
+        je done_pass
+        pushad
+        pushfd
+        call OnDoneTypeRedirect
+        popfd
+        popad
+        mov dword ptr [esp + 4], 2
+    done_pass:
+        jmp dword ptr [g_doneTramp]
+    }
+}
+
+__declspec(naked) void BlockMusicAStub() {
+    __asm {
+        cmp dword ptr [g_musicBlocked], 0
+        je pass_music_a
+        xor eax, eax
+        ret
+    pass_music_a:
+        jmp dword ptr [g_musicATramp]
+    }
+}
+
+__declspec(naked) void BlockMusicBStub() {
+    __asm {
+        cmp dword ptr [g_musicBlocked], 0
+        je pass_music_b
+        xor eax, eax
+        ret
+    pass_music_b:
+        jmp dword ptr [g_musicBTramp]
+    }
+}
+
+struct GuardSite {
+    DWORD va;
+    const BYTE *bytes;
+    size_t len;
+    const char *name;
+};
+
+bool ValidateSites() {
+    const GuardSite sites[] = {
+        {kF0Site, kF0Bytes, sizeof(kF0Bytes), "unlockablecinematic f0"},
+        {kCallSite, kCallBytes, sizeof(kCallBytes), "VM call helper"},
+        {kCallLeaveSite, kCallLeaveBytes, sizeof(kCallLeaveBytes), "VM leave-loop call helper"},
+        {kScriptCallSite, kScriptCallBytes, sizeof(kScriptCallBytes), "C++ script call helper"},
+        {kAction8Site, kAction8Bytes, sizeof(kAction8Bytes), "front-end action dispatch"},
+        {kFrameTickSite, kFrameTickBytes, sizeof(kFrameTickBytes), "frame tick"},
+        {kDoneTypeSite, kDoneTypeBytes, sizeof(kDoneTypeBytes), "transition request"},
+        {kMusicASite, kMusicBytes, sizeof(kMusicBytes), "music stream creator"},
+        {kMusicBSite, kMusicBytes, sizeof(kMusicBytes), "ambience stream creator"},
+        {kMovieSite, kMovieOrig, sizeof(kMovieOrig), "movie start"},
+        {kSceneSite, kSceneOrig, kSceneLen, "initial scene string"},
+    };
+    for (size_t i = 0; i < sizeof(sites) / sizeof(sites[0]); ++i) {
+        if (!Holds(sites[i].va, sites[i].bytes, sites[i].len)) {
+            Log("refused: bytes at 0x%08lx (%s) differ - nothing patched",
+                (unsigned long)sites[i].va, sites[i].name);
+            return false;
+        }
+    }
+    return true;
+}
+
 void Install(HMODULE self) {
     char ini[MAX_PATH];
     DWORD n = GetModuleFileNameA(self, ini, MAX_PATH);
@@ -398,34 +870,29 @@ void Install(HMODULE self) {
     strcpy(g_logPath, ini);
     strcpy(g_logPath + (dot - ini), ".log");
     strcpy(dot, ".ini");
-
-    int enabled = GetPrivateProfileIntA("Cinematics", "Enabled", 0, ini);
-    Log("TruCinematics %s - Enabled %d", kVersion, enabled);
-    if (!enabled) {
+    g_enabled = GetPrivateProfileIntA("Cinematics", "Enabled", 0, ini) != 0;
+    Log("TruCinematics %s - Enabled %d", kVersion, g_enabled ? 1 : 0);
+    if (!g_enabled) {
         Log("disabled in the ini - nothing patched");
         return;
     }
-    if (!Holds(kF0Site, kF0Bytes, sizeof(kF0Bytes)) || !Holds(kCallSite, kCallBytes, sizeof(kCallBytes)) ||
-        !Holds(kCallLeaveSite, kCallLeaveBytes, sizeof(kCallLeaveBytes)) ||
-        !Holds(kScriptCallSite, kScriptCallBytes, sizeof(kScriptCallBytes))) {
-        Log("refused: bytes at 0x%08lx / 0x%08lx / 0x%08lx / 0x%08lx differ - nothing patched",
-            (unsigned long)kF0Site, (unsigned long)kCallSite, (unsigned long)kCallLeaveSite,
-            (unsigned long)kScriptCallSite);
-        return;
-    }
-    if (!HookJump(kF0Site, kF0Bytes, sizeof(kF0Bytes), reinterpret_cast<void *>(&F0Stub), &g_f0Tramp) ||
-        !HookJump(kCallSite, kCallBytes, sizeof(kCallBytes), reinterpret_cast<void *>(&CallFunctionStub), &g_callTramp) ||
-        !HookJump(kCallLeaveSite, kCallLeaveBytes, sizeof(kCallLeaveBytes), reinterpret_cast<void *>(&CallLeaveStub),
-                  &g_callLeaveTramp) ||
-        !HookJump(kScriptCallSite, kScriptCallBytes, sizeof(kScriptCallBytes),
-                  reinterpret_cast<void *>(&ScriptCallStub), &g_scriptCallTramp)) {
+    if (!ValidateSites()) return;
+    bool ok = true;
+    if (!HookJump(kF0Site, kF0Bytes, sizeof(kF0Bytes), reinterpret_cast<void *>(&F0Stub), &g_f0Tramp)) ok = false;
+    if (!HookJump(kCallSite, kCallBytes, sizeof(kCallBytes), reinterpret_cast<void *>(&CallFunctionStub), &g_callTramp)) ok = false;
+    if (!HookJump(kCallLeaveSite, kCallLeaveBytes, sizeof(kCallLeaveBytes), reinterpret_cast<void *>(&CallLeaveStub), &g_callLeaveTramp)) ok = false;
+    if (!HookJump(kScriptCallSite, kScriptCallBytes, sizeof(kScriptCallBytes), reinterpret_cast<void *>(&ScriptCallStub), &g_scriptCallTramp)) ok = false;
+    if (!HookJump(kAction8Site, kAction8Bytes, sizeof(kAction8Bytes), reinterpret_cast<void *>(&Action8Stub), &g_actionTramp)) ok = false;
+    if (!HookJump(kFrameTickSite, kFrameTickBytes, sizeof(kFrameTickBytes), reinterpret_cast<void *>(&FrameTickStub), &g_frameTramp)) ok = false;
+    if (!HookJump(kDoneTypeSite, kDoneTypeBytes, sizeof(kDoneTypeBytes), reinterpret_cast<void *>(&DoneTypeStub), &g_doneTramp)) ok = false;
+    if (!HookJump(kMusicASite, kMusicBytes, sizeof(kMusicBytes), reinterpret_cast<void *>(&BlockMusicAStub), &g_musicATramp)) ok = false;
+    if (!HookJump(kMusicBSite, kMusicBytes, sizeof(kMusicBytes), reinterpret_cast<void *>(&BlockMusicBStub), &g_musicBTramp)) ok = false;
+    if (!ok) {
         Log("refused: hook installation failed (%lu)", GetLastError());
         return;
     }
     g_enabled = true;
-    Log("on: unlockablecinematic f0 capture at 0x%08lx, script call hooks at 0x%08lx / 0x%08lx / 0x%08lx",
-        (unsigned long)kF0Site, (unsigned long)kCallSite, (unsigned long)kCallLeaveSite,
-        (unsigned long)kScriptCallSite);
+    Log("on: 9 guarded hooks installed (f0, 3 script calls, action8, frame tick, done type, music A/B); movie/scene sites guarded");
 }
 
 }  // namespace

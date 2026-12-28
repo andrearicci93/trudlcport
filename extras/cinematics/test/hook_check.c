@@ -1,6 +1,6 @@
 // Offline harness for TruCinematics.asi: maps a tru.exe image into a suspended child (no exe code runs), then loads
-// the ASI and checks that the four guarded jmp detours are installed when Enabled=1 and that nothing is written when
-// Enabled=0 or when one guard byte differs (negative control).
+// the ASI and checks that the nine guarded jmp detours install when Enabled=1, that nothing is written when
+// Enabled=0, and that a changed guard byte (hook site or guarded data site) makes the plugin refuse everything.
 // Build: see hook_check.cmd. Usage: hook_check.exe <tru.exe> <path\to\TruCinematics.asi>
 #include <windows.h>
 #include <psapi.h>
@@ -14,12 +14,23 @@ typedef struct Site {
 } Site;
 
 static const Site kSites[] = {
-    {0x0079da04, {0xe8, 0x67, 0xb1, 0xfd, 0xff}, 5},
+    {0x0079d8f4, {0xe8, 0xa7, 0xb1, 0xfd, 0xff}, 5},
     {0x0057ad10, {0x51, 0x53, 0x55, 0x8d, 0x41, 0x10}, 6},
     {0x0057af00, {0x53, 0x55, 0x56, 0x8b, 0xd9}, 5},
     {0x0057b380, {0x55, 0x56, 0x8b, 0x74, 0x24, 0x0c}, 6},
+    {0x005dae69, {0x0f, 0xb6, 0x0d, 0xda, 0xe8, 0xfa, 0x00}, 7},
+    {0x0047afd0, {0xd9, 0x44, 0x24, 0x04, 0x51}, 5},
+    {0x005df811, {0x53, 0x8b, 0x5c, 0x24, 0x08}, 5},
+    {0x0058ac60, {0xa1, 0xac, 0x9c, 0xcd, 0x00}, 5},
+    {0x0058ad60, {0xa1, 0xac, 0x9c, 0xcd, 0x00}, 5},
 };
 #define NSITES (int)(sizeof(kSites) / sizeof(kSites[0]))
+
+static const BYTE kMovieOrig[4] = {0x8b, 0x4c, 0x24, 0x04};
+static const BYTE kSceneOrig[30] = {
+    0x4c, 0x33, 0x5f, 0x6d, 0x61, 0x69, 0x6e, 0x5f, 0x62, 0x65, 0x64, 0x72, 0x6f, 0x6f, 0x6d, 0x00,
+    0x6d, 0x65, 0x64, 0x73, 0x65, 0x61, 0x5f, 0x6c, 0x6f, 0x6f, 0x70, 0x00, 0x00, 0x00
+};
 
 static int MapInto(HANDLE proc, const char *path) {
     FILE *f = fopen(path, "rb");
@@ -52,8 +63,11 @@ static int Child(int argc, char **argv) {
     const char *asi = argv[2];
     const char *mode = argv[3];
     if (!strcmp(mode, "tamper")) {
-        // one guard byte differs: the plugin must refuse and write nothing
-        *(volatile BYTE *)0x57ad10 ^= 0xff;
+        // a late hook guard byte differs: the plugin must refuse and write nothing
+        *(volatile BYTE *)kSites[NSITES - 1].va ^= 0xff;
+    } else if (!strcmp(mode, "tamper_scene")) {
+        // a guarded data site differs: the plugin must refuse and write nothing
+        *(volatile BYTE *)0x8552a0 ^= 0xff;
     }
     HMODULE h = LoadLibraryA(asi);
     if (!h) {
@@ -83,13 +97,23 @@ static int Child(int argc, char **argv) {
         } else {
             BYTE expect[8];
             memcpy(expect, kSites[i].orig, (size_t)kSites[i].len);
-            if (!strcmp(mode, "tamper") && kSites[i].va == 0x57ad10) expect[0] ^= 0xff;
+            if (!strcmp(mode, "tamper") && i == NSITES - 1) expect[0] ^= 0xff;
             int good = memcmp(p, expect, (size_t)kSites[i].len) == 0;
             printf("  %s 0x%08lx: %s (%s)\n", good ? "PASS" : "FAIL", (unsigned long)kSites[i].va,
                    good ? "unchanged" : "CHANGED", mode);
             if (!good) ok = 0;
         }
     }
+    BYTE guardMovie[4];
+    BYTE guardScene[30];
+    memcpy(guardMovie, kMovieOrig, sizeof(guardMovie));
+    memcpy(guardScene, kSceneOrig, sizeof(guardScene));
+    if (!strcmp(mode, "tamper_scene")) guardScene[8] ^= 0xff;
+    int movieOk = memcmp((const void *)0x4a12b0, guardMovie, sizeof(guardMovie)) == 0;
+    int sceneOk = memcmp((const void *)0x855298, guardScene, sizeof(guardScene)) == 0;
+    printf("  %s 0x004a12b0: %s (%s)\n", movieOk ? "PASS" : "FAIL", movieOk ? "unchanged" : "CHANGED", mode);
+    printf("  %s 0x00855298: %s (%s)\n", sceneOk ? "PASS" : "FAIL", sceneOk ? "unchanged" : "CHANGED", mode);
+    if (!movieOk || !sceneOk) ok = 0;
     if (!FreeLibrary(h)) printf("note: FreeLibrary failed (hooks still installed)\n");
     return ok ? 0 : 1;
 }
@@ -115,9 +139,9 @@ int main(int argc, char **argv) {
     const char *exe = argv[1], *asi = argv[2];
     char self[MAX_PATH];
     GetModuleFileNameA(NULL, self, MAX_PATH);
-    const char *modes[3] = {"enabled", "disabled", "tamper"};
+    const char *modes[4] = {"enabled", "disabled", "tamper", "tamper_scene"};
     int rc = 0;
-    for (int m = 0; m < 3; ++m) {
+    for (int m = 0; m < 4; ++m) {
         WriteIni(asi, strcmp(modes[m], "disabled") != 0);
         char cmd[4096];
         snprintf(cmd, sizeof(cmd), "\"%s\" \"%s\" \"%s\" %s child", self, exe, asi, modes[m]);

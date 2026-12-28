@@ -830,6 +830,29 @@ Detail: `docs/ENGINE.md` 7.14; check `work/ws/cinematics_gallery/check.py`; test
   `pc-w\image\<name>.raw` in `bigfile.000`; all 46 are 570x320 32-bpp `!WAR` images (format 3,
   729,728 bytes) and 46 distinct blobs. The redirected screen shows the beta thumbnails in game.
 * **Scope:** this is unfinished pre-release data left in retail/TU generalbank, not a disabled working
-  feature. No playback behaviour is added here; a custom playback mod would be new work.
+  feature. The optional extra `extras/cinematics` (TruCinematics 0.2) adds playback from the gallery; the
+  stock game has none.
+* **Playback path (extra TruCinematics 0.2, offline + in game, 2026-12-28):** Script 7 f8 word
+  `0x10000b58` -> `0x10000b54`; `unlockablecinematic` f0 call `0x79d8f4` records the wrapper index into the
+  record table (`0x5d6670`, name `+0x14`); Script 116 f13 starts `0x000000c5` / `0x0f0001a4` and is hidden with
+  `0x7b000000`; front-end action 8 with the scene string at `0x855298` loads the entry's scene; stream
+  `5b2460(name, 0)` is ready for `5b2520` when stream state is 2, `454490` is true and the audio tracks are
+  present (`audio+0x18` count, `audio+0x14` array, track 0 `+0x0c` non-null); the start routine `585ce0` ->
+  `585d37` calls `595f70` to build the track players and then checks `tracks[(count - 1) * 0x44 + 0x10]`
+  (waiting for that player before `5b2520` deadlocks; activating before the audio data loads makes the engine
+  stop the stream itself); the engine clears `globalCine` (`0xe7f1c0`) through `0x57ffe0` at cutscene end and `5df760(2)`
+  returns to state 10; blocking the music/ambience stream creators `0x58ac60` / `0x58ad60` during the session
+  stops the leftover `l3_bedroom_mus_01` loop. The white Eidos / Crystal Dynamics "Present" loading screen
+  on a repeated entry comes from `uigamedata` byte `0xfae8db`: the `l3_main_hall` end-of-prologue script
+  sets it before its `l1_seatop` request, our doneType 4 -> 2 redirect skipped that load, and the loading
+  screen (generalbank Script 6 f2) consumed the stale flag on the next entry; the plugin now clears it on the
+  redirect and on launch. In game (Steam, core exe stage 62, test redirect in
+  `mods\generalbank.drm`): entries 0 (`001_pro_corridor`), 1 (`010_pro_surprise`), 2 (`030_med_yacht`; the
+  `L1_seatop` scene script plays its own 84 s cutscene and the plugin follows it), 3 (`040_med_ruin`) and 38
+  (`270_shp_escape`) play and return to the 60 FPS menu. Entry 3 shows the new-game default puzzle lights and
+  outfit because the scene is loaded fresh (not from a save). Entry 1 viewed twice in a row after the
+  `0xfae8db` clear shows the normal mansion loading background both times (no white Present screen; verified
+  in game 2026-12-29; log shows the byte cleared after each cutscene end). Entries 5 and 37 have no cinstream
+  files. In-memory Script 7 redirect is offline-only so far (the test file already held `0x10000b54`).
 * **In game (Dec 2026):** Steam PC build `B361_hair` (`f25e1ab3`), core exe stage 62
   (`074981bd0556ba1fc59d1fbfc68cb049`, unchanged), test redirect in `mods\generalbank.drm` only.

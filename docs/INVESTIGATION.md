@@ -222,3 +222,13 @@ PR pending. Base-game scope (18 files reported) awaits the maintainer decision; 
 DRM override or an exe/native shader substitution. Also `shader_role_check` still misses the 69 -> 56 hair pair in
 the current tree: its measured distance is 0.0017 to 0.0023 (above `SAME = 0.001`), but `s1` changes the colour by
 less than `REACH = 0.004`, the distance is below `FAR = 0.05`, and the missing slot [1] is in `KNOWN_SLOT`.
+
+## 22. TruCinematics: scene state for gallery playback (open)
+
+**Facts (in game, Dec 2026):** TruCinematics 0.2 plays the gallery entries by loading the entry's scene through
+the front-end new-game action 8 (old test redirect in mods\\generalbank.drm; entry 03 plays the L1_seatop scene's own
+scripted cutscene). Entries that depend on story state show the fresh new-game state: 040_med_ruin shows the two
+puzzle door lights unlit and the default outfit instead of the saved progress.
+**Open:** whether the gallery can load the relevant save/checkpoint or apply the scene's saved puzzle and outfit
+state before activating the stream, without changing the player's current save. Also open: keeping the loading screen
+or a black cover until the cutscene activates (the freshly loaded scene is briefly visible before playback).

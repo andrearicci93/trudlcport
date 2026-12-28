@@ -3,6 +3,19 @@
  "name": "TruFastLoad",
  "title": "Faster loading",
  "description": "Keeps the disk and the decompression busy while a loading screen is up, and has the graphics driver prepare only the shader variants the game draws with. Works in the base game and in the DLCs. Off by default.",
+ "options": [
+  {
+   "id": "enabled",
+   "title": "Faster loading",
+   "type": "bool",
+   "default": false,
+   "ini": {
+    "file": "TruFastLoad.ini",
+    "section": "FastLoad",
+    "key": "Enabled"
+   }
+  }
+ ],
  "version": "0.2",
  "category": "qol",
  "default": "off",

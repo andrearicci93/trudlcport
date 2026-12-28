@@ -12,6 +12,14 @@ boxes, ragdolls and physics puzzles can break, in the base game and even more in
 - [dxwrapper](https://github.com/elishacloud/dxwrapper) with `LimitPerFrameFPS = 60`;
 - dgVoodoo2 (see below), which also has an `FPSLimit` option.
 
+## Exactly 30 fps in a window
+
+Check whether you play with TRAWindowed, the add-on for playing in a window (its `d3d9.dll` lies next to `tru.exe`). With V-Sync on, version
+1.9.0 waits twice per frame in this game, so a 60 Hz screen shows 30 fps. Without that wait it was 163 fps on the same PC. V-Sync off
+in the options of the game should avoid it (read in its source, not tried yet). Then lock the game to 60 fps in another way, see above.
+
+Do not trust the Steam overlay for this: it showed 60 while the game drew 30.
+
 ## The game does not start
 
 - Start it from the game folder (shortcut, Steam / GOG Galaxy or Explorer). Started with another working directory it
@@ -63,7 +71,9 @@ If the test reports 0 rejected port shaders and the box still appears, run `RUN_
 
 ## Asking for help: the troubleshooting report (Windows)
 
-Use it when the game does not start, crashes, looks wrong or stutters. It answers what we would ask first. Open PowerShell in the
+Use it when the game does not start, crashes, looks wrong or stutters. It answers what we would ask first.
+
+In the window of the installer it is the button **Troubleshooting** under **Show more**. Without the window: open PowerShell in the
 folder of the port (the unzipped source code) and run:
 
     powershell -ExecutionPolicy Bypass -File tools\win_diag\Get-TruDiagnosis.ps1
@@ -82,3 +92,11 @@ one: `winget install Gyan.FFmpeg`, then open a new PowerShell window.
 
 **Read the report before you post it.** The names of your saves are in it. Your Windows user folder is written as `%USERPROFILE%`,
 in the report and in the log. Mostly the text of `TruDiagnosis.txt` is enough.
+
+**Where to send it:** [open a new issue](https://github.com/andrearicci93/trudlcport/issues/new), one for each problem, with
+
+- the text of `TruDiagnosis.txt`;
+- what you did and where in the game it happened, a screenshot helps;
+- whether it is the same without your other mods and plugins.
+
+On SteamOS and Linux the script does not run. Please write the device, the version of SteamOS or Linux and of Proton, and the graphics card.

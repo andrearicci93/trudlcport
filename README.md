@@ -130,6 +130,9 @@ main game play instead. Without any credits movie the game would stay on a black
 
 More help: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md), or ask on our [Discord server](https://discord.gg/ZtXYS2Qjvd).
 
+**Still broken?** On Windows the [troubleshooting report](docs/TROUBLESHOOTING.md#asking-for-help-the-troubleshooting-report-windows)
+collects what we need to know. It only reads. Then [open a new issue](https://github.com/andrearicci93/trudlcport/issues/new) with its text.
+
 ### Playing the doppelganger
 
 - **Hold LB or RB** for her shadow power: the world slows down, she does not. It drains the shadow meter, which refills.

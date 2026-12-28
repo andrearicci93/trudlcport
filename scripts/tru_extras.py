@@ -32,6 +32,9 @@ OFFERED = ()
 GROUPS = ('parity', 'qol', 'enhancement', 'cheat')         # display order; cheats last, in a group of their own
 
 
+BLOCKED = 'A virus scanner may hold it back: look into its history'
+
+
 class Problem(Exception):
     """an extra cannot be installed as asked: the run stops before anything is written"""
 
@@ -386,16 +389,39 @@ def _free(p):
 
 
 def _put(g, rel, data, entry, ts):
-    """write one file under the game folder; a file already there (not ours) is kept as <name>.before_trudlcport_<ts>"""
-    dst = os.path.join(g, rel)
+    """write one file under the game folder; a file already there (not ours) is kept as <name>.before_trudlcport_<ts>. It is
+    recorded before it is written, so verify sees a file that could not be written"""
+    dst = os.path.join(g, rel); h = hashlib.md5(data).hexdigest()
     os.makedirs(os.path.dirname(dst) or g, exist_ok=True)
-    if os.path.isfile(dst):
-        bk = os.path.relpath(_free(os.path.join(g, rel + '.before_trudlcport_' + ts)), g).replace(os.sep, '/')
-        os.rename(dst, os.path.join(g, bk)); entry['backups'][rel] = bk
-    with open(dst, 'wb') as f: f.write(data)
-    h = md5_file(dst)
-    if h != hashlib.md5(data).hexdigest(): raise OSError('%s differs on disk after writing (antivirus?)' % rel)
-    entry['files'][rel] = h
+    try:
+        if os.path.isfile(dst):
+            bk = os.path.relpath(_free(os.path.join(g, rel + '.before_trudlcport_' + ts)), g).replace(os.sep, '/')
+            os.rename(dst, os.path.join(g, bk)); entry['backups'][rel] = bk
+        entry['files'][rel] = h
+        with open(dst, 'wb') as f: f.write(data)
+        same = md5_file(dst) == h
+    except PermissionError as err: raise OSError('%s could not be written: %s. %s' % (rel, err.strerror or err, BLOCKED))
+    if not same: raise OSError('%s differs on disk after writing. %s' % (rel, BLOCKED))
+
+
+def _is_settings(rel): return rel.lower().endswith('.ini')
+
+
+def switched_on(e, files):
+    """the files of an extra the player chose, with its option "enabled" set to 1 in its .ini: every extra comes switched off.
+    An extra without that option, or an .ini without that key, stays as it is"""
+    out = dict(files)
+    for option in e.get('options', []):
+        ini = option.get('ini') or {}
+        if option.get('id') != 'enabled' or option.get('type') != 'bool' or ini.get('file') not in out: continue
+        lines, section = out[ini['file']].split(b'\n'), None
+        for n, line in enumerate(lines):
+            text = line.strip()
+            if text.startswith(b'['): section = text.strip(b'[]').lower()
+            elif section == ini['section'].lower().encode() and text.partition(b'=')[0].strip().lower() == ini['key'].lower().encode():
+                lines[n] = line[:line.index(b'=') + 1] + b'1' + line[len(line.rstrip()):]
+                out[ini['file']] = b'\n'.join(lines); break
+    return out
 
 
 def check_data(ready, g):
@@ -441,7 +467,8 @@ def install(g, rec, ready, ts, registry=None, later=False):
                     if x['err']: raise OSError(x['err'])
                     _put(g, 'mods/' + f['rel'], open(os.path.join(stage, f['rel']), 'rb').read(), entry, ts)
         else:
-            for name in sorted(r['files']): _put(g, name, r['files'][name], entry, ts)
+            files = switched_on(e, r['files'])
+            for name in sorted(files): _put(g, name, files[name], entry, ts)
         rows = [dict(key=v['key'], name=v['name'], type=v['type'], value=v['value'], old=None) for v in e.get('registry', [])]
         if later: entry['registry'] = [dict(row, pending=True) for row in rows]
         elif rows:
@@ -462,8 +489,10 @@ def verify(g, rec, registry=None, later=False):
     for i, x in sorted(rec.get('extras', {}).items()):
         for rel, h in x['files'].items():
             p = os.path.join(g, rel)
-            if not os.path.isfile(p): bad.append('missing: %s (extra %s)' % (rel, i))
-            elif md5_file(p) != h: bad.append('changed: %s (extra %s)' % (rel, i))
+            try:
+                if not os.path.isfile(p): bad.append('missing: %s (extra %s)' % (rel, i))
+                elif not _is_settings(rel) and md5_file(p) != h: bad.append('changed: %s (extra %s)' % (rel, i))    # an .ini is there to be changed
+            except OSError as err: bad.append('not readable: %s: %s (extra %s)' % (rel, err.strerror or err, i))
         for v in x['registry']:
             if v.get('pending'):
                 if not later: bad.append('registry %s\\%s is not set yet: --extras-only --extra %s sets it (extra %s)' % (v['key'], v['name'], i, i))
@@ -489,12 +518,16 @@ def remove(g, rec, ids, ts, registry=None):
             if rows: _apply(_registry(registry, g), [_back(v) for v in reversed(rows)])
         except OSError as err:
             out.append('extra "%s" NOT removed, its registry values cannot be put back: %s' % (x.get('title', x['name']), err)); continue
+        for v in rows: v['pending'] = True; v.pop('carried', None)      # back already: a second try leaves them alone
+        try:
+            for rel in dict.fromkeys(list(x['files']) + list(x['backups'])):
+                p = os.path.join(g, rel); bk = x['backups'].get(rel)
+                if os.path.isfile(p) and (rel in x['files']): os.rename(p, _free(p + '.removed_' + ts))
+                if bk and os.path.isfile(os.path.join(g, bk)): os.rename(os.path.join(g, bk), p)
+                x['files'].pop(rel, None); x['backups'].pop(rel, None)
+        except OSError as err:
+            out.append('extra "%s" NOT removed, %s: %s. %s' % (x.get('title', x['name']), rel, err.strerror or err, BLOCKED)); continue
         del rec['extras'][i]
-        for rel in x['files']:
-            p = os.path.join(g, rel)
-            if os.path.isfile(p): os.rename(p, _free(p + '.removed_' + ts))
-            bk = x['backups'].get(rel)
-            if bk and os.path.isfile(os.path.join(g, bk)): os.rename(os.path.join(g, bk), p)
         out.append('extra "%s" removed (files renamed *.removed_%s%s)' % (x.get('title', x['name']), ts, ', registry values put back' if rows else ''))
     return out
 
@@ -624,6 +657,9 @@ def selftest():
         if verify(g, rec, reg): fails.append('verify after install: %s' % verify(g, rec, reg))
         open(os.path.join(g, 'TruRel.asi'), 'ab').write(b'!'); reg.set('HKCU\\Software\\Demo', 'Dof', 'REG_DWORD', 0)
         if len(verify(g, rec, reg)) != 2: fails.append('verify must see a changed file and a changed registry value')
+        open(os.path.join(g, 'TruRel.ini'), 'ab').write(b'Key=1')
+        if len(verify(g, rec, reg)) != 2: fails.append('a changed .ini is no damage')
+        fails += _selftest_switched_on()
         remove(g, rec, ['lim', 'rel', 'dof'], ts + 'r', reg)
         left = sorted(f for f in os.listdir(g) if not f.endswith('.removed_' + ts + 'r'))
         if rec['extras'] or left != ['TruLim.ini'] or open(os.path.join(g, 'TruLim.ini'), 'rb').read() != b'player ini' or reg:
@@ -633,6 +669,7 @@ def selftest():
         if not any('cheaty' in ln for ln in format_rows(rows(extras, rec, exe, local, cache), True)): fails.append('--allow-cheats must list cheats')
         fails += _selftest_data(tmp)
         fails += _selftest_later(os.path.join(tmp, 'pc_build'))
+        fails += _selftest_blocked(os.path.join(tmp, 'blocked'))
     for f in fails: print('FAIL', f)
     print('tru_extras selftest', 'FAIL' if fails else 'pass')
     return 1 if fails else 0
@@ -642,6 +679,17 @@ class _Refusing(FakeRegistry):
     """a registry that can be read, not written"""
     def set(self, key, name, typ, value): raise OSError('refused')
     def delete(self, key, name): raise OSError('refused')
+
+
+def _selftest_switched_on():
+    ini = b'; Enabled=0 is off\r\n[Other]\r\nEnabled=0\r\n[Main]\r\nEnabled=0\r\nNext=0\r\n'
+    option = dict(id='enabled', type='bool', ini=dict(file='A.ini', section='Main', key='Enabled'))
+    got, fails = switched_on(dict(options=[option]), {'A.ini': ini, 'A.asi': b'x'}), []
+    if got['A.ini'] != ini.replace(b'0\r\nNext', b'1\r\nNext') or got['A.asi'] != b'x': fails.append('switched on: %r' % got['A.ini'])
+    if switched_on({}, {'A.ini': ini})['A.ini'] != ini: fails.append('without the option the .ini stays as it is')
+    option['ini']['section'] = 'None'
+    if switched_on(dict(options=[option]), {'A.ini': ini})['A.ini'] != ini: fails.append('a section that is not there changes nothing')
+    return fails
 
 
 def _selftest_later(g):
@@ -674,6 +722,42 @@ def _selftest_later(g):
     if os.name == 'nt':
         try: WinRegistry().set('HKCU\\Software\\TruDlcSelftest', 'A', 'REG_DWORD', 1); fails.append('the real registry must be locked in a test')
         except PermissionError: pass
+    return fails
+
+
+def _selftest_blocked(g):
+    """a file that cannot be written, read or renamed: verify says so, remove keeps the extra in the record until it works"""
+    os.makedirs(g); fails = []
+    e = dict(_manifest('block'), files=['TruBlock.asi', 'TruBlock.ini'])
+    ready = [dict(extra=e, files={'TruBlock.asi': b'new', 'TruBlock.ini': b'[x]'}, origin='test', sha256=None)]
+    with open(os.path.join(g, 'TruBlock.asi'), 'wb') as handle: handle.write(b'own')
+    real_open, real_rename, rec = open, os.rename, {}
+
+    def closed(path, mode='r', *a, **kw):
+        if str(path).endswith('TruBlock.asi'): raise PermissionError(13, 'Permission denied')
+        return real_open(path, mode, *a, **kw)
+
+    def stuck(src, dst):
+        if str(src).endswith('TruBlock.asi'): raise PermissionError(5, 'Access denied')
+        return real_rename(src, dst)
+    globals()['open'] = closed
+    try: install(g, rec, ready, 'T1'); fails.append('blocked: install must say so')
+    except OSError as err:
+        if 'virus scanner' not in str(err): fails.append('blocked: the message: %s' % err)
+    finally: del globals()['open']
+    if not any('TruBlock.asi' in line for line in verify(g, rec)): fails.append('blocked: verify after a failed write: %s' % verify(g, rec))
+    with open(os.path.join(g, 'TruBlock.asi'), 'wb') as handle: handle.write(b'half')
+    globals()['open'] = closed
+    try:
+        if not any('not readable' in line for line in verify(g, rec)): fails.append('blocked: a file that cannot be read: %s' % verify(g, rec))
+    finally: del globals()['open']
+    os.rename = stuck
+    try: said = remove(g, rec, ['block'], 'T2')
+    finally: os.rename = real_rename
+    if 'NOT removed' not in said[0] or 'block' not in rec['extras']: fails.append('blocked: remove must keep it: %s' % said)
+    said = remove(g, rec, ['block'], 'T3')
+    with open(os.path.join(g, 'TruBlock.asi'), 'rb') as handle: back = handle.read()
+    if rec['extras'] or back != b'own': fails.append('blocked: the second try puts the own file back: %s %s' % (said, back))
     return fails
 
 

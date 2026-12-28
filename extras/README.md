@@ -124,7 +124,8 @@ add its id there.
   pass the gate against the `tru.exe` this install leaves behind (every site `match`, no core overlap). An extra asked
   for by name that fails stops the run; a default extra that is not available (no release yet) is skipped with a note.
 - **Plugin extras**: the `files` are copied next to `tru.exe`; a file of the same name already there (e.g. the player's
-  own ini) is kept as `<name>.before_trudlcport_<time>`. `registry` values are written with their old value
+  own ini) is kept as `<name>.before_trudlcport_<time>`. What the player chose is switched on: the option with the id `enabled`
+  names file, section and key, and that value becomes 1. `--verify` only looks whether an `.ini` is there, it may be changed. `registry` values are written with their old value
   recorded: on Windows into the registry, on Linux / Steam Deck into the Proton prefix of the game (HKCU only,
   `docs/INSTALLER.md` "Linux and the Steam Deck"). A build for another device only notes them, its import sets them there.
 - **Data extras** (`kind: data`, e.g. the costume packs): the release asset is a small kit (`manifest.json` +

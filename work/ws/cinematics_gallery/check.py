@@ -54,7 +54,7 @@ if TOOLS not in sys.path:
 
 from archive import Archive
 from names import crc
-from drm import cdrm_decode, sections_with_data
+from drm import cdrm_decode
 import drm_reloc as R
 import locals as L
 import raw_image_convert as RI
@@ -210,10 +210,6 @@ def member_types(g, sid):
         if ty is not None:
             out.add(g.native.get(ty) or 'script-%d' % ty)
     return out
-
-
-def member_offsets_of_type(g, sid, ty):
-    return sorted(m[5] for m in g.members(sid) if m[4] == ty)
 
 
 def owners_of_member_type(g, ty):

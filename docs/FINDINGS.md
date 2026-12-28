@@ -828,7 +828,7 @@ Detail: `docs/ENGINE.md` 7.14; check `work/ws/cinematics_gallery/check.py`; test
   178..223, names `001_pro_corridor` .. `340_hel_endgame`. Xbox DTP section 37 has the same 46 names
   (21,984 bytes in retail layers, 22,672 in the Title Update). Each PC name maps to
   `pc-w\image\<name>.raw` in `bigfile.000`; all 46 are 570x320 32-bpp `!WAR` images (format 3,
-  729,728 bytes) and 46 distinct blobs. The redirected screen shows those beta images in game.
+  729,728 bytes) and 46 distinct blobs. The redirected screen shows the beta thumbnails in game.
 * **Scope:** this is unfinished pre-release data left in retail/TU generalbank, not a disabled working
   feature. No playback behaviour is added here; a custom playback mod would be new work.
 * **In game (Dec 2026):** Steam PC build `B361_hair` (`f25e1ab3`), core exe stage 62

@@ -13,9 +13,9 @@ Status: offline check and one in-game test done (Dec 2026). No playback feature 
 * **In game (verified):** a one-word test redirect in Script 7 made the Extras entry open Script 116.
   The list displayed the live lock state and beta thumbnails. Selecting an entry showed the warning
   panel with text 471 verbatim; dismissing it only hid the panel and started no video.
-* **Not checked / limits:** no other build was played, the Xbox side was not redirected in game,
-  and no playback mod was attempted. The conclusion is that the shipped data is an orphaned beta
-  stub, not that a custom playback mod is impossible.
+* **Not checked / limits:** no other build was played (GOG not checked), the Xbox side was not
+  redirected in game, and no playback mod was attempted. The conclusion is that the shipped data
+  is an orphaned beta stub, not that a custom playback mod is impossible.
 
 ## Tested build
 
@@ -90,6 +90,12 @@ from `trudlc.settings.json` (`game_dir`, `xbox_game_dir`). The check writes noth
   the beta thumbnails and their current lock state. Selecting an entry displayed the warning panel
   matching local text 471 verbatim. Dismissing the panel only closed it; no video started.
 * Scope: only the PC test redirect was played. The Xbox data was checked offline only.
+
+## Sanity checks
+
+* With one expected value changed in a copy of `check.py` (`CINEMATIC_WIDTH` 570 -> 569), the
+  check fails and exits 1.
+* A missing PC or Xbox folder is rejected with exit 1.
 
 ## Files
 

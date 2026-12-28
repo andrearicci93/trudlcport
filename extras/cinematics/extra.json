@@ -2,7 +2,7 @@
  "id": "cinematics",
  "name": "TruCinematics",
  "title": "Play the CINEMATICS gallery",
- "description": "Opens the orphaned pre-release CINEMATICS gallery from Extras and plays each unlocked entry as its real in-game cutscene stream instead of showing the warning panel. Off by default; changes game code in memory only while enabled.",
+ "description": "Opens the orphaned pre-release CINEMATICS gallery from Extras and plays its unlocked entries as real in-game cutscenes. Some scenes show their default new-game puzzle/outfit state. Off by default; changes game code in memory only.",
  "options": [
   {
    "id": "enabled",
@@ -16,7 +16,7 @@
    }
   }
  ],
- "version": "0.1",
+ "version": "0.2",
  "category": "enhancement",
  "default": "off",
  "authors": [
@@ -29,7 +29,7 @@
  "license": "MIT",
  "source": {
   "repo": "https://github.com/joeyxo-rgb/trudlcport",
-  "commit": "8b3d17301cde4bf1e4df7d0d9011ec04db75b1fb",
+  "commit": "9d39f904d71dc5625c35be569111325536d457b2",
   "path": "extras/cinematics/src",
   "asset": null,
   "note": "this repository; the installer builds the .asi from that commit (extras/build_plugin.cmd cinematics TruCinematics)"
@@ -40,7 +40,13 @@
    "build": "steam",
    "core": "exe chain stage 62 (074981bd)",
    "level": "offline",
-   "note": "0.1: tools/extras_check.py - 4 sites match, no core overlap; MSVC x86 /W4 /WX build clean; test/hook_check.cmd - mapped exe: Enabled=1 installs 4 jmp detours into the ASI, Enabled=0 leaves them unchanged, changed guard byte refuses with no write; playback path, script call hooks and Script 7/116 bytecode words read from the stock generalbank and core exe; not yet tested in game"
+   "note": "0.2: tools/extras_check.py on the stage-62 core exe - 11 sites match, no core overlap/clash; MSVC x86 /W4 /WX build clean; test/hook_check.cmd over a mapped tru.exe - Enabled=1 installs the 9 jmp hooks and leaves the movie/scene data sites unchanged, Enabled=0 writes nothing, a changed late hook byte or scene byte refuses everything; stock generalbank bytecode read for the Script 7 f8 word 0x10000b58 and Script 116 f13 words 0x000000c5 / 0x0f0001a4; 44 of 46 gallery records have matching cinstream drm+mul files and scene names (records 5 and 37 have no stream)"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 62 (074981bd)",
+   "level": "in game",
+   "note": "0.2, 2026-12-28/29, with the existing test redirect in mods\\generalbank.drm (plugin saw 0x10000b54 already; the in-memory 0x10000b58 -> 0x10000b54 rewrite is offline-only so far): entries 0 (001_pro_corridor), 1 (010_pro_surprise), 2 (030_med_yacht, played by the level script itself) and 38 (270_shp_escape) play and return to the 60 FPS menu; entry 3 (040_med_ruin) plays and returns to the menu but shows the fresh new-game puzzle lights/costume; menu/cutscene stutter gone after the script-call cache fix; no crash across repeated sessions; entry 1 viewed twice in a row after clearing the uigamedata byte 0xfae8db shows the normal mansion loading background both times (no white Eidos/Crystal Present screen; log shows the byte cleared after each cutscene end)"
   }
  ],
  "files": [
@@ -48,17 +54,17 @@
   "TruCinematics.ini"
  ],
  "registry": [],
- "profile": "TruCinematics.ini [Cinematics]: Enabled=0 off by default; 1 = patch four guarded exe sites in memory and, at run time, Script 7 f8 word 0x10000b58 -> 0x10000b54 (gallery entry), Script 116 f13 warning word -> return, and launch cinstream\\<name> when an unlocked gallery item is confirmed",
+ "profile": "TruCinematics.ini [Cinematics]: Enabled=0 off by default; 1 = validate 11 guarded exe sites, install 9 guarded hooks, and at run time redirect Script 7 f8 0x10000b58 -> 0x10000b54, capture the selected unlockablecinematic record, suppress Script 116 f13 with a return word, load the entry's scene via the forced front-end action 8, play its cinstream stream (or follow the level's own cutscene), block level music/ambience creation for the session, and request the front-end transition when the cutscene ends",
  "sites": [
   {
-   "va": "0x79da04",
+   "va": "0x79d8f4",
    "len": 5,
-   "orig": "e867b1fdff",
+   "orig": "e8a7b1fdff",
    "writes": true,
    "when": "Enabled=1",
-   "what": "call 0x778b70 inside the native unlockablecinematic f0 handler 0x79da00 (unlocked check) -> jmp F0Stub, which records the selected record index and then calls 0x778b70 itself",
+   "what": "call 0x778aa0 inside the native unlockablecinematic f0 handler 0x79d8f0 (unlocked check) -> jmp F0Stub, which records the selected record index and then calls 0x778aa0 itself",
    "calls": [
-    "0x778b70"
+    "0x778aa0"
    ]
   },
   {
@@ -93,6 +99,104 @@
    "calls": [
     "0x57b386"
    ]
+  },
+  {
+   "va": "0x5dae69",
+   "len": 7,
+   "orig": "0fb60ddae8fa00",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "front-end action dispatch (movzx ecx, byte ptr [0xfae8da]) -> jmp Action8Stub, which one-shot forces action 8 (new game path) while a gallery entry starts",
+   "calls": [
+    "0x5dae70"
+   ]
+  },
+  {
+   "va": "0x47afd0",
+   "len": 5,
+   "orig": "d944240451",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "global frame tick prologue (fld dword ptr [esp+4]; push ecx) -> jmp FrameTickStub, which drives stream creation, activation and cutscene-end detection while a gallery session is active",
+   "calls": [
+    "0x47afd5"
+   ]
+  },
+  {
+   "va": "0x5df811",
+   "len": 5,
+   "orig": "538b5c2408",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "transition request 0x5df760 prologue (push ebx; mov ebx,[esp+8]) -> jmp DoneTypeStub, which closes the cutscene stream and directs the transition to doneType 2 (front-end) while a gallery cutscene is active",
+   "calls": [
+    "0x5df816"
+   ]
+  },
+  {
+   "va": "0x58ac60",
+   "len": 5,
+   "orig": "a1ac9ccd00",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "music stream creator prologue -> jmp BlockMusicAStub, which returns 0 while a gallery session is active",
+   "calls": [
+    "0x58ac65"
+   ]
+  },
+  {
+   "va": "0x58ad60",
+   "len": 5,
+   "orig": "a1ac9ccd00",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "ambience stream creator prologue -> jmp BlockMusicBStub, which returns 0 while a gallery session is active",
+   "calls": [
+    "0x58ad65"
+   ]
+  },
+  {
+   "va": "0x4a12b0",
+   "len": 4,
+   "orig": "8b4c2404",
+   "writes": true,
+   "when": "gallery item confirmed",
+   "what": "movie start prologue (mov ecx,[esp+4]; mov al,[esp+8]) -> overwritten with xor eax,eax; ret; nop while a gallery entry starts, restored on return to the front-end"
+  },
+  {
+   "va": "0x855298",
+   "len": 30,
+   "orig": "4c335f6d61696e5f626564726f6f6d006d65647365615f6c6f6f70000000",
+   "writes": true,
+   "when": "gallery item confirmed",
+   "what": "initial scene string (L3_main_bedroom, followed by medsea_loop) -> overwritten with the selected entry's scene name (bytes actually needed) and restored when the game leaves the front-end"
+  }
+ ],
+ "runtime": [
+  {
+   "base": "byte at 0xa039b8 (BSS)",
+   "what": "set to 1 while a gallery entry starts (stop the front-end movie loop)",
+   "when": "gallery item confirmed"
+  },
+  {
+   "base": "byte at 0xfae8da (BSS)",
+   "what": "set to 4 to leave the menu loop; the 0x5dae69 hook forces the dispatched action to 8 once",
+   "when": "gallery item confirmed"
+  },
+  {
+   "base": "byte at 0xfae8db (BSS, uigamedata f17/f18)",
+   "what": "cleared to 0 so the loading screen (generalbank Script 6 f2) does not open the white Eidos/Crystal Present screen left queued by the l3_main_hall script's skipped l1_seatop load",
+   "when": "gallery item confirmed and when the doneType 4 -> 2 redirect skips the level change"
+  },
+  {
+   "base": "Script 7 f8 loaded code array (heap), word 0x10000b58",
+   "what": "rewritten in memory to 0x10000b54 (Script 116, CINEMATICS) after checking the stock word; stock generalbank.drm stays untouched",
+   "when": "first call of Script 7 f8"
+  },
+  {
+   "base": "Script 116 f13 loaded code array (heap), first bytecode word 0x000000c5",
+   "what": "rewritten to 0x7b000000 (return) while a gallery session is active, so the dead-end warning is not drawn; restored on return to the front-end",
+   "when": "gallery item confirmed"
   }
  ]
 }

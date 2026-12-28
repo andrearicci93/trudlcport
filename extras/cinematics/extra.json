@@ -1,0 +1,98 @@
+{
+ "id": "cinematics",
+ "name": "TruCinematics",
+ "title": "Play the CINEMATICS gallery",
+ "description": "Opens the orphaned pre-release CINEMATICS gallery from Extras and plays each unlocked entry as its real in-game cutscene stream instead of showing the warning panel. Off by default; changes game code in memory only while enabled.",
+ "options": [
+  {
+   "id": "enabled",
+   "title": "Play the CINEMATICS gallery",
+   "type": "bool",
+   "default": false,
+   "ini": {
+    "file": "TruCinematics.ini",
+    "section": "Cinematics",
+    "key": "Enabled"
+   }
+  }
+ ],
+ "version": "0.1",
+ "category": "enhancement",
+ "default": "off",
+ "authors": [
+  {
+   "name": "joeyxo-rgb",
+   "github": "joeyxo-rgb",
+   "role": "plugin and engine analysis"
+  }
+ ],
+ "license": "MIT",
+ "source": {
+  "repo": "https://github.com/joeyxo-rgb/trudlcport",
+  "commit": "8b3d17301cde4bf1e4df7d0d9011ec04db75b1fb",
+  "path": "extras/cinematics/src",
+  "asset": null,
+  "note": "this repository; the installer builds the .asi from that commit (extras/build_plugin.cmd cinematics TruCinematics)"
+ },
+ "exe": "steamless-56d1ce2d (sites match the stage-62 core exe 074981bd)",
+ "tested": [
+  {
+   "build": "steam",
+   "core": "exe chain stage 62 (074981bd)",
+   "level": "offline",
+   "note": "0.1: tools/extras_check.py - 4 sites match, no core overlap; MSVC x86 /W4 /WX build clean; test/hook_check.cmd - mapped exe: Enabled=1 installs 4 jmp detours into the ASI, Enabled=0 leaves them unchanged, changed guard byte refuses with no write; playback path, script call hooks and Script 7/116 bytecode words read from the stock generalbank and core exe; not yet tested in game"
+  }
+ ],
+ "files": [
+  "TruCinematics.asi",
+  "TruCinematics.ini"
+ ],
+ "registry": [],
+ "profile": "TruCinematics.ini [Cinematics]: Enabled=0 off by default; 1 = patch four guarded exe sites in memory and, at run time, Script 7 f8 word 0x10000b58 -> 0x10000b54 (gallery entry), Script 116 f13 warning word -> return, and launch cinstream\\<name> when an unlocked gallery item is confirmed",
+ "sites": [
+  {
+   "va": "0x79da04",
+   "len": 5,
+   "orig": "e867b1fdff",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "call 0x778b70 inside the native unlockablecinematic f0 handler 0x79da00 (unlocked check) -> jmp F0Stub, which records the selected record index and then calls 0x778b70 itself",
+   "calls": [
+    "0x778b70"
+   ]
+  },
+  {
+   "va": "0x57ad10",
+   "len": 6,
+   "orig": "5153558d4110",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "VM script call helper prologue (push ecx; push ebx; push ebp; lea eax,[ecx+10h]) -> jmp CallFunctionStub, which inspects the function entry (Script 7 f8 redirect, Script 116 f13 gallery confirm) and replays the prologue",
+   "calls": [
+    "0x57ad16"
+   ]
+  },
+  {
+   "va": "0x57af00",
+   "len": 5,
+   "orig": "5355568bd9",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "VM leave-loop script call helper prologue (push ebx; push ebp; push esi; mov ebx,ecx) -> jmp CallLeaveStub, same inspection as 0x57ad10",
+   "calls": [
+    "0x57af05"
+   ]
+  },
+  {
+   "va": "0x57b380",
+   "len": 6,
+   "orig": "55568b74240c",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "C++ to script call helper prologue (push ebp; push esi; mov esi,[esp+0ch]) -> jmp ScriptCallStub, same inspection as 0x57ad10",
+   "calls": [
+    "0x57b386"
+   ]
+  }
+ ]
+}

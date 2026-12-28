@@ -800,3 +800,36 @@ Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
   1.36 / 1.41 / 1.36, Xbox 1.89 / 1.77 / 2.30; in pairs 1 and 2 the PC crown/fringe is lighter, not darker.
   Capture setups/resolutions differ (not a same-capture test); no DLC footage in these pairs; no shader causal
   measurement from these images alone (the in-game bullet above gives the same-capture causal comparison).
+
+## Orphaned pre-release CINEMATICS gallery (PC Script 116 / Xbox 106, offline + in game, Dec 2026)
+Detail: `docs/ENGINE.md` 7.14; check `work/ws/cinematics_gallery/check.py`; test notes
+`work/ws/cinematics_gallery/NOTES.md`.
+* **What it is (offline):** PC `generalbank.drm` (patch and bigfile) has an unnamed `uiscreen` Script 116
+  (15 functions), and the Xbox retail layers and Title Update have the matching unnamed Script 106
+  (13 functions). It builds a `CINEMATICS` screen (text 150) with its own menu list, a `LOCKED` label
+  (text 470), preview `uirenderimage` and a warning panel (`pda_bkgd`, text 471: "Playing a video
+  requires you to exit the current game..."). It has no `uidialogyesno` member and no reference to
+  `unlockablemovie` or `uidialogyesno`.
+* **Orphaned in the stock flow (offline):** the only screen-list entry for it is Script 7 member
+  `0xb54` (type 116); the stock Script 7 f8 code selects member `0xb58` instead (`0x10000b58` at data
+  `+0x1b724`), which is the working TRAILERS & CREDITS screen Script 110. No code word selects
+  `0xb54`. The same holds on Xbox: Script 7 has a type-106 member alongside type-110, but its stock
+  select word points at type 110 (retail `0x10000af8`, TU `0x10000b8c`) and no word points at type 106.
+  Test redirect (one word in Script 7 f8, `0x10000b58` -> `0x10000b54`): the screen opens from the
+  Extras entry and lists the beta thumbnails with their live lock state.
+* **No playback path (offline + in game):** Script 116 calls `unlockablecinematic` (Script 252) only at
+  `+0x54` (unlocked flag), `+0x70` (title) and `+0xa8` (preview). Script 252 has 5 native functions
+  (symbols `0xc1f`, `0xc20`, `0xc22`, `0xc23`, `0xc24`) and lacks `0xc21`. The working screen
+  Script 110 calls `unlockablemovie` (Script 131) at `+0x54`, `+0x70`, `+0x8c` and `+0xe0`, has a
+  `uidialogyesno` (Script 109) member/reference, and Script 131 has 7 functions including `0xc21` at
+  `+0x8c`. In game, selecting an entry of the redirected screen shows the warning panel with text 471
+  verbatim; dismissing it only hides the panel and starts no video.
+* **46 thumbnails (offline + in game):** PC DTP section 36 (21,984 bytes) has 46 unique records, ids
+  178..223, names `001_pro_corridor` .. `340_hel_endgame`. Xbox DTP section 37 has the same 46 names
+  (21,984 bytes in retail layers, 22,672 in the Title Update). Each PC name maps to
+  `pc-w\image\<name>.raw` in `bigfile.000`; all 46 are 570x320 32-bpp `!WAR` images (format 3,
+  729,728 bytes) and 46 distinct blobs. The redirected screen shows the beta thumbnails in game.
+* **Scope:** this is unfinished pre-release data left in retail/TU generalbank, not a disabled working
+  feature. No playback behaviour is added here; a custom playback mod would be new work.
+* **In game (Dec 2026):** Steam PC build `B361_hair` (`f25e1ab3`), core exe stage 62
+  (`074981bd0556ba1fc59d1fbfc68cb049`, unchanged), test redirect in `mods\generalbank.drm` only.

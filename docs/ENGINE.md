@@ -498,6 +498,26 @@ init block (DataMember +16 -> word -> block). Same offsets on PC and Xbox TU (ev
 | uirenderimage | own layout: +0x08 / +0x0c x, y and +0x14 / +0x18 width, height as screen fractions, +0x10 depth, +0x20 colour; +0x24 / +0x28 / +0x2c pointers to C strings, +0x28 = image name (`dlc_outfit_costume_a`..) | fractions and image name inferred; string pointers offline |
 | Negative control | with every offset moved by +4 or -4 all eight layout checks fail (`--selftest`) | offline |
 
+### 7.14 Orphaned CINEMATICS screen (generalbank PC Script 116 / Xbox Script 106)
+
+Detail and reproduction: `docs/FINDINGS.md` "Orphaned pre-release CINEMATICS gallery", `work/ws/cinematics_gallery/NOTES.md`,
+`work/ws/cinematics_gallery/check.py`. The screen is present in PC `generalbank.drm` (patch and bigfile) and in the
+Xbox retail layers and Title Update (`TitleUpdate.000` overrides the base copy). It builds a `CINEMATICS` list with
+beta thumbnails, but stock code never opens it and its unlockable class has no movie-launch function.
+
+| Item | PC | Xbox retail / Title Update | Level |
+|---|---|---|---|
+| Screen script | Unnamed `uiscreen` Script 116: 15 functions, size 15,284; self id +0x14 = 116, super +0x18 = 93 (`uiscreen`) | Unnamed Script 106: 13 functions, size 13,700; self id +0x14 = 106, super +0x18 = 93 | offline |
+| Widgets / texts | Title `uitext` 150 = `CINEMATICS`, `LOCKED` 470, warning `uitext` 471 = `Playing a video requires you to exit the current game.  Any progress since the last saved checkpoint will be lost.\n\nDo you want to exit the game?`; `uirenderimage` names `locked_concept` and `pda_bkgd`; no `uidialogyesno` member | Same widget-type set (`uitext`, `uimenu`, `uimenuitem`, `uirenderimage`, ...); no `uidialogyesno` member | offline (PC strings from `locals.bin` English; type ids via script nativeName) |
+| Script 7 member wiring | Member offset `0xb54` has type 116; `0xb58` has type 110 (working TRAILERS & CREDITS). Script 7 is the only script with a type-116 member | Retail layers: `0xaf8` type 110, `0xb48` type 106. Title Update: `0xb8c` type 110, `0xbdc` type 106. Script 7 is the only script with a type-106 member | offline |
+| Stock screen select | Script 7 f8 has word `0x10000b58` at data `+0x1b724` (selects member `0xb58` = Script 110); `0x10000b54` is absent. The one-word test redirect changes this word to `0x10000b54` | Retail: word `0x10000af8` appears twice, `0x10000b48` never. Title Update: word `0x10000b8c` appears twice, `0x10000bdc` never. Stock always selects Script 110 | offline; redirect tested in game |
+| `unlockablecinematic`: PC Script 252 / Xbox 247 | 5 native functions: `+0x54` `0xc1f`, `+0x70` `0xc20`, `+0x8c` `0xc22`, `+0xa8` `0xc23`, `+0xc4` `0xc24`; lacks movie-launch symbol `0xc21` | 5 native functions: `+0x54` `0xb54`, `+0x70` `0xb55`, `+0x8c` `0xb57`, `+0xa8` `0xb58`, `+0xc4` `0xb59` | offline (function table and prototype symbol ids) |
+| `unlockablemovie`: PC Script 131 / Xbox 129 | 7 native functions: `+0x54` `0xc1f`, `+0x70` `0xc20`, `+0x8c` `0xc21` (movie launch), `+0xa8` `0xad5`, `+0xc4` `0xc22`, `+0xe0` `0xc23`, `+0xfc` `0xc24` | 7 native functions: `+0x54` `0xb54`, `+0x70` `0xb55`, `+0x8c` `0xb56`, `+0xa8` `0xa10`, `+0xc4` `0xb57`, `+0xe0` `0xb58`, `+0xfc` `0xb59` | offline |
+| Calls from the screens | Script 116 calls `unlockablecinematic` (252) only at `+0x54` / `+0x70` / `+0xa8`; no reference to `unlockablemovie` (131) or `uidialogyesno` (109). Working Script 110 calls `unlockablemovie` at `+0x54` / `+0x70` / `+0x8c` / `+0xe0` and `uidialogyesno` at `+0x1c0` | Script 106 calls `unlockablecinematic` (247) only at `+0x54` / `+0x70` / `+0xa8`; no reference to `unlockablemovie` (129) or `uidialogyesno` (121). Working Script 102 calls `unlockablemovie` at `+0x54` / `+0x70` / `+0x8c` / `+0xe0` and `uidialogyesno` at `+0x1c0` | offline |
+| Cinematic DTP and thumbnails | DTP section 36 (size 21,984): root `+0x18` = 46 records, root `+0x1c` -> `0xf90`; stride `0x1c`; record ids 178..223; names at record `+0x14`, unique, `001_pro_corridor` .. `340_hel_endgame`. Every name maps to `pc-w\image\<name>.raw` in `bigfile.000`; all 46 are `!WAR` format 3, 570x320, 32 bpp, pitch 2280, 729,728 bytes, 46 distinct blobs | DTP section 37 (size 22,672 in Title Update, 21,984 in retail layers): root `+0x18` = 46, root `+0x1c` -> `0xf90`, names at record `+0x14`; the same 46 unique names as PC | offline |
+| Observed flow (test redirect) | Opens from Extras, shows list with live lock state and beta thumbnails; selecting an entry shows warning text 471; dismissing only hides the panel and starts no movie | Not redirected on Xbox | in game (PC test) + offline |
+| Test setup | Steam PC build `B361_hair` (`f25e1ab3`), core exe stage 62 (`074981bd0556ba1fc59d1fbfc68cb049`, unchanged), test redirect in `mods\generalbank.drm` only (decoded Script 7 data `+0x1b724`: `0x10000b58` -> `0x10000b54`, one byte); not part of any build | Not tested | in game (Dec 2026) / offline |
+
 ## 9. Uber objects (state graph in a DTP)
 
 ### 9.1 Object command table

@@ -2,7 +2,7 @@
  "id": "padicons",
  "name": "TruPadIcons",
  "title": "PlayStation, Switch, Deck button icons",
- "description": "Button prompts show the icons of the pad you hold (Xbox 360, PlayStation, Switch or Steam Deck) instead of English button names. Design stage: nothing to install yet.",
+ "description": "Button prompts show the icons of the pad you hold (PlayStation, Switch or Steam Deck) instead of the Xbox 360 ones, and Start and Back are icons, too. Design stage: nothing to install yet.",
  "version": "0.0 (design)",
  "category": "qol",
  "authors": [
@@ -31,7 +31,7 @@
  ],
  "files": [],
  "registry": [],
- "profile": "design: layer 1 = a hook at 0x5a7cc8 that lets pad prompt characters reach the font (Xbox 360 pictures, already on the PC font page 110); layer 2 = the page swapped at load for a page built from CC0 art (PlayStation, Switch, Steam Deck); Set=auto|xbox|playstation|switch|deck",
+ "profile": "design: part 1 = the texts 5071 (Start) and 5072 (Back) of locals.bin become the pictures U+1810 and U+1811, the other 14 buttons are pictures already; part 2 = the font page 110 swapped at load for a page built from CC0 art (PlayStation, Switch, Steam Deck); Set=auto|xbox|playstation|switch|deck",
  "sites": [
   {
    "va": "0x5a7c90",
@@ -47,7 +47,7 @@
    "orig": "8bf081ee001800000f882201000083fe2e0f87190100008b04b5f89e8a00",
    "writes": false,
    "when": "design",
-   "what": "index = char - 0x1800, at most 0x2e; engine button code = [0x8a9ef8 + index * 4], -1 = not a button (guard; the planned hook: pass the character through to the font while the pad is in use)"
+   "what": "index = char - 0x1800, at most 0x2e; engine button code = [0x8a9ef8 + index * 4], -1 = not a button (guard)"
   },
   {
    "va": "0x5a7d75",

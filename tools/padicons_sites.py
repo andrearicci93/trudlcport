@@ -3,8 +3,9 @@ game turn a button prompt into text, and where are the button pictures?
 
 The UI text (locals.bin) writes a button prompt as a code point U+1800..U+182E ("Press U+1803 to ..."). The Xbox
 draws that code point as a glyph of its font. The PC exe expands it before drawing: a table maps the code point to an
-engine button code and the current input device returns a name ("A Button", "Left Trigger"), put between two ESC
-characters. This tool checks that path in the exe (sites below), and in the game data that the PC font still holds
+engine button code and the current input device returns a name, put between two ESC characters. With a pad that name is
+a text of locals.bin (5061 to 5076), and in 14 of 16 it is the picture itself (#157, #241). This tool does not check which
+device object the game asks. This tool checks that path in the exe (sites below), and in the game data that the PC font still holds
 glyph cells for the same code points (generalbank font record, PC DTP 46 / Xbox title update DTP 47) on the font page
 texture 110.
 
@@ -31,8 +32,7 @@ SITES = [
      'prompt expansion: a character in [[0x851628], [0x85162c]) = [U+1800, U+18B0) is a button code (guard)',
      ['cmp eax, dword ptr [0x851628]', 'jb 0x5a7de1', 'cmp eax, dword ptr [0x85162c]', 'jae 0x5a7de1']),
     (0x5a7cb1, 30, False, 'design',
-     'index = char - 0x1800, at most 0x2e; engine button code = [0x8a9ef8 + index * 4], -1 = not a button (guard; '
-     'the planned hook: pass the character through to the font while the pad is in use)',
+     'index = char - 0x1800, at most 0x2e; engine button code = [0x8a9ef8 + index * 4], -1 = not a button (guard)',
      ['mov esi, eax', 'sub esi, 0x1800', 'js 0x5a7de1', 'cmp esi, 0x2e', 'ja 0x5a7de1',
       'mov eax, dword ptr [esi*4 + 0x8a9ef8]']),
     (0x5a7d75, 23, False, 'design',

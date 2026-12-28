@@ -260,6 +260,8 @@ class Stream:
         except (OSError, ValueError) as exc:
             self.error = '%s: %s' % (type(exc).__name__, exc)
         finally:
+            if tar is not None:
+                tar.stdout.close()                    # else tar waits for a reader after a break, and _wait 60 s for tar
             try:
                 ssh.stdin.close()
             except OSError:

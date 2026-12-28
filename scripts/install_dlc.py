@@ -2491,13 +2491,14 @@ def extras_only(a, g):
     ts = time.strftime('%Y%m%d_%H%M%S')
     for ln in X.remove(g, rec, [i for i in drop if i in rec.get('extras', {})], ts): print(ln)
     stayed = [i for i in drop if i in rec.get('extras', {})]   # its registry values could not be put back
+    failed = False
     try:
         for ln in X.install(g, rec, ready, ts): print(ln)
-    except OSError as e: print('EXTRAS FAILED: %s' % e)
+    except OSError as e: failed = True; print('EXTRAS FAILED: %s' % e)
     json.dump(rec, open(os.path.join(g, RECORD), 'w'), indent=1)
     bad2 = verify(g, rec)
     print('Final check of the installed files:', 'OK' if not bad2 else '%d problems: %s' % (len(bad2), bad2[:5]))
-    sys.exit(1 if bad2 or stayed else 0)
+    sys.exit(1 if bad2 or stayed or failed else 0)
 
 
 def parser():

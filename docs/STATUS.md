@@ -8,7 +8,7 @@ data or exe. **Offline** = checked by tools only.
 
 ## New since RC1
 
-"In game" in this table = seen by LukasKurthRocks on a Steam Machine or Steam Deck (2026-12-25 to 2026-12-27) with his own builds
+"In game" in this table = seen by LukasKurthRocks on a Steam Machine or Steam Deck (2026-12-25 to 2026-12-27) with their own builds
 of the same steps. RC2 as a whole was not played from start to end.
 
 | What | Level |

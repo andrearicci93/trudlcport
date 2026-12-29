@@ -29,7 +29,7 @@
  "license": "MIT",
  "source": {
   "repo": "https://github.com/joeyxo-rgb/trudlcport",
-  "commit": "c7dc99fb43d6152484acfa907ba6a42e26475913",
+  "commit": "437d35e4dc58bf37daf78bef535d17ab1dbef45e",
   "path": "extras/cinematics/src",
   "asset": null,
   "note": "this repository; the installer builds the .asi from that commit (extras/build_plugin.cmd cinematics TruCinematics)"
@@ -52,7 +52,7 @@
    "build": "steam",
    "core": "exe chain stage 62 (074981bd)",
    "level": "in game",
-   "note": "0.3 snapshots, 2026-12-29: normal story play of entries 01-04 logged capture of 001_pro_corridor / 010_pro_surprise / 030_med_yacht / 040_med_ruin and wrote TruCinematics.states\\<name>.sav; gallery 02 with a snapshot (test sidecar from Autosave.TRUSave, then the story capture) loaded via save path, played and returned to the 60 FPS menu twice; gallery 04 with its story snapshot restored the puzzle lights and outfit, but the door in front of Lara stayed closed (non-saved state)"
+   "note": "0.3 snapshots, 2026-12-29: normal story play of entries 01-04 logged capture of 001_pro_corridor / 010_pro_surprise / 030_med_yacht / 040_med_ruin and wrote TruCinematics.states\\<name>.sav; gallery 02 with a snapshot (test sidecar from Autosave.TRUSave, then the story capture) loaded via save path, played and returned to the 60 FPS menu twice; gallery 04 with its post-cutscene story snapshot restored the puzzle lights, outfit and open tomb gate and returned to the menu (040_med_ruin is captured 1.5 s after cutscene end because script 3507 f1 writes the persistent gate-open sticky/terrain state at cutscene end)"
   }
  ],
  "files": [

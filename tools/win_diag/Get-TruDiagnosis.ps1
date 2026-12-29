@@ -86,7 +86,7 @@ $KnownBuild = @{
     'e4a80f45' = 'release candidate RC1'
     'f25e1ab3' = 'newer than release candidate RC1 (exe chain stage 62)'
     '1d19c144' = 'newer than release candidate RC1 (B362, exe chain stage 62)'
-    '8e51e86e' = 'newer than release candidate RC1 (B363, exe chain stage 62)'
+    '8e51e86e' = 'release candidate RC2'
 }
 # a gap between two images longer than this counts as a stutter, a hole in the recording longer than this is no gap
 $GapLimitMs = 50

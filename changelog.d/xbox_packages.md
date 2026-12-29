@@ -1,8 +1,0 @@
-## Installer: takes the Xbox 360 packages as they are - Dec 2026 (no build change)
-
-| Area | Change | Status |
-|---|---|---|
-| Installer | The packages of the two DLCs and of the title update no longer have to be unpacked by hand. The installer finds them below the chosen folder by their content (`LIVE` / `PIRS` / `CON `, title `534307EC`, type `00000002` or `000B0000`), whatever their name or folder is, checks every block and takes the needed files out into `trudlcport_xbox_files` beside the packages, or into the game folder when there is no room. Unpacked files work as before and come first. The packages are only read. New `scripts/tru_stfs.py` (reader) and `scripts/tru_packages.py`, standard library only | packages made from our own unpacked files (both kinds of hash tables, blocks in a row and in chains): unpacked in 8 s on a PC, the build is the same as from the unpacked files, `--verify` OK; the same md5 under Linux (Docker). A leaked prototype and a system update package read right. **No released DLC or title update package tested yet** |
-| Installer | Clear messages in all five languages, also in the setup check and the window: cut off, damaged, prototype, another edition, no room. A whole package of another version is named with title, media id, version, size and MD5 and a request to report it, not called damaged | self-tests |
-| Installer | Onto a device: packages on the PC are unpacked there and only the needed files are sent; packages on the device are unpacked on the device | self-test with a stand-in for ssh |
-| Installer | The title update in the `000B0000` folder of a console or Xenia content tree was found by the setup check only, now by the install too | self-test |

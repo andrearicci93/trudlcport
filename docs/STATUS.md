@@ -1,18 +1,15 @@
 # Status
 
-Release candidate RC1: data `B334_menuquit`, exe chain stage 57 `grenade` (`c1f8684555ab4ed9efdf9a43d92fb500`), build id
-`e4a80f45`.
+Release candidate RC2: data `B363_dutchtexts`, exe chain stage 62 `notify` (`074981bd0556ba1fc59d1fbfc68cb049`), build id
+`8e51e86e`. 66 files differ from RC1 (`B334_menuquit`, stage 57, build id `e4a80f45`).
 
-**In game** = played on this build. **Earlier** = played on an earlier state of the same data or exe, not again on this build.
-**Offline** = checked by tools only.
+**In game** = seen in the game, on the state the line or its section names. **Earlier** = played on an earlier state of the same
+data or exe. **Offline** = checked by tools only.
 
-The plays of 2026-12-24 were on `B333_startscene`. The only difference to this build is the ring menu script in `generalbank.drm`.
+## New since RC1
 
-## New on `main` since RC1
-
-Data `B363_dutchtexts`, exe chain stage 62 `notify` (`074981bd0556ba1fc59d1fbfc68cb049`), build id `8e51e86e`: 66 files differ from RC1. All
-other lines of this page are about RC1. "In game" in this table = seen by LukasKurthRocks on a Steam Machine or Steam Deck
-(2026-12-25 and 2026-12-26) with his own builds of the same steps. This build as a whole was not played yet.
+"In game" in this table = seen by LukasKurthRocks on a Steam Machine or Steam Deck (2026-12-25 to 2026-12-27) with his own builds
+of the same steps. RC2 as a whole was not played from start to end.
 
 | What | Level |
 |---|---|
@@ -32,6 +29,8 @@ other lines of this page are about RC1. "In game" in this table = seen by LukasK
 | The diagnostic loggers of the port are no longer called | in game, no visible change |
 
 ## Beneath the Ashes (DLC 1)
+
+This section and the next two were played on RC1 or shortly before it, and not again on RC2.
 
 | What | Level |
 |---|---|
@@ -70,7 +69,7 @@ other lines of this page are about RC1. "In game" in this table = seen by LukasK
 | Where | What |
 |---|---|
 | Lara's Shadow, ceremony room | the extra goo effects are switched off, because they drew wrong shapes. The goo itself is there |
-| Start of the game | rare crash when the sound system does not start (fault of the PC game). Start it again |
+| Start of the game | now and then the sound system of the PC game does not start. RC1 crashed then, now the game runs without sound. Start it again to have sound |
 | Everywhere | physics and camera depend on the frame rate (as in the PC game): keep it at 60 fps |
 
 Found in the data, not seen as a fault in play on this build: the guillotine of DLC 1 (`dlc1_uo_guillotine`: pixel shaders 738 /

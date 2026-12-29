@@ -2,6 +2,352 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## RC2, second release candidate - Dec 2026 (data B363_dutchtexts, exe stage 62)
+
+| Part | Content | Status |
+|---|---|---|
+| Release | Data `B363_dutchtexts`, exe `074981bd0556ba1fc59d1fbfc68cb049`, build id `8e51e86e`; 66 files differ from RC1. No kit, no game files, no extras. The native library is the one of RC1 | What was seen in the game: `docs/STATUS.md` |
+| Documentation | `README.md`, `docs/INSTALL.md`, `docs/STATUS.md` and `docs/TROUBLESHOOTING.md` brought to RC2 | |
+
+## Converter: a missing table stops it - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| `animfx.py`, `aidata_fix.py` | without their learned table in `work/generic` they went on with no rules and gave no message. Outfits a, h, k and p then had 19 wrong words in one list of animation sounds (type 7, 1581). Now they stop and name the command that makes the table | tried without and with the table |
+
+## Costume packs: the player's state chart - Dec 2026 (tools; installed content unchanged)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | New `tools/costume_chart_fix.py` for the six outfits of the Xbox costume packs (`dlc_costume_a`, `_h`, `_k`, `_l`, `_m`, `_p`): their state chart is the chart of the Xbox base game with names, so every word gets the PC form the base game has at the same place. 28 424 words per file after the converter (D.playerchart.costumes, ENGINE 12.5). With the chart of the converter the game stops when the outfit is put on | offline: `proof` on the ten Lara files of the base game, 1 115 304 words, 0 wrong; the Lara files of B361_hair: no word changes |
+
+## Costume packs: a last fix step for the data tables, pack20 for the converter - Dec 2026 (tools; installed content unchanged)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | New `tools/base_twin_fix.py` for the six outfits of the Xbox costume packs (`dlc_costume_a`, `_h`, `_k`, `_l`, `_m`, `_p`): compares the words of their data tables with the base game's own Xbox / PC pair of the same table and sets the ones the converter guessed wrong, about 57 000 per file, among them about 500 sound numbers; the record lists of the model header and of its copy get the PC length (D.basetwin). The state chart is not judged | offline: `proof` on the ten Lara files of the base game, 841 065 words, 10 252 leaf words, 108 966 node words, 20 record lists, 0 wrong; the seven Lara files of B361_hair: 0 words found |
+| Tools | `tools/convert_dlc.py` finds `dlc_costume_l` / `_m` in `pack20.000`, `tools/verify_ids.py extend` gives the 65 section numbers only that pack has their PC numbers. Nothing changes without the pack | offline |
+| Tools | `tools/soundplex_wave_id_fix.py` also checks data tables with a renumbered base id: 17 016 sound leaves of the B361_hair files instead of 1 526, all right, no byte of these files changes | offline |
+
+## Steam Deck page - Dec 2026 (docs only)
+
+| Build | Change | Status |
+|---|---|---|
+| - | `docs/STEAM_DECK.md` and `docs/STATUS.md`: release candidate 1 on a Steam Deck OLED, seven rooms of both DLCs at 59 to 60 frames per second, 1280x800 | measured in game with a test plugin (Proton 11.0, 2026-12-26); not played by hand |
+
+## Installer: right notes in the device check - Dec 2026 (installed content unchanged)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `scripts/tru_remote.py`: the device check no longer says "conversion with numpy, many times slower" or "without numpy the install stops". It ran from its own small folder without the native library, and before the installer had brought numpy; the build itself used the library | Seen on a Steam Deck OLED, gone there with this change. Self test pass |
+| Installer | The line about notes left out no longer says that this PC built: the check cannot know it for an install that is there already | Self test |
+| Installer | "Only 4.9 GB free (about 6.0 GB are needed)" also came for an update that changes one file, and made the window say NOT READY. With the port installed the setup check now counts the files that will be built (`tru_setup.space_needed`); a file it is not sure about, a drive without hard links or no install record mean a whole build as before. In the device state, where no build plan is at hand, the line says that the number is for a whole build | Self test. On copies of the game, read only: update from B333 to B334 1.0 GB, a folder without the port 6.0 GB. It reads the installed files for that (15 to 19 s on a hard disk), only when less than 6 GB are free |
+
+## Troubleshooting report: stutters, installed build, original exe - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| `tools/win_diag/Get-TruDiagnosis.ps1` | The frame rate part also lists the gaps between two new images: the longest, how many over 50 and 100 ms, and when the longest five were. Holes of the recording itself are listed apart, and the report names the limits (at most 60 recorded images per second; a camera that stands still looks like a gap). `-FpsVideo` measures a video instead of the running game. Without ffmpeg the report says how to get it | Made-up video with 6 known pauses: the 5 over 50 ms (67 to 517 ms) found with the right length and time, the one of exactly 50 ms not counted; videos without a pause: none over 50 ms. Two older recordings of the game window read. Not yet run on the running game |
+| `tools/win_diag/Get-TruDiagnosis.ps1` | The warning about 32 or more logical CPUs only comes for an exe without the fix (before stage 51); for an unknown exe it is a hint | PC with 36 logical CPUs, exe of Steam, stage 62 and stand-ins |
+| `tools/win_diag/Get-TruDiagnosis.ps1` | The original Steam and GOG exe are called by name (was "input"), with the note that the port is not installed, or that the original exe came back over an installed port. The stages 53 to 62 are no longer "proposed" | Steam: real file. GOG: by the table only |
+| `tools/win_diag/Get-TruDiagnosis.ps1` | New line with the installed build and its id, from the install record of the installer (`e4a80f45` = RC1, `f25e1ab3` = newer than RC1) | Real record of `B361_hair` and stand-ins (older, unknown, broken, none) |
+| `tools/win_diag/Get-TruDiagnosis.ps1` | The log in the zip no longer has the Windows user name in its paths, as the report already | Run with the default folder, PowerShell 5.1 and 7 |
+| `tools/win_diag/Get-TruDiagnosis.ps1` | Without ffmpeg on PATH the script takes the one the installer downloaded (`TRU_TOOLS_DIR`, else `build\tools` of the checkout). Before, the frame rate was not measured then | PowerShell 5.1 and 7, 6 cases each: no ffmpeg, folder without the program, `build\tools`, `TRU_TOOLS_DIR`, PATH first, the script alone. With a stand-in folder, not with the downloaded build itself |
+| `docs/TROUBLESHOOTING.md` | New section: when the report helps, the command, what it reads, what to check before posting | |
+
+## Docs: orphaned pre-release CINEMATICS gallery - Dec 2026 (no build change)
+
+| Page | Change | Status |
+|---|---|---|
+| `docs/FINDINGS.md` | The orphaned `CINEMATICS` screen (PC Script 116 / Xbox 106): no stock selector, no movie-launch native, 46 beta thumbnails; test redirect in game | offline + in game (Steam PC, test redirect only) |
+| `docs/ENGINE.md` | New 7.14: Script 116/106, Script 7 wiring, `unlockablecinematic` / `unlockablemovie` natives, DTP 36/37 and thumbnails | offline |
+| `work/ws/cinematics_gallery/` | Read-only check and test notes for the findings | offline + in game |
+
+## Docs: questions players ask - Dec 2026 (no build change)
+
+| Page | Change | Status |
+|---|---|---|
+| `README.md` | New part "Questions": repack or recompilation, the main story, own files, Steam Deck | asked by players |
+
+## Docs: what the Xbox files are and where they are - Dec 2026 (no build change)
+
+| Page | Change | Status |
+|---|---|---|
+| `README.md` | A short table: what `pack10.000`, `pack11.000`, the credits and `TitleUpdate.000` are, with their sizes | asked for by a player |
+| `docs/INSTALL.md` | New part "Where the Xbox files are": packages, how to unpack them with Xenia, the folder of the title update, its size and MD5; the error `TitleUpdate.000 ... not found` points to it | |
+
+## Extras: TruDoF is switched on when the player chooses it - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Extras | `extras/dof/extra.json` has the option `enabled`, so the installer writes `Enabled=1` into `TruDoF.ini` for a player who chose it. The focus in cutscenes (`Cinematic`) stays off | offline |
+
+## Extras: the choice of the player counts, a file that could not be written is reported - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | an extra whose file could not be written (for example held back by a virus scanner) ended with "Final check: OK" and exit code 0. Now the installer names the file and ends with 1, Verify reports it, and taking the extra out keeps it in the install record until its files are really gone | self-test |
+| Installer | an extra the player chose is switched on: its option `enabled` is set to 1 in its `.ini`. A changed `.ini` is no longer reported as damaged, `--verify` only looks whether it is there | self-test, played on a Steam Machine |
+
+## Converter: outfits of the Xbox packs in a minute - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `tools/dtpid_sweep.py`: the search `fieldmates` counts each distance once per section. Before, it went through all pointers of the section again for every word; on the state chart of an outfit (46 285 pointers) that was 19 s per word, half an hour per outfit on our PC. New `selftest` | 14 459 made-up words equal its definition; old and new function agree on 21 154 made-up and 177 real words |
+| Tools | `tools/hash_index.py` (new): one look-up for the two compact class tables (`dlc_generic.py`, `generic_type0.py`), in place of one numpy search per word | the eight DLC files below |
+| Tools | `tools/wave_convert.py` `decode_waves`: many waves per ffmpeg process, used by `assemble_dlc.py` and `wave_swap.py`, in place of one ffmpeg per wave | `wave_swap.py` on `dlc_costume_k` (556 waves): same file, 34 s -> 6 s |
+| Result | `dlc_costume_k` / `_p` / `_a` / `_h`: 54 - 59 s each in `convert_dlc.py` (75 - 90 minutes before, measured by LukasKurthRocks). Eight files of the DLCs together: 275 s -> 74 s | offline: the eight files are the same byte for byte with the old and the new converter (`dlc_costume_j`, `dlc_dungeonhalla`, `dlc_dungeon`, `co_dlc_knight_thrall`, `dlc_caverns_hall`, `dlc1_uo_dungeon_final_gate`, `dlc2_machine_room`, `dlc_fx_cine_thrall_death`). No whole pack outfit was made with the old converter to compare |
+
+## Installer: the PC unlocks the Steam tru.exe for a device that builds itself - Dec 2026 (installed content unchanged)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | A device over ssh that builds itself, and only the Steam `tru.exe` on the PC and on the device: the window said READY and "Steamless not needed", the device stopped after the Xbox files and the installer were copied ("need the Steamless-unpacked v1.1 exe"). Now the PC unlocks a copy, as an install on the PC does, and sends it first; Steamless has its row under Tools and its line in the question before the download. The game folder of the PC is only read | Whole install on a Steam Machine (SteamOS 3.9.10): 567 of 567 files right. Before this change it stopped (stand-in for ssh) |
+| Installer | Where the PC cannot unlock it (Linux, no permission for the download, no game folder chosen) and the device has nothing but the Steam `tru.exe`, the run stops before anything big is copied and says what to do | Self test, 11 checks, 9 of them fail without this change |
+| Installer | A device that builds itself did not get the title update from the field "Title Update" of the window: with `TitleUpdate.000` outside the folder of the Xbox files the install there stopped after everything was copied. It goes with them now, also when the Xbox files are on the device already and have none. When it is nowhere, the run stops before the copy. An unlocked exe named in the settings outside the game folder is sent too | On copies of a Steam game with a stand-in for ssh, before and after. Self test |
+| Installer | The QuickCheck reads the md5 of `tru.exe` and `tru.exe.*` on the device: with an unlocked one there, Steamless is not asked for | Self test |
+
+## Installer window: French and Spanish - Dec 2026 (installed content unchanged)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | The window and the setup check also in French and Spanish: `scripts/lang/tru_setup.fr.json` and `tru_setup.es.json`, chosen by the language of Windows or `LANG`. A text missing in a file is shown in English. The guided mode stays English | Self test: same keys and placeholders in all five languages, and a text that names a button uses the name the button has there. No native speaker has read the two files yet |
+| Installer | One button for the language instead of a row of flags: the current flag with an arrow, a list with flag and name of each. Mouse or keys. It takes less room than the three flags did, so the title is whole more often | Self test, red with the row of flags. Measured on a hidden window at 100, 125, 150 and 200 %: list whole in the middle of a screen, at its right and lower edge and in the corner; title whole at the start size and, up to 150 %, at the smallest one (at 200 % the short title lacks 34 to 54 px there, 81 to 101 before) |
+
+## Installer: the real end credits replace the ones of the main game on a device, too - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | Without a `credits_DLC*.wmv` the credits of the main game are copied under the missing name. When the `.wmv` came later, an install on this PC made the real movie, but for a device over ssh the installer only looked at the file names, said "nothing to do" and left the copy. Now it compares the movies there with the one of the main game. A copy whose `.wmv` is among the Xbox files now (on this PC or on the device, also inside an Xbox package) is something to do; without the `.wmv` it stays "nothing to do" | Self-tests with a stand-in for ssh: the three new cases fail on the state before and pass now. Not run on a real device |
+| Installer, window | The tick for the end credits was grey ("there already") for such a copy, and "this PC builds" was told `--no-credits`. Both follow the same rule now, also for the game folder of this PC | Self-test of the hidden window |
+
+## Installer: the check says when there is nothing to do - Dec 2026 (installed content unchanged)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `--check-inputs` over the same build, every file intact, said "566 files to build", and only the install said that there is nothing to do. The check now says it, or that only the end credits are made; the window ends the run there with "Nothing to do" | Offline on a copy of the game, 19 runs: the same build, another build, a file changed by one byte, shortened or gone, another `tru.exe`, a credits movie gone, other languages, `--reinstall`. The check answered right every time and the install after it did what it had said. It takes 7 to 18 s then (about 2.3 GB of md5), in an earlier round once 85 s on a busy hard disk; with another build 3 to 6 s as before |
+| Installer | A device over ssh: before a build or a copy the install record there is read and, with the same build id, the md5 of every file. The same build with the same choices: the run ends there, nothing is built or sent. The QuickCheck of the window asks the same, the status reads INSTALLED or how many files are damaged | Self test with a stand-in for ssh: both ways end before the build, 15 cases with something to do are found. Not run on a real device |
+| Installer | An install with `--no-languages` counted as the same as one with languages: ticking them later did nothing | Self test |
+
+## Known issues: throne room cutscene - Dec 2026 (docs only)
+
+| Area | Change | Status |
+|---|---|---|
+| `README.md`, `docs/STATUS.md` | The missing piece in the throne room cutscene of Lara's Shadow ("Obey me now") is no known issue any more | in game, confirmed by andrearicci93 (2026-12-26) |
+
+## Player docs after RC1 - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| `README.md` | The installer window, install onto a Steam Deck / Steam Machine, languages, the single autosave, the doppelganger's controls; new screenshots | |
+| `docs/STEAM_DECK.md` (new) | Steam Deck, Steam Machine, Linux: what was tried, start, controls, paths | Steam Machine: played in parts. Steam Deck: installed, not played |
+| `docs/STATUS.md` | End credits made by the installer: the start of both movies seen in game | Steam Machine, 2026-12-25 |
+
+## Installer: a broken connection to the device no longer costs a minute - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `scripts/tru_remote.py`: when the connection broke while copying to a device, the `tar` on the PC kept waiting for a reader, and the installer waited 60 s for `tar` before it went on. Now the pipe is closed at once | self test on Windows, no real device |
+
+## Repository: files nobody uses are out - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| `work/` | 267 scripts of finished investigations that no tool, build step, document or other script points to | import audit and self tests as before; no file of the build chain, the build plan or the installer is touched |
+| `tools/win_diag/native_test` | The results of one test run of November (`native_report.txt`, `native_progress.txt`, `shaders_index.tsv`); the test writes its own | |
+| `docs/` | 8 screenshots no page shows any more, the lists of the old kits B132 and B269 | |
+| `docs/data/path_audit_baseline.json` | Written again: the fixed paths of the removed scripts are gone from it | `path_audit.py check` ok |
+
+## Shared number check: the DLC 2 player files are compared, too - Dec 2026 (installed content unchanged)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `tools/shared_number_check.py` no longer leaves out `doppelganger_casual`, `player_tru_dlc2_extension` and `dlc_doppel_costume_a`. It compares them like every other file and prints one line for each: how many materials other files have, too, and which numbers differ | Self-test 6 of 6. B334: 61 and 1 shared materials, none differs. B346: 60 and 1, none differs. An earlier test build with 7069 under its old number: found now, passed before |
+
+## Player docs: how to ask for help, 30 fps in a window - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Docs | `docs/TROUBLESHOOTING.md`: where the troubleshooting report goes and what else to write, its button in the installer window, 30 fps with TRAWindowed. README: a short pointer to it | text only |
+
+## Tools: a build on another drive than the repository - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | Seven fix tools, run with `--report`, stopped with `ValueError: path is on mount ...` when the tree and the working directory are on different Windows drives. The files were written by then, but the report, the re-scan and the exit code were missing. `build_chain.py` runs them without `--report`, so it did not stop there: `eitr_shader_fix`, `jump_flags_fix`, `model_reclist_stride_fix`, `record_index_word_fix`, `rottarget_fix`, `symbol_placeholder_fix`, `ui_init_fix`. New `shown(path, base)` in `tools/settings.py` (taken over from `model_point_words_fix`): relative as before, absolute on another drive | offline: each of the seven tools run with the tree on another drive: before 7 of 7 stop, after 7 of 7 write report and re-scan; 9 written files are the same, and with everything on one drive also the reports |
+| Tools | The same fault in 10 more tools that print or store a path: `gpda_port` (string table given with `TRUDLC_LOCMAP`), `dtp_audit`, `dtp_keys`, `model_point_fix`, `soundplex_fields`, `converter_faults_fix`, `overlay_merge`, `tap_sites`, `lang_variants_build`, `path_audit`. The two other copies of the function (`gpda_port`, `gpda_dlc2_sonar`) use the shared one | offline: `gpda_port`, `dtp_audit` and `path_audit` run before (stop) and after (pass); the others by reading |
+
+## Installer: takes the Xbox files out of archives, too - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | Packages and unpacked Xbox files may lie in a `.zip`, `.7z`, `.rar` or `.tar` below the chosen folder. Nothing has to be installed for it: Python reads zip, tar and 7z, the system's own `tar.exe` / `bsdtar` reads rar | real packages in zip and 7z on Windows, size and MD5 right; self-tests |
+| Installer | An archive that cannot be unpacked is named with the reason, in all five languages: damaged or not complete, password, packed in a rare way, no program for it | real broken and locked archives; self-tests |
+
+## Installer: takes the Xbox 360 packages as they are - Dec 2026 (no build change)
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | The packages of the two DLCs and of the title update no longer have to be unpacked by hand. The installer finds them below the chosen folder by their content (`LIVE` / `PIRS` / `CON `, title `534307EC`, type `00000002` or `000B0000`), whatever their name or folder is, checks every block and takes the needed files out into `trudlcport_xbox_files` beside the packages, or into the game folder when there is no room. Unpacked files work as before and come first. The packages are only read. New `scripts/tru_stfs.py` (reader) and `scripts/tru_packages.py`, standard library only | packages made from our own unpacked files (both kinds of hash tables, blocks in a row and in chains): unpacked in 8 s on a PC, the build is the same as from the unpacked files, `--verify` OK; the same md5 under Linux (Docker). A leaked prototype and a system update package read right. **No released DLC or title update package tested yet** |
+| Installer | Clear messages in all five languages, also in the setup check and the window: cut off, damaged, prototype, another edition, no room. A whole package of another version is named with title, media id, version, size and MD5 and a request to report it, not called damaged | self-tests |
+| Installer | Onto a device: packages on the PC are unpacked there and only the needed files are sent; packages on the device are unpacked on the device | self-test with a stand-in for ssh |
+| Installer | The title update in the `000B0000` folder of a console or Xenia content tree was found by the setup check only, now by the install too | self-test |
+
+## B363_dutchtexts - Dec 2026 (data; number provisional; seen in the game)
+
+| Build | Change | Status |
+|---|---|---|
+| B363_dutchtexts | B362_hurdle + `tools/locals_dutch_slot.py fix` and `REMOVE`: the Dutch text table is `local/locals.bin_2048` instead of `local/locals.bin_032`, the bytes are the same. The game asks for the number `1 << language`, and Dutch is language 11. With the old name a Dutch game showed "DLC Missie 1 / Unavailable" on the mission screen. Release candidate 1 has it, too | seen in the game (Steam Machine, 2026-12-27): mission screen in German, Italian, Spanish, English and French right before and after, in Dutch only with the new name. Needs a new build plan |
+
+## Build plan for B363_dutchtexts - Dec 2026
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `docs/data/install_plan/` makes `B363_dutchtexts` (#256) with exe stage 62 `notify` (`074981bd0556ba1fc59d1fbfc68cb049`): the Dutch text table has its new name, all other files are those of the plan of B362. 66 files and the exe differ from RC1. Build id `8e51e86e` | offline: installed into a clean copy of the Steam game, `--verify` 570 files OK; put over an installed B362, 1 file built, 23 s, `locals.bin_032` is gone, `--verify` 570 files OK, every file with the md5 of the clean install; a second install has nothing to do. The mission screen in Dutch was seen in the game by LukasKurthRocks (#256) |
+| Tools | `make_build_plan.py --update` also takes files out of the plan that the build no longer has (`install_plan_build.py --update --drop`); before, a renamed or removed file needed the whole plan (about 98 min) | offline: this plan was made with it in 48 s, every md5 of the plan is that of the build; self tests |
+
+## B362_hurdle - Dec 2026 (data; number provisional; seen in the game)
+
+| Build | Change | Status |
+|---|---|---|
+| B362_hurdle | B361_hair + `tools/dlc2_player_chart_fix.py fix --rules conditions`: one word in 7 files (`dlc_costume_b` / `c` / `e` / `f` / `j` / `o`, `lara_doppelganger`), player chart `+0x7584c`. The way from the ground to a hurdle (transition 85) had the condition "660 is 1" where the Xbox files, the Xbox base game and all ten Lara files of the PC game have "660 is not 0". The next condition of the same list is "660 is not 1", so Lara could never take this way in a DLC 1 outfit. Release candidate 1 has the same word | offline: `proof` on the ten Lara files of the base game, 56 470 conditions, 0 against the rule; scan before 7 words, after the step 0; `doppelganger_casual` has the right word. Seen in the game (2026-12-27, Mexico, `l4_ballcourt`, four edges of 0.3 to 0.9 m, all six outfits): over the edge 0 of 28 times before, 27 of 28 with the step; base outfit 4 of 4. Needs a new build plan |
+| `tools/dlc2_player_chart_fix.py` | new rule `conditions`, only with `--rules conditions`; the default rules and step B284 are unchanged | `proof --rules translist` as before |
+
+## Build plan for B362_hurdle - Dec 2026
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `docs/data/install_plan/` makes `B362_hurdle` (#254) with exe stage 62 `notify` (`074981bd0556ba1fc59d1fbfc68cb049`): 7 files differ from the plan of B361, 65 files and the exe from RC1. Build id `1d19c144` | offline: installed into a clean copy of the Steam game, 4 min 58 s, `--verify` 570 files OK; the build of B361 put over it and updated again, 7 files built, 67 s, `--verify` 570 files OK; a second install has nothing to do. The changed move was seen in the game by LukasKurthRocks (#254) |
+
+## B361_hair - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B361_hair | B349_shadowhud + `tools/own_shader_fix.py fix .. hair`: the hair in the DLC files gets the hair light of the Xbox (pixel shader 69 -> new library 3757, 12 files, 27 material copies): `dlc_costume_b` / `c` / `e` / `f` / `j` / `o`, `co_dlc_lara`, `co_dlc_lara_f`, `doppelganger`, `lara_doppelganger`, `doppelganger_casual`, `natla_thrall`. PC 56 is the PC game's own simpler twin: hard diffuse light and a grey highlight with exponent 1; it has no place for the tint, the exponent 50 and the texture that shifts the highlights. The hair of the base game is drawn with 56 on the PC, too, and is not changed. 2404, 2406, 7070 - 7072 and the mesh 7067 are numbers of base game sections; the changed ones are 27001 - 27005 and 27006, so no base game file is drawn with them. Finding by @joeyxo-rgb (#221) | in game (Steam Machine, 2026-12-25): the hair of the doppelganger is much closer to the Xbox, Lara in a DLC 1 costume changes a little, no spots, no crash, 60 fps before and after; 11 of the 12 files are the same bytes as these, `doppelganger_casual` differs only by the steps B342 and B343. Offline: every slot == Xbox (1.000) without light and with each of the seven lights, vertex shader 57 == Xbox 70 in 36 slots; pass 0 / 1 get the same as before; whole tree: `shader_role_check.py` no error, `shared_number_check.py` no number with two meanings. Needs a new build plan |
+| `tools/shader_role_check.py` | Xbox 69 on PC 56 is an error now (it was on the list of known pairs, because the PC game has it, too) | the tree before the step: 21 errors, after it none; it cannot pair the 6 copies in `doppelganger` and `lara_doppelganger`, their hair mesh has another number on the Xbox. selftest 3 / 3 |
+
+## Build plan for B361_hair - Dec 2026
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `docs/data/install_plan/` makes `B361_hair` (B341 .. B346 of #233, B349 of #234, B361 of #243) with exe stage 62 `notify` (`074981bd0556ba1fc59d1fbfc68cb049`; #234, #235, #238, #239): 56 files and the exe differ from the plan of B340, 65 files and the exe from RC1. Build id `f25e1ab3` | offline: RC1 installed into a clean copy of the Steam game and updated to this build, 1 min 47 s; `--verify` 570 files OK; every file built again from nothing, 3 min 32 s, the same result; a second install has nothing to do. What was played: `docs/STATUS.md` |
+
+## B357_nodiag - Dec 2026 (exe only; number provisional; played, wall run and whole fight not)
+
+| Build | Change | Status |
+|---|---|---|
+| B357 exe | B356 exe (stage 60 `startguard`) + exe chain stage 61 `nodiag` (`work/ws/stage_nodiag/patch_nodiag.py`, catalogue entry `ours.nodiag`): the diagnostic loggers of the stages 20 `log` and 22 `logf` are no longer called. They noted animation starts, chart conditions and wall tests in memory. The animation logger reads address 8 when the game starts an animation on every channel (`0x444f30`) with 0 as last argument; emulated, no dump known. Four sites in `.text` get back the code from before these stages; `0x785967` keeps the NULL test of stage 9, not the retail call. 19 bytes, no new code, no mask bit. md5 `318e5595aa0bcb578ffb219e033621ca`. `tools/exe_from_catalogue.py` and `tools/exe_range_recipe.py` find the newest profile by its newest entry, because a stage can now take entries out. `tools/win_diag` checks `0x785dc6` instead of `0x441fb0` | this exe played 26 December (Steam Machine, Proton 11): main menu, DLC 2, DLC 1 and the main game, the counters of the loggers stay 0; its bytes also in the exe `074981bd` with one more proposed stage (`notify`), 64 rooms loaded without a crash; wall run and whole fight not played. Offline: `check_nodiag.py` 33 / 33, `emu_nodiag.py` 32 / 32 (same results as stage 60), the gates of the earlier stages on the new exe, whole chain from the Steamless output; the installer's way (catalogue and recipe, profile `b357`) gives the same md5 from the Steam and the GOG exe. Needs a new build plan |
+
+## B356_startguard - Dec 2026 (exe only; number provisional; played with sound and with a forced error)
+
+| Build | Change | Status |
+|---|---|---|
+| B356 exe | B348 exe (stage 59 `shadowbar`) + exe chain stage 60 `startguard` (`work/ws/stage_startguard/patch_startguard.py`, catalogue entry `ours.startguard`): the game starts without sound when the sound system does not start. The sound start `0x586db0` ignores the errors of FMOD System::init; the stages 2 and 17 stop two of the crashes behind that, a third was open (`0x7bdfe0`, when the device opens but does not start). Now any error leads to FMOD's silent output, as the game does without a device, and two places test for a missing output. 78 bytes in `.tuclb`, three sites in `.text`, no mask bit. md5 `9d12a21dca2d0637cf2832ad54c4e3e6` | this exe played 26 December (Steam Machine, Proton 11): main menu, DLC 2, DLC 1 and the main game, with sound; with a forced sound error the same places, silent, where RC1 crashes at `0x7bdfe0`. Its bytes also in the exe `276ff49e` with one more proposed stage (`notify`), same results. A real driver error and Windows not tested. Offline: `check_startguard.py` 45 / 45, `emu_startguard.py` 39 / 39 (the exe's own FMOD code; it also shows the two old crashes without their guards), the gates of the earlier stages on the new exe, whole chain from the Steamless output; the installer's way (catalogue and recipe, profile `b356`) gives the same md5 from the Steam and the GOG exe. Needs a new build plan |
+
+## B350_notify - Dec 2026 (exe only; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B350 exe | B357 exe (stage 61 `nodiag`) + exe chain stage 62 `notify` (`work/ws/stage_notify/patch_notify.py`, catalogue entry `ours.notify`): the corkscrews of the DLC 2 machine room stop when Lara stops. The script of the room stops them at any notification that is not 23 or 24, and the PC never sent the 0 of a move without a number of its own. The handler `0x768a20` now sends it and leaves out repeats, as the title update `0x82473928`; the chart machine grows by one word for the last number. 90 bytes in `.tucmb`, bit 29 of its mask, four sites in `.text`. md5 `074981bd0556ba1fc59d1fbfc68cb049` | this exe played 2026-12-26: corkscrew 11674 on a Steam Deck (Proton 11) stops with Lara in both directions, with the stage 61 exe it runs on to its end; on a Steam Machine (Proton 11) 64 rooms loaded without a crash. Its bytes also on 2026-12-25 in the exe `4372ec81` (DLC 2). The other six corkscrews of the room and Windows not tested. Offline: `check_notify.py` 47 / 47, `emu_notify.py` 2710 / 2710 (3022 / 3022 with the DLC 2 player's chart), gates of the stages 39 / 43 .. 46 / 48 / 49 / 52 .. 61 on the new exe, whole chain from the Steamless output; the installer's way (catalogue and recipe, profile `b350`) gives the same md5 from the Steam and the GOG exe. Needs a new build plan |
+
+## B349_shadowhud - Dec 2026 (data; number provisional; needs the B348 exe)
+
+| Build | Change | Status |
+|---|---|---|
+| B349_shadowhud | B346_dlc1walls + `tools/shadow_meter_port.py fix`: the shadow meter of DLC 2 has the colours of the title update. Red while the power is used up, white when the shadow strike is ready, orange to yellow in between, pulsing during the refill delay. Until now it had the one colour rule of the breath bar. The title update's script 38 becomes PC script 37, with its class 213 (`larabase`) and the pictures 7899 and 7036; its class 21239 (`dlc2data`) is there since B335. The step refuses to run without exe stage 59 `shadowbar`: with an older exe the meter is red all the time | in game (Steam Machine, 2026-12-25, this `generalbank.drm` byte for byte): the meter goes from white over yellow and orange to red and back; the pulse was not seen. Offline: 1 file, 2 scripts changed, 2 pictures added, all other sections equal; changed inputs are refused, wrong words in the result are found. Needs a new build plan |
+
+## B348_shadowbar - Dec 2026 (exe only; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B348 exe | B347 exe (stage 58 `slowcam`) + exe chain stage 59 `shadowbar` (`work/ws/stage_shadowbar/patch_shadowbar.py`, catalogue entry `ours.shadowbar`): the three functions the title update's HUD script asks before it colours the DLC 2 shadow meter (shadow strike ready, power can start, refill delay left) answer from the shadow power of the exe. Until now they were placeholders that always say 0. Three pointers and 211 bytes in `.tuext`, own mask cell 0x123d9b8. Nothing changes in the game before the data step B349_shadowhud. md5 `628efba8a08a7fcea0c4522d683eb177` | in game (Steam Machine, 2026-12-25, the same 215 bytes in the exe `4372ec81` with one more proposed stage, with the data step): the meter goes from white over yellow and orange to red and back; with the mask cell 0 it is red with a nearly full meter. The pulse was not seen. Offline: `check_shadowbar.py` 30 / 30, `emu_shadowbar.py` 29981 / 29981, gates of the stages 39 / 43 .. 46 / 48 / 49 / 52 .. 58 on the new exe, whole chain from the Steamless output; the installer's way (catalogue and recipe, profile `b348`) gives the same md5 from the Steam and the GOG exe. Needs a new build plan |
+
+## B347_slowcam - Dec 2026 (exe only; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B347 exe | B332 exe (stage 57 `grenade`) + exe chain stage 58 `slowcam` (`work/ws/stage_slowcam/patch_slowcam.py`, catalogue entry `ours.slowcam`): two parts of the title update's shadow power. The camera manager, the three Lara cameras and the camera shake divide the frame time by the world time scale, so the camera keeps its speed while the shadow power slows the world to 0.3 (five sites, bit 27 of the `.tucmb` mask); InstanceParams[1] of the player's model is set while a cinematic runs, so the doppelganger loses the extra edge light there (site `0x1241b7e`, bit 28). 139 bytes of code in `.tucmb`. md5 `ddc07aaaee3b2d6e8ed6fb301e845245` | in game (Steam Machine, 2026-12-25, in the exe `4372ec81` with two more proposed stages): with the shadow power on the camera turns 233 degrees in 1.5 s, with bit 27 cleared 70. The edge light in a cinematic was not looked at. Offline: `check_slowcam.py` 67 / 67, `emu_slowcam.py` 13362 / 13362, gates of the stages 39 / 43 .. 46 / 48 / 49 / 52 .. 57 on the new exe; the installer's way (catalogue and recipe, profile `b347`) gives the same md5 from the Steam and the GOG exe. Needs a new build plan |
+
+## B346_dlc1walls - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B346_dlc1walls | B345_dlc1water + `tools/own_shader_fix.py fix .. dlc1walls`: 8 materials of DLC 1 get the Xbox shading in the light code of the PC: 20167 and 20211 (dungeon halls, had PC 529), 20547 and 21214 (pillory, water wheel, had 1429), 20201 (water tunnel, had 1348), 21164 (dragon slider, had 207; far too bright in the calculation), 20773 and 23462 (water tunnel, dungeon hall). The last two had a translation, but in the place of their texture 6559 / 6498 stood 6549. 21164 is in `dlc1_ei_grapple_wall`, too, there it is the ring of B307_ring; the one of the slider gets the number 27008 (the first loaded copy of a number wins) | in game (Steam Machine, 2026-12-25): four rooms of DLC 1 without spots; the dragon slider was not seen. Offline: 7 files, 12 material copies, all other sections equal; every slot == Xbox (1.000) without light and with each of the seven lights. `shader_role_check.py` on the whole tree: no error and no warning; RC1 has 359 errors, 7 of them went with B338_switchglow. Needs a new build plan |
+| `tools/shared_number_check.py` | the list of open numbers is empty: 21164 was the last one | whole tree: no number with two meanings |
+
+## B345_dlc1water - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B345_dlc1water | B344_dlc2objects + `tools/own_shader_fix.py fix .. dlc1water`: 12 water materials of DLC 1 (20262, 20264, 20265, 20673, 20676, 20876, 22587 - 22589, 23173, 23253, 23329) and two surfaces of the DLC 2 treasure room (26583, 26584) get their own shaders. PC 2783 stood in for most of them: it left the texture that brightens the water out, so the water was up to 0.3 too dark with made-up light. 20262, 23253, 26583 and 26584 had the right picture but no variant for fading. The Xbox moves the water of nine of them in small waves, the PC did not: new vertex shaders 3734 - 3738 = 302 / 164 of the PC game + these waves | in game (Steam Machine, 2026-12-25): four rooms of DLC 1 without holes or spots; at those places the water looks as before. Offline: 17 files, 38 material copies, all other sections equal; pixel shaders == Xbox in every slot (1.000) without light and with each of the seven lights, vertex shaders == Xbox in all slots without bones, which are the ones terrain has. Needs a new build plan |
+
+## B344_dlc2objects - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B344_dlc2objects | B343_doppelganger + `tools/own_shader_fix.py fix .. dlc2objects`: 11 materials in 18 files of DLC 2 get their own shaders. Goo 23164 (converter ball, `dlc_yggdrasil_end`, goo corridor) and 24691 (goo fall at the start of `dlc_level2_start`) came out black with PC 1910, the goo balls and columns 25169, 25855, 25940, 25941 with another brightness. The shell of the falling rune blocks, treadmill blocks, the pod and the extending bridges (26228, 26662, 25528) and the runes 26602 did not know the colour the game gives a part of the model; 26602 also lacked its second texture coordinate. 22670 (goo in the two switches) mixed up two textures. New vertex shaders 3730 / 3731 = 75 of the PC game + that colour (+ the second coordinate), 3732 / 3733 = 1911 + the waves the Xbox shader moves the goo with | in game (Steam Machine, 2026-12-25): the goo fall at the start of Lara's Shadow is much brighter and wider than before, and that is the Xbox: brightness 167 before, 229 now, 225 to 237 in Xenia from the same camera (0 to 255). Goo columns, the runes and the goo of the ceremony room look right. Offline: 18 files, 19 material copies, all other sections equal; pixel shaders == Xbox in every slot (1.000), vertex shaders == Xbox in all 36 slots that draw colour, with waves in all 60. Needs a new build plan |
+
+## B343_doppelganger - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B343_doppelganger | B342_thralls + `tools/own_shader_fix.py fix .. doppelganger`: 13 materials of `doppelganger_casual` (face 26348, neck 26349, arms and belly 26350, hands 26352, vest 26355 / 26356, trousers 21686 / 21687, equipment 26357, 26359, 26360, hair strands 25521, eyes 7069) get the Xbox shading in the light code of the PC. Shaders of the base game stood there; mean colour distance to the Xbox with made-up light 0.41 / 0.29 (neck, arms), 0.28 (face), 0.23 (hands), 0.09 to 0.22 (21686, 21687, 26355, 26356), below 0.03 for the rest, now 0. The vest lost its folds and its gloss where no light shines on it: with its real textures the contrast there was a quarter of the Xbox. 26355, 26356, 21686 and 21687 had a texture too many or too few; the list of the Xbox is there now, pass 0 / 1 keep their textures. 7069 is in the base game, too, under the same number; the changed one gets the number 27007 (the first loaded copy of a number wins). 26347 is left: its PC shader gives the Xbox picture | in game (Steam Machine, 2026-12-25, still with the number 7069): skin and clothes without wrong patterns. Offline: 1 file, all other sections equal; every slot == Xbox (1.000) without light and with each of the seven lights. Needs a new build plan |
+
+## B342_thralls - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B342_thralls | B341_machineroom + `tools/own_shader_fix.py fix .. thralls`: 16 materials of `viking_thrall_dlc2_`, `viking_thrall_tutorial_dlc2_`, `yeti_thrall_dlc2_`, `yeti_thrall_armored_dlc2_` and `doppelganger_casual` get their own pixel shaders, translated from the Xbox. Helmet and armour of the viking thralls and the body of the yeti thrall (26361, 26424, 26437) had PC 1972, which mirrors the surroundings too strongly (on the helmet about five times): mean colour distance to the Xbox with made-up light 0.5 to 0.7, now 0. The effect layers (24351 - 24353, 24357 - 24361, 21531 with PC 655; 24817, 25059 with PC 163) were off by 0.05 to 0.1. 24354 and 20744 had the right picture but no variant for fading | in game (Steam Machine, 2026-12-25): a viking thrall with and without shadow power, nothing black or white; the helmet is darker and has less gold than before, as calculated. Offline: 5 files, 70 material copies, all other sections equal; every slot == Xbox (1.000) without light and with each of the seven lights. Needs a new build plan |
+
+## B341_machineroom - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B341_machineroom | B340_dlc2streams + `tools/own_shader_fix.py fix .. machineroom`: two materials of the DLC 2 machine room that were drawn with a similar shader of the PC game get their own one, translated from the Xbox: the terrain 26622 (Xbox 2694, was 1594) and the shell of the goo grinder and the goo converter 25165 (Xbox 2464, was 70). Their vertex shaders were stand-ins, too: 1595 moves the terrain in waves with values this material does not have, 71 does not pass on the normal. 233 and 75 of the PC game compute exactly what the Xbox ones do | in game (Steam Machine, 2026-12-25): floor, goo columns and goo river look right, the grinder was not looked at closely. Offline: 3 files, one material each, all other sections equal; pixel shaders == Xbox in all 8 slots (1.000), vertex shaders == Xbox in all 36 slots that draw colour. Needs a new build plan |
+| `tools/shader_role_check.py` | textures of both sides are matched by their use, no longer by their place in the list: PC shaders of the base game often come with another order. On the RC1 data 5 materials are no longer named (26347, 26357, 26359, 26360, 20265) and 3 new ones are (22589; 20773 and 23462 with a wrong texture) | selftest 3 / 3 |
+
+## B340_dlc2streams - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B340_dlc2streams | B339_camerashake + `tools/dlc_streams_add.py fix`: two sound streams of the DLC 2 machine room, the reveal of the second bridge and the music `entering_hellheim(1)`. Script 26727 plays both, they are in pack11 without a name in the Xbox file list, no build had them | offline: 2 new files, no other file changes; of the 60 streams of the DLC packs that the DRMs name, 2 were missing, now 0. Not heard in the game. Needs a new build plan |
+
+## Build plan for B340_dlc2streams - Dec 2026
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `docs/data/install_plan/` makes `B340_dlc2streams` (B335 .. B340, #227): 12 files differ from RC1, three of them are new. The other files, the tables and the exe (`c1f8684555ab4ed9efdf9a43d92fb500`) stay as they are. Build id `8c5c1bef` | offline: RC1 installed into a clean copy of the Steam game and updated to this build, 36 s; `--verify` 570 files OK; every file built again from nothing, 4 min 51 s, the same result; a second install has nothing to do. What was played: `docs/STATUS.md` |
+
+## B339_camerashake - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B339_camerashake | B338_switchglow + `tools/camera_shake_add.py fix`: `camerashakes.drm` with the 21st camera shake, which DLC 2 brings along (pack11). Two movements of the DLC 2 player start it (`doppelganger_casual`, event lists 22272 and 24382); without the file the exe does not find its number and leaves the shake out | in game (Steam Machine, 2026-12-25): the game has 21 shakes, and the new one, started by hand, moves the camera. Not seen started by the two movements. Offline: 1 new file, the PC game's file with one entry and one table more; by the same rule the 20 shakes both files have come out as in the PC game; foreign inputs are refused, wrong words in the result are found. No exe change. Needs a new build plan |
+
+## B338_switchglow - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B338_switchglow | B337_missiontext + `tools/switch_glow_fix.py fix`: the light inside the two switches of DLC 2 goes out again after use (the white glow in the column of the machine room). Its materials, `dlc2_uo_punch_switch` 22844 and `dlc2_uo_capsuleadren_switch` 26589, get their Xbox pixel shaders (2476 / 2473) instead of the PC shader 688, and the PC vertex shader 689 passes on the two colours the Xbox shaders fade the light with: the vertex colour and the fourth row of the bone matrix | in game (Steam Machine, 2026-12-25): the column of the machine room is dark 40 s after the third switch, a capsule switch of the last room is red before and dark 3 s after the hit. Offline: 2 files, in each one material and two new libraries, all other sections equal; both shaders == Xbox in the VM; changed inputs refused, wrong words found. Needs a new build plan |
+
+## B337_missiontext - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B337_missiontext | B336_missionpanel + `tools/mission_text_style.py fix`: title and description on the DLC mission screen look as on the Xbox. The description breaks its lines itself, stands at its old height, and the title is light blue. The hard line breaks of B202 .. B218 and the lowered descriptions are out again: in some languages they left single words alone in a line | in game in German (Steam Machine, 2026-12-25, in one `generalbank.drm` with the dark box of this screen and the hint box of DLC 2): both titles light blue, the text right below. The other five languages not seen. Offline: `generalbank.drm` (24 words of script 104) and six `locals.bin` (texts 456 / 457), nothing else changes; changed inputs are refused, wrong words in the result are found. Needs a new build plan |
+
+## B336_missionpanel - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B336_missionpanel | B335_hintbox + `tools/dlc_screen_panel.py build`: the DLC mission screen has the dark translucent box of the title update behind the picture, the text and the list. The PC script 104 is the one from before the title update and has no box, so everything stands on the scene. The tool (in the repository since B320 as a helper of the script gates) now refuses a script 104 it does not know | in game (Steam Machine, 2026-12-25, in one `generalbank.drm` with the texts of this screen and the hint box of DLC 2): the box is there for both entries, opened from the main menu. Offline: 1 file, only script 104 changes (1264 other sections equal), changed inputs are refused, wrong words in the result are found. Needs a new build plan |
+
+## B335_hintbox - Dec 2026 (data; number provisional)
+
+| Build | Change | Status |
+|---|---|---|
+| B335_hintbox | B334_menuquit + `tools/hint_box_port.py fix`: a hint of DLC 2 is the box of the title update with picture, text and "Press A to continue", and the game waits for A. All other hints stay a line at the top right. The title update's script 10 becomes PC script 9, script 21239 (`dlc2data`) is added. The exe has this class since chain stage 7, an exe without it crashes with this file | in game (Steam Machine, 2026-12-25, in one `generalbank.drm` with the box and the texts of the DLC mission screen): a hint of DLC 2 is the box, the game waits, A closes it. A hint outside DLC 2 not seen with it. Offline: 1 file, scripts 9 and 21239, 1264 other sections equal; changed inputs are refused, wrong words in the result are found. Needs a new build plan |
+
 ## RC1, first release candidate - Dec 2026 (data B334_menuquit, exe stage 57)
 
 | Part | Content | Status |

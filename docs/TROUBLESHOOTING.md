@@ -26,9 +26,10 @@ Do not trust the Steam overlay for this: it showed 60 while the game drew 30.
   looks for `BIGFILE.000` there and loops without a window.
 - On PCs with 32 or more CPU threads the original game crashes at the start. The `tru.exe` of this port fixes that.
 
-## Crash at the start, now and then
+## No sound at all, now and then
 
-The sound system of the game sometimes fails to start and the game does not check it. Start the game again.
+The sound system of the game sometimes fails to start. The original game and RC1 can crash then, since RC2 the game runs without
+sound. Start it again.
 
 ## "A problem has occurred with your display driver"
 

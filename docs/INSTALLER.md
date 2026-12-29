@@ -444,7 +444,7 @@ movies the installer made. Self-test with a made-up movie: `python -I scripts/cr
    `tru.exe` (`install_dlc.exe_way()`, only planned: no way stops here before any `install_dlc.py` run, unless the
    wizard was started with `--no-exe`). Missing tools a download can bring stand in one table with one question before
    them (section "Missing tools"); every other problem comes with how to fix it on this OS (`tru_find.hint()`).
-6. Extras, only when the release offers some (`OFFERED` in `scripts/tru_extras.py`; RC1: none): title, description,
+6. Extras, only when the release offers some (`OFFERED` in `scripts/tru_extras.py`; RC1 and RC2: none): title, description,
    category, authors, release state; the default ones ticked, cheats hidden unless `--allow-cheats`.
 7. `install_dlc.py --check-inputs` (seconds: Xbox files, archives, exe, tools, extras; the action "check only" runs `--check`,
    which builds every file once), a last question, the install, `install_dlc.py --verify`; how to undo. When the kit's

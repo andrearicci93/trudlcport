@@ -846,7 +846,19 @@ Detail: `docs/ENGINE.md` 7.14; check `work/ws/cinematics_gallery/check.py`; test
   on a repeated entry comes from `uigamedata` byte `0xfae8db`: the `l3_main_hall` end-of-prologue script
   sets it before its `l1_seatop` request, our doneType 4 -> 2 redirect skipped that load, and the loading
   screen (generalbank Script 6 f2) consumed the stale flag on the next entry; the plugin now clears it on the
-  redirect and on launch. In game (Steam, core exe stage 62, test redirect in
+  redirect and on launch. **Scene-state snapshots (0.3, offline + in game 2026-12-29):** normal story play of
+  a gallery cinstream is caught at stream create `0x5b2460`; the next frame tick with `globalCine != 0`
+  calls `SAVE_SaveGame(0)` (`0x5570f0`), writes the 0x140004-byte snapshot arena to
+  `TruCinematics.states\<stream>.sav`, and restores the backed-up live/snapshot arenas so the real checkpoint
+  snapshot is untouched. Gallery launch with a sidecar writes it into the snapshot arena, calls
+  `SAVE_RestoreGame(1)` (`0x557130`), restores the previous snapshot arena, and starts the scene with the
+  save-load path `0x7743c0` (chapter from the restored game block, scene name); the front end runs inside the
+  `0x4a12b0` loop, so the snapshot path also sets `0xa039b8` = 1, action byte `0xfae8da` = 4 and temporarily
+  stubs `0x4a12b0` (without these the front-end loop never returns to the main loop / action loop). In game:
+  entries 01–04 captured in story play; gallery `02` with a snapshot (first a test sidecar from
+  `Autosave.TRUSave`, then the story one) loads, plays and returns to the menu twice; `04` restores the
+  puzzle lights and outfit but the door in front of Lara stays closed because that state is not in the save
+  arena (normal engine save data: instances, dead bits, stickies, game block). In game (Steam, core exe stage 62, test redirect in
   `mods\generalbank.drm`): entries 0 (`001_pro_corridor`), 1 (`010_pro_surprise`), 2 (`030_med_yacht`; the
   `L1_seatop` scene script plays its own 84 s cutscene and the plugin follows it), 3 (`040_med_ruin`) and 38
   (`270_shp_escape`) play and return to the 60 FPS menu. Entry 3 shows the new-game default puzzle lights and

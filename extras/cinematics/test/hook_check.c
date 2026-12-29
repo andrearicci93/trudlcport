@@ -1,5 +1,5 @@
 // Offline harness for TruCinematics.asi: maps a tru.exe image into a suspended child (no exe code runs), then loads
-// the ASI and checks that the nine guarded jmp detours install when Enabled=1, that nothing is written when
+// the ASI and checks that the ten guarded jmp detours install when Enabled=1, that nothing is written when
 // Enabled=0, and that a changed guard byte (hook site or guarded data site) makes the plugin refuse everything.
 // Build: see hook_check.cmd. Usage: hook_check.exe <tru.exe> <path\to\TruCinematics.asi>
 #include <windows.h>
@@ -20,6 +20,7 @@ static const Site kSites[] = {
     {0x0057b380, {0x55, 0x56, 0x8b, 0x74, 0x24, 0x0c}, 6},
     {0x005dae69, {0x0f, 0xb6, 0x0d, 0xda, 0xe8, 0xfa, 0x00}, 7},
     {0x0047afd0, {0xd9, 0x44, 0x24, 0x04, 0x51}, 5},
+    {0x005b2460, {0x33, 0xc9, 0xb8, 0x40, 0x50, 0xda, 0x00}, 7},
     {0x005df811, {0x53, 0x8b, 0x5c, 0x24, 0x08}, 5},
     {0x0058ac60, {0xa1, 0xac, 0x9c, 0xcd, 0x00}, 5},
     {0x0058ad60, {0xa1, 0xac, 0x9c, 0xcd, 0x00}, 5},

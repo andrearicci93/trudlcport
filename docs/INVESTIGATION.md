@@ -223,12 +223,23 @@ DRM override or an exe/native shader substitution. Also `shader_role_check` stil
 the current tree: its measured distance is 0.0017 to 0.0023 (above `SAME = 0.001`), but `s1` changes the colour by
 less than `REACH = 0.004`, the distance is below `FAR = 0.05`, and the missing slot [1] is in `KNOWN_SLOT`.
 
-## 22. TruCinematics: scene state for gallery playback (open)
+## 22. TruCinematics: scene state for gallery playback (snapshots 0.3, door state open)
 
 **Facts (in game, Dec 2026):** TruCinematics 0.2 plays the gallery entries by loading the entry's scene through
 the front-end new-game action 8 (old test redirect in mods\\generalbank.drm; entry 03 plays the L1_seatop scene's own
-scripted cutscene). Entries that depend on story state show the fresh new-game state: 040_med_ruin shows the two
+scripted cutscene). Entries that depend on story state showed the fresh new-game state: 040_med_ruin had the two
 puzzle door lights unlit and the default outfit instead of the saved progress.
-**Open:** whether the gallery can load the relevant save/checkpoint or apply the scene's saved puzzle and outfit
-state before activating the stream, without changing the player's current save. Also open: keeping the loading screen
-or a black cover until the cutscene activates (the freshly loaded scene is briefly visible before playback).
+
+**0.3 snapshots (offline + in game 2026-12-29):** the plugin now snapshots the engine save arena
+(`SAVE_SaveGame(0)` -> `TruCinematics.states\<stream>.sav`) when a gallery cinstream starts in normal story
+play (capture hook at `0x5b2460`, frame tick) and restores it at gallery launch (`SAVE_RestoreGame(1)`, then
+the save-load path `0x7743c0`; the front-end movie/action loop bytes are stopped too). In game entries 01–04
+captured in story; gallery `02` with a snapshot plays and returns to the menu repeatedly; `04` now restores
+the puzzle lights and outfit. State that the engine's save arena does not contain (non-sticky script members,
+some scripted object/uber states) is still not restored: in game `040_med_ruin` still has the door in front of
+Lara closed.
+
+**Open:** restoring non-saved door/object state for the affected cutscenes (for example a per-entry setup
+command/state patch, or capturing more of the script/object state); entries with no captured snapshot still
+use the new-game default. Also open: keeping the loading screen or a black cover until the cutscene activates
+(the freshly loaded scene is briefly visible before playback).

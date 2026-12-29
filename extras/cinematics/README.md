@@ -54,28 +54,40 @@ All engine facts below are **offline** (read from the exe, the scripts or the da
    `0x58ad60`) return 0. Without that, loading a scene leaves its looping music stream (`l3_bedroom_mus_01`)
    alive after the cutscene and the returned menu stutters; blocking creation avoids touching objects the audio
    owner still references.
+7. **Scene-state snapshots (0.3).** When a gallery cinstream name is started during normal story play
+   (`0x5b2460` stream create), the plugin marks a capture pending; on the next frame tick with the cutscene
+   active (`globalCine != 0`, `mainState == 1`) it calls `SAVE_SaveGame(0)` (`0x5570f0`), writes the snapshot
+   save arena (`0x140004` bytes: instances, dead bits, stickies, game block with costume/chapter) to
+   `TruCinematics.states\<stream>.sav`, and restores the live/snapshot arenas it backed up first, so the
+   player's real checkpoint snapshot is unchanged. On a later gallery confirm with that sidecar present, the
+   plugin copies the arena into the snapshot arena, calls `SAVE_RestoreGame(1)` (`0x557130`), puts the previous
+   snapshot arena back, and loads the entry's scene through the save-load path `0x7743c0` (chapter + scene
+   name) instead of the new-game action 8. Because the front end runs inside the `0x4a12b0` loop, the snapshot
+   path also sets `0xa039b8 = 1`, sets action byte `0xfae8da = 4`, and temporarily stubs `0x4a12b0` so the
+   front-end loop returns and main state 2 can run; these are restored on cleanup. Entries without a sidecar
+   use the fresh new-game load path. Sidecars are local player files; delete `TruCinematics.states` to reset.
 
 If the stream cannot be created the word is left alone and the stock warning still appears. Entries 5
 (`049_med_krakendeath`) and 37 (`260_shp_intro`) have no `cinstream` stream at all on the PC data; selecting
 them leaves the stock dead-end warning.
 
-## Known limitations (0.2)
+## Known limitations (0.3)
 
-- **Scene state is the new-game default.** The cutscene picture is the live 3D level scene, not a video. The
-  plugin loads the entry's scene through the new-game path, so puzzle/world progress from the player's save is
-  not present (e.g. `040_med_ruin` shows unlit puzzle lights and the default outfit/scuba gear in a scene where
-  the story state differs). Most cutscenes look right; fixing the stateful ones would need loading the relevant
-  save/checkpoint or restoring the scene's puzzle and outfit state.
+- **Scene state depends on a captured snapshot.** Without a sidecar the entry loads through the new-game
+  path, so puzzle/world progress and outfit are the new-game defaults. With a sidecar the engine save state is
+  restored (in game: `040_med_ruin` puzzle lights and outfit came back). State the engine does not put in the
+  save arena (non-sticky script members, some scripted/object states) is still not restored: in game
+  `040_med_ruin` still showed the door in front of Lara closed.
 - **Brief gameplay glimpse.** Between the end of the loading screen and cutscene activation (and while the
   scene's own scripted cutscene starts, if any), the freshly loaded scene can be visible for a moment.
 - **In-memory Script 7 redirect.** The in-memory `0x10000b58 -> 0x10000b54` rewrite is proven offline; the
   in-game runs so far used the existing test redirect in `mods\generalbank.drm`, where the plugin sees
   `0x10000b54` and leaves it alone.
 
-## Exe sites (all 11 checked byte for byte before anything is written)
+## Exe sites (all 12 checked byte for byte before anything is written)
 
 `Enabled=1` validates every site below first; any differing byte refuses the whole plugin (no hook, no write).
-The first nine are jmp detours installed at startup; the last two are data patches written only when an entry
+The first ten are jmp detours installed at startup; the last two are data patches written only when an entry
 is confirmed.
 
 | VA | Bytes | What | Uses |
@@ -85,7 +97,8 @@ is confirmed.
 | `0x57af00` | `53 55 56 8b d9` (5) | VM leave-loop script-call helper prologue | same |
 | `0x57b380` | `55 56 8b 74 24 0c` (6) | C++ to script call helper prologue | same |
 | `0x5dae69` | `0f b6 0d da e8 fa 00` (7) | front-end action dispatch (`movzx ecx, byte ptr [0xfae8da]`) | one-shot forces action 8 while a gallery entry starts |
-| `0x47afd0` | `d9 44 24 04 51` (5) | global frame tick prologue | drives stream create/activate and cutscene-end detection during a session |
+| `0x47afd0` | `d9 44 24 04 51` (5) | global frame tick prologue | drives stream create/activate, cutscene-end detection and story snapshot capture |
+| `0x5b2460` | `33 c9 b8 40 50 da 00` (7) | stream create prologue | records gallery cinstream names started in normal story play for snapshot capture |
 | `0x5df811` | `53 8b 5c 24 08` (5) | transition request `0x5df760` prologue | directs the transition to doneType 2 (front-end) and closes our stream |
 | `0x58ac60` | `a1 ac 9c cd 00` (5) | music stream creator prologue | returns 0 while a session is active |
 | `0x58ad60` | `a1 ac 9c cd 00` (5) | ambience stream creator prologue | returns 0 while a session is active |
@@ -96,9 +109,10 @@ Script functions are recognised without the loaded prototype's first word (the l
 relocated pointer): Script 7 f8 is the vtIndex-17 function whose code array holds `0x10000b58` (or already
 `0x10000b54`); Script 116 f13 is the vtIndex-38 function whose first words are `0x000000c5`, `0x0f0001a4` (or
 `0x7b000000` after suppression). Runtime BSS fields written: byte `0xa039b8` = 1 (stop front-end movie loop),
-byte `0xfae8da` = 4 (leave menu loop) and byte `0xfae8db` = 0 (clear the special L1 loading-screen flag on
-launch and when redirecting the end-of-cutscene level change), plus the in-memory Script 7 f8 and Script 116 f13
-code words above.
+byte `0xfae8da` = 4 (leave menu loop / break its action loops) and byte `0xfae8db` = 0 (clear the special L1
+loading-screen flag on launch and when redirecting the end-of-cutscene level change), plus the in-memory
+Script 7 f8 and Script 116 f13 code words above, the temporary `0x4a12b0` return stub, and the save arenas at
+`[0xc59258]` / `[0xc5925c]` (snapshot capture/restore, 0x140004 bytes each).
 
 ## Ini
 
@@ -113,20 +127,20 @@ item index/name/scene, stream create/activate, active scene cutscene, return to 
 
     call extras\build_plugin.cmd cinematics TruCinematics
 
-## Checked offline (0.2)
+## Checked offline (0.3)
 
-- `tools/extras_check.py` on the stage-62 core exe (`074981bd`): all 11 sites match, no overlap with the core
+- `tools/extras_check.py` on the stage-62 core exe (`074981bd`): all 12 sites match, no overlap with the core
   patch catalogue, no clash with the other extras.
 - MSVC x86 `/W4 /WX` build clean (`TruCinematics.asi`).
 - `test/hook_check.cmd tru.exe` over a mapped `tru.exe` image (no exe code runs): `RESULT PASS` - with
-  `Enabled=1` all nine hook sites become `jmp` into the ASI and the two data sites stay unchanged; with
+  `Enabled=1` all ten hook sites become `jmp` into the ASI and the two data sites stay unchanged; with
   `Enabled=0` nothing changes; a changed late hook byte or a changed scene byte makes the plugin refuse and
   write nothing.
 - Static reading of the stock `generalbank.drm` (Script 7 f8 word `0x10000b58`; Script 116 f13 words
   `0x000000c5`, `0x0f0001a4`) and of the 44 available `cinstream` streams (`.mul`/`.drm` pairs, scene names from
   the `.mul` headers; records 5 and 37 have no stream) supports the path above.
 
-## Tested in game (0.2, Steam, core exe stage 62 `074981bd`, 2026-12-28)
+## Tested in game (0.2 / 0.3, Steam, core exe stage 62 `074981bd`, 2026-12-28/29)
 
 Test build had the existing test redirect in `mods\generalbank.drm`; the test machine is the project's Windows
 VM with dgVoodoo2.
@@ -140,9 +154,16 @@ VM with dgVoodoo2.
 - `03 I only want the truth` (`030_med_yacht`, scene `L1_seatop`): the loaded scene script itself starts and
   plays its 84 s cutscene; the plugin stops its own pending stream when the engine does, follows the scene
   cutscene and returns to the menu when it ends.
-- `04 Niflheim, World of Mist` (`040_med_ruin`, scene `L1_kraken_entrance`): plays and returns to the menu;
-  puzzle lights are off and the outfit is the new-game default (the state limitation above).
+- `04 Niflheim, World of Mist` (`040_med_ruin`, scene `L1_kraken_entrance`): fresh path plays and returns to
+  the menu with puzzle lights off and the new-game default outfit. With a story-captured snapshot (0.3) the
+  puzzle lights and outfit match the story scene, but the door in front of Lara stays closed (non-saved state,
+  limitation above).
 - `270_shp_escape` (`270_shp_escape`, scene `L6_ship_natla_room`): plays and returns to the menu.
 - Cutscene and returned menu run smoothly (60 FPS; the earlier 1-5 FPS stutter was a once-per-call full code
   scan of the script-call hook) and repeated entries in one session work (01, 02 and 03 repeated, also with
   the upstream WIP TruFastLoad 0.2 enabled for faster loads).
+- **0.3 snapshots (in game, 2026-12-29):** normal story play of entries 01–04 logged `capture: story cutscene
+  stream '<name>' started` and `snapshot for '<name>' saved` and wrote the four sidecars under
+  `TruCinematics.states\`. Gallery entry `02` with a snapshot loaded through the save path, played and returned
+  to the menu twice in a row; a temporary sidecar made from `Autosave.TRUSave` first proved the load path.
+  Entry `04` with its story snapshot restored lights and outfit (door still closed, see above).

@@ -1,4 +1,4 @@
-// TruCinematics 0.2 - optional enhancement extra for Tomb Raider: Underworld (Steam PC 1.1, x86).
+// TruCinematics 0.3 - optional enhancement extra for Tomb Raider: Underworld (Steam PC 1.1, x86).
 // MIT License (see LICENSE in the repository root).
 //
 // Makes the orphaned pre-release CINEMATICS gallery in generalbank Script 116 play its entries as the real
@@ -14,6 +14,13 @@
 //    level music/ambience stream creators during the gallery session so no level music loop is left behind.
 //  - f13's first bytecode word is replaced by a return while the gallery session is active so the warning is
 //    not drawn (and restored when the session ends).
+//  - Story state snapshots (0.3): when a gallery cinstream name starts during normal gameplay (stream create),
+//    the next frame tick calls SAVE_SaveGame(0), writes the snapshot arena (0x140004 bytes) to a sidecar under
+//    TruCinematics.states\<name>.sav, and restores both live/snapshot arenas so the player's checkpoint snapshot
+//    is unchanged. At gallery launch an existing sidecar is copied into the snapshot arena, SAVE_RestoreGame(1)
+//    restores live state, the previous snapshot arena is put back, and the scene is started through the save-load
+//    path 0x7743c0 (after stopping the front-end movie loop 0x4a12b0 / 0xa039b8 and setting action byte 4).
+//    Entries without a sidecar keep the fresh new-game load path.
 //
 // Every exe site is compared byte for byte before anything is written; with Enabled=0 or any differing byte
 // nothing is patched. Enabled in TruCinematics.ini decides at start.
@@ -25,7 +32,7 @@
 
 namespace {
 
-const char kVersion[] = "0.2";
+const char kVersion[] = "0.3";
 
 // exe sites (image base 0x400000)
 const DWORD kF0Site = 0x0079d8f4;       // call 0x778aa0 inside unlockablecinematic f0 handler 0x79d8f0
@@ -40,6 +47,8 @@ const DWORD kAction8Site = 0x005dae69;  // movzx ecx, byte ptr [0xfae8da] (front
 const BYTE kAction8Bytes[7] = {0x0f, 0xb6, 0x0d, 0xda, 0xe8, 0xfa, 0x00};
 const DWORD kFrameTickSite = 0x0047afd0; // fld dword ptr [esp+4]; push ecx (global frame tick)
 const BYTE kFrameTickBytes[5] = {0xd9, 0x44, 0x24, 0x04, 0x51};
+const DWORD kStreamCreateSite = 0x005b2460; // xor ecx,ecx; mov eax,0xda5040 (stream create prologue)
+const BYTE kStreamCreateBytes[7] = {0x33, 0xc9, 0xb8, 0x40, 0x50, 0xda, 0x00};
 const DWORD kDoneTypeSite = 0x005df811; // push ebx; mov ebx,[esp+8] (transition request 0x5df760)
 const BYTE kDoneTypeBytes[5] = {0x53, 0x8b, 0x5c, 0x24, 0x08};
 const DWORD kMusicASite = 0x0058ac60;   // mov eax,[0xcd9cac] (music stream creator)
@@ -77,6 +86,19 @@ const DWORD kRequestTransition = 0x005df760; // void (doneType); 2 -> front-end 
 const DWORD kUnlockCount = 0x005d6630; // count of the unlockablecinematic record table
 const DWORD kUnlockRecord = 0x005d6670; // record* (index), stride 0x1c, +0x14 = name string
 const DWORD kCineReady = 0x00454490;   // bool cine->isReady() (scene unit, actor intros, player)
+const DWORD kSaveGame = 0x005570f0;    // void (arg): snapshot instances + game block, live arena -> snapshot arena
+const DWORD kSaveRestoreGame = 0x00557130; // bool (arg): snapshot arena -> live arena, stickies, game block
+const DWORD kStartLevelFromSave = 0x007743c0; // bool (chapter, unitName): restore then start a save-load level load
+const DWORD kGlobalInfo = 0x00e7ee50;  // GlobalInfo* (chapter/level table at +0x10, count at +0xc)
+
+// save arenas (0x140000 bytes + 4-byte 0xdeadbeef trailer each)
+const DWORD kSaveArenaSnapPtr = 0x00c5925c;
+const DWORD kSaveArenaLivePtr = 0x00c59258;
+const DWORD kSaveArenaMisc = 0x00c59260;
+const DWORD kSaveArenaSize = 0x140000;
+const DWORD kSaveArenaTotal = 0x140004;
+const size_t kSaveStateHeader = 16;
+const char kSaveStateMagic[8] = {'T', 'R', 'U', 'C', 'S', 'T', '0', '1'};
 
 // global state read by the plugin
 const DWORD kMainState = 0x00e7ed60;   // 10 front end, 2 load, 1 gameplay
@@ -118,6 +140,9 @@ typedef DWORD (__cdecl *StreamCloseFn)(DWORD handle);
 typedef DWORD (__cdecl *UnlockCountFn)();
 typedef void *(__cdecl *UnlockRecordFn)(int index);
 typedef BYTE (__thiscall *CineReadyFn)(void *self);
+typedef void (__cdecl *SaveGameFn)(DWORD arg);
+typedef BYTE (__cdecl *SaveRestoreGameFn)(DWORD arg);
+typedef BYTE (__cdecl *StartLevelFromSaveFn)(int chapter, const char *unitName);
 
 char g_logPath[MAX_PATH];
 bool g_enabled = false;
@@ -132,6 +157,7 @@ DWORD g_frameTramp = 0;
 DWORD g_doneTramp = 0;
 DWORD g_musicATramp = 0;
 DWORD g_musicBTramp = 0;
+DWORD g_streamCreateTramp = 0;
 
 int g_selectedIndex = -1;
 bool g_script7Logged = false;
@@ -142,6 +168,12 @@ volatile LONG g_musicBlocked = 0;
 volatile LONG g_activated = 0;
 volatile LONG g_redirectDone = 0;
 volatile LONG g_transitionPending = 0;
+volatile LONG g_capturePending = 0;
+DWORD g_captureTick = 0;
+char g_captureName[96];
+char g_stateDir[MAX_PATH];
+bool g_snapshotPendingLaunch = false;
+char g_launchScene[64];
 
 char g_streamName[96];
 DWORD g_handle = 0;
@@ -157,6 +189,8 @@ size_t g_sceneBackupLen = 0;
 bool g_sceneSaved = false;
 bool g_moviePatched = false;
 DWORD g_f13Code = 0;
+BYTE *g_arenaBakSnap = nullptr;
+BYTE *g_arenaBakLive = nullptr;
 
 struct CallCacheEntry {
     DWORD funcEntry;
@@ -304,6 +338,8 @@ void CleanupSession(const char *reason) {
     InterlockedExchange(&g_activated, 0);
     InterlockedExchange(&g_redirectDone, 0);
     InterlockedExchange(&g_transitionPending, 0);
+    g_snapshotPendingLaunch = false;
+    g_launchScene[0] = 0;
     InterlockedExchange(&g_sessionActive, 0);
     Log("play: back in front-end state 10 (%s) - cleanup done", reason);
 }
@@ -406,6 +442,64 @@ bool ReadName(DWORD ptr, char *out, size_t outSize) {
     return strstr(out, "..") == nullptr;
 }
 
+bool BuildStatePath(const char *name, char *out, size_t outSize) {
+    if (!g_stateDir[0] || !name || !name[0]) return false;
+    int n = _snprintf(out, outSize, "%s\\%s.sav", g_stateDir, name);
+    return n > 0 && static_cast<size_t>(n) < outSize;
+}
+
+bool EnsureStateDir() {
+    if (!g_stateDir[0]) return false;
+    if (CreateDirectoryA(g_stateDir, nullptr)) return true;
+    return GetLastError() == ERROR_ALREADY_EXISTS;
+}
+
+bool EnsureArenaBackups() {
+    if (!g_arenaBakSnap)
+        g_arenaBakSnap = static_cast<BYTE *>(VirtualAlloc(nullptr, kSaveArenaTotal, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (!g_arenaBakLive)
+        g_arenaBakLive = static_cast<BYTE *>(VirtualAlloc(nullptr, kSaveArenaTotal, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    return g_arenaBakSnap != nullptr && g_arenaBakLive != nullptr;
+}
+
+bool SnapshotFileValid(const char *name) {
+    char path[MAX_PATH];
+    if (!BuildStatePath(name, path, sizeof(path))) return false;
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    char magic[8];
+    DWORD size = 0, flags = 0, trailer = 0;
+    bool ok = false;
+    if (fread(magic, 1, sizeof(magic), f) == sizeof(magic) &&
+        fread(&size, sizeof(size), 1, f) == 1 &&
+        fread(&flags, sizeof(flags), 1, f) == 1 &&
+        memcmp(magic, kSaveStateMagic, sizeof(magic)) == 0 && size == kSaveArenaTotal) {
+        if (fseek(f, static_cast<long>(kSaveStateHeader + kSaveArenaSize), SEEK_SET) == 0 &&
+            fread(&trailer, sizeof(trailer), 1, f) == 1 && trailer == 0xdeadbeef)
+            ok = true;
+    }
+    fclose(f);
+    return ok;
+}
+
+bool IsGalleryStreamName(const char *name) {
+    if (!name || !name[0]) return false;
+    UnlockCountFn unlockCount = reinterpret_cast<UnlockCountFn>(kUnlockCount);
+    DWORD count = unlockCount();
+    if (count == 0 || count > 1024) return false;
+    UnlockRecordFn recordAt = reinterpret_cast<UnlockRecordFn>(kUnlockRecord);
+    for (DWORD i = 0; i < count; ++i) {
+        DWORD record = reinterpret_cast<DWORD>(recordAt(static_cast<int>(i)));
+        if (!Readable(record, 0x18)) continue;
+        DWORD namePtr = 0;
+        if (!ReadDword(record + 0x14, &namePtr)) continue;
+        char recordName[96];
+        if (!ReadName(namePtr, recordName, sizeof(recordName))) continue;
+        if (strcmp(recordName, name) == 0) return true;
+    }
+    return false;
+}
+
 bool TryLaunchSelected() {
     if (g_sessionActive) return true;
     int index = g_selectedIndex;
@@ -446,36 +540,58 @@ bool TryLaunchSelected() {
         Log("gallery confirm: scene name '%s' too long", scene);
         return false;
     }
-    if (!Holds(kSceneSite, kSceneOrig, kSceneLen)) {
-        Log("gallery confirm: scene string site differs - nothing started");
-        return false;
-    }
-    if (!Holds(kMovieSite, kMovieOrig, sizeof(kMovieOrig))) {
-        Log("gallery confirm: movie start site differs - nothing started");
-        return false;
-    }
-    g_sceneBackupLen = sceneLen + 1;
-    memcpy(g_sceneBackup, reinterpret_cast<const void *>(kSceneSite), g_sceneBackupLen);
-    if (!WriteBytes(kSceneSite, scene, g_sceneBackupLen)) {
-        Log("gallery confirm: could not write scene string");
-        g_sceneBackupLen = 0;
-        return false;
-    }
-    g_sceneSaved = true;
-    if (!WriteBytes(kMovieSite, kMovieStub, sizeof(kMovieStub))) {
-        RestoreSceneLiteral();
-        Log("gallery confirm: could not patch movie start site");
-        return false;
-    }
-    g_moviePatched = true;
-    if (!WriteByte(kMovieFlag, 1) || !WriteByte(kActionByte, 4) || !WriteByte(kSpecialLoadByte, 0)) {
-        RestoreMovieLoop();
-        RestoreSceneLiteral();
-        Log("gallery confirm: could not set front-end action state");
-        return false;
-    }
+    strncpy(g_launchScene, scene, sizeof(g_launchScene) - 1);
+    g_launchScene[sizeof(g_launchScene) - 1] = 0;
     strncpy(g_streamName, name, sizeof(g_streamName) - 1);
     g_streamName[sizeof(g_streamName) - 1] = 0;
+    bool snapshot = SnapshotFileValid(name);
+    if (!snapshot) {
+        if (!Holds(kSceneSite, kSceneOrig, kSceneLen)) {
+            Log("gallery confirm: scene string site differs - nothing started");
+            return false;
+        }
+        if (!Holds(kMovieSite, kMovieOrig, sizeof(kMovieOrig))) {
+            Log("gallery confirm: movie start site differs - nothing started");
+            return false;
+        }
+        g_sceneBackupLen = sceneLen + 1;
+        memcpy(g_sceneBackup, reinterpret_cast<const void *>(kSceneSite), g_sceneBackupLen);
+        if (!WriteBytes(kSceneSite, scene, g_sceneBackupLen)) {
+            Log("gallery confirm: could not write scene string");
+            g_sceneBackupLen = 0;
+            return false;
+        }
+        g_sceneSaved = true;
+        if (!WriteBytes(kMovieSite, kMovieStub, sizeof(kMovieStub))) {
+            RestoreSceneLiteral();
+            Log("gallery confirm: could not patch movie start site");
+            return false;
+        }
+        g_moviePatched = true;
+        if (!WriteByte(kMovieFlag, 1) || !WriteByte(kActionByte, 4) || !WriteByte(kSpecialLoadByte, 0)) {
+            RestoreMovieLoop();
+            RestoreSceneLiteral();
+            Log("gallery confirm: could not set front-end action state");
+            return false;
+        }
+    } else {
+        // Stop the front-end movie loop (0x4a12b0) so the main loop can dispatch the new main state.
+        // Patch its entry too: the caller can enter another movie loop after the current one returns.
+        if (!Holds(kMovieSite, kMovieOrig, sizeof(kMovieOrig))) {
+            Log("gallery confirm: movie start site differs - nothing started");
+            return false;
+        }
+        if (!WriteBytes(kMovieSite, kMovieStub, sizeof(kMovieStub))) {
+            Log("gallery confirm: could not patch movie start site");
+            return false;
+        }
+        g_moviePatched = true;
+        if (!WriteByte(kMovieFlag, 1) || !WriteByte(kActionByte, 4) || !WriteByte(kSpecialLoadByte, 0)) {
+            RestoreMovieLoop();
+            Log("gallery confirm: could not set front-end action state");
+            return false;
+        }
+    }
     g_handle = 0;
     g_streamPtr = 0;
     g_streamCreated = false;
@@ -483,13 +599,17 @@ bool TryLaunchSelected() {
     g_cutsceneActive = false;
     g_otherCutsceneSeen = false;
     g_streamLostTick = 0;
+    InterlockedExchange(&g_capturePending, 0);
+    g_captureName[0] = 0;
     InterlockedExchange(&g_activated, 0);
     InterlockedExchange(&g_redirectDone, 0);
     InterlockedExchange(&g_transitionPending, 0);
-    InterlockedExchange(&g_actionArmed, 1);
+    InterlockedExchange(&g_actionArmed, snapshot ? 0 : 1);
     InterlockedExchange(&g_musicBlocked, 1);
+    g_snapshotPendingLaunch = snapshot;
     InterlockedExchange(&g_sessionActive, 1);
-    Log("gallery confirm: item %d '%s' scene '%s' - starting cutscene path", index, name, scene);
+    Log("gallery confirm: item %d '%s' scene '%s' - %s", index, name, scene,
+        snapshot ? "snapshot found, restoring saved scene state" : "starting fresh cutscene path");
     return true;
 }
 
@@ -627,10 +747,194 @@ void RequestFrontEnd(const char *why) {
     InterlockedExchange(&g_transitionPending, 1);
 }
 
-void OnFrameTick() {
-    if (!g_sessionActive) return;
+void CaptureSnapshot(const char *name) {
+    DWORD live = 0, snap = 0;
+    if (!ReadDword(kSaveArenaLivePtr, &live) || !ReadDword(kSaveArenaSnapPtr, &snap) ||
+        !Readable(live, kSaveArenaTotal) || !Readable(snap, kSaveArenaTotal)) {
+        Log("capture: save arenas unavailable (live=0x%08lx snap=0x%08lx)", (unsigned long)live, (unsigned long)snap);
+        return;
+    }
+    if (!EnsureArenaBackups()) {
+        Log("capture: could not allocate arena backups");
+        return;
+    }
+    memcpy(g_arenaBakLive, reinterpret_cast<const void *>(live), kSaveArenaTotal);
+    memcpy(g_arenaBakSnap, reinterpret_cast<const void *>(snap), kSaveArenaTotal);
+    DWORD bakMisc = 0;
+    ReadDword(kSaveArenaMisc, &bakMisc);
+
+    SaveGameFn saveGame = reinterpret_cast<SaveGameFn>(kSaveGame);
+    saveGame(0);
+
+    DWORD trailer = 0;
+    ReadDword(snap + kSaveArenaSize, &trailer);
+    if (trailer != 0xdeadbeef) {
+        Log("capture: snapshot trailer is 0x%08lx (expected 0xdeadbeef) - not saved", (unsigned long)trailer);
+    } else if (!EnsureStateDir()) {
+        Log("capture: could not create state directory '%s'", g_stateDir);
+    } else {
+        char path[MAX_PATH];
+        if (!BuildStatePath(name, path, sizeof(path))) {
+            Log("capture: bad state path for '%s'", name);
+        } else {
+            FILE *f = fopen(path, "wb");
+            DWORD size = kSaveArenaTotal, flags = 0;
+            bool ok = false;
+            if (f) {
+                ok = fwrite(kSaveStateMagic, 1, sizeof(kSaveStateMagic), f) == sizeof(kSaveStateMagic) &&
+                     fwrite(&size, sizeof(size), 1, f) == 1 &&
+                     fwrite(&flags, sizeof(flags), 1, f) == 1 &&
+                     fwrite(reinterpret_cast<const void *>(snap), 1, kSaveArenaTotal, f) == kSaveArenaTotal;
+                fclose(f);
+            }
+            if (ok) Log("capture: snapshot for '%s' saved (%lu-byte arena)", name, (unsigned long)kSaveArenaTotal);
+            else Log("capture: could not write snapshot file '%s'", path);
+        }
+    }
+    // Always restore both arenas: SAVE_SaveGame updated live data and copied it over the checkpoint snapshot.
+    memcpy(reinterpret_cast<void *>(live), g_arenaBakLive, kSaveArenaTotal);
+    memcpy(reinterpret_cast<void *>(snap), g_arenaBakSnap, kSaveArenaTotal);
+    if (Readable(kSaveArenaMisc, sizeof(DWORD)))
+        *reinterpret_cast<volatile DWORD *>(kSaveArenaMisc) = bakMisc;
+    Log("capture: live/snapshot arenas restored after saving '%s'", name);
+}
+
+void ProcessCapture() {
+    if (!g_capturePending) return;
+    DWORD ms = 0, gc = 0;
+    ReadDword(kMainState, &ms);
+    ReadDword(kGlobalCine, &gc);
+    if (ms != 1 || gc == 0) {
+        if (ms != 1 || GetTickCount() - g_captureTick > 5000) {
+            Log("capture: gave up on '%s' (state=%lu globalCine=0x%08lx)", g_captureName, (unsigned long)ms, (unsigned long)gc);
+            InterlockedExchange(&g_capturePending, 0);
+            g_captureName[0] = 0;
+        }
+        return;
+    }
+    char name[96];
+    strncpy(name, g_captureName, sizeof(name) - 1);
+    name[sizeof(name) - 1] = 0;
+    InterlockedExchange(&g_capturePending, 0);
+    g_captureName[0] = 0;
+    CaptureSnapshot(name);
+}
+
+void __cdecl OnStreamCreate(const char *name) {
+    if (!g_enabled || g_sessionActive || !name) return;
     DWORD ms = 0;
     ReadDword(kMainState, &ms);
+    if (ms != 1) return;
+    char tmp[96];
+    if (!ReadName(reinterpret_cast<DWORD>(name), tmp, sizeof(tmp))) return;
+    if (!IsGalleryStreamName(tmp)) return;
+    if (g_capturePending && strcmp(g_captureName, tmp) == 0) return;
+    strncpy(g_captureName, tmp, sizeof(g_captureName) - 1);
+    g_captureName[sizeof(g_captureName) - 1] = 0;
+    g_captureTick = GetTickCount();
+    InterlockedExchange(&g_capturePending, 1);
+    Log("capture: story cutscene stream '%s' started - scene snapshot pending", tmp);
+}
+
+void LaunchFromSnapshot() {
+    g_snapshotPendingLaunch = false;
+    char path[MAX_PATH];
+    if (!BuildStatePath(g_streamName, path, sizeof(path))) {
+        Log("play: bad snapshot path for '%s'", g_streamName);
+        CleanupSession("snapshot path failed");
+        return;
+    }
+    DWORD live = 0, snap = 0;
+    if (!ReadDword(kSaveArenaLivePtr, &live) || !ReadDword(kSaveArenaSnapPtr, &snap) ||
+        !Readable(live, kSaveArenaTotal) || !Readable(snap, kSaveArenaTotal) || !EnsureArenaBackups()) {
+        Log("play: save arenas unavailable for snapshot restore");
+        CleanupSession("snapshot arenas failed");
+        return;
+    }
+    memcpy(g_arenaBakLive, reinterpret_cast<const void *>(live), kSaveArenaTotal);
+    memcpy(g_arenaBakSnap, reinterpret_cast<const void *>(snap), kSaveArenaTotal);
+
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        Log("play: could not open snapshot '%s'", path);
+        CleanupSession("snapshot open failed");
+        return;
+    }
+    char magic[8];
+    DWORD size = 0, flags = 0;
+    bool ok = fread(magic, 1, sizeof(magic), f) == sizeof(magic) &&
+              fread(&size, sizeof(size), 1, f) == 1 &&
+              fread(&flags, sizeof(flags), 1, f) == 1 &&
+              memcmp(magic, kSaveStateMagic, sizeof(magic)) == 0 && size == kSaveArenaTotal &&
+              fread(reinterpret_cast<void *>(snap), 1, kSaveArenaTotal, f) == kSaveArenaTotal;
+    fclose(f);
+    DWORD trailer = 0;
+    if (ok) ReadDword(snap + kSaveArenaSize, &trailer);
+    if (!ok || trailer != 0xdeadbeef) {
+        if (ok) Log("play: snapshot trailer is 0x%08lx - not restoring", (unsigned long)trailer);
+        else Log("play: snapshot file '%s' is invalid", path);
+        memcpy(reinterpret_cast<void *>(live), g_arenaBakLive, kSaveArenaTotal);
+        memcpy(reinterpret_cast<void *>(snap), g_arenaBakSnap, kSaveArenaTotal);
+        CleanupSession("snapshot invalid");
+        return;
+    }
+
+    SaveRestoreGameFn restoreGame = reinterpret_cast<SaveRestoreGameFn>(kSaveRestoreGame);
+    BYTE restored = restoreGame(1);
+    if (!restored) {
+        Log("play: SAVE_RestoreGame refused the snapshot");
+        memcpy(reinterpret_cast<void *>(live), g_arenaBakLive, kSaveArenaTotal);
+        memcpy(reinterpret_cast<void *>(snap), g_arenaBakSnap, kSaveArenaTotal);
+        CleanupSession("snapshot restore failed");
+        return;
+    }
+    // Put the player's previous checkpoint snapshot back; the restored live arena holds our scene state.
+    memcpy(reinterpret_cast<void *>(snap), g_arenaBakSnap, kSaveArenaTotal);
+
+    DWORD gameBlock = 0;
+    int chapter = 0;
+    ReadDword(0x00c59264, &gameBlock);
+    if (Readable(gameBlock + 0x1f2, 2))
+        chapter = static_cast<short>(*reinterpret_cast<const WORD *>(gameBlock + 0x1f2));
+    DWORD globalInfo = 0, chapterCount = 0;
+    if (ReadDword(kGlobalInfo, &globalInfo)) ReadDword(globalInfo + 0x0c, &chapterCount);
+    int useChapter = chapter;
+    if (useChapter < 0 || static_cast<DWORD>(useChapter) >= chapterCount) {
+        Log("play: snapshot chapter %d outside GlobalInfo count %lu - using chapter 0",
+            chapter, (unsigned long)chapterCount);
+        useChapter = 0;
+    }
+    StartLevelFromSaveFn startLevel = reinterpret_cast<StartLevelFromSaveFn>(kStartLevelFromSave);
+    Log("play: snapshot restored (saved chapter %d, start chapter %d) - loading scene '%s' via save path",
+        chapter, useChapter, g_launchScene);
+    BYTE started = startLevel(useChapter, g_launchScene);
+    DWORD ms1 = 0;
+    ReadDword(kMainState, &ms1);
+    Log("play: after save-path start state=%lu", (unsigned long)ms1);
+    if (!started) {
+        Log("play: save-path level start refused scene '%s'", g_launchScene);
+        memcpy(reinterpret_cast<void *>(live), g_arenaBakLive, kSaveArenaTotal);
+        CleanupSession("snapshot level start failed");
+        return;
+    }
+    Log("play: snapshot level load requested for '%s'", g_launchScene);
+}
+
+void OnFrameTick(DWORD caller) {
+    (void)caller;
+    if (!g_sessionActive) {
+        ProcessCapture();
+        return;
+    }
+    DWORD ms = 0;
+    ReadDword(kMainState, &ms);
+    if (g_snapshotPendingLaunch) {
+        if (ms == 10) {
+            LaunchFromSnapshot();
+            return;
+        }
+        g_snapshotPendingLaunch = false;
+    }
     if (g_sceneSaved && ms != 10) RestoreSceneLiteral();
     if (ms == 10) {
         if (g_transitionPending) CleanupSession("returned to menu");
@@ -779,10 +1083,15 @@ __declspec(naked) void Action8Stub() {
 __declspec(naked) void FrameTickStub() {
     __asm {
         cmp dword ptr [g_sessionActive], 0
+        jne do_tick
+        cmp dword ptr [g_capturePending], 0
         je tick_pass
+    do_tick:
         pushad
         pushfd
+        push dword ptr [esp + 36]
         call OnFrameTick
+        add esp, 4
         popfd
         popad
     tick_pass:
@@ -790,6 +1099,19 @@ __declspec(naked) void FrameTickStub() {
         push ecx
         mov eax, 0x0047afd5
         jmp eax
+    }
+}
+
+__declspec(naked) void StreamCreateStub() {
+    __asm {
+        pushad
+        pushfd
+        push dword ptr [esp + 40]
+        call OnStreamCreate
+        add esp, 4
+        popfd
+        popad
+        jmp dword ptr [g_streamCreateTramp]
     }
 }
 
@@ -845,6 +1167,7 @@ bool ValidateSites() {
         {kScriptCallSite, kScriptCallBytes, sizeof(kScriptCallBytes), "C++ script call helper"},
         {kAction8Site, kAction8Bytes, sizeof(kAction8Bytes), "front-end action dispatch"},
         {kFrameTickSite, kFrameTickBytes, sizeof(kFrameTickBytes), "frame tick"},
+        {kStreamCreateSite, kStreamCreateBytes, sizeof(kStreamCreateBytes), "stream create"},
         {kDoneTypeSite, kDoneTypeBytes, sizeof(kDoneTypeBytes), "transition request"},
         {kMusicASite, kMusicBytes, sizeof(kMusicBytes), "music stream creator"},
         {kMusicBSite, kMusicBytes, sizeof(kMusicBytes), "ambience stream creator"},
@@ -869,6 +1192,9 @@ void Install(HMODULE self) {
     if (!dot) return;
     strcpy(g_logPath, ini);
     strcpy(g_logPath + (dot - ini), ".log");
+    strcpy(g_stateDir, g_logPath);
+    char *stateDot = strrchr(g_stateDir, '.');
+    if (stateDot) strcpy(stateDot, ".states");
     strcpy(dot, ".ini");
     g_enabled = GetPrivateProfileIntA("Cinematics", "Enabled", 0, ini) != 0;
     Log("TruCinematics %s - Enabled %d", kVersion, g_enabled ? 1 : 0);
@@ -884,6 +1210,7 @@ void Install(HMODULE self) {
     if (!HookJump(kScriptCallSite, kScriptCallBytes, sizeof(kScriptCallBytes), reinterpret_cast<void *>(&ScriptCallStub), &g_scriptCallTramp)) ok = false;
     if (!HookJump(kAction8Site, kAction8Bytes, sizeof(kAction8Bytes), reinterpret_cast<void *>(&Action8Stub), &g_actionTramp)) ok = false;
     if (!HookJump(kFrameTickSite, kFrameTickBytes, sizeof(kFrameTickBytes), reinterpret_cast<void *>(&FrameTickStub), &g_frameTramp)) ok = false;
+    if (!HookJump(kStreamCreateSite, kStreamCreateBytes, sizeof(kStreamCreateBytes), reinterpret_cast<void *>(&StreamCreateStub), &g_streamCreateTramp)) ok = false;
     if (!HookJump(kDoneTypeSite, kDoneTypeBytes, sizeof(kDoneTypeBytes), reinterpret_cast<void *>(&DoneTypeStub), &g_doneTramp)) ok = false;
     if (!HookJump(kMusicASite, kMusicBytes, sizeof(kMusicBytes), reinterpret_cast<void *>(&BlockMusicAStub), &g_musicATramp)) ok = false;
     if (!HookJump(kMusicBSite, kMusicBytes, sizeof(kMusicBytes), reinterpret_cast<void *>(&BlockMusicBStub), &g_musicBTramp)) ok = false;
@@ -892,7 +1219,7 @@ void Install(HMODULE self) {
         return;
     }
     g_enabled = true;
-    Log("on: 9 guarded hooks installed (f0, 3 script calls, action8, frame tick, done type, music A/B); movie/scene sites guarded");
+    Log("on: 10 guarded hooks installed (f0, 3 script calls, action8, frame tick, stream create, done type, music A/B); movie/scene sites guarded");
 }
 
 }  // namespace

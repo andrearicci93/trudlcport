@@ -26,6 +26,10 @@
 //    Entries without a sidecar keep the fresh new-game load path. 040_med_ruin is captured 1.5 s after its
 //    cutscene ends because the tomb gate's persistent open state is written by the scene's cutscene-end
 //    handler (script 3507 f1), not at cutscene start.
+//  - Session save protection: at gallery confirm the player's live/snapshot save arenas and arena misc word are
+//    backed up; the pending autosave countdown [0xe7ee5c] is cleared on entry and every active frame (scene
+//    checkpoints set it to 5 -> 0x789e40 writes Autosave.TRUSave), and the backed-up arenas/misc are restored
+//    on cleanup so a gallery scene cannot overwrite the player's RAM checkpoint snapshot or autosave file.
 //  - No gameplay glimpse: while a gallery entry has loaded (main state 1) and its cutscene stream is still
 //    loading/activating, the state 1 frame handler's render call 0x5da1c0 (at 0x5e000e) is skipped so no
 //    gameplay frame is presented; the loading screen stays on screen until the cutscene activates (or a
@@ -117,6 +121,7 @@ const DWORD kCurLevel = 0x00e7f090;
 const DWORD kCurUnit = 0x00e7f148;
 const DWORD kPlayer = 0x00e7f094;
 const DWORD kGlobalCine = 0x00e7f1c0;
+const DWORD kAutoSaveCountdown = 0x00e7ee5c; // checkpoint handler sets 5; frame code counts down to autosave
 
 // generalbank Script 7 f8: word 0x10000b58 (select member 0xb58, Script 110) -> 0x10000b54 (Script 116)
 const DWORD kScript7Word = 0x10000b58;
@@ -233,6 +238,8 @@ bool g_moviePatched = false;
 DWORD g_f13Code = 0;
 BYTE *g_arenaBakSnap = nullptr;
 BYTE *g_arenaBakLive = nullptr;
+bool g_sessionArenaBak = false;
+DWORD g_sessionBakMisc = 0;
 
 struct CallCacheEntry {
     DWORD funcEntry;
@@ -437,6 +444,45 @@ void CloseStream() {
     closeStream(handle);
 }
 
+bool EnsureArenaBackups();
+
+void BackupSessionArenas() {
+    if (g_sessionArenaBak) return;
+    DWORD live = 0, snap = 0;
+    if (!ReadDword(kSaveArenaLivePtr, &live) || !ReadDword(kSaveArenaSnapPtr, &snap) ||
+        !Readable(live, kSaveArenaTotal) || !Readable(snap, kSaveArenaTotal) || !EnsureArenaBackups()) {
+        Log("session: could not back up player save arenas (live=0x%08lx snap=0x%08lx)",
+            (unsigned long)live, (unsigned long)snap);
+        return;
+    }
+    memcpy(g_arenaBakLive, reinterpret_cast<const void *>(live), kSaveArenaTotal);
+    memcpy(g_arenaBakSnap, reinterpret_cast<const void *>(snap), kSaveArenaTotal);
+    ReadDword(kSaveArenaMisc, &g_sessionBakMisc);
+    g_sessionArenaBak = true;
+}
+
+void RestoreSessionArenas() {
+    if (!g_sessionArenaBak) return;
+    DWORD live = 0, snap = 0;
+    if (ReadDword(kSaveArenaLivePtr, &live) && ReadDword(kSaveArenaSnapPtr, &snap) &&
+        Readable(live, kSaveArenaTotal) && Readable(snap, kSaveArenaTotal)) {
+        memcpy(reinterpret_cast<void *>(live), g_arenaBakLive, kSaveArenaTotal);
+        memcpy(reinterpret_cast<void *>(snap), g_arenaBakSnap, kSaveArenaTotal);
+        if (Readable(kSaveArenaMisc, sizeof(DWORD)))
+            *reinterpret_cast<volatile DWORD *>(kSaveArenaMisc) = g_sessionBakMisc;
+        Log("session: player save arenas restored");
+    } else {
+        Log("session: save arenas unavailable for restore (live=0x%08lx snap=0x%08lx)",
+            (unsigned long)live, (unsigned long)snap);
+    }
+    g_sessionArenaBak = false;
+}
+
+void ClearAutosaveCountdown() {
+    if (Readable(kAutoSaveCountdown, sizeof(DWORD)))
+        *reinterpret_cast<volatile DWORD *>(kAutoSaveCountdown) = 0;
+}
+
 void RestoreSceneLiteral() {
     if (!g_sceneSaved) return;
     if (WriteBytes(kSceneSite, g_sceneBackup, g_sceneBackupLen))
@@ -469,6 +515,8 @@ void CleanupSession(const char *reason) {
     RestoreSceneLiteral();
     RestoreMovieLoop();
     RestoreF13Word();
+    ClearAutosaveCountdown();
+    RestoreSessionArenas();
     g_streamName[0] = 0;
     g_streamCreated = false;
     g_streamCreateFailed = false;
@@ -986,6 +1034,8 @@ bool TryLaunchSelected() {
     strncpy(g_streamName, name, sizeof(g_streamName) - 1);
     g_streamName[sizeof(g_streamName) - 1] = 0;
     bool snapshot = SnapshotFileValid(name);
+    BackupSessionArenas();
+    ClearAutosaveCountdown();
     if (!snapshot) {
         if (!Holds(kSceneSite, kSceneOrig, kSceneLen)) {
             Log("gallery confirm: scene string site differs - nothing started");
@@ -1342,8 +1392,7 @@ void LaunchFromSnapshot() {
         CleanupSession("snapshot arenas failed");
         return;
     }
-    memcpy(g_arenaBakLive, reinterpret_cast<const void *>(live), kSaveArenaTotal);
-    memcpy(g_arenaBakSnap, reinterpret_cast<const void *>(snap), kSaveArenaTotal);
+    BackupSessionArenas();
 
     FILE *f = fopen(path, "rb");
     if (!f) {
@@ -1417,6 +1466,7 @@ void OnFrameTick(DWORD caller) {
         ProcessCapture();
         return;
     }
+    ClearAutosaveCountdown();
     DWORD ms = 0;
     ReadDword(kMainState, &ms);
     if (g_snapshotPendingLaunch) {

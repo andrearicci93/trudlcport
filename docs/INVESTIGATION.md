@@ -247,6 +247,15 @@ controllable gameplay for 1–2 s while the stream loaded/armed. The state 1 fra
 cutscene with no gameplay visible and returned to the menu; fresh-path entry 11 (`070_med_dive`) showed the
 same flow.
 
+**Fixed (0.3 session save protection, offline + in game 2026-12-29):** watching a gallery scene could trigger a
+scene checkpoint: the checkpoint handler sets the autosave countdown `[0xe7ee5c]` and `SAVE_SaveGame(0)`
+overwrites the checkpoint snapshot arena, then the countdown writes `Autosave.TRUSave`. The plugin now backs up
+both save arenas and the arena misc word at gallery confirm, clears `[0xe7ee5c]` on entry and every active
+frame, and restores the backed-up arenas/misc on cleanup. In game entry 1 (`010_pro_surprise`) returned to the
+menu with `session: player save arenas restored` and the Autosave file hash/mtime unchanged.
+
 **Open:** entries with no captured snapshot still use the new-game default; state the engine save arena does
 not contain (non-sticky script members, some scripted object states) may still differ on other entries. Scene
-state of entries that play the level script's own cutscene still needs checking one by one.
+state of entries that play the level script's own cutscene still needs checking one by one. Some entries cut
+off because the loaded room starts its own cutscene (reported from a player run, PR #275): (list to be
+triaged one entry at a time).

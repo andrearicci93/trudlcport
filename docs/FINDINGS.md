@@ -894,6 +894,12 @@ Detail: `docs/ENGINE.md` 7.14; check `work/ws/cinematics_gallery/check.py`; test
   `0x160` to item `0x168` (list nodes removed and reinserted; missing nodes are game-heap allocated because the
   engine frees them on teardown — static nodes crashed in the heap free at `0x598520`). In game both buttons
   appear with the disc, labels and hover behaviour aligned, camera opens Script 116 and filmstrip opens Script
-  110; entry 0 (`001_pro_corridor`) then played and returned to the menu.
+  110; entry 0 (`001_pro_corridor`) then played and returned to the menu. **Session save protection (0.3,
+  offline + in game, 2026-12-29):** at gallery confirm the plugin backs up the player's live/snapshot save
+  arenas and save-arena misc word `0xc59260`, clears the autosave countdown `[0xe7ee5c]` on entry and every
+  active frame (checkpoint handler `0x6a1a70` sets it to 5; frame code `0x5d48e8` counts down to `0x789e40` ->
+  `Autosave.TRUSave`), and restores the backed-up arenas/misc on cleanup; in game entry 1 (`010_pro_surprise`)
+  returned to the menu with `session: player save arenas restored` and `Autosave.TRUSave` unchanged (same MD5
+  `61d3672c2576e99c8878cc690b0d8db7` and mtime before/after).
 * **In game (Dec 2026):** Steam PC build `B361_hair` (`f25e1ab3`), core exe stage 62
   (`074981bd0556ba1fc59d1fbfc68cb049`, unchanged), test redirect in `mods\generalbank.drm` only.

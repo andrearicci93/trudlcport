@@ -74,7 +74,12 @@ All engine facts below are **offline** (read from the exe, the scripts or the da
 6. **Keeps the session clean.** During a gallery session the music and ambience stream creators (`0x58ac60`,
    `0x58ad60`) return 0. Without that, loading a scene leaves its looping music stream (`l3_bedroom_mus_01`)
    alive after the cutscene and the returned menu stutters; blocking creation avoids touching objects the audio
-   owner still references.
+   owner still references. **Player saves are protected (0.3):** at gallery confirm the plugin backs up the
+   player's live and snapshot save arenas (`0x140004` bytes each) and the save-arena misc word at `0xc59260`,
+   clears the pending autosave countdown `[0xe7ee5c]` (set to 5 by the checkpoint handler `0x6a1a70`; the frame
+   code `0x5d48e8` counts it down to `0x789e40` -> `Autosave.TRUSave`) on entry and every active frame, and
+   restores the backed-up arenas and misc word when the session returns to the front end. Checkpoints fired by
+   a gallery scene therefore cannot overwrite the player's RAM checkpoint snapshot or the autosave file.
 7. **Scene-state snapshots (0.3).** When a gallery cinstream name is started during normal story play
    (`0x5b2460` stream create), the plugin marks a capture pending; on the next frame tick with the cutscene
    active (`globalCine != 0`, `mainState == 1`) it calls `SAVE_SaveGame(0)` (`0x5570f0`), writes the snapshot
@@ -216,3 +221,8 @@ VM with dgVoodoo2.
   CREDITS` label, with the disc behind the Trailers button, labels visible on hover and pointer hit boxes
   centred on both icons. Camera opens Script 116 (CINEMATICS gallery), filmstrip opens Script 110 (Trailers).
   Gallery entry 0 (`001_pro_corridor`, snapshot path) then loaded, played and returned to the menu.
+- **0.3 session save protection (in game, 2026-12-29):** the cleaned build with the autosave countdown cleared
+  and the player save arenas backed up/restored played entry 1 (`010_pro_surprise`, snapshot path, scene
+  `l3_main_hall`) and returned to the menu; the log shows `session: player save arenas restored`, and
+  `Documents\Eidos\Tomb Raider - Underworld\Autosave.TRUSave` kept the same MD5
+  (`61d3672c2576e99c8878cc690b0d8db7`) and timestamp (`2026-12-29 02:15:58`) before and after the session.

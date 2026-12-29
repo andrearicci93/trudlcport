@@ -1,18 +1,17 @@
 # Status
 
-Release candidate RC1: data `B334_menuquit`, exe chain stage 57 `grenade` (`c1f8684555ab4ed9efdf9a43d92fb500`), build id
-`e4a80f45`.
+Release candidate RC2: data `B363_dutchtexts`, exe chain stage 62 `notify` (`074981bd0556ba1fc59d1fbfc68cb049`), build id
+`8e51e86e`. 66 files differ from RC1 (`B334_menuquit`, stage 57, build id `e4a80f45`).
 
-**In game** = played on this build. **Earlier** = played on an earlier state of the same data or exe, not again on this build.
-**Offline** = checked by tools only.
+**In game** = seen in the game, on the state the line or its section names. **Earlier** = played on an earlier state of the same
+data or exe. **Offline** = checked by tools only.
 
-The plays of 2026-12-24 were on `B333_startscene`. The only difference to this build is the ring menu script in `generalbank.drm`.
+## New since RC1
 
-## New on `main` since RC1
-
-Data `B363_dutchtexts`, exe chain stage 62 `notify` (`074981bd0556ba1fc59d1fbfc68cb049`), build id `8e51e86e`: 66 files differ from RC1. All
-other lines of this page are about RC1. "In game" in this table = seen by LukasKurthRocks on a Steam Machine or Steam Deck
-(2026-12-25 and 2026-12-26) with his own builds of the same steps. This build as a whole was not played yet.
+"In game" in this table = seen by LukasKurthRocks on a Steam Machine or Steam Deck (2026-12-25 to 2026-12-27) with their own builds
+of the same steps. andrearicci93 also played the changes on other PCs and found no fault (reported 2026-12-29): low obstacles,
+water, walls and hair in Beneath the Ashes; goo, hair and face, switches, hints, mission screen, shadow meter and machine room in
+Lara's Shadow. A play of RC2 from start to end is not recorded.
 
 | What | Level |
 |---|---|
@@ -20,7 +19,7 @@ other lines of this page are about RC1. "In game" in this table = seen by LukasK
 | DLC mission screen: dark box behind the text, titles and texts as on the Xbox | in game in German; the other five languages offline |
 | Light inside the switches of Lara's Shadow goes out after use | in game |
 | Camera shake of the doppelganger | in game when started by hand; not seen started by her movements |
-| Two sounds of the machine room (second bridge, music) | offline, not heard yet |
+| Two sounds of the machine room (second bridge, music) | offline; no fault reported in play |
 | DLC materials with the shaders of the Xbox: machine room, thralls, doppelganger, objects of Lara's Shadow, water and walls of Beneath the Ashes. The goo fall at the start of Lara's Shadow is much brighter, as on the Xbox | in game in parts; the yeti, the falling rune blocks, the bridges and the treasure room offline |
 | Hair of Lara, the doppelganger and the Natla thrall with the hair light of the Xbox, in the DLC files only | in game; not tried on a computer with weak graphics |
 | Dutch game: the DLC texts are there. In RC1 their table has the name of another language and a Dutch game shows no DLC text | in game on the mission screen; other Dutch texts not looked at |
@@ -32,6 +31,8 @@ other lines of this page are about RC1. "In game" in this table = seen by LukasK
 | The diagnostic loggers of the port are no longer called | in game, no visible change |
 
 ## Beneath the Ashes (DLC 1)
+
+This section and the next two were played on RC1 or shortly before it, and not again on RC2.
 
 | What | Level |
 |---|---|
@@ -70,7 +71,7 @@ other lines of this page are about RC1. "In game" in this table = seen by LukasK
 | Where | What |
 |---|---|
 | Lara's Shadow, ceremony room | the extra goo effects are switched off, because they drew wrong shapes. The goo itself is there |
-| Start of the game | rare crash when the sound system does not start (fault of the PC game). Start it again |
+| Start of the game | now and then the sound system of the PC game does not start. RC1 crashed then, now the game runs without sound. Start it again to have sound |
 | Everywhere | physics and camera depend on the frame rate (as in the PC game): keep it at 60 fps |
 
 Found in the data, not seen as a fault in play on this build: the guillotine of DLC 1 (`dlc1_uo_guillotine`: pixel shaders 738 /

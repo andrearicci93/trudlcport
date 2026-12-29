@@ -148,7 +148,7 @@ collects what we need to know. It only reads. Then [open a new issue](https://gi
 
 ## Status
 
-This is the first public version. Please [report](https://github.com/andrearicci93/trudlcport/issues) what does not work, with
+This is the second release candidate. Please [report](https://github.com/andrearicci93/trudlcport/issues) what does not work, with
 your game version (Steam or GOG) and the place in the game.
 
 **Discord:** questions, pictures and talk about the game: <https://discord.gg/ZtXYS2Qjvd>. Please read the rules first: nobody there
@@ -159,7 +159,8 @@ Both chapters were played to their end credits during the development. What was 
 
 **Known issues**
 
-- Now and then the game crashes right at its start, a fault of the PC game. Start it again.
+- Now and then the sound system of the PC game does not start. The game then runs without sound. Start it again.
+- Ceremony room of Lara's Shadow: some extra goo effects are switched off, because they drew wrong shapes.
 
 The full list is in [docs/STATUS.md](docs/STATUS.md).
 

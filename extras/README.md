@@ -99,7 +99,7 @@ inline list). Without `--fetch` and without a cached copy the extra fails as `un
 
 ## Installer
 
-**Which extras a release offers** is set by `OFFERED` in `scripts/tru_extras.py`. RC1 is the DLC alone, so it is empty: the
+**Which extras a release offers** is set by `OFFERED` in `scripts/tru_extras.py`. RC1 and RC2 are the DLC alone, so it is empty: the
 player sees no extras and none is installed by default. For a test, `--extra <id>` installs one by name. To offer an extra,
 add its id there.
 

@@ -18,6 +18,27 @@ All engine facts below are **offline** (read from the exe, the scripts or the da
    left alone. Script 7 f8 can arrive through the VM call helpers or through the engine's C++ script callback
    helper, so all three script call entry points are hooked. Function entries are classified once and cached
    (with a prototype-pointer check) so hot script loops do not repeatedly scan the 4928-word code array.
+
+   **Radial Extras slot (0.3).** Stock PC Extras has five ring items (Environment, Character, Gear, Storyboards,
+   Trailers & Credits) in positions 8–12; position 13 is locked and hidden by Script 7 f20's Extras branch, and
+   the unused CINEMATICS icon (`0x888`) and label (`0x4ec`) are not attached to a menu item. The plugin also
+   patches Script 7 bytecode in memory, in the game heap, with small copied function entries and no edits to
+   the DRM:
+   - f8 position 12 select word -> member `0xb54` (Script 116), and the position 13 click branch (hit area
+     `0x168`, empty in stock) -> a fake block that opens member `0xb58` (Script 110); the three f8 hide lists
+     also hide the new CINEMATICS widgets;
+   - f20 Extras branch: position 13 is unlocked (`m0xa90[12] = 0`) and its disc `0x6a8` is shown instead of
+     hidden;
+   - f27/f29: the camera icon `0x888` is linked/positioned at position 12 (timeline `0x974`) and the filmstrip
+     icon `0x894` at position 13 (timeline `0x96c`);
+   - f43 Extras setup shows icon `0x888` and label `0x4ec`, and moves label `0x4f8` (TRAILERS & CREDITS) from
+     the position 12 label spot (6.70, 3.55, 22) to position 13 (4.70, 5.15, 22);
+   - the menu engine groups each position's widgets under its `uimenuitem` object for hit testing/drawing: the
+     plugin moves the camera icon + CINEMATICS label from the screen root to item `0x160`, and the filmstrip
+     icon + TRAILERS label from item `0x160` to item `0x168`. Existing child-list nodes are reused when
+     present; missing nodes are allocated from the game heap (static nodes would be freed by the engine at
+     menu teardown). In game both entries show with their labels/discs, hit boxes and hover behaviour aligned,
+     and open Script 116 / Script 110 respectively.
 2. **Captures the selected gallery item.** Script 116 checks the selected item with the native
    `unlockablecinematic` f0 (unlocked flag, handler `0x79d8f0`; class descriptor `0x8637d0`, binder
    `0x7ad530`). Its first argument is the runtime record wrapper; the wrapper's first dword is the index in the
@@ -93,9 +114,10 @@ them leaves the stock dead-end warning.
   (the render/present call is skipped and a black cover drawn) for roughly the stream load/arm time (under a
   second on entries 02 and 04). A scene whose own script drives the cutscene still begins with the scene's own
   scripted transition.
-- **In-memory Script 7 redirect.** The in-memory `0x10000b58 -> 0x10000b54` rewrite is proven offline; the
-  in-game runs so far used the existing test redirect in `mods\generalbank.drm`, where the plugin sees
-  `0x10000b54` and leaves it alone.
+- **In-memory Script 7 patches.** The radial-menu patches and widget-group moves are proven in game on the
+  project's `mods\generalbank.drm` (B334 + test redirect `0x10000b54`). The stock `0x10000b58` select word and
+  the same Script 7 offsets are checked offline against stock `generalbank.drm`; the stock-DRM select rewrite
+  itself has not been played in game with the radial patch.
 
 ## Exe sites (all 13 checked byte for byte before anything is written)
 
@@ -189,3 +211,8 @@ VM with dgVoodoo2.
   shows the stream arming about 0.8 s after the activation request and rendering resumed after 27 / 28 hidden
   frames (~1.1 s) on `02` / `04`; fresh-path entry `11` (`070_med_dive`) showed the same flow (27 hidden
   frames) and returned to the menu.
+- **0.3 radial Extras menu (in game, 2026-12-29):** with the Script 7 in-memory patches and widget-group
+  reparenting, Extras shows the camera icon + `CINEMATICS` label before the filmstrip icon + `TRAILERS &
+  CREDITS` label, with the disc behind the Trailers button, labels visible on hover and pointer hit boxes
+  centred on both icons. Camera opens Script 116 (CINEMATICS gallery), filmstrip opens Script 110 (Trailers).
+  Gallery entry 0 (`001_pro_corridor`, snapshot path) then loaded, played and returned to the menu.

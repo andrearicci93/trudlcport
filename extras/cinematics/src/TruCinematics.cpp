@@ -4,7 +4,10 @@
 // Makes the orphaned pre-release CINEMATICS gallery in generalbank Script 116 play its entries as the real
 // in-game cutscene streams (cinstream\<name>.drm + .mul) instead of showing the dead-end warning:
 //  - Script 7 f8 selects member 0xb58 (Script 110, TRAILERS & CREDITS); the plugin rewrites its select word
-//    0x10000b58 to 0x10000b54 (Script 116) in memory when Script 7 f8 is called.
+//    0x10000b58 to 0x10000b54 (Script 116) in memory when Script 7 f8 is called. To keep both screens in the
+//    Extras ring, it also patches Script 7 bytecode in memory with small game-heap functions (f20 unlock +
+//    disc, f27/f29 icons, f43 show/move labels, f8 click/hide) and reparents the moved Extras widgets between
+//    the position-12 and position-13 uimenuitem hit-area groups (see the radial menu section below).
 //  - unlockablecinematic f0 is hooked to record the selected gallery index; the record name at +0x14 is the
 //    cinstream name.
 //  - Script 116 f13 (vtIndex 38) is the warning panel shown on confirm. On confirm the plugin starts the
@@ -119,6 +122,21 @@ const DWORD kGlobalCine = 0x00e7f1c0;
 const DWORD kScript7Word = 0x10000b58;
 const DWORD kScript7Redirect = 0x10000b54;
 
+// generalbank Script 7 radial menu: restore CINEMATICS (Script 116) at Extras sub-ring position 12 and move
+// TRAILERS & CREDITS (Script 110) to position 13 (hit area 0x168). Patches are word edits in the already loaded
+// Script 7 code plus seven small bytecode blocks allocated within the script VM's s24 jump range.
+const WORD kScript7F27Vt = 49;
+const WORD kScript7F29Vt = 51;
+const WORD kScript7F43Vt = 65;
+const DWORD kS7CodeOffF8 = 0x16e64;
+const DWORD kS7CodeOffF27 = 0x5d94;
+const DWORD kS7CodeOffF29 = 0x7cd4;
+const DWORD kS7CodeOffF43 = 0x10654;
+const DWORD kS7F8Words = 4928;
+const DWORD kS7F27Words = 1302;
+const DWORD kS7F29Words = 290;
+const DWORD kS7F43Words = 3452;
+
 // generalbank Script 116 f13: first two bytecode words (line 0xc5; member_addr 0x1a4)
 const WORD kScript7F8Vt = 17;
 const WORD kScript116F13Vt = 38;
@@ -175,7 +193,13 @@ int g_lastState = -1;
 int g_lastArmed = -1;
 
 int g_selectedIndex = -1;
-bool g_script7Logged = false;
+bool g_script7MenuDone = false;
+BYTE *g_s7Pool = nullptr;
+DWORD g_fakeBase = 0;
+DWORD g_fakeEnd = 0;
+DWORD g_s7Inst = 0;
+bool g_widgetOwnerFixed = false;
+BYTE *AllocGameHeap(DWORD size);
 
 volatile LONG g_actionArmed = 0;
 volatile LONG g_sessionActive = 0;
@@ -213,7 +237,7 @@ BYTE *g_arenaBakLive = nullptr;
 struct CallCacheEntry {
     DWORD funcEntry;
     DWORD proto;
-    BYTE kind; // 0 normal, 1 Script 7 f8 (not patched yet), 2 Script 116 f13, 3 Script 7 f8 patched
+    BYTE kind; // 0 normal, 2 Script 116 f13, 3 Script 7 radial menu (patched or refused once)
 };
 CallCacheEntry g_callCache[2048];
 
@@ -251,6 +275,105 @@ bool ReadDword(DWORD va, DWORD *out) {
     if (!Readable(va, sizeof(DWORD))) return false;
     *out = *reinterpret_cast<const DWORD *>(va);
     return true;
+}
+
+bool WriteBytes(DWORD va, const void *bytes, size_t len);
+
+bool WriteDword(DWORD va, DWORD value) {
+    return WriteBytes(va, &value, sizeof(value));
+}
+
+bool RemoveChildNode(DWORD listHead, DWORD child, DWORD *outNode) {
+    if (!listHead || !Readable(listHead, 12)) return false;
+    DWORD node = 0;
+    if (!ReadDword(listHead, &node)) return false;
+    for (int i = 0; i < 512 && node && node != listHead && Readable(node, 12); ++i) {
+        DWORD next = 0, prev = 0, ch = 0;
+        ReadDword(node, &next);
+        ReadDword(node + 4, &prev);
+        ReadDword(node + 8, &ch);
+        if (ch == child) {
+            if (!prev || !next) return false;
+            WriteDword(prev, next);
+            WriteDword(next + 4, prev);
+            *outNode = node;
+            return true;
+        }
+        node = next;
+    }
+    return false;
+}
+
+bool InsertChildNode(DWORD listHead, DWORD node, DWORD child) {
+    if (!listHead || !node || !Readable(listHead, 8) || !Readable(node, 12)) return false;
+    DWORD tail = 0;
+    if (!ReadDword(listHead + 4, &tail) || !tail) {
+        // empty list: sentinel points to itself
+        if (!WriteDword(listHead, node) || !WriteDword(listHead + 4, node)) return false;
+        WriteDword(node, listHead);
+        WriteDword(node + 4, listHead);
+        WriteDword(node + 8, child);
+        return true;
+    }
+    WriteDword(node, listHead);
+    WriteDword(node + 4, tail);
+    WriteDword(node + 8, child);
+    WriteDword(tail, node);
+    WriteDword(listHead + 4, node);
+    return true;
+}
+
+bool MoveS7Widget(DWORD inst, DWORD memberOff, DWORD newOwner, const char *name) {
+    DWORD widget = 0;
+    if (!ReadDword(inst + memberOff + 4, &widget) || !widget || !Readable(widget, 0x18)) {
+        Log("Script 7 radial menu: reparent %s failed (no widget object)", name);
+        return false;
+    }
+    DWORD oldOwner = 0;
+    ReadDword(widget + 0x10, &oldOwner);
+    if (oldOwner == newOwner) return true;
+    DWORD node = 0;
+    bool found = false;
+    if (oldOwner && Readable(oldOwner + 0x210, 4)) {
+        DWORD oldHead = 0;
+        ReadDword(oldOwner + 0x210, &oldHead);
+        if (oldHead) found = RemoveChildNode(oldHead, widget, &node);
+    }
+    if (!node) {
+        node = reinterpret_cast<DWORD>(AllocGameHeap(16));
+        if (node) memset(reinterpret_cast<void *>(node), 0, 16);
+    }
+    DWORD newHead = 0;
+    if (!newHead && Readable(newOwner + 0x210, 4)) ReadDword(newOwner + 0x210, &newHead);
+    bool ok = newHead && node && InsertChildNode(newHead, node, widget);
+    if (ok) {
+        WriteDword(widget + 0x10, newOwner);
+    } else {
+        Log("Script 7 radial menu: reparent %s failed (old=0x%08lx new=0x%08lx head=0x%08lx node=0x%08lx)",
+            name, (unsigned long)oldOwner, (unsigned long)newOwner, (unsigned long)newHead,
+            (unsigned long)node);
+    }
+    (void)found;
+    return ok;
+}
+
+void FixRadialWidgetOwners(DWORD inst) {
+    if (!inst || !Readable(inst + 0x168, 8)) return;
+    DWORD item160 = 0, item168 = 0;
+    ReadDword(inst + 0x160, &item160);
+    ReadDword(inst + 0x168, &item168);
+    if (!item160 || !item168 || !Readable(item160 + 0x210, 4) || !Readable(item168 + 0x210, 4)) {
+        Log("Script 7 radial menu: reparent skipped (item160=0x%08lx item168=0x%08lx)",
+            (unsigned long)item160, (unsigned long)item168);
+        return;
+    }
+    // position 12 (item160) is now CINEMATICS; position 13 (item168) is TRAILERS
+    bool ok = true;
+    ok &= MoveS7Widget(inst, 0x888, item160, "camera icon 0x888");
+    ok &= MoveS7Widget(inst, 0x4ec, item160, "CINEMATICS text 0x4ec");
+    ok &= MoveS7Widget(inst, 0x894, item168, "filmstrip icon 0x894");
+    ok &= MoveS7Widget(inst, 0x4f8, item168, "TRAILERS text 0x4f8");
+    if (ok) Log("Script 7 radial menu: Extras widget groups moved to positions 12 and 13");
 }
 
 bool ReadWord(DWORD va, WORD *out) {
@@ -395,20 +518,6 @@ bool GetCode(DWORD funcEntry, DWORD *code, DWORD *count) {
     return Readable(*code, static_cast<size_t>(*count) * 4);
 }
 
-// Script 7 f8 is identified without the loaded prototype's first word (a relocated pointer): the loaded
-// function has vtIndex 17 and its code array (4928 words in stock generalbank) holds the select word.
-bool IsScript7F8(DWORD funcEntry) {
-    DWORD code = 0, count = 0;
-    if (!GetCode(funcEntry, &code, &count)) return false;
-    if (count < 4000 || count > 6000) return false;
-    for (DWORD i = 0; i < count; ++i) {
-        DWORD w = 0;
-        if (!ReadDword(code + i * 4, &w)) return false;
-        if (w == kScript7Word || w == kScript7Redirect) return true;
-    }
-    return false;
-}
-
 // Script 116 f13 starts with line 0xc5; member_addr 0x1a4 (stock) or, once suppressed, the return word.
 bool IsScript116F13(DWORD funcEntry) {
     DWORD code = 0, count = 0;
@@ -418,33 +527,343 @@ bool IsScript116F13(DWORD funcEntry) {
            (w0 == kF13Word0 || w0 == kReturnWord);
 }
 
-void PatchScript7Select(DWORD funcEntry) {
+// The loaded prototype's first word is relocated, so Script 7 functions are recognized by vtIndex, code length
+// and one unchanged stock word inside the function code array.
+bool IsScript7MenuFunc(DWORD funcEntry, WORD vtIndex) {
+    DWORD code = 0, count = 0;
+    if (!GetCode(funcEntry, &code, &count)) return false;
+    DWORD expectedCount = 0, checkIndex = 0, expectedWord = 0;
+    if (vtIndex == kScript7F8Vt) {
+        expectedCount = kS7F8Words;
+        checkIndex = (0x1b724 - kS7CodeOffF8) / 4;
+        DWORD w = 0;
+        if (!ReadDword(code + checkIndex * 4, &w)) return false;
+        return count == expectedCount && (w == kScript7Word || w == kScript7Redirect);
+    } else if (vtIndex == kScript7F27Vt) {
+        expectedCount = kS7F27Words;
+        checkIndex = (0x66ec - kS7CodeOffF27) / 4;
+        expectedWord = 0x00000a3au;
+    } else if (vtIndex == kScript7F29Vt) {
+        expectedCount = kS7F29Words;
+        checkIndex = (0x80e0 - kS7CodeOffF29) / 4;
+        expectedWord = 0x00000b38u;
+    } else if (vtIndex == kScript7F43Vt) {
+        expectedCount = kS7F43Words;
+        checkIndex = (0x12d7c - kS7CodeOffF43) / 4;
+        expectedWord = 0x000012d8u;
+    } else {
+        return false;
+    }
+    DWORD w = 0;
+    return count == expectedCount && ReadDword(code + checkIndex * 4, &w) && w == expectedWord;
+}
+
+// ------------------------------------------------------------------ Script 7 radial menu (Extras sub-ring)
+// Restores the separate CINEMATICS slot before TRAILERS & CREDITS without editing generalbank.drm. Script 7 code
+// lives inside the game's fixed 256 MB heap reservation, so no page within the VM's s24 jump range is available.
+// The extra actions are small 0/1/4-argument bytecode functions allocated in the game heap: a copied Function
+// entry (prototype fields unchanged) points at each block, and existing call sites are retargeted from op68
+// (call by prototype) to op66 (call by function entry), which takes an absolute Function entry pointer.
+//  - f8 click 0x160 (position 12) selects member 0xb54 (Script 116, CINEMATICS)
+//  - f8 click 0x168 (position 13) calls the fake action block opening member 0xb58 (Script 110, TRAILERS)
+//  - f8 hide lists call the fake hide block (also hides icon 0x888 and label 0x4ec)
+//  - f20 Extras branch unlocks position 13 (m0xa90[12] = 0) and shows disc 0x6a8 instead of hiding it
+//  - f43 case 6 replaces the f22(0x894) call with a block showing icons 0x894/0x888 and label 0x4ec and moving
+//    label 0x4f8 to position 13 (4.70, 5.15, 22)
+//  - f27 links icon 0x888 at position 12 (step 10, timeline 0x974) and icon 0x894 at position 13 (step 9,
+//    timeline 0x96c); f29 positions 0x888 at position 12 and 0x894 at position 13
+//  - after the f43 block, widget groups are reparented under the ring position items: 0x888/0x4ec under item
+//    0x160 (position 12) and 0x894/0x4f8 under item 0x168 (position 13); child-list nodes are moved/reused or
+//    allocated from the game heap (the engine frees them when the menu closes)
+const DWORD kS7FuncsOff = 0x144; // Section 7 DataMember functions array
+const DWORD kS7FuncSize = 28;
+
+struct FakeBlock {
+    DWORD w[40];
+    int n;
+};
+
+void FBAdd(FakeBlock *b, DWORD word) {
+    if (b->n < 40) b->w[b->n++] = word;
+}
+void FBPushMem(FakeBlock *b, DWORD member) { FBAdd(b, 0x0f000000u | (member & 0xffffffu)); }
+void FBCallProto(FakeBlock *b, DWORD proto) { FBAdd(b, 0x68000000u); FBAdd(b, proto); }
+void FBCallFunc(FakeBlock *b, DWORD entry) { FBAdd(b, 0x66000000u); FBAdd(b, entry); }
+void FBCallNative(FakeBlock *b, DWORD entry) { FBAdd(b, 0x65000000u); FBAdd(b, entry); }
+void FBPushPtr(FakeBlock *b, DWORD ptr) { FBAdd(b, 0x05000000u); FBAdd(b, ptr); }
+void FBPushFloat(FakeBlock *b, float value) {
+    DWORD bits = 0;
+    memcpy(&bits, &value, sizeof(bits));
+    FBAdd(b, 0x02000000u);
+    FBAdd(b, bits);
+}
+
+void FBCopyEntry(BYTE *mem, DWORD memBase, DWORD entryOff, DWORD base, DWORD srcFunc, DWORD codeAddr) {
+    memcpy(mem + entryOff, reinterpret_cast<const void *>(base + kS7FuncsOff + kS7FuncSize * srcFunc),
+        kS7FuncSize);
+    *reinterpret_cast<DWORD *>(mem + entryOff + 0x18) = codeAddr;
+    (void)memBase;
+}
+
+void FBWrite(BYTE *mem, DWORD memBase, DWORD off, const FakeBlock *b) {
+    (void)memBase;
+    memcpy(mem + off, b->w, static_cast<size_t>(b->n) * sizeof(DWORD));
+}
+
+BYTE *AllocGameHeap(DWORD size) {
+    DWORD mgr = 0, heap = 0, vt = 0, fn = 0;
+    if (!ReadDword(0x00cd9cac, &mgr) || !mgr || !ReadDword(mgr + 0x4c, &heap) || !heap ||
+        !ReadDword(heap, &vt) || !vt || !ReadDword(vt + 0x34, &fn) || fn != 0x00597430u) {
+        Log("Script 7 radial patch: game heap lookup failed (mgr=0x%08lx heap=0x%08lx vt=0x%08lx fn=0x%08lx)",
+            (unsigned long)mgr, (unsigned long)heap, (unsigned long)vt, (unsigned long)fn);
+        return nullptr;
+    }
+    typedef void *(__thiscall *GameHeapAllocFn)(void *self, DWORD size, DWORD flags);
+    GameHeapAllocFn alloc = reinterpret_cast<GameHeapAllocFn>(fn);
+    void *p = alloc(reinterpret_cast<void *>(heap), size, 0);
+    if (!p) Log("Script 7 radial patch: game heap allocation of %lu bytes failed", (unsigned long)size);
+    return static_cast<BYTE *>(p);
+}
+
+bool S7Read(DWORD base, DWORD absOff, DWORD *out) {
+    return ReadDword(base + absOff, out);
+}
+
+bool S7Expect(DWORD base, DWORD absOff, DWORD expected, const char *what) {
+    DWORD w = 0;
+    if (!S7Read(base, absOff, &w) || w != expected) {
+        Log("Script 7 radial patch refused: %s at +0x%lx is %08lx (expected %08lx)",
+            what, (unsigned long)absOff, (unsigned long)w, (unsigned long)expected);
+        return false;
+    }
+    return true;
+}
+
+void EnsureScript7MenuPatched(DWORD funcEntry, WORD vtIndex) {
+    if (g_script7MenuDone) return;
+    g_script7MenuDone = true;
     DWORD code = 0, count = 0;
     if (!GetCode(funcEntry, &code, &count)) {
-        Log("Script 7 f8: code array unavailable");
+        Log("Script 7 radial patch refused: code array unavailable");
         return;
     }
-    for (DWORD i = 0; i < count; ++i) {
-        DWORD w = 0;
-        if (!ReadDword(code + i * 4, &w)) return;
-        if (w == kScript7Word) {
-            if (WriteBytes(code + i * 4, &kScript7Redirect, sizeof(DWORD))) {
-                Log("Script 7 f8: word %lu of %lu: 0x10000b58 -> 0x10000b54 (CINEMATICS gallery selected)",
-                    (unsigned long)i, (unsigned long)count);
-                return;
-            }
-            Log("Script 7 f8: could not write redirect at 0x%08lx", (unsigned long)(code + i * 4));
-            return;
-        }
-        if (w == kScript7Redirect) {
-            if (!g_script7Logged) {
-                g_script7Logged = true;
-                Log("Script 7 f8: gallery already selected (0x10000b54)");
-            }
-            return;
-        }
+    DWORD codeOff = 0;
+    if (vtIndex == kScript7F8Vt) codeOff = kS7CodeOffF8;
+    else if (vtIndex == kScript7F27Vt) codeOff = kS7CodeOffF27;
+    else if (vtIndex == kScript7F29Vt) codeOff = kS7CodeOffF29;
+    else if (vtIndex == kScript7F43Vt) codeOff = kS7CodeOffF43;
+    else {
+        Log("Script 7 radial patch refused: unexpected vtIndex %u", (unsigned)vtIndex);
+        return;
     }
-    Log("Script 7 f8: neither 0x10000b58 nor 0x10000b54 found in %lu code words", (unsigned long)count);
+    DWORD base = code - codeOff;
+    DWORD c8 = 0, c27 = 0, c29 = 0, c43 = 0;
+    if (!ReadDword(base + kS7CodeOffF8 - 4, &c8) || c8 != kS7F8Words ||
+        !ReadDword(base + kS7CodeOffF27 - 4, &c27) || c27 != kS7F27Words ||
+        !ReadDword(base + kS7CodeOffF29 - 4, &c29) || c29 != kS7F29Words ||
+        !ReadDword(base + kS7CodeOffF43 - 4, &c43) || c43 != kS7F43Words) {
+        Log("Script 7 radial patch refused: function code layout counts differ (%lu/%lu/%lu/%lu)",
+            (unsigned long)c8, (unsigned long)c27, (unsigned long)c29, (unsigned long)c43);
+        return;
+    }
+    DWORD f8 = base + kS7CodeOffF8;
+    DWORD f27 = base + kS7CodeOffF27;
+    DWORD f29 = base + kS7CodeOffF29;
+    DWORD f43 = base + kS7CodeOffF43;
+    if (!Readable(f8, kS7F8Words * 4) || !Readable(f27, kS7F27Words * 4) ||
+        !Readable(f29, kS7F29Words * 4) || !Readable(f43, kS7F43Words * 4) ||
+        !Readable(base + kS7FuncsOff, kS7FuncSize * 54)) {
+        Log("Script 7 radial patch refused: code arrays are not readable at the expected offsets");
+        return;
+    }
+    DWORD redirect = 0;
+    if (!S7Read(base, 0x1b724, &redirect) ||
+        (redirect != kScript7Word && redirect != kScript7Redirect)) {
+        Log("Script 7 radial patch refused: f8 select word at +0x1b724 is %08lx (expected %08lx or %08lx)",
+            (unsigned long)redirect, (unsigned long)kScript7Word, (unsigned long)kScript7Redirect);
+        return;
+    }
+    bool ok = true;
+    ok &= S7Expect(base, 0x1b770, 0x00000623, "f8 0x168 click site");
+    ok &= S7Expect(base, 0x17918, 0x68000000, "f8 hide list 1 call");
+    ok &= S7Expect(base, 0x183a0, 0x68000000, "f8 hide list 2 call");
+    ok &= S7Expect(base, 0x18b0c, 0x68000000, "f8 hide list 3 call");
+    ok &= S7Expect(base, 0x1b6fc, 0x65000000, "f8 f23 call");
+    ok &= S7Expect(base, 0x1b70c, 0x66000000, "f8 uiscreen f7 call");
+    ok &= S7Expect(base, 0x1b728, 0x6a000000, "f8 op6a call");
+    ok &= S7Expect(base, 0x4638, 0x65000000, "f20 uibitmap f4 show call");
+    ok &= S7Expect(base, 0x4a64, 0x04000001, "f20 menu6 lock position 13");
+    ok &= S7Expect(base, 0x4ab0, 0x65000000, "f20 menu6 position 13 disc call");
+    ok &= S7Expect(base, 0x12dd8, 0x68000000, "f43 f22 call");
+    ok &= S7Expect(base, 0x13418, 0x65000000, "f43 uitext f4 call");
+    ok &= S7Expect(base, 0x66ec, 0x00000a3a, "f27 case 9 m=6 site");
+    ok &= S7Expect(base, 0x6614, 0x65000000, "f27 uibitmap f43 call");
+    ok &= S7Expect(base, 0x6624, 0x65000000, "f27 uicolortimeline f10 call");
+    ok &= S7Expect(base, 0x68cc, 0x0f000894, "f27 case 10 member");
+    ok &= S7Expect(base, 0x80d8, 0x68000000, "f29 f26 call");
+    ok &= S7Expect(base, 0x806c, 0x0f000894, "f29 case 12 member");
+    if (!ok) return;
+
+    DWORD opF23 = 0, opUIScreenF7 = 0, op6aProto = 0, opUitextF4 = 0;
+    DWORD opUiBitmapF43 = 0, opUiColorTLF10 = 0, opUiBitmapF4 = 0, opUiBitmapF5 = 0, oldDisc13Op = 0;
+    if (!S7Read(base, 0x1b700, &opF23) || !S7Read(base, 0x1b710, &opUIScreenF7) ||
+        !S7Read(base, 0x1b72c, &op6aProto) || !S7Read(base, 0x1341c, &opUitextF4) ||
+        !S7Read(base, 0x6618, &opUiBitmapF43) || !S7Read(base, 0x6628, &opUiColorTLF10) ||
+        !S7Read(base, 0x463c, &opUiBitmapF4) || !S7Read(base, 0x4ac4, &opUiBitmapF5) ||
+        !S7Read(base, 0x4ab4, &oldDisc13Op)) {
+        Log("Script 7 radial patch refused: operand read failed");
+        return;
+    }
+    if (oldDisc13Op != opUiBitmapF5) {
+        Log("Script 7 radial patch refused: f20 menu6 disc 13 hide call differs (0x%08lx vs 0x%08lx)",
+            (unsigned long)oldDisc13Op, (unsigned long)opUiBitmapF5);
+        return;
+    }
+    DWORD protoF21 = 0, protoF22 = 0, protoF26 = 0, protoF30 = 0, protoF31 = 0, protoF4 = 0;
+    if (!S7Read(base, kS7FuncsOff + kS7FuncSize * 21, &protoF21) ||
+        !S7Read(base, kS7FuncsOff + kS7FuncSize * 22, &protoF22) ||
+        !S7Read(base, kS7FuncsOff + kS7FuncSize * 26, &protoF26) ||
+        !S7Read(base, kS7FuncsOff + kS7FuncSize * 30, &protoF30) ||
+        !S7Read(base, kS7FuncsOff + kS7FuncSize * 31, &protoF31) ||
+        !S7Read(base, kS7FuncsOff + kS7FuncSize * 4, &protoF4)) {
+        Log("Script 7 radial patch refused: prototype pointers unavailable");
+        return;
+    }
+    DWORD opUitextF3 = opUitextF4 - (0xf4 - 0xd8);
+    DWORD opUitextF26 = opUitextF4 + (0x35c - 0xf4);
+    DWORD p3 = 0, p4 = 0, p26 = 0;
+    WORD v3 = 0, v4 = 0, v26 = 0;
+    if (!ReadDword(opUitextF3, &p3) || !Readable(p3, 8) || !ReadWord(p3 + 6, &v3) || v3 != 0xffff ||
+        !ReadDword(opUitextF4, &p4) || !Readable(p4, 8) || !ReadWord(p4 + 6, &v4) || v4 != 0xffff ||
+        !ReadDword(opUitextF26, &p26) || !Readable(p26, 8) || !ReadWord(p26 + 6, &v26) || v26 != 0xffff ||
+        p4 != p3 + (0xf4 - 0xd8) || p26 != p4 + (0x35c - 0xf4)) {
+        Log("Script 7 radial patch refused: uitext f3/f4/f26 prototypes differ (f3=0x%08lx f4=0x%08lx f26=0x%08lx)",
+            (unsigned long)opUitextF3, (unsigned long)opUitextF4, (unsigned long)opUitextF26);
+        return;
+    }
+
+    BYTE *mem = AllocGameHeap(0x400u);
+    if (!mem) {
+        Log("Script 7 radial patch refused: could not allocate fake function memory");
+        return;
+    }
+    DWORD memBase = reinterpret_cast<DWORD>(mem);
+    const DWORD offClick = 0x100, offF43 = 0x140, offF27 = 0x1a0, offF29 = 0x1e0, offHide = 0x220;
+    const DWORD scratchAddr = memBase + 0x2c0;
+    const DWORD offAfter = 0x260;
+    const DWORD entryClick = memBase + 0;
+    const DWORD entryF43 = memBase + 28;
+    const DWORD entryF27 = memBase + 56;
+    const DWORD entryF29 = memBase + 84;
+    const DWORD entryHide = memBase + 112;
+
+    FakeBlock click, f43b, f27b, f29b, hideb, afterb;
+    memset(&click, 0, sizeof(click));
+    memset(&f43b, 0, sizeof(f43b));
+    memset(&f27b, 0, sizeof(f27b));
+    memset(&f29b, 0, sizeof(f29b));
+    memset(&hideb, 0, sizeof(hideb));
+    memset(&afterb, 0, sizeof(afterb));
+    // click 0x168 -> get to the trailers screen
+    FBPushMem(&click, 0xacc);
+    FBCallNative(&click, opF23);
+    FBAdd(&click, 0x66000000u);
+    FBAdd(&click, opUIScreenF7);
+    FBCallProto(&click, protoF4);
+    FBAdd(&click, 0x10000b58u);
+    FBAdd(&click, 0x6a000000u);
+    FBAdd(&click, op6aProto);
+    FBAdd(&click, 0x7b000000u);
+    // f43 case 6 -> original f22(0x894) + show 0x888, show 0x4ec, move label 0x4f8
+    FBPushMem(&f43b, 0x894);
+    FBCallProto(&f43b, protoF22);
+    FBPushMem(&f43b, 0x888);
+    FBCallProto(&f43b, protoF22);
+    FBPushMem(&f43b, 0x4ec);
+    FBCallNative(&f43b, opUitextF3);
+    FBPushFloat(&f43b, 4.70f);
+    FBPushFloat(&f43b, 5.15f);
+    FBPushFloat(&f43b, 22.0f);
+    FBPushMem(&f43b, 0x4f8);
+    FBCallNative(&f43b, opUitextF26);
+    FBCallFunc(&f43b, memBase + 140);
+    FBAdd(&f43b, 0x7b000000u);
+    // f27 case 9 m==6 -> link icon 0x894 to timeline 0x96c
+    FBPushPtr(&f27b, scratchAddr);
+    FBPushMem(&f27b, 0x894);
+    FBCallNative(&f27b, opUiBitmapF43);
+    FBPushPtr(&f27b, scratchAddr);
+    FBPushMem(&f27b, 0x96c);
+    FBCallNative(&f27b, opUiColorTLF10);
+    FBAdd(&f27b, 0x7b000000u);
+    // f29 case 13 -> fake f29 runs in the f26 frame (4 args), whose x/y/z are locals 0xc/0x10/0x14
+    FBPushMem(&f29b, 0x750);
+    FBAdd(&f29b, 0x0800000cu);
+    FBAdd(&f29b, 0x08000010u);
+    FBAdd(&f29b, 0x08000014u);
+    FBCallProto(&f29b, protoF26);
+    FBPushMem(&f29b, 0x894);
+    FBAdd(&f29b, 0x0800000cu);
+    FBAdd(&f29b, 0x08000010u);
+    FBAdd(&f29b, 0x08000014u);
+    FBCallProto(&f29b, protoF26);
+    FBAdd(&f29b, 0x7b000000u);
+    // f8 hide lists -> hide 0x4f8, 0x4ec and 0x888
+    FBPushMem(&hideb, 0x4f8);
+    FBCallProto(&hideb, protoF30);
+    FBPushMem(&hideb, 0x4ec);
+    FBCallProto(&hideb, protoF30);
+    FBPushMem(&hideb, 0x888);
+    FBCallProto(&hideb, protoF21);
+    FBAdd(&hideb, 0x7b000000u);
+
+    FBWrite(mem, memBase, offClick, &click);
+    FBWrite(mem, memBase, offF43, &f43b);
+    FBWrite(mem, memBase, offF27, &f27b);
+    FBWrite(mem, memBase, offF29, &f29b);
+    FBWrite(mem, memBase, offHide, &hideb);
+    FBAdd(&afterb, 0x7b000000u);
+    FBWrite(mem, memBase, offAfter, &afterb);
+    *reinterpret_cast<DWORD *>(mem + 0x2c0) = 0;
+
+    FBCopyEntry(mem, memBase, 0, base, 28, memBase + offClick);    // 0 args (f28 prototype)
+    FBCopyEntry(mem, memBase, 28, base, 22, memBase + offF43);     // 1 arg (f22 prototype)
+    FBCopyEntry(mem, memBase, 56, base, 28, memBase + offF27);     // 0 args (f28 prototype)
+    FBCopyEntry(mem, memBase, 84, base, 26, memBase + offF29);     // 4 args (f26 prototype)
+    FBCopyEntry(mem, memBase, 112, base, 30, memBase + offHide);   // 1 arg (f30 prototype)
+    FBCopyEntry(mem, memBase, 140, base, 28, memBase + offAfter);  // 0 args post-show hook
+
+    DWORD op66Entry[2];
+    op66Entry[0] = 0x66000000u;
+    op66Entry[1] = entryClick;
+    bool written = true;
+    written &= WriteBytes(base + 0x1b770, op66Entry, sizeof(op66Entry));
+    op66Entry[1] = entryHide;
+    written &= WriteBytes(base + 0x17918, op66Entry, sizeof(op66Entry));
+    written &= WriteBytes(base + 0x183a0, op66Entry, sizeof(op66Entry));
+    written &= WriteBytes(base + 0x18b0c, op66Entry, sizeof(op66Entry));
+    op66Entry[1] = entryF43;
+    written &= WriteBytes(base + 0x12dd8, op66Entry, sizeof(op66Entry));
+    op66Entry[1] = entryF27;
+    written &= WriteBytes(base + 0x66ec, op66Entry, sizeof(op66Entry));
+    op66Entry[1] = entryF29;
+    written &= WriteBytes(base + 0x80d8, op66Entry, sizeof(op66Entry));
+    DWORD cinematics = kScript7Redirect; // 0x10000b54 (Script 116)
+    WriteBytes(base + 0x1b724, &cinematics, sizeof(DWORD));
+    DWORD newMember = 0x0f000888u;
+    WriteBytes(base + 0x68cc, &newMember, sizeof(DWORD));
+    WriteBytes(base + 0x806c, &newMember, sizeof(DWORD));
+    DWORD unlockPos13 = 0x04000000u; // f20 menu 6: m0xa90[12] = 0 instead of 1
+    WriteBytes(base + 0x4a64, &unlockPos13, sizeof(DWORD));
+    WriteBytes(base + 0x4ab4, &opUiBitmapF4, sizeof(DWORD)); // f20 menu 6: show disc 0x6a8 (position 13)
+    if (!written) {
+        Log("Script 7 radial patch: some code writes failed");
+        return;
+    }
+    g_fakeBase = memBase;
+    g_fakeEnd = memBase + 168;
+    Log("Script 7 radial menu: CINEMATICS at position 12 (0x160 -> Script 116), TRAILERS at position 13 "
+        "(0x168 -> Script 110), fake functions at 0x%08lx", (unsigned long)memBase);
 }
 
 bool ReadName(DWORD ptr, char *out, size_t outSize) {
@@ -658,6 +1077,15 @@ void __cdecl OnUnlockableF0(void *object) {
 void __cdecl OnCallFunction(DWORD arg1, DWORD funcEntry) {
     (void)arg1;
     if (!g_enabled || !funcEntry) return;
+    if (g_fakeBase && funcEntry == g_fakeBase + 140 && !g_widgetOwnerFixed &&
+        arg1 && Readable(arg1, 16)) {
+        DWORD inst = 0;
+        if (ReadDword(arg1 + 12, &inst)) {
+            g_s7Inst = inst;
+            g_widgetOwnerFixed = true;
+            FixRadialWidgetOwners(inst);
+        }
+    }
     if (InterlockedCompareExchange(&g_busy, 1, 0) != 0) return;
     CallCacheEntry &ce = g_callCache[((funcEntry >> 2) * 2654435761u >> 21) & 2047];
     DWORD proto = 0;
@@ -673,22 +1101,21 @@ void __cdecl OnCallFunction(DWORD arg1, DWORD funcEntry) {
             if (ReadWord(p, &scriptId) && ReadWord(p + 6, &vtIndex)) {
                 (void)scriptId;
                 ok = true;
-                if (vtIndex == kScript7F8Vt && IsScript7F8(funcEntry)) kind = 1;
-                else if (vtIndex == kScript116F13Vt && IsScript116F13(funcEntry)) kind = 2;
+                if ((vtIndex == kScript7F8Vt || vtIndex == kScript7F27Vt ||
+                     vtIndex == kScript7F29Vt || vtIndex == kScript7F43Vt) &&
+                    IsScript7MenuFunc(funcEntry, vtIndex)) {
+                    EnsureScript7MenuPatched(funcEntry, vtIndex);
+                    kind = 3;
+                } else if (vtIndex == kScript116F13Vt && IsScript116F13(funcEntry)) {
+                    kind = 2;
+                }
                 ce.funcEntry = funcEntry;
                 ce.proto = p;
                 ce.kind = kind;
             }
         }
     }
-    if (ok) {
-        if (kind == 1) {
-            PatchScript7Select(funcEntry);
-            ce.kind = 3;
-        } else if (kind == 2) {
-            HandleGalleryConfirm(funcEntry);
-        }
-    }
+    if (ok && kind == 2) HandleGalleryConfirm(funcEntry);
     InterlockedExchange(&g_busy, 0);
 }
 

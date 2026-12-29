@@ -866,8 +866,10 @@ Detail: `docs/ENGINE.md` 7.14; check `work/ws/cinematics_gallery/check.py`; test
   outfit because the scene is loaded fresh (not from a save). Entry 1 viewed twice in a row after the
   `0xfae8db` clear shows the normal mansion loading background both times (no white Present screen; verified
   in game 2026-12-29; log shows the byte cleared after each cutscene end). Entries 5 and 37 have no cinstream
-  files. In-memory Script 7 redirect is offline-only so far (the test file already held `0x10000b54`).
-  **No gameplay glimpse before the cutscene (0.3 render gate, offline + in game 2026-12-29):** the scene still
+  files. The radial Extras rewrite (below) runs in memory in game; the base f8 `0x10000b58 -> 0x10000b54`
+  rewrite is checked against stock `generalbank.drm` offline, while the in-game runs used the test-redirect
+  file (`0x10000b54`). **No gameplay glimpse before the cutscene (0.3 render gate, offline + in game
+  2026-12-29):** the scene still
   loads into state 1 so the stream loads/arms normally, but the state 1 frame handler's render/present call
   (`call 0x5da1c0` at `0x5e000e` inside `0x5dffe0`) is hooked: while a gallery launch waits, each frame draws
   a black cover (`0x5cebc0(0)` + `0x5c5a30(1)`) instead. Rendering resumes only when the stream reaches state
@@ -878,5 +880,20 @@ Detail: `docs/ENGINE.md` 7.14; check `work/ws/cinematics_gallery/check.py`; test
   from the loading screen (brief black cover, 27 / 28 hidden frames, ~1.1 s) into the cutscene with no
   gameplay visible and returned to the menu; fresh-path entry 11 (`070_med_dive`) showed the same 27-frame
   hide and returned to the menu (log, 2026-12-29).
+* **Restored Extras radial slot (0.3, offline + in game, 2026-12-29):** the PC Extras ring has five items in
+  positions 8–12 (Environment, Character, Gear, Storyboards, Trailers & Credits); Script 7 f20's Extras branch
+  locks position 13 (`m0xa90[12] = 1`) and hides its disc `0x6a8`, and the unused gadgets `0x888` (camera) /
+  `0x4ec` (`CINEMATICS`, text 150) sit under the screen root instead of a ring item. The extra patches Script 7
+  in memory from the game heap (fake function entries copied from existing 0/1/4-arg functions, retargeted
+  call sites `op68 -> op66`; no DRM edits): f8 slot-12 select -> member `0xb54` (Script 116) and slot-13 hit
+  area `0x168` (empty branch) -> fake click opening member `0xb58` (Script 110); f20 unlocks position 13 and
+  shows disc `0x6a8`; f27/f29 link and position icon `0x888` at slot 12 / timeline `0x974`, `0x894` at slot 13
+  / timeline `0x96c`; f43 shows `0x888`/`0x4ec` and moves label `0x4f8` to (4.70, 5.15, 22); f8's three hide
+  lists also hide `0x888`/`0x4ec`. The ring menu's hit tests run through the `uimenuitem` child lists, so the
+  moved widgets are reparented: `0x888`/`0x4ec` from screen root to item `0x160`, `0x894`/`0x4f8` from item
+  `0x160` to item `0x168` (list nodes removed and reinserted; missing nodes are game-heap allocated because the
+  engine frees them on teardown — static nodes crashed in the heap free at `0x598520`). In game both buttons
+  appear with the disc, labels and hover behaviour aligned, camera opens Script 116 and filmstrip opens Script
+  110; entry 0 (`001_pro_corridor`) then played and returned to the menu.
 * **In game (Dec 2026):** Steam PC build `B361_hair` (`f25e1ab3`), core exe stage 62
   (`074981bd0556ba1fc59d1fbfc68cb049`, unchanged), test redirect in `mods\generalbank.drm` only.

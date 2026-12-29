@@ -62,10 +62,16 @@ All engine facts below are **offline** (read from the exe, the scripts or the da
    players during activation and then checks the last track's player; waiting for that player before calling
    `5b2520` is circular and never triggers. Activating before the audio data is loaded made the engine stop
    some streams on the spot.
-5. **Follows the active cutscene back to the menu.** Some scenes start their own scripted cutscene after load
-   (for example `L1_seatop` plays `030_med_yacht` itself); when that happens the engine stops our pending
-   stream. The plugin watches the global cutscene pointer `[0xe7f1c0]`; whether the picture is our stream or the
-   scene's own cutscene, when it ends (`globalCine == 0`) the plugin closes its stream, requests the engine's
+5. **Follows the active cutscene back to the menu, and suppresses room-owned cutscenes (0.3).** Some scenes
+   try to start their own scripted cutscene after load (for example `L1_Kraken_Room` script 4563 calls
+   `Cinematic_Object.PlayCinematic`; `L1_seatop` did the same before the suppression). The room scripts reach
+   `Cinematic_Object` Script 3523 function f0 (`+0xb4`, prototype `+0x2410`, vtIndex 57, 41 code words) through
+   the VM call helper `0x57ad10`, so `OnCallFunction` recognises it by vtIndex, code length and fixed words and,
+   while a gallery session is active, replaces its first code word with a return (`0x7b000000`). The trigger
+   becomes a no-op and our gallery stream keeps playing instead of being stopped after ~1.9 s and restarted as
+   the room's own cutscene over a gameplay gap. The patched function lives in the level-local script heap and is
+   discarded with the level on return to the front-end. The plugin watches the global cutscene pointer
+   `[0xe7f1c0]`; when it ends (`globalCine == 0`) the plugin closes its stream, requests the engine's
    front-end transition `5df760(2)`, and restores f13's bytecode word, the movie start bytes and the initial
    scene string. The transition hook (`0x5df811`) also redirects an engine-requested doneType 4 to doneType 2
    while a gallery cutscene is running. When that redirect skips a scripted level change, the plugin clears
@@ -119,8 +125,9 @@ them leaves the stock dead-end warning.
   and `040_med_ruin` relies on its post-cutscene snapshot for the gate state.
 - **Brief black cover.** Between the end of the loading screen and the cutscene starting, the screen is black
   (the render/present call is skipped and a black cover drawn) for roughly the stream load/arm time (under a
-  second on entries 02 and 04). A scene whose own script drives the cutscene still begins with the scene's own
-  scripted transition.
+  second on entries 02 and 04). The room's own `Cinematic_Object.PlayCinematic` is suppressed while a gallery
+  stream is active; entry 03 (`L1_seatop`) was tested before that suppression and should be rechecked in game
+  now that it takes the gallery stream path.
 - **In-memory Script 7 patches.** The radial-menu patches and widget-group moves are proven in game on the
   project's `mods\generalbank.drm` (B334 + test redirect `0x10000b54`). The stock `0x10000b58` select word and
   the same Script 7 offsets are checked offline against stock `generalbank.drm`; the stock-DRM select rewrite
@@ -228,3 +235,13 @@ VM with dgVoodoo2.
   `l3_main_hall`) and returned to the menu; the log shows `session: player save arenas restored`, and
   `Documents\Eidos\Tomb Raider - Underworld\Autosave.TRUSave` kept the same MD5
   (`61d3672c2576e99c8878cc690b0d8db7`) and timestamp (`2026-12-29 02:15:58`) before and after the session.
+- **0.3 scene-cutscene suppression (in game, 2026-12-29):** before the fix, entry 4 (`045_med_kraken`, scene
+  `L1_Kraken_Room`) played 1.9 s of gallery stream, then the room trigger started the scene's own cutscene:
+  the log showed `stream state=5`, `scene cutscene active` and `stream slot lost`, and the picture dropped to
+  gameplay for a few seconds before the cutscene restarted. With `Cinematic_Object.PlayCinematic` suppressed
+  while the gallery stream is active, the same entry logged `play: scene PlayCinematic suppressed - gallery
+  stream keeps playing` at +0.25 s after `cutscene playing`; the stream stayed in state 4 until
+  `globalCine=0` (~36 s), with no `scene cutscene active`, `stream slot lost` or restart, closed and returned to
+  the menu normally. `Autosave.TRUSave` again kept MD5 `61d3672c2576e99c8878cc690b0d8db7` and timestamp
+  `2026-12-29 02:15:58`. Offline, the 41-word `PlayCinematic` signature is the same in all 11 extracted scene
+  DRMs tested.

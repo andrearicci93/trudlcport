@@ -30,6 +30,11 @@
 //    backed up; the pending autosave countdown [0xe7ee5c] is cleared on entry and every active frame (scene
 //    checkpoints set it to 5 -> 0x789e40 writes Autosave.TRUSave), and the backed-up arenas/misc are restored
 //    on cleanup so a gallery scene cannot overwrite the player's RAM checkpoint snapshot or autosave file.
+//  - Scene cutscene suppression: while a gallery session is active, Cinematic_Object.PlayCinematic (room Script
+//    3523 f0, prototype +0x2410 vtIndex 57, 41 code words) is recognised on its script call and its first code
+//    word is replaced by a return (0x7b000000), so room entry triggers such as L1_Kraken_Room script 4563 cannot
+//    stop our gallery stream and start the room's own cutscene over it. The level-local code block is discarded
+//    with the level on return to the front end.
 //  - No gameplay glimpse: while a gallery entry has loaded (main state 1) and its cutscene stream is still
 //    loading/activating, the state 1 frame handler's render call 0x5da1c0 (at 0x5e000e) is skipped so no
 //    gameplay frame is presented; the loading screen stays on screen until the cutscene activates (or a
@@ -130,6 +135,12 @@ const DWORD kScript7Redirect = 0x10000b54;
 // generalbank Script 7 radial menu: restore CINEMATICS (Script 116) at Extras sub-ring position 12 and move
 // TRAILERS & CREDITS (Script 110) to position 13 (hit area 0x168). Patches are word edits in the already loaded
 // Script 7 code plus seven small bytecode blocks allocated within the script VM's s24 jump range.
+// Every room DRM carries Cinematic_Object Script 3523; its prototype at +0x2410 has vtIndex 57
+// (PlayCinematic) and maps to function f0 at entry +0xb4 (41 code words). While a gallery stream is playing,
+// scene scripts that try to start their own cutscene (for example the room entry triggers in L1_Kraken_Room,
+// L2_maproom, L4_ballcourt or L5_StartSnow) are made no-ops by replacing the function's first code word with
+// a return, so the room cannot stop our stream and play its own one over it.
+const WORD kCinematicPlayVt = 57;
 const WORD kScript7F27Vt = 49;
 const WORD kScript7F29Vt = 51;
 const WORD kScript7F43Vt = 65;
@@ -229,6 +240,7 @@ bool g_streamCreated = false;
 bool g_streamCreateFailed = false;
 bool g_cutsceneActive = false;
 bool g_otherCutsceneSeen = false;
+bool g_sceneCineSuppressed = false;
 DWORD g_streamLostTick = 0;
 
 BYTE g_sceneBackup[kSceneLen];
@@ -522,6 +534,7 @@ void CleanupSession(const char *reason) {
     g_streamCreateFailed = false;
     g_cutsceneActive = false;
     g_otherCutsceneSeen = false;
+    g_sceneCineSuppressed = false;
     g_streamLostTick = 0;
     InterlockedExchange(&g_actionArmed, 0);
     InterlockedExchange(&g_musicBlocked, 0);
@@ -573,6 +586,25 @@ bool IsScript116F13(DWORD funcEntry) {
     DWORD w0 = 0, w1 = 0;
     return ReadDword(code, &w0) && ReadDword(code + 4, &w1) && w1 == kF13Word1 &&
            (w0 == kF13Word0 || w0 == kReturnWord);
+}
+
+// Cinematic_Object PlayCinematic (script 3523 f0, prototype vtIndex 57): 41 code words, with only the
+// relocation slots and line markers varying. The first word may already be the return installed during a
+// gallery session.
+bool IsPlayCinematicFunc(DWORD funcEntry) {
+    DWORD code = 0, count = 0;
+    if (!GetCode(funcEntry, &code, &count) || count != 41) return false;
+    static const DWORD expect[][2] = {
+        {1, 0x09000000u}, {2, 0x0f000040u}, {3, 0x65000000u}, {5, 0x08000000u},
+        {6, 0x5d000000u}, {7, 0x04000000u}, {8, 0x46000000u}, {9, 0x6400000eu}
+    };
+    DWORD w0 = 0;
+    if (!ReadDword(code, &w0) || (w0 != 0 && w0 != kReturnWord)) return false;
+    for (size_t i = 0; i < sizeof(expect) / sizeof(expect[0]); ++i) {
+        DWORD w = 0;
+        if (!ReadDword(code + expect[i][0] * 4, &w) || w != expect[i][1]) return false;
+    }
+    return true;
 }
 
 // The loaded prototype's first word is relocated, so Script 7 functions are recognized by vtIndex, code length
@@ -1089,6 +1121,7 @@ bool TryLaunchSelected() {
     g_streamCreateFailed = false;
     g_cutsceneActive = false;
     g_otherCutsceneSeen = false;
+    g_sceneCineSuppressed = false;
     g_streamLostTick = 0;
     InterlockedExchange(&g_capturePending, 0);
     g_captureName[0] = 0;
@@ -1158,6 +1191,8 @@ void __cdecl OnCallFunction(DWORD arg1, DWORD funcEntry) {
                     kind = 3;
                 } else if (vtIndex == kScript116F13Vt && IsScript116F13(funcEntry)) {
                     kind = 2;
+                } else if (vtIndex == kCinematicPlayVt && IsPlayCinematicFunc(funcEntry)) {
+                    kind = 4;
                 }
                 ce.funcEntry = funcEntry;
                 ce.proto = p;
@@ -1166,6 +1201,17 @@ void __cdecl OnCallFunction(DWORD arg1, DWORD funcEntry) {
         }
     }
     if (ok && kind == 2) HandleGalleryConfirm(funcEntry);
+    if (ok && kind == 4 && g_sessionActive) {
+        DWORD code = 0, w0 = 0;
+        if (ReadDword(funcEntry + 0x18, &code) && Readable(code, 4) && ReadDword(code, &w0) &&
+            w0 != kReturnWord) {
+            DWORD ret = kReturnWord;
+            if (WriteBytes(code, &ret, sizeof(ret)) && !g_sceneCineSuppressed) {
+                g_sceneCineSuppressed = true;
+                Log("play: scene PlayCinematic suppressed - gallery stream keeps playing");
+            }
+        }
+    }
     InterlockedExchange(&g_busy, 0);
 }
 

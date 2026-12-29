@@ -254,8 +254,16 @@ both save arenas and the arena misc word at gallery confirm, clears `[0xe7ee5c]`
 frame, and restores the backed-up arenas/misc on cleanup. In game entry 1 (`010_pro_surprise`) returned to the
 menu with `session: player save arenas restored` and the Autosave file hash/mtime unchanged.
 
+**Fixed (0.3 scene cutscene suppression, offline + in game 2026-12-29):** rooms whose entry trigger starts
+their own `Cinematic_Object.PlayCinematic` (Script 3523 f0, prototype `+0x2410` vtIndex 57, 41 code words) were
+stopping the gallery stream and playing the room cutscene over it. The plugin now replaces that function's
+first code word with a return while a gallery session is active. In game `045_med_kraken` (`L1_Kraken_Room`)
+logged `scene PlayCinematic suppressed - gallery stream keeps playing`, stayed in stream state 4 until
+`globalCine=0`, returned to the menu with no gameplay gap/restart, and left `Autosave.TRUSave` unchanged. The
+signature is identical in all 11 extracted scene DRMs checked offline.
+
 **Open:** entries with no captured snapshot still use the new-game default; state the engine save arena does
 not contain (non-sticky script members, some scripted object states) may still differ on other entries. Scene
-state of entries that play the level script's own cutscene still needs checking one by one. Some entries cut
-off because the loaded room starts its own cutscene (reported from a player run, PR #275): (list to be
-triaged one entry at a time).
+state and the same suppression path for the other reported scene-cutoff entries (`030_med_yacht`,
+`095_tha_powerup`, `105_tha_powerdown`, `190_mex_mayan`, `210_mex_belt`, `230_val_intro`, `275_hel_explosion`)
+still need checking one by one in game.

@@ -71,6 +71,12 @@
    "core": "exe chain stage 62 (074981bd)",
    "level": "in game",
    "note": "0.3 session save protection + cleaned build, 2026-12-29: with the temporary probes removed and the player save arenas backed up/restored and autosave countdown cleared during the session, Extras still opened and moved the widget groups; gallery entry 1 (010_pro_surprise, snapshot path, scene l3_main_hall) loaded, played and returned to the menu (log: session: player save arenas restored); Documents\\Eidos\\Tomb Raider - Underworld\\Autosave.TRUSave kept the same MD5 61d3672c2576e99c8878cc690b0d8db7 and timestamp (2026-12-29 02:15:58) before/after"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 62 (074981bd)",
+   "level": "in game",
+   "note": "0.3 scene-cutscene suppression, 2026-12-29: before the fix gallery entry 4 (045_med_kraken, scene L1_Kraken_Room) stopped at +1.9 s when the room trigger started its own cutscene (stream state=5, scene cutscene active, stream slot lost), showed gameplay for a few seconds and then restarted the scene cutscene; with Cinematic_Object.PlayCinematic (Script 3523 f0, vtIndex 57) suppressed while the gallery stream is active, the log shows 'play: scene PlayCinematic suppressed - gallery stream keeps playing', the stream stays in state 4 until globalCine=0 (~36 s), closes and returns to the menu with no scene cutscene active / stream slot lost; Autosave.TRUSave kept MD5 61d3672c2576e99c8878cc690b0d8db7 and timestamp (2026-12-29 02:15:58). Offline: the 41-word PlayCinematic signature is the same in all 11 extracted scene DRMs checked"
   }
  ],
  "files": [
@@ -78,7 +84,7 @@
   "TruCinematics.ini"
  ],
  "registry": [],
- "profile": "TruCinematics.ini [Cinematics]: Enabled=0 off by default; 1 = validate 13 guarded exe sites, install 11 guarded hooks, at run time patch Script 7 in memory to restore the CINEMATICS slot at Extras position 12 before TRAILERS & CREDITS at position 13 (fake game-heap functions, f8 hit areas 0x160 -> Script 116 / 0x168 -> Script 110, f20 unlock + disc, f27/f29 icons, f43 show/move labels, widget groups reparented under the position items) and redirect f8 0x10000b58 -> 0x10000b54 on stock DRM, capture the selected unlockablecinematic record, suppress Script 116 f13 with a return word, snapshot the engine save arena when a gallery cinstream starts in normal story play (TruCinematics.states\\<name>.sav) and restore it at gallery launch through the save-load path (or use the forced front-end action 8 for entries without a snapshot), keep the state 1 render/present call hidden (black cover frame) until the cutscene stream reaches state 4 and the cutscene object is armed so no controllable gameplay is visible first, play the cinstream stream (or follow the level's own cutscene), block level music/ambience creation for the session, back up and restore the player's live/snapshot save arenas and clear the autosave countdown during the session so scene checkpoints do not overwrite the checkpoint snapshot or Autosave.TRUSave, and request the front-end transition when the cutscene ends",
+ "profile": "TruCinematics.ini [Cinematics]: Enabled=0 off by default; 1 = validate 13 guarded exe sites, install 11 guarded hooks, at run time patch Script 7 in memory to restore the CINEMATICS slot at Extras position 12 before TRAILERS & CREDITS at position 13 (fake game-heap functions, f8 hit areas 0x160 -> Script 116 / 0x168 -> Script 110, f20 unlock + disc, f27/f29 icons, f43 show/move labels, widget groups reparented under the position items) and redirect f8 0x10000b58 -> 0x10000b54 on stock DRM, capture the selected unlockablecinematic record, suppress Script 116 f13 with a return word, snapshot the engine save arena when a gallery cinstream starts in normal story play (TruCinematics.states\\<name>.sav) and restore it at gallery launch through the save-load path (or use the forced front-end action 8 for entries without a snapshot), keep the state 1 render/present call hidden (black cover frame) until the cutscene stream reaches state 4 and the cutscene object is armed so no controllable gameplay is visible first, play the cinstream stream, suppress a room's own Cinematic_Object.PlayCinematic call (Script 3523 f0, vtIndex 57) with a return word while the gallery stream is active so room triggers cannot stop it, block level music/ambience creation for the session, back up and restore the player's live/snapshot save arenas and clear the autosave countdown during the session so scene checkpoints do not overwrite the checkpoint snapshot or Autosave.TRUSave, and request the front-end transition when the cutscene ends",
  "sites": [
   {
    "va": "0x79d8f4",
@@ -249,6 +255,11 @@
    "base": "save arenas at [0xc59258] (live) and [0xc5925c] (snapshot), 0x140004 bytes each",
    "what": "during normal gameplay a gallery cinstream start schedules SAVE_SaveGame(0) (0x5570f0) on the next frame tick, writes the snapshot arena to TruCinematics.states\\<name>.sav, then restores both arenas; at gallery launch the sidecar is copied into the snapshot arena, SAVE_RestoreGame(1) (0x557130) restores live state, the player's previous snapshot arena is put back, and the level is loaded from the saved chapter/appearance through 0x7743c0 (doneType 10 save-load path)",
    "when": "story cutscene playback (capture) and gallery launch when a sidecar exists"
+  },
+  {
+   "base": "Cinematic_Object Script 3523 f0 loaded code array in the level DRM (heap), first bytecode word 0x00000000 at function entry +0xb4 (prototype +0x2410, vtIndex 57, 41 code words)",
+   "what": "recognised on its script call from OnCallFunction (vtIndex 57, code length 41 and fixed opcode words) and rewritten in memory to 0x7b000000 (return) while a gallery session is active, so room entry triggers (e.g. L1_Kraken_Room script 4563) cannot stop the gallery stream and start their own cutscene over it; the level-local script heap is discarded on return to the front-end",
+   "when": "gallery session active, when a room script calls PlayCinematic"
   }
  ]
 }

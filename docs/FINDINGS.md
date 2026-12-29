@@ -900,6 +900,20 @@ Detail: `docs/ENGINE.md` 7.14; check `work/ws/cinematics_gallery/check.py`; test
   active frame (checkpoint handler `0x6a1a70` sets it to 5; frame code `0x5d48e8` counts down to `0x789e40` ->
   `Autosave.TRUSave`), and restores the backed-up arenas/misc on cleanup; in game entry 1 (`010_pro_surprise`)
   returned to the menu with `session: player save arenas restored` and `Autosave.TRUSave` unchanged (same MD5
-  `61d3672c2576e99c8878cc690b0d8db7` and mtime before/after).
+  `61d3672c2576e99c8878cc690b0d8db7` and mtime before/after). **Scene cutscene suppression (0.3, offline + in
+  game, 2026-12-29):** some room entry triggers start their own cutscene after the gallery stream is already
+  playing (for example `L1_Kraken_Room` script 4563 logs `about to play cinematic 45!` and calls
+  `Cinematic_Object.PlayCinematic`). The class is Script 3523 in the room DRM: function f0 at `+0xb4`, prototype
+  `+0x2410` vtIndex 57, 41 code words (first words `00000000 09000000 0f000040 65000000 ... 08000000 5d000000
+  04000000 46000000 6400000e`), reached through the VM call helper `0x57ad10`. While a gallery session is active
+  the plugin recognises that function in `OnCallFunction` and overwrites its first code word with `0x7b000000`
+  (return), so the trigger is a no-op and the gallery stream is not stopped; the patched code is level-local and
+  discarded with the level. Before the fix entry 4 (`045_med_kraken`) showed the stream go state 4 -> 5 at
+  +1.9 s, `scene cutscene active` and `stream slot lost`, then a few seconds of gameplay before the room's own
+  cutscene restarted and ran to the menu. With the suppression the same entry logged `scene PlayCinematic
+  suppressed - gallery stream keeps playing` at +0.25 s, stayed in stream state 4 until `globalCine=0` (~36 s),
+  closed the stream and returned to the menu with no `scene cutscene active` / `stream slot lost`; the save
+  protection log and `Autosave.TRUSave` hash/mtime were unchanged. Offline, the same `PlayCinematic` signature
+  was checked in all 11 extracted scene DRMs.
 * **In game (Dec 2026):** Steam PC build `B361_hair` (`f25e1ab3`), core exe stage 62
   (`074981bd0556ba1fc59d1fbfc68cb049`, unchanged), test redirect in `mods\generalbank.drm` only.

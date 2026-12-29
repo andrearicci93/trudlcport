@@ -7,6 +7,8 @@ it opens the gallery from the Extras menu and plays each unlocked entry as its r
 (`pc-w\cinstream\<name>.drm` + `.mul`, base game or installed DLC mods) instead of showing the warning. It does
 not change the gallery's lock state. Off by default; delete `TruCinematics.asi` and the game is as before.
 
+![The restored CINEMATICS slot in the Extras ring, with the camera icon focused before TRAILERS & CREDITS](../../docs/screenshots/cinematics_extras_radial.jpg)
+
 ## What it does
 
 All engine facts below are **offline** (read from the exe, the scripts or the data) unless marked otherwise.

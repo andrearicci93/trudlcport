@@ -72,7 +72,7 @@ This section and the next two were played on RC1 or shortly before it, and not a
 |---|---|
 | Lara's Shadow, ceremony room | the extra goo effects are switched off, because they drew wrong shapes. The goo itself is there |
 | Start of the game | now and then the sound system of the PC game does not start. RC1 crashed then, now the game runs without sound. Start it again to have sound |
-| From Lara's Shadow to the base game or Beneath the Ashes without a restart | the pistols fire with a sound of the doppelganger (#276). Start the game again. Corrected in the data after RC2 (`B364_wavenumbers`), not played yet |
+| From Lara's Shadow to the base game or Beneath the Ashes without a restart | the pistols fire with a sound of the doppelganger (#276). Start the game again. Corrected in the data after RC2 (`B364_wavenumbers`), in game from Lara's Shadow to the base game |
 | Everywhere | physics and camera depend on the frame rate (as in the PC game): keep it at 60 fps |
 
 Found in the data, not seen as a fault in play on this build: the guillotine of DLC 1 (`dlc1_uo_guillotine`: pixel shaders 738 /

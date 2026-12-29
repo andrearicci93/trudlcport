@@ -2,6 +2,31 @@
 
 "Played" means the project owner ran it in game (Windows 11 VM). "Offline" means it was checked only with static gates and data comparisons against the Xbox/PC originals and has **not yet been seen in game**.
 
+## RC2, updated on 2026-12-29 - Dec 2026 (data B364_wavenumbers, exe stage 62)
+
+| Part | Content | Status |
+|---|---|---|
+| Release | Data `B364_wavenumbers`, the same exe `074981bd0556ba1fc59d1fbfc68cb049`, build id `fc5b4059`; 76 files differ from RC1, 15 from the first version of RC2 (`8e51e86e`, online for some hours on the same day): the pistols sound right after Lara's Shadow (#276). The tag `v1.0-rc2` was moved. No kit, no game files, no extras. The native library is the one of RC1 | What was seen in the game: `docs/STATUS.md` |
+
+## Troubleshooting report: what keeps the game from saving - Dec 2026 (no build change; #272)
+
+| Area | Change | Status |
+|---|---|---|
+| Tools | `Get-TruDiagnosis.ps1`, section Saves: state of the Windows "Controlled folder access", how often it stopped `tru.exe` (Defender event 1123), another antivirus, documents folder in OneDrive, write-protected saves. It still only reads | real run on Windows 11 with the protection off; the other states with made-up answers of Windows and a made-up save folder |
+| Docs | `docs/TROUBLESHOOTING.md`: "The game cannot save"; a row in `docs/INSTALL.md` | text only |
+
+## Build plan for B364_wavenumbers - Dec 2026
+
+| Area | Change | Status |
+|---|---|---|
+| Installer | `docs/data/install_plan/` makes `B364_wavenumbers` (#277) with exe stage 62 `notify` (`074981bd0556ba1fc59d1fbfc68cb049`): 15 files of Lara's Shadow with free numbers for eight sounds, all other files are those of the plan of B363. Build id `fc5b4059` | offline: installed into a clean copy of the Steam game, `--verify` 570 files OK; put over an installed B363 (RC2), 15 files built, 53 s, `--verify` 570 files OK, every file with the md5 of the clean install; a second install has nothing to do. The 15 files of the build were played: the pistols sound right after going from Lara's Shadow to the base game (#276) |
+
+## B364_wavenumbers - Dec 2026 (data; tested in game)
+
+| Build | Change | Status |
+|---|---|---|
+| B364_wavenumbers | B363_dutchtexts + `tools/wave_number_clash_fix.py`: seven sounds of `doppelganger_casual` and one sound of 14 DLC 2 files had the number of another sound of the base game and get the free numbers 5001 - 5008, with the 27 leaves that name them. The game keeps the first sound with a number, so after Lara's Shadow the pistols of the base game and of Beneath the Ashes fired with a sound of the doppelganger until a restart (#276). 15 files. Release candidates 1 and 2 have the fault, too | the fault: in game. The fix: in game from DLC 2 to the base game without a restart; offline `proof` on 17 928 sound sections of the Xbox packs, `scan` 0, all 33 gates; `soundplex_wave_id_fix.py` knows the new numbers |
+
 ## RC2, second release candidate - Dec 2026 (data B363_dutchtexts, exe stage 62)
 
 | Part | Content | Status |

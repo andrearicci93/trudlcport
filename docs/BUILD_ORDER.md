@@ -116,6 +116,7 @@ relpath=file ...`: the parent's files with the listed files replaced. Baselines 
 | 55 | B361_hair | B349 | 12 | `tools/own_shader_fix.py fix .. hair`: hair of Lara in the six DLC costumes and two cutscene models, of the doppelganger and of the Natla thrall with the hair light of the Xbox (69 -> 3757) instead of PC 56; materials 2404, 2406, 7070 - 7072 and mesh 7067 as 27001 - 27006, because the base game has the same numbers (D.hairlight) |
 | 56 | B362_hurdle | B361 | 7 | `tools/dlc2_player_chart_fix.py fix --rules conditions`: one condition of the player's state chart in the six DLC 1 outfits and `lara_doppelganger` as on the Xbox and in the base game ("is not 0" instead of "is 1"); with the wrong one the way from the ground to a hurdle could never be taken (D.playerchart.conditions) |
 | 57 | B363_dutchtexts | B362 | 2 (new) | `tools/locals_dutch_slot.py fix`: the Dutch text table is `local/locals.bin_2048`, the name a Dutch game asks for, and `REMOVE`: `local/locals.bin_032`, the name of Japanese, leaves the tree; the bytes are the same (D.dutchtexts) |
+| 58 | B364_wavenumbers | B363 | 15 | `tools/wave_number_clash_fix.py fix`: seven sounds of `doppelganger_casual` (701 - 707) and one of 14 DLC 2 files (10) had the number of another sound of the base game and get 5001 - 5008; after DLC 2 the pistols fired with a sound of the doppelganger until the game was started again (D.waveclash) |
 <!-- end of the generated chain table -->
 
 The table is generated from the step files: `python -I tools/build_chain.py list --write-doc` writes it, `list

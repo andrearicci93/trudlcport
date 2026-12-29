@@ -79,6 +79,7 @@ GATES = [
          base=[(P, ('inputmap',)), (P, ('playerlist',)), (P, ('tailoring',)), (P, ('camera',))]),
     Gate('particle', 'particle_light_bytes_fix', base=[('objrec_calibrate', ()), (P, ('objrec',)), (P, ('unitlight',))], empty=NOSRC),
     Gate('waveid', 'soundplex_wave_id_fix', base=[(P, ())]),
+    Gate('waveclash', 'wave_number_clash_fix', total=[r'^files \d+ wrong']),
     Gate('mapmesh', 'map_mesh_fix', 'check', empty=r"FAIL: .* \{('no_xbox': 1)?\}\s*$"),
     Gate('melee', 'melee_link_record_fix'),
     Gate('watervol', 'watervolume_ids', 'check', total=[r'^volumes \d+ in', r'^\d+ word\(s\) to set']),

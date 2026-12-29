@@ -69,6 +69,14 @@ All engine facts below are **offline** (read from the exe, the scripts or the da
    For `040_med_ruin` the snapshot is taken 1.5 s **after the cutscene ends**: the tomb gate's persistent open
    state is written by the scene's cutscene-end handler (script 3507 f1 sets the unit sticky bool and terrain
    group), so a start-of-cutscene snapshot would restore it closed.
+8. **No gameplay glimpse before the cutscene.** The scene still loads into normal state 1 gameplay, which
+   lets the cutscene stream load and arm normally, but the state 1 render/present call (`0x5da1c0`, called at
+   `0x5e000e` inside `0x5dffe0`) is skipped while a gallery launch is waiting: each skipped frame draws a black
+   cover frame instead (`0x5cebc0(0)` + `0x5c5a30(1)`, the same pair the loading loop uses). Rendering resumes
+   only when the cutscene stream reaches state 4 and its cutscene object is armed (`cine + 0xdd != 0`), when a
+   scene-owned cutscene takes over (`globalCine` differs from our stream's cutscene), or after a 10 s safety
+   timeout. In game (2026-12-29) entries `02` and `04` went from the loading screen (brief black cover) directly
+   into the cutscene with no controllable gameplay visible.
 
 If the stream cannot be created the word is left alone and the stock warning still appears. Entries 5
 (`049_med_krakendeath`) and 37 (`260_shp_intro`) have no `cinstream` stream at all on the PC data; selecting
@@ -81,16 +89,18 @@ them leaves the stock dead-end warning.
   restored (in game: `040_med_ruin` puzzle lights, outfit and open tomb gate all came back). State the engine
   does not put in the save arena (non-sticky script members, some scripted/object states) can still differ,
   and `040_med_ruin` relies on its post-cutscene snapshot for the gate state.
-- **Brief gameplay glimpse.** Between the end of the loading screen and cutscene activation (and while the
-  scene's own scripted cutscene starts, if any), the freshly loaded scene can be visible for a moment.
+- **Brief black cover.** Between the end of the loading screen and the cutscene starting, the screen is black
+  (the render/present call is skipped and a black cover drawn) for roughly the stream load/arm time (under a
+  second on entries 02 and 04). A scene whose own script drives the cutscene still begins with the scene's own
+  scripted transition.
 - **In-memory Script 7 redirect.** The in-memory `0x10000b58 -> 0x10000b54` rewrite is proven offline; the
   in-game runs so far used the existing test redirect in `mods\generalbank.drm`, where the plugin sees
   `0x10000b54` and leaves it alone.
 
-## Exe sites (all 12 checked byte for byte before anything is written)
+## Exe sites (all 13 checked byte for byte before anything is written)
 
 `Enabled=1` validates every site below first; any differing byte refuses the whole plugin (no hook, no write).
-The first ten are jmp detours installed at startup; the last two are data patches written only when an entry
+The first eleven are jmp detours installed at startup; the last two are data patches written only when an entry
 is confirmed.
 
 | VA | Bytes | What | Uses |
@@ -105,6 +115,7 @@ is confirmed.
 | `0x5df811` | `53 8b 5c 24 08` (5) | transition request `0x5df760` prologue | directs the transition to doneType 2 (front-end) and closes our stream |
 | `0x58ac60` | `a1 ac 9c cd 00` (5) | music stream creator prologue | returns 0 while a session is active |
 | `0x58ad60` | `a1 ac 9c cd 00` (5) | ambience stream creator prologue | returns 0 while a session is active |
+| `0x5e000e` | `e8 ad a1 ff ff` (5) | `call 0x5da1c0` in state 1 frame handler `0x5dffe0` | skipped while a gallery cutscene waits to start (black cover drawn); runs normally once the stream reaches state 4 and the cutscene object is armed |
 | `0x4a12b0` | `8b 4c 24 04` (4) | movie start prologue | overwritten with `xor eax,eax; ret; nop` during launch, restored on return |
 | `0x855298` | 30 bytes (`L3_main_bedroom`, `medsea_loop`) | initial scene string | overwritten with the entry's scene name, restored when leaving the front-end |
 
@@ -132,11 +143,11 @@ item index/name/scene, stream create/activate, active scene cutscene, return to 
 
 ## Checked offline (0.3)
 
-- `tools/extras_check.py` on the stage-62 core exe (`074981bd`): all 12 sites match, no overlap with the core
+- `tools/extras_check.py` on the stage-62 core exe (`074981bd`): all 13 sites match, no overlap with the core
   patch catalogue, no clash with the other extras.
 - MSVC x86 `/W4 /WX` build clean (`TruCinematics.asi`).
 - `test/hook_check.cmd tru.exe` over a mapped `tru.exe` image (no exe code runs): `RESULT PASS` - with
-  `Enabled=1` all ten hook sites become `jmp` into the ASI and the two data sites stay unchanged; with
+  `Enabled=1` all eleven hook sites become `jmp` into the ASI and the two data sites stay unchanged; with
   `Enabled=0` nothing changes; a changed late hook byte or a changed scene byte makes the plugin refuse and
   write nothing.
 - Static reading of the stock `generalbank.drm` (Script 7 f8 word `0x10000b58`; Script 116 f13 words
@@ -171,3 +182,10 @@ VM with dgVoodoo2.
   Entry `04` with its story snapshot restored lights, outfit and the open tomb gate and returned to the menu
   (its snapshot is taken 1.5 s after the cutscene ends because the gate's persistent open state is written by
   the scene cutscene-end handler).
+- **0.3 render gate (in game, 2026-12-29):** before the gate, entries `02` and `04` showed 1-2 s of
+  controllable gameplay after the loading screen while the stream armed. With the state 1 render/present call
+  skipped and a black cover drawn until stream state 4 + cutscene object armed, both `02` and `04` went from
+  the loading screen into the cutscene with no gameplay visible and returned to the menu normally. The log
+  shows the stream arming about 0.8 s after the activation request and rendering resumed after 27 / 28 hidden
+  frames (~1.1 s) on `02` / `04`; fresh-path entry `11` (`070_med_dive`) showed the same flow (27 hidden
+  frames) and returned to the menu.

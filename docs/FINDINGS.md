@@ -867,5 +867,16 @@ Detail: `docs/ENGINE.md` 7.14; check `work/ws/cinematics_gallery/check.py`; test
   `0xfae8db` clear shows the normal mansion loading background both times (no white Present screen; verified
   in game 2026-12-29; log shows the byte cleared after each cutscene end). Entries 5 and 37 have no cinstream
   files. In-memory Script 7 redirect is offline-only so far (the test file already held `0x10000b54`).
+  **No gameplay glimpse before the cutscene (0.3 render gate, offline + in game 2026-12-29):** the scene still
+  loads into state 1 so the stream loads/arms normally, but the state 1 frame handler's render/present call
+  (`call 0x5da1c0` at `0x5e000e` inside `0x5dffe0`) is hooked: while a gallery launch waits, each frame draws
+  a black cover (`0x5cebc0(0)` + `0x5c5a30(1)`) instead. Rendering resumes only when the stream reaches state
+  4 and its cutscene object is armed (`cine + 0xdd != 0`, set by `0x454480` from the state 3 stream path), when
+  a scene-owned cutscene takes over (`globalCine` differs from the stream's cutscene), or after a 10 s timeout.
+  Before this gate entries 02 and 04 showed 1–2 s of controllable gameplay after the loading screen (the
+  stream went state 2 -> 4 and armed about 0.8 s after `5b2520`, not immediately); with the gate both went
+  from the loading screen (brief black cover, 27 / 28 hidden frames, ~1.1 s) into the cutscene with no
+  gameplay visible and returned to the menu; fresh-path entry 11 (`070_med_dive`) showed the same 27-frame
+  hide and returned to the menu (log, 2026-12-29).
 * **In game (Dec 2026):** Steam PC build `B361_hair` (`f25e1ab3`), core exe stage 62
   (`074981bd0556ba1fc59d1fbfc68cb049`, unchanged), test redirect in `mods\generalbank.drm` only.

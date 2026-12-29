@@ -23,6 +23,10 @@
 //    Entries without a sidecar keep the fresh new-game load path. 040_med_ruin is captured 1.5 s after its
 //    cutscene ends because the tomb gate's persistent open state is written by the scene's cutscene-end
 //    handler (script 3507 f1), not at cutscene start.
+//  - No gameplay glimpse: while a gallery entry has loaded (main state 1) and its cutscene stream is still
+//    loading/activating, the state 1 frame handler's render call 0x5da1c0 (at 0x5e000e) is skipped so no
+//    gameplay frame is presented; the loading screen stays on screen until the cutscene activates (or a
+//    scene-owned cutscene starts), then rendering resumes with the cutscene.
 //
 // Every exe site is compared byte for byte before anything is written; with Enabled=0 or any differing byte
 // nothing is patched. Enabled in TruCinematics.ini decides at start.
@@ -56,6 +60,8 @@ const BYTE kDoneTypeBytes[5] = {0x53, 0x8b, 0x5c, 0x24, 0x08};
 const DWORD kMusicASite = 0x0058ac60;   // mov eax,[0xcd9cac] (music stream creator)
 const DWORD kMusicBSite = 0x0058ad60;   // mov eax,[0xcd9cac] (ambience stream creator)
 const BYTE kMusicBytes[5] = {0xa1, 0xac, 0x9c, 0xcd, 0x00};
+const DWORD kRenderCallSite = 0x005e000e; // call 0x5da1c0 inside state 1 frame handler 0x5dffe0
+const BYTE kRenderCallBytes[5] = {0xe8, 0xad, 0xa1, 0xff, 0xff};
 const DWORD kMovieSite = 0x004a12b0;    // mov ecx,[esp+4]; mov al,[esp+8] (introduction movie start)
 const BYTE kMovieOrig[4] = {0x8b, 0x4c, 0x24, 0x04};
 const BYTE kMovieStub[4] = {0x31, 0xc0, 0xc3, 0x90}; // xor eax,eax; ret; nop
@@ -160,6 +166,13 @@ DWORD g_doneTramp = 0;
 DWORD g_musicATramp = 0;
 DWORD g_musicBTramp = 0;
 DWORD g_streamCreateTramp = 0;
+DWORD g_renderGateTramp = 0;
+volatile LONG g_hideGameplay = 0;
+DWORD g_hideStartTick = 0;
+volatile LONG g_hideSkips = 0;
+bool g_otherBranchLogged = false;
+int g_lastState = -1;
+int g_lastArmed = -1;
 
 int g_selectedIndex = -1;
 bool g_script7Logged = false;
@@ -210,7 +223,8 @@ void Log(const char *fmt, ...) {
     if (!f) return;
     SYSTEMTIME st;
     GetLocalTime(&st);
-    fprintf(f, "[%04u-%02u-%02u %02u:%02u:%02u] ", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    fprintf(f, "[%04u-%02u-%02u %02u:%02u:%02u.%03u] ", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute,
+        st.wSecond, st.wMilliseconds);
     va_list ap;
     va_start(ap, fmt);
     vfprintf(f, fmt, ap);
@@ -340,6 +354,9 @@ void CleanupSession(const char *reason) {
     g_streamLostTick = 0;
     InterlockedExchange(&g_actionArmed, 0);
     InterlockedExchange(&g_musicBlocked, 0);
+    InterlockedExchange(&g_hideGameplay, 0);
+    g_hideStartTick = 0;
+    g_otherBranchLogged = false;
     InterlockedExchange(&g_activated, 0);
     InterlockedExchange(&g_redirectDone, 0);
     InterlockedExchange(&g_transitionPending, 0);
@@ -611,6 +628,12 @@ bool TryLaunchSelected() {
     InterlockedExchange(&g_transitionPending, 0);
     InterlockedExchange(&g_actionArmed, snapshot ? 0 : 1);
     InterlockedExchange(&g_musicBlocked, 1);
+    g_hideStartTick = 0;
+    InterlockedExchange(&g_hideSkips, 0);
+    g_otherBranchLogged = false;
+    g_lastState = -1;
+    g_lastArmed = -1;
+    InterlockedExchange(&g_hideGameplay, 1);
     g_snapshotPendingLaunch = snapshot;
     InterlockedExchange(&g_sessionActive, 1);
     Log("gallery confirm: item %d '%s' scene '%s' - %s", index, name, scene,
@@ -737,7 +760,7 @@ void ActivateStreamIfReady() {
     InterlockedExchange(&g_activated, 1);
     InterlockedExchange(&g_redirectDone, 1);
     StreamActivateFn streamActivate = reinterpret_cast<StreamActivateFn>(kStreamActivate);
-    Log("play: activating stream handle=0x%lx stream=0x%08lx cine=0x%08lx globalCine=0x%08lx state=%lu",
+    Log("play: activating stream handle=0x%lx stream=0x%08lx cine=0x%08lx globalCine=0x%08lx state=%lu (waiting for state 4 + cine armed)",
         (unsigned long)g_handle, (unsigned long)g_streamPtr, (unsigned long)cine, (unsigned long)gc,
         (unsigned long)state);
     streamActivate(g_handle);
@@ -981,6 +1004,27 @@ void OnFrameTick(DWORD caller) {
         if (g_transitionPending) CleanupSession("returned to menu");
         return; // still in the front end before the launch action is served
     }
+    if (g_hideGameplay) {
+        const char *why = nullptr;
+        if (!g_sessionActive || g_transitionPending) why = "session ending";
+        else if (g_streamCreateFailed) why = "stream create failed";
+        else if (ms == 1) {
+            if (!g_hideStartTick) g_hideStartTick = GetTickCount();
+            DWORD doneType = 0;
+            ReadDword(0xe7f140, &doneType);
+            if (doneType != 0 && !g_otherBranchLogged) {
+                g_otherBranchLogged = true;
+                Log("play: state 1 branch is 5dab40 (doneType byte=0x%lx) - render gate not on this path",
+                    (unsigned long)(doneType & 0xff));
+            }
+            if (GetTickCount() - g_hideStartTick > 10000) why = "timeout";
+        }
+        if (why) {
+            InterlockedExchange(&g_hideGameplay, 0);
+            g_hideStartTick = 0;
+            Log("play: gameplay render resumed (%s)", why);
+        }
+    }
     if (g_transitionPending) return;
 
     DWORD myCine = 0;
@@ -998,6 +1042,29 @@ void OnFrameTick(DWORD caller) {
             ReadDword(slotStream + 0x77c, &myCine);
         }
     }
+    if (g_streamPtr) {
+        DWORD state = 0, armed = 0, c8 = 0;
+        ReadDword(g_streamPtr + 0x18, &state);
+        DWORD cine = 0;
+        ReadDword(g_streamPtr + 0x77c, &cine);
+        if (cine) {
+            if (Readable(cine + 0xdd, 1)) armed = *reinterpret_cast<const volatile BYTE *>(cine + 0xdd);
+            if (Readable(cine + 0xc8, 1)) c8 = *reinterpret_cast<const volatile BYTE *>(cine + 0xc8);
+        }
+        if ((int)state != g_lastState || (int)armed != g_lastArmed) {
+            g_lastState = (int)state;
+            g_lastArmed = (int)armed;
+            Log("play: stream state=%lu cine=0x%08lx armed=%lu c8=%lu activated=%ld hidden_frames=%ld",
+                (unsigned long)state, (unsigned long)cine, (unsigned long)armed, (unsigned long)c8,
+                (long)g_activated, (long)g_hideSkips);
+        }
+        if (g_hideGameplay && g_activated && (state == 4 || state == 5 || state == 6) && armed) {
+            InterlockedExchange(&g_hideGameplay, 0);
+            g_hideStartTick = 0;
+            Log("play: cutscene playing (state=%lu, cine armed) - render resumed after %ld hidden frame(s)",
+                (unsigned long)state, (long)g_hideSkips);
+        }
+    }
 
     DWORD gc = 0;
     ReadDword(kGlobalCine, &gc);
@@ -1007,6 +1074,11 @@ void OnFrameTick(DWORD caller) {
             if (!g_otherCutsceneSeen)
                 Log("play: scene cutscene active (cine=0x%08lx)", (unsigned long)gc);
             g_otherCutsceneSeen = true;
+            if (g_hideGameplay) {
+                InterlockedExchange(&g_hideGameplay, 0);
+                g_hideStartTick = 0;
+                Log("play: gameplay render resumed (scene cutscene active)");
+            }
         }
     } else if (g_cutsceneActive) {
         if (g_activated || g_otherCutsceneSeen) {
@@ -1193,6 +1265,33 @@ __declspec(naked) void BlockMusicBStub() {
     }
 }
 
+// Replaces the call 0x5da1c0 at 0x5e000e inside the state 1 frame handler 0x5dffe0. While a gallery cutscene is
+// still loading its stream, the render/UI-present call is skipped (the last presented loading-screen frame stays
+// on screen); once the cutscene is activated the call runs normally. The pushed argument is cleaned by the
+// original add esp,4 at 0x5e0018.
+__declspec(naked) void RenderGateStub() {
+    __asm {
+        cmp dword ptr [g_hideGameplay], 0
+        jne hide_render
+        mov eax, 0x005da1c0
+        call eax
+        push 0x005e0013
+        ret
+    hide_render:
+        inc dword ptr [g_hideSkips]
+        mov eax, 0x005cebc0
+        push 0
+        call eax
+        add esp, 4
+        mov eax, 0x005c5a30
+        push 1
+        call eax
+        add esp, 4
+        push 0x005e0013
+        ret
+    }
+}
+
 struct GuardSite {
     DWORD va;
     const BYTE *bytes;
@@ -1212,6 +1311,7 @@ bool ValidateSites() {
         {kDoneTypeSite, kDoneTypeBytes, sizeof(kDoneTypeBytes), "transition request"},
         {kMusicASite, kMusicBytes, sizeof(kMusicBytes), "music stream creator"},
         {kMusicBSite, kMusicBytes, sizeof(kMusicBytes), "ambience stream creator"},
+        {kRenderCallSite, kRenderCallBytes, sizeof(kRenderCallBytes), "state 1 render call"},
         {kMovieSite, kMovieOrig, sizeof(kMovieOrig), "movie start"},
         {kSceneSite, kSceneOrig, kSceneLen, "initial scene string"},
     };
@@ -1255,12 +1355,13 @@ void Install(HMODULE self) {
     if (!HookJump(kDoneTypeSite, kDoneTypeBytes, sizeof(kDoneTypeBytes), reinterpret_cast<void *>(&DoneTypeStub), &g_doneTramp)) ok = false;
     if (!HookJump(kMusicASite, kMusicBytes, sizeof(kMusicBytes), reinterpret_cast<void *>(&BlockMusicAStub), &g_musicATramp)) ok = false;
     if (!HookJump(kMusicBSite, kMusicBytes, sizeof(kMusicBytes), reinterpret_cast<void *>(&BlockMusicBStub), &g_musicBTramp)) ok = false;
+    if (!HookJump(kRenderCallSite, kRenderCallBytes, sizeof(kRenderCallBytes), reinterpret_cast<void *>(&RenderGateStub), &g_renderGateTramp)) ok = false;
     if (!ok) {
         Log("refused: hook installation failed (%lu)", GetLastError());
         return;
     }
     g_enabled = true;
-    Log("on: 10 guarded hooks installed (f0, 3 script calls, action8, frame tick, stream create, done type, music A/B); movie/scene sites guarded");
+    Log("on: 11 guarded hooks installed (f0, 3 script calls, action8, frame tick, stream create, done type, music A/B, render gate); movie/scene sites guarded");
 }
 
 }  // namespace

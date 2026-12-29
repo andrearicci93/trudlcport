@@ -239,7 +239,14 @@ terrain group) is written by the scene's cutscene-end handler (script 3507 f1), 
 game entries 01–04 captured in story; gallery `02` with a snapshot plays and returns to the menu repeatedly;
 `04` restores lights, outfit and the open tomb gate and returns to the menu.
 
+**Fixed (0.3 render gate, offline + in game 2026-12-29):** the freshly loaded scene was visible as
+controllable gameplay for 1–2 s while the stream loaded/armed. The state 1 frame handler's render/present call
+(`call 0x5da1c0` at `0x5e000e`) is now skipped while a gallery launch waits, drawing a black cover frame
+(`0x5cebc0(0)` + `0x5c5a30(1)`) instead, until the stream reaches state 4 and the cutscene object is armed
+(`cine + 0xdd`); in game entries 02 and 04 then went from loading screen (27 / 28 hidden frames) into the
+cutscene with no gameplay visible and returned to the menu; fresh-path entry 11 (`070_med_dive`) showed the
+same flow.
+
 **Open:** entries with no captured snapshot still use the new-game default; state the engine save arena does
-not contain (non-sticky script members, some scripted object states) may still differ on other entries. Also
-open: keeping the loading screen or a black cover until the cutscene activates (the freshly loaded scene is
-briefly visible before playback).
+not contain (non-sticky script members, some scripted object states) may still differ on other entries. Scene
+state of entries that play the level script's own cutscene still needs checking one by one.

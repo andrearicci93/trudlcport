@@ -29,7 +29,7 @@
  "license": "MIT",
  "source": {
   "repo": "https://github.com/joeyxo-rgb/trudlcport",
-  "commit": "cc4a979eabbf8d86a16d55a84e007bca550232fa",
+  "commit": "1cb1c7b25e55bd29e6e8fc9d9f834aa86ec9775c",
   "path": "extras/cinematics/src",
   "asset": null,
   "note": "this repository; the installer builds the .asi from that commit (extras/build_plugin.cmd cinematics TruCinematics)"

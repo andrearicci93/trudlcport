@@ -1,0 +1,9 @@
+{
+  "parent": "B363_dutchtexts",
+  "files": 15,
+  "what": "eight DLC 2 sounds had the number of another sound of the base game, so the one loaded first was played for both: after DLC 2 the pistols of the base game fired with a sound of the doppelganger; they get the free numbers 5001 - 5008",
+  "run": [
+    ["tools/wave_number_clash_fix.py", "fix", "{cur}", "{o}"]
+  ],
+  "table": "`tools/wave_number_clash_fix.py fix`: seven sounds of `doppelganger_casual` (701 - 707) and one of 14 DLC 2 files (10) had the number of another sound of the base game and get 5001 - 5008; after DLC 2 the pistols fired with a sound of the doppelganger until the game was started again (D.waveclash)"
+}

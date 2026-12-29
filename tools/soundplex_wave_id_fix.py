@@ -13,7 +13,8 @@ doppelganger_casual the group-78 trees then point at ids(7, x) or x (Xbox 4510 -
 map).
 
 Rule: PC data +0 = ids(6, Xbox data +0) (tools/dlc_generic.DlcIds: base wave map work/generic/idmap.json type 6, DLC-new
-ids work/generic/dlc_idmap.json); 0 / 0xffffffff stay. PC data +4 = the Xbox word with the u16 half swapped (u8 u8 u16).
+ids work/generic/dlc_idmap.json; the eight sounds of MOVED have a new number); 0 / 0xffffffff stay. PC data +4 = the Xbox
+word with the u16 half swapped (u8 u8 u16).
 Base proof (`proof`): every Wave leaf of the base Xbox / PC DTP pairs (same size + same internal relocations) whose Xbox id
 is a mapped wave id holds the mapped id on PC (PROOF_EXPECT, 0 contradicting); +4 likewise u8u8u16.
 Leaves: SoundPlex DTPs only (word 0 = root node {u32 1..13, ptr}, tools/dtp_audit.node0), every node reachable from the
@@ -49,6 +50,9 @@ WAVE = 2
 PERMS = {'raw': (0, 1, 2, 3), 'u32': (3, 2, 1, 0), 'u16u16': (1, 0, 3, 2), 'u8u8u16': (0, 1, 3, 2)}
 NULLS = (0, 0xffffffff)
 MAX_WAVE_ID = 0x10000
+# Xbox number -> PC number of the DLC 2 sounds that have the number of another sound of the base game, after
+# tools/wave_number_clash_fix.py (step B364_wavenumbers); used only for a file that holds the Wave with the new number
+MOVED = {**{n: 5001 + n - 761 for n in range(761, 768)}, 10: 5008}
 # base proof, measured 2026-11-11: 750 base DTP pairs, 4718 Wave leaves, +0 =
 # base wave map in all (4655 changed ids, 62 identity-mapped, 1 null), +4 raw = u8u8u16 in all (byte +6 = +7; the u32
 # swap would differ in all 4718 -> u32 ruled out; u8u8u16 against raw is decided by the reader 0x591220: u16 at +6)
@@ -248,9 +252,11 @@ def plan(XD, PD, ids=None, embedded=False):
     wavemap = {x.id: p.id for k, x, p in pairs if x.type == 6 and p.type == 6}
     pc_waves = {s.id for s in PD.sections if s.type == 6}
     base_pc_waves = set(ids.base.get(6, {}).values())
+    moved = {x: n for x, n in MOVED.items() if n in pc_waves}
+    number = lambda x: moved.get(x, ids(6, x))
     res = dict(rows=[], wavemap=wavemap, mismatch=[], base_mapped=0, layout=[], sections=0, emb=set(), emb_sections=0)
     for x, f in sorted(wavemap.items()):
-        if ids(6, x) != f: res['mismatch'].append((x, f, ids(6, x)))
+        if number(x) != f: res['mismatch'].append((x, f, number(x)))
     for k, x, p in pairs:
         if x.type != 7: continue
         xd = bytes(x.data)
@@ -271,7 +277,7 @@ def plan(XD, PD, ids=None, embedded=False):
             xw, pw = xd[tg:tg + 4], pd[tg:tg + 4]
             xv = struct.unpack('>I', xw)[0]; pv = struct.unpack('<I', pw)[0]
             if xv in NULLS: want = xv
-            else: want = wavemap.get(xv, ids(6, xv))
+            else: want = wavemap.get(xv, number(xv))
             ww = struct.pack('<I', want)
             if pv == want: cls = 'ok'
             elif xv not in NULLS and want not in pc_waves and want not in base_pc_waves:

@@ -31,6 +31,11 @@ Do not trust the Steam overlay for this: it showed 60 while the game drew 30.
 The sound system of the game sometimes fails to start. The original game and RC1 can crash then, since RC2 the game runs without
 sound. Start it again.
 
+## The pistols make strange sounds
+
+This happens in RC1 and RC2 when you go from Lara's Shadow to the main game or to Beneath the Ashes without closing the game. Start the
+game again. Your save is not affected.
+
 ## The game cannot save
 
 "Failed to create autosave file. Retry?" means that the game may not write into its save folder

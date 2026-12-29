@@ -260,10 +260,14 @@ stopping the gallery stream and playing the room cutscene over it. The plugin no
 first code word with a return while a gallery session is active. In game `045_med_kraken` (`L1_Kraken_Room`)
 logged `scene PlayCinematic suppressed - gallery stream keeps playing`, stayed in stream state 4 until
 `globalCine=0`, returned to the menu with no gameplay gap/restart, and left `Autosave.TRUSave` unchanged. The
-signature is identical in all 11 extracted scene DRMs checked offline.
+signature is identical in all 11 extracted scene DRMs checked offline. `030_med_yacht`, `095_tha_powerup` and
+`105_tha_powerdown` also play through the gallery stream and return to the menu. `105` exposed a second path:
+`L2_maproom` still called the native cinematic stream starter (`0x4a4d49` -> `0x5b2460`) near the end and tried
+to create `095_tha_powerup`; the stream-create hook now returns 0 for room stream creates during an active
+session (only the plugin's own gallery create is allowed), which kept the gallery stream alive and returned to
+the menu smoothly.
 
 **Open:** entries with no captured snapshot still use the new-game default; state the engine save arena does
-not contain (non-sticky script members, some scripted object states) may still differ on other entries. Scene
-state and the same suppression path for the other reported scene-cutoff entries (`030_med_yacht`,
-`095_tha_powerup`, `105_tha_powerdown`, `190_mex_mayan`, `210_mex_belt`, `230_val_intro`, `275_hel_explosion`)
-still need checking one by one in game.
+not contain (non-sticky script members, some scripted object states) may still differ on other entries.
+Remaining reported scene-cutoff entries (`190_mex_mayan`, `210_mex_belt`, `230_val_intro`, `275_hel_explosion`)
+still need checking in game.

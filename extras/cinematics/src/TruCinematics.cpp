@@ -34,7 +34,11 @@
 //    3523 f0, prototype +0x2410 vtIndex 57, 41 code words) is recognised on its script call and its first code
 //    word is replaced by a return (0x7b000000), so room entry triggers such as L1_Kraken_Room script 4563 cannot
 //    stop our gallery stream and start the room's own cutscene over it. The level-local code block is discarded
-//    with the level on return to the front end.
+//    with the level on return to the front end. In addition, the stream-create hook (0x5b2460) blocks any
+//    stream create during an active session except the plugin's own gallery create (g_allowStreamCreate):
+//    L2_maproom 105 reaches the native cinematic stream starter through another path and tries to create the
+//    room stream `095_tha_powerup` near the end; returning 0 makes that native call a harmless no-op and keeps
+//    the gallery stream alive until it ends normally.
 //  - No gameplay glimpse: while a gallery entry has loaded (main state 1) and its cutscene stream is still
 //    loading/activating, the state 1 frame handler's render call 0x5da1c0 (at 0x5e000e) is skipped so no
 //    gameplay frame is presented; the loading screen stays on screen until the cutscene activates (or a
@@ -241,6 +245,7 @@ bool g_streamCreateFailed = false;
 bool g_cutsceneActive = false;
 bool g_otherCutsceneSeen = false;
 bool g_sceneCineSuppressed = false;
+volatile LONG g_allowStreamCreate = 0;
 DWORD g_streamLostTick = 0;
 
 BYTE g_sceneBackup[kSceneLen];
@@ -542,6 +547,7 @@ void CleanupSession(const char *reason) {
     g_cutsceneActive = false;
     g_otherCutsceneSeen = false;
     g_sceneCineSuppressed = false;
+    InterlockedExchange(&g_allowStreamCreate, 0);
     g_streamLostTick = 0;
     InterlockedExchange(&g_actionArmed, 0);
     InterlockedExchange(&g_musicBlocked, 0);
@@ -1129,6 +1135,7 @@ bool TryLaunchSelected() {
     g_cutsceneActive = false;
     g_otherCutsceneSeen = false;
     g_sceneCineSuppressed = false;
+    InterlockedExchange(&g_allowStreamCreate, 0);
     g_streamLostTick = 0;
     InterlockedExchange(&g_capturePending, 0);
     g_captureName[0] = 0;
@@ -1236,7 +1243,9 @@ void StartStreamIfLoaded() {
     g_streamCreated = true;
     StreamCreateFn streamCreate = reinterpret_cast<StreamCreateFn>(kStreamCreate);
     StreamOfFn streamOf = reinterpret_cast<StreamOfFn>(kStreamOf);
+    InterlockedExchange(&g_allowStreamCreate, 1);
     DWORD handle = streamCreate(g_streamName, 0);
+    InterlockedExchange(&g_allowStreamCreate, 0);
     DWORD stream = handle ? streamOf(handle) : 0;
     if (!handle || !stream) {
         g_streamCreateFailed = true;
@@ -1408,15 +1417,23 @@ void ProcessCapture() {
     CaptureSnapshot(name);
 }
 
-void __cdecl OnStreamCreate(const char *name) {
-    if (!g_enabled || g_sessionActive || !name) return;
+DWORD __cdecl OnStreamCreate(const char *name, DWORD caller) {
+    if (!g_enabled || !name) return 1;
+    if (g_sessionActive) {
+        if (g_allowStreamCreate) return 1;
+        char diagName[96];
+        if (ReadName(reinterpret_cast<DWORD>(name), diagName, sizeof(diagName)))
+            Log("play: blocked room cutscene stream create '%s' caller=0x%08lx while gallery stream is active",
+                diagName, (unsigned long)caller);
+        return 0;
+    }
     DWORD ms = 0;
     ReadDword(kMainState, &ms);
-    if (ms != 1) return;
+    if (ms != 1) return 1;
     char tmp[96];
-    if (!ReadName(reinterpret_cast<DWORD>(name), tmp, sizeof(tmp))) return;
-    if (!IsGalleryStreamName(tmp)) return;
-    if (g_capturePending && strcmp(g_captureName, tmp) == 0) return;
+    if (!ReadName(reinterpret_cast<DWORD>(name), tmp, sizeof(tmp))) return 1;
+    if (!IsGalleryStreamName(tmp)) return 1;
+    if (g_capturePending && strcmp(g_captureName, tmp) == 0) return 1;
     strncpy(g_captureName, tmp, sizeof(g_captureName) - 1);
     g_captureName[sizeof(g_captureName) - 1] = 0;
     g_captureTick = GetTickCount();
@@ -1426,6 +1443,7 @@ void __cdecl OnStreamCreate(const char *name) {
     InterlockedExchange(&g_capturePending, 1);
     Log("capture: story cutscene stream '%s' started - scene snapshot pending%s", tmp,
         g_captureAtEnd ? " (after cutscene end)" : "");
+    return 1;
 }
 
 void LaunchFromSnapshot() {
@@ -1747,12 +1765,20 @@ __declspec(naked) void StreamCreateStub() {
     __asm {
         pushad
         pushfd
-        push dword ptr [esp + 40]
+        push dword ptr [esp + 36]
+        push dword ptr [esp + 44]
         call OnStreamCreate
-        add esp, 4
+        add esp, 8
+        test eax, eax
+        je block_create
         popfd
         popad
         jmp dword ptr [g_streamCreateTramp]
+    block_create:
+        popfd
+        popad
+        xor eax, eax
+        ret
     }
 }
 

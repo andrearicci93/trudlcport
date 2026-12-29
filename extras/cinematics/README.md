@@ -74,7 +74,12 @@ All engine facts below are **offline** (read from the exe, the scripts or the da
    while a gallery session is active, replaces its first code word with a return (`0x7b000000`). The trigger
    becomes a no-op and our gallery stream keeps playing instead of being stopped after ~1.9 s and restarted as
    the room's own cutscene over a gameplay gap. The patched function lives in the level-local script heap and is
-   discarded with the level on return to the front-end. The plugin watches the global cutscene pointer
+   discarded with the level on return to the front-end. As a second guard, the stream-create hook (`0x5b2460`)
+   returns 0 for any room cutscene stream create while a session is active; only the plugin's own gallery
+   create is allowed (via a short `g_allowStreamCreate` flag). This stops a room cinematic that reaches the
+   native stream starter through another path: in `L2_maproom`, `105_tha_powerdown` still tried to create
+   `095_tha_powerup` near the end and would otherwise replace the gallery stream and leave the player in
+   gameplay. The plugin watches the global cutscene pointer
    `[0xe7f1c0]`; when it ends (`globalCine == 0`) the plugin closes its stream, requests the engine's
    front-end transition `5df760(2)`, and restores f13's bytecode word, the movie start bytes and the initial
    scene string. The transition hook (`0x5df811`) also redirects an engine-requested doneType 4 to doneType 2
@@ -130,8 +135,8 @@ them leaves the stock dead-end warning.
 - **Brief black cover.** Between the end of the loading screen and the cutscene starting, the screen is black
   (the render/present call is skipped and a black cover drawn) for roughly the stream load/arm time (under a
   second on entries 02 and 04). The room's own `Cinematic_Object.PlayCinematic` is suppressed while a gallery
-  stream is active; entry 03 (`L1_seatop`) was tested before that suppression and should be rechecked in game
-  now that it takes the gallery stream path.
+  stream is active; entry 03 (`L1_seatop`) now plays through the gallery stream path as well (verified in game
+  after the suppression, log 2026-12-29).
 - **In-memory Script 7 patches.** The radial-menu patches and widget-group moves are proven in game on the
   project's `mods\generalbank.drm` (B334 + test redirect `0x10000b54`). The stock `0x10000b58` select word and
   the same Script 7 offsets are checked offline against stock `generalbank.drm`; the stock-DRM select rewrite
@@ -151,7 +156,7 @@ is confirmed.
 | `0x57b380` | `55 56 8b 74 24 0c` (6) | C++ to script call helper prologue | same |
 | `0x5dae69` | `0f b6 0d da e8 fa 00` (7) | front-end action dispatch (`movzx ecx, byte ptr [0xfae8da]`) | one-shot forces action 8 while a gallery entry starts |
 | `0x47afd0` | `d9 44 24 04 51` (5) | global frame tick prologue | drives stream create/activate, cutscene-end detection and story snapshot capture |
-| `0x5b2460` | `33 c9 b8 40 50 da 00` (7) | stream create prologue | records gallery cinstream names started in normal story play for snapshot capture |
+| `0x5b2460` | `33 c9 b8 40 50 da 00` (7) | stream create prologue | records gallery cinstream names started in normal story play for snapshot capture; during an active session allows only the plugin's own gallery create and returns 0 for room cutscene stream creates |
 | `0x5df811` | `53 8b 5c 24 08` (5) | transition request `0x5df760` prologue | directs the transition to doneType 2 (front-end) and closes our stream |
 | `0x58ac60` | `a1 ac 9c cd 00` (5) | music stream creator prologue | returns 0 while a session is active |
 | `0x58ad60` | `a1 ac 9c cd 00` (5) | ambience stream creator prologue | returns 0 while a session is active |
@@ -249,6 +254,15 @@ VM with dgVoodoo2.
   the menu normally. `Autosave.TRUSave` again kept MD5 `61d3672c2576e99c8878cc690b0d8db7` and timestamp
   `2026-12-29 02:15:58`. Offline, the 41-word `PlayCinematic` signature is the same in all 11 extracted scene
   DRMs tested.
+- **0.3 `095` / `105` and the room stream-create block (in game, 2026-12-29):** `095_tha_powerup` played
+  smoothly and returned to the menu. `105_tha_powerdown` first showed a second path: even with
+  `PlayCinematic` suppressed, the `L2_maproom` script reached the native cinematic stream starter near the end
+  and tried to create `095_tha_powerup`; the new stream took over `globalCine` and left the player in gameplay.
+  With stream creation blocked during the session, the log shows `blocked room cutscene stream create
+  '095_tha_powerup' caller=0x004a4d49 while gallery stream is active` (three attempts), while the gallery stream
+  stayed in state 4 until `globalCine=0`, closed and returned to the menu smoothly. A temporary per-call
+  diagnostic had caused severe stutter (it called `VirtualQuery` on every script call); removing it made the
+  final run smooth.
 - **0.3 radial menu after a gallery return (in game, 2026-12-29):** the widget-group reparenting was first
   guarded to run once, so after a gallery scene returned to the front end the rebuilt Script 7 menu showed the
   old mismatch again (no labels, offset entry, no disc behind Trailers). With the guard removed it runs per

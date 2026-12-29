@@ -919,6 +919,16 @@ Detail: `docs/ENGINE.md` 7.14; check `work/ws/cinematics_gallery/check.py`; test
   suppressed - gallery stream keeps playing` at +0.25 s, stayed in stream state 4 until `globalCine=0` (~36 s),
   closed the stream and returned to the menu with no `scene cutscene active` / `stream slot lost`; the save
   protection log and `Autosave.TRUSave` hash/mtime were unchanged. Offline, the same `PlayCinematic` signature
-  was checked in all 11 extracted scene DRMs.
+  was checked in all 11 extracted scene DRMs. **Room stream-create block (0.3, offline + in game, 2026-12-29):**
+  in `L2_maproom`, `105_tha_powerdown` reached the native cinematic stream starter by another path near the end
+  of the gallery stream and tried to create `095_tha_powerup` through `0x5b2460` (caller `0x4a4d49` inside
+  `0x4adb50` -> `0x4a4d10`: it reads the room stream name table at `+0x288` and calls stream create, then
+  activates the handle). That new stream took over `globalCine` and left the player in gameplay instead of
+  returning to the menu. The `0x5b2460` hook now returns 0 for any stream create during an active session unless
+  a short `g_allowStreamCreate` flag is set around the plugin's own gallery create. In game
+  `105_tha_powerdown` logged three blocked `095_tha_powerup` creates (`caller=0x004a4d49`), stayed in stream
+  state 4 until `globalCine=0`, and returned smoothly to the menu; `095_tha_powerup` also played and returned
+  normally. (A temporary per-call `VirtualQuery` diagnostic caused severe cutscene stutter and was removed
+  before the final run.)
 * **In game (Dec 2026):** Steam PC build `B361_hair` (`f25e1ab3`), core exe stage 62
   (`074981bd0556ba1fc59d1fbfc68cb049`, unchanged), test redirect in `mods\generalbank.drm` only.

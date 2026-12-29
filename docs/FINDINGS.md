@@ -857,8 +857,9 @@ Detail: `docs/ENGINE.md` 7.14; check `work/ws/cinematics_gallery/check.py`; test
   stubs `0x4a12b0` (without these the front-end loop never returns to the main loop / action loop). In game:
   entries 01–04 captured in story play; gallery `02` with a snapshot (first a test sidecar from
   `Autosave.TRUSave`, then the story one) loads, plays and returns to the menu twice; `04` restores the
-  puzzle lights and outfit but the door in front of Lara stays closed because that state is not in the save
-  arena (normal engine save data: instances, dead bits, stickies, game block). In game (Steam, core exe stage 62, test redirect in
+  puzzle lights, outfit and open tomb gate (its snapshot is taken 1.5 s after cutscene end because the gate's
+  persistent open state is written by the scene cutscene-end handler, script 3507 f1 setting the unit sticky
+  bool and terrain group). In game (Steam, core exe stage 62, test redirect in
   `mods\generalbank.drm`): entries 0 (`001_pro_corridor`), 1 (`010_pro_surprise`), 2 (`030_med_yacht`; the
   `L1_seatop` scene script plays its own 84 s cutscene and the plugin follows it), 3 (`040_med_ruin`) and 38
   (`270_shp_escape`) play and return to the 60 FPS menu. Entry 3 shows the new-game default puzzle lights and

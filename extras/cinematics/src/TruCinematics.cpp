@@ -20,7 +20,9 @@
 //    is unchanged. At gallery launch an existing sidecar is copied into the snapshot arena, SAVE_RestoreGame(1)
 //    restores live state, the previous snapshot arena is put back, and the scene is started through the save-load
 //    path 0x7743c0 (after stopping the front-end movie loop 0x4a12b0 / 0xa039b8 and setting action byte 4).
-//    Entries without a sidecar keep the fresh new-game load path.
+//    Entries without a sidecar keep the fresh new-game load path. 040_med_ruin is captured 1.5 s after its
+//    cutscene ends because the tomb gate's persistent open state is written by the scene's cutscene-end
+//    handler (script 3507 f1), not at cutscene start.
 //
 // Every exe site is compared byte for byte before anything is written; with Enabled=0 or any differing byte
 // nothing is patched. Enabled in TruCinematics.ini decides at start.
@@ -171,6 +173,9 @@ volatile LONG g_transitionPending = 0;
 volatile LONG g_capturePending = 0;
 DWORD g_captureTick = 0;
 char g_captureName[96];
+bool g_captureAtEnd = false;
+bool g_captureSeenCine = false;
+DWORD g_captureEndTick = 0;
 char g_stateDir[MAX_PATH];
 bool g_snapshotPendingLaunch = false;
 char g_launchScene[64];
@@ -804,13 +809,45 @@ void ProcessCapture() {
     DWORD ms = 0, gc = 0;
     ReadDword(kMainState, &ms);
     ReadDword(kGlobalCine, &gc);
-    if (ms != 1 || gc == 0) {
-        if (ms != 1 || GetTickCount() - g_captureTick > 5000) {
+    if (ms != 1) {
+        if (g_captureAtEnd ? (g_captureEndTick != 0) : (GetTickCount() - g_captureTick > 5000)) {
             Log("capture: gave up on '%s' (state=%lu globalCine=0x%08lx)", g_captureName, (unsigned long)ms, (unsigned long)gc);
             InterlockedExchange(&g_capturePending, 0);
             g_captureName[0] = 0;
         }
         return;
+    }
+    if (g_captureAtEnd) {
+        // 040_med_ruin: the tomb gate's persistent open state (unit sticky bool, terrain group) is written by
+        // the cutscene's end handler, so snapshot after the cutscene has ended and settled.
+        if (gc != 0) {
+            g_captureSeenCine = true;
+            g_captureEndTick = 0;
+            return;
+        }
+        if (!g_captureSeenCine) {
+            if (GetTickCount() - g_captureTick > 5000) {
+                Log("capture: gave up on '%s' (cutscene never became active)", g_captureName);
+                InterlockedExchange(&g_capturePending, 0);
+                g_captureName[0] = 0;
+            }
+            return;
+        }
+        DWORD now = GetTickCount();
+        if (g_captureEndTick == 0) {
+            g_captureEndTick = now;
+            return;
+        }
+        if (now - g_captureEndTick < 1500) return;
+    } else {
+        if (gc == 0) {
+            if (GetTickCount() - g_captureTick > 5000) {
+                Log("capture: gave up on '%s' (state=%lu globalCine=0x%08lx)", g_captureName, (unsigned long)ms, (unsigned long)gc);
+                InterlockedExchange(&g_capturePending, 0);
+                g_captureName[0] = 0;
+            }
+            return;
+        }
     }
     char name[96];
     strncpy(name, g_captureName, sizeof(name) - 1);
@@ -832,8 +869,12 @@ void __cdecl OnStreamCreate(const char *name) {
     strncpy(g_captureName, tmp, sizeof(g_captureName) - 1);
     g_captureName[sizeof(g_captureName) - 1] = 0;
     g_captureTick = GetTickCount();
+    g_captureAtEnd = strcmp(tmp, "040_med_ruin") == 0;
+    g_captureSeenCine = false;
+    g_captureEndTick = 0;
     InterlockedExchange(&g_capturePending, 1);
-    Log("capture: story cutscene stream '%s' started - scene snapshot pending", tmp);
+    Log("capture: story cutscene stream '%s' started - scene snapshot pending%s", tmp,
+        g_captureAtEnd ? " (after cutscene end)" : "");
 }
 
 void LaunchFromSnapshot() {

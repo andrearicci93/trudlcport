@@ -66,6 +66,9 @@ All engine facts below are **offline** (read from the exe, the scripts or the da
    path also sets `0xa039b8 = 1`, sets action byte `0xfae8da = 4`, and temporarily stubs `0x4a12b0` so the
    front-end loop returns and main state 2 can run; these are restored on cleanup. Entries without a sidecar
    use the fresh new-game load path. Sidecars are local player files; delete `TruCinematics.states` to reset.
+   For `040_med_ruin` the snapshot is taken 1.5 s **after the cutscene ends**: the tomb gate's persistent open
+   state is written by the scene's cutscene-end handler (script 3507 f1 sets the unit sticky bool and terrain
+   group), so a start-of-cutscene snapshot would restore it closed.
 
 If the stream cannot be created the word is left alone and the stock warning still appears. Entries 5
 (`049_med_krakendeath`) and 37 (`260_shp_intro`) have no `cinstream` stream at all on the PC data; selecting
@@ -75,9 +78,9 @@ them leaves the stock dead-end warning.
 
 - **Scene state depends on a captured snapshot.** Without a sidecar the entry loads through the new-game
   path, so puzzle/world progress and outfit are the new-game defaults. With a sidecar the engine save state is
-  restored (in game: `040_med_ruin` puzzle lights and outfit came back). State the engine does not put in the
-  save arena (non-sticky script members, some scripted/object states) is still not restored: in game
-  `040_med_ruin` still showed the door in front of Lara closed.
+  restored (in game: `040_med_ruin` puzzle lights, outfit and open tomb gate all came back). State the engine
+  does not put in the save arena (non-sticky script members, some scripted/object states) can still differ,
+  and `040_med_ruin` relies on its post-cutscene snapshot for the gate state.
 - **Brief gameplay glimpse.** Between the end of the loading screen and cutscene activation (and while the
   scene's own scripted cutscene starts, if any), the freshly loaded scene can be visible for a moment.
 - **In-memory Script 7 redirect.** The in-memory `0x10000b58 -> 0x10000b54` rewrite is proven offline; the
@@ -155,9 +158,8 @@ VM with dgVoodoo2.
   plays its 84 s cutscene; the plugin stops its own pending stream when the engine does, follows the scene
   cutscene and returns to the menu when it ends.
 - `04 Niflheim, World of Mist` (`040_med_ruin`, scene `L1_kraken_entrance`): fresh path plays and returns to
-  the menu with puzzle lights off and the new-game default outfit. With a story-captured snapshot (0.3) the
-  puzzle lights and outfit match the story scene, but the door in front of Lara stays closed (non-saved state,
-  limitation above).
+  the menu with puzzle lights off and the new-game default outfit. With a story-captured snapshot (0.3; taken
+  after the cutscene) the lights, outfit and open tomb gate match the story scene (in game, 2026-12-29).
 - `270_shp_escape` (`270_shp_escape`, scene `L6_ship_natla_room`): plays and returns to the menu.
 - Cutscene and returned menu run smoothly (60 FPS; the earlier 1-5 FPS stutter was a once-per-call full code
   scan of the script-call hook) and repeated entries in one session work (01, 02 and 03 repeated, also with
@@ -166,4 +168,6 @@ VM with dgVoodoo2.
   stream '<name>' started` and `snapshot for '<name>' saved` and wrote the four sidecars under
   `TruCinematics.states\`. Gallery entry `02` with a snapshot loaded through the save path, played and returned
   to the menu twice in a row; a temporary sidecar made from `Autosave.TRUSave` first proved the load path.
-  Entry `04` with its story snapshot restored lights and outfit (door still closed, see above).
+  Entry `04` with its story snapshot restored lights, outfit and the open tomb gate and returned to the menu
+  (its snapshot is taken 1.5 s after the cutscene ends because the gate's persistent open state is written by
+  the scene cutscene-end handler).

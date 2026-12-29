@@ -67,4 +67,7 @@ CHAIN = [
  ('startguard', '9d12a21dca2d0637cf2832ad54c4e3e6', 'ws/stage_startguard/60_startguard.exe', 'work/ws/stage_startguard/patch_startguard.py', []),
  ('nodiag',   '318e5595aa0bcb578ffb219e033621ca', 'ws/stage_nodiag/61_nodiag.exe', 'work/ws/stage_nodiag/patch_nodiag.py', []),
  ('notify',   '074981bd0556ba1fc59d1fbfc68cb049', 'ws/stage_notify/62_notify.exe', 'work/ws/stage_notify/patch_notify.py', []),
+ ('veinreach', '71ec42c5bb51b752e9beb8f283b796eb', 'ws/stage_veinreach/63_veinreach.exe', 'work/ws/stage_veinreach/patch_veinreach.py', []),
+ ('shadowshot', 'e711d27e40da9c44751def1575585a67', 'ws/stage_shadowshot/64_shadowshot.exe', 'work/ws/stage_shadowshot/patch_shadowshot.py', []),
+ ('shadowcam', '96c66d2cae9450538407da10d0eacbe8', 'ws/stage_shadowcam/65_shadowcam.exe', 'work/ws/stage_shadowcam/patch_shadowcam.py', []),
 ]

@@ -29,7 +29,7 @@
  "license": "MIT",
  "source": {
   "repo": "https://github.com/joeyxo-rgb/trudlcport",
-  "commit": "437d35e4dc58bf37daf78bef535d17ab1dbef45e",
+  "commit": "d416909e44f83a362c42b2aed62738854a5dca58",
   "path": "extras/cinematics/src",
   "asset": null,
   "note": "this repository; the installer builds the .asi from that commit (extras/build_plugin.cmd cinematics TruCinematics)"
@@ -40,7 +40,7 @@
    "build": "steam",
    "core": "exe chain stage 62 (074981bd)",
    "level": "offline",
-   "note": "0.3: tools/extras_check.py on the stage-62 core exe - 12 sites match, no core overlap/clash; MSVC x86 /W4 /WX build clean; test/hook_check.cmd over a mapped tru.exe - Enabled=1 installs the 10 jmp hooks and leaves the movie/scene data sites unchanged, Enabled=0 writes nothing, a changed late hook byte or scene byte refuses everything; stock generalbank bytecode read for the Script 7 f8 word 0x10000b58 and Script 116 f13 words 0x000000c5 / 0x0f0001a4; 44 of 46 gallery records have matching cinstream drm+mul files and scene names (records 5 and 37 have no stream); save-arena capture/restore path read from 0x5570f0 / 0x557130 and 0x7743c0"
+   "note": "0.3: tools/extras_check.py on the stage-62 core exe - 13 sites match, no core overlap/clash; MSVC x86 /W4 /WX build clean; test/hook_check.cmd over a mapped tru.exe - Enabled=1 installs the 11 jmp hooks and leaves the movie/scene data sites unchanged, Enabled=0 writes nothing, a changed late hook byte or scene byte refuses everything; stock generalbank bytecode read for the Script 7 f8 word 0x10000b58 and Script 116 f13 words 0x000000c5 / 0x0f0001a4; 44 of 46 gallery records have matching cinstream drm+mul files and scene names (records 5 and 37 have no stream); save-arena capture/restore path read from 0x5570f0 / 0x557130 and 0x7743c0; render gate call site 0x5e000e -> 0x5da1c0 in the state 1 frame handler 0x5dffe0"
   },
   {
    "build": "steam",
@@ -53,6 +53,12 @@
    "core": "exe chain stage 62 (074981bd)",
    "level": "in game",
    "note": "0.3 snapshots, 2026-12-29: normal story play of entries 01-04 logged capture of 001_pro_corridor / 010_pro_surprise / 030_med_yacht / 040_med_ruin and wrote TruCinematics.states\\<name>.sav; gallery 02 with a snapshot (test sidecar from Autosave.TRUSave, then the story capture) loaded via save path, played and returned to the 60 FPS menu twice; gallery 04 with its post-cutscene story snapshot restored the puzzle lights, outfit and open tomb gate and returned to the menu (040_med_ruin is captured 1.5 s after cutscene end because script 3507 f1 writes the persistent gate-open sticky/terrain state at cutscene end)"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 62 (074981bd)",
+   "level": "in game",
+   "note": "0.3 render gate, 2026-12-29: with the state 1 render/present call skipped (black cover) until the cutscene stream reached state 4 and the cutscene object was armed, entries 02 and 04 went from the loading screen into the cutscene with no controllable gameplay visible and returned to the menu (27 / 28 hidden frames, ~1.1 s; stream armed ~0.8 s after the activation request); log shows fresh-path entry 11 (070_med_dive) with the same hidden-frame flow returning to the menu"
   }
  ],
  "files": [
@@ -60,7 +66,7 @@
   "TruCinematics.ini"
  ],
  "registry": [],
- "profile": "TruCinematics.ini [Cinematics]: Enabled=0 off by default; 1 = validate 12 guarded exe sites, install 10 guarded hooks, and at run time redirect Script 7 f8 0x10000b58 -> 0x10000b54, capture the selected unlockablecinematic record, suppress Script 116 f13 with a return word, snapshot the engine save arena when a gallery cinstream starts in normal story play (TruCinematics.states\\<name>.sav) and restore it at gallery launch through the save-load path (or use the forced front-end action 8 for entries without a snapshot), play the cinstream stream (or follow the level's own cutscene), block level music/ambience creation for the session, and request the front-end transition when the cutscene ends",
+ "profile": "TruCinematics.ini [Cinematics]: Enabled=0 off by default; 1 = validate 13 guarded exe sites, install 11 guarded hooks, and at run time redirect Script 7 f8 0x10000b58 -> 0x10000b54, capture the selected unlockablecinematic record, suppress Script 116 f13 with a return word, snapshot the engine save arena when a gallery cinstream starts in normal story play (TruCinematics.states\\<name>.sav) and restore it at gallery launch through the save-load path (or use the forced front-end action 8 for entries without a snapshot), keep the state 1 render/present call hidden (black cover frame) until the cutscene stream reaches state 4 and the cutscene object is armed so no controllable gameplay is visible first, play the cinstream stream (or follow the level's own cutscene), block level music/ambience creation for the session, and request the front-end transition when the cutscene ends",
  "sites": [
   {
    "va": "0x79d8f4",
@@ -170,6 +176,18 @@
    "what": "ambience stream creator prologue -> jmp BlockMusicBStub, which returns 0 while a gallery session is active",
    "calls": [
     "0x58ad65"
+   ]
+  },
+  {
+   "va": "0x5e000e",
+   "len": 5,
+   "orig": "e8ada1ffff",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "call 0x5da1c0 (state 1 frame render/UI present) inside 0x5dffe0 -> jmp RenderGateStub, which draws a black cover frame (0x5cebc0(0) + 0x5c5a30(1)) while a gallery cutscene waits to start and runs the original call once the stream reaches state 4 and the cutscene object is armed (cine + 0xdd), or a scene-owned cutscene starts, or after a 10 s timeout",
+   "calls": [
+    "0x5da1c0",
+    "0x5e0013"
    ]
   },
   {

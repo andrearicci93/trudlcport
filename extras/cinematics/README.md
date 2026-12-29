@@ -39,8 +39,12 @@ All engine facts below are **offline** (read from the exe, the scripts or the da
      plugin moves the camera icon + CINEMATICS label from the screen root to item `0x160`, and the filmstrip
      icon + TRAILERS label from item `0x160` to item `0x168`. Existing child-list nodes are reused when
      present; missing nodes are allocated from the game heap (static nodes would be freed by the engine at
-     menu teardown). In game both entries show with their labels/discs, hit boxes and hover behaviour aligned,
-     and open Script 116 / Script 110 respectively.
+     menu teardown). This runs on **every** Extras sub-ring menu instance (the post-show hook checks ownership
+     and is idempotent): returning from a gallery scene to the front end rebuilds Script 7 with fresh widgets,
+     and an earlier one-time guard left that new instance unreparented (labels missing, offset hit areas, no
+     disc behind Trailers). In game both entries show with their labels/discs, hit boxes and hover behaviour
+     aligned after a fresh launch and after returning from a gallery scene, and open Script 116 / Script 110
+     respectively.
 2. **Captures the selected gallery item.** Script 116 checks the selected item with the native
    `unlockablecinematic` f0 (unlocked flag, handler `0x79d8f0`; class descriptor `0x8637d0`, binder
    `0x7ad530`). Its first argument is the runtime record wrapper; the wrapper's first dword is the index in the
@@ -245,3 +249,11 @@ VM with dgVoodoo2.
   the menu normally. `Autosave.TRUSave` again kept MD5 `61d3672c2576e99c8878cc690b0d8db7` and timestamp
   `2026-12-29 02:15:58`. Offline, the 41-word `PlayCinematic` signature is the same in all 11 extracted scene
   DRMs tested.
+- **0.3 radial menu after a gallery return (in game, 2026-12-29):** the widget-group reparenting was first
+  guarded to run once, so after a gallery scene returned to the front end the rebuilt Script 7 menu showed the
+  old mismatch again (no labels, offset entry, no disc behind Trailers). With the guard removed it runs per
+  menu instance. Entry 2 (`030_med_yacht`) played through the gallery stream (log: `scene PlayCinematic
+  suppressed - gallery stream keeps playing`, stream state 4 for ~84.7 s, no scene-owned restart) and returned
+  to the menu; the log then shows `Script 7 radial menu: Extras widget groups moved to positions 12 and 13`
+  again ~30 s later when Extras was reopened, and the labels/disc/hover were correct. `Autosave.TRUSave` stayed
+  unchanged (`61d3672c2576e99c8878cc690b0d8db7`, timestamp `2026-12-29 02:15:58`).

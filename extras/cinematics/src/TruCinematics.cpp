@@ -214,7 +214,7 @@ BYTE *g_s7Pool = nullptr;
 DWORD g_fakeBase = 0;
 DWORD g_fakeEnd = 0;
 DWORD g_s7Inst = 0;
-bool g_widgetOwnerFixed = false;
+
 BYTE *AllocGameHeap(DWORD size);
 
 volatile LONG g_actionArmed = 0;
@@ -342,7 +342,8 @@ bool InsertChildNode(DWORD listHead, DWORD node, DWORD child) {
     return true;
 }
 
-bool MoveS7Widget(DWORD inst, DWORD memberOff, DWORD newOwner, const char *name) {
+bool MoveS7Widget(DWORD inst, DWORD memberOff, DWORD newOwner, const char *name, bool *moved) {
+    if (moved) *moved = false;
     DWORD widget = 0;
     if (!ReadDword(inst + memberOff + 4, &widget) || !widget || !Readable(widget, 0x18)) {
         Log("Script 7 radial menu: reparent %s failed (no widget object)", name);
@@ -367,6 +368,7 @@ bool MoveS7Widget(DWORD inst, DWORD memberOff, DWORD newOwner, const char *name)
     bool ok = newHead && node && InsertChildNode(newHead, node, widget);
     if (ok) {
         WriteDword(widget + 0x10, newOwner);
+        if (moved) *moved = true;
     } else {
         Log("Script 7 radial menu: reparent %s failed (old=0x%08lx new=0x%08lx head=0x%08lx node=0x%08lx)",
             name, (unsigned long)oldOwner, (unsigned long)newOwner, (unsigned long)newHead,
@@ -386,13 +388,18 @@ void FixRadialWidgetOwners(DWORD inst) {
             (unsigned long)item160, (unsigned long)item168);
         return;
     }
-    // position 12 (item160) is now CINEMATICS; position 13 (item168) is TRAILERS
-    bool ok = true;
-    ok &= MoveS7Widget(inst, 0x888, item160, "camera icon 0x888");
-    ok &= MoveS7Widget(inst, 0x4ec, item160, "CINEMATICS text 0x4ec");
-    ok &= MoveS7Widget(inst, 0x894, item168, "filmstrip icon 0x894");
-    ok &= MoveS7Widget(inst, 0x4f8, item168, "TRAILERS text 0x4f8");
-    if (ok) Log("Script 7 radial menu: Extras widget groups moved to positions 12 and 13");
+    // position 12 (item160) is now CINEMATICS; position 13 (item168) is TRAILERS. Run this for every menu
+    // instance: returning from a gallery scene to the front end rebuilds Script 7 and its widgets.
+    bool ok = true, moved = false, m = false;
+    ok &= MoveS7Widget(inst, 0x888, item160, "camera icon 0x888", &m);
+    moved |= m;
+    ok &= MoveS7Widget(inst, 0x4ec, item160, "CINEMATICS text 0x4ec", &m);
+    moved |= m;
+    ok &= MoveS7Widget(inst, 0x894, item168, "filmstrip icon 0x894", &m);
+    moved |= m;
+    ok &= MoveS7Widget(inst, 0x4f8, item168, "TRAILERS text 0x4f8", &m);
+    moved |= m;
+    if (ok && moved) Log("Script 7 radial menu: Extras widget groups moved to positions 12 and 13");
 }
 
 bool ReadWord(DWORD va, WORD *out) {
@@ -1160,12 +1167,10 @@ void __cdecl OnUnlockableF0(void *object) {
 void __cdecl OnCallFunction(DWORD arg1, DWORD funcEntry) {
     (void)arg1;
     if (!g_enabled || !funcEntry) return;
-    if (g_fakeBase && funcEntry == g_fakeBase + 140 && !g_widgetOwnerFixed &&
-        arg1 && Readable(arg1, 16)) {
+    if (g_fakeBase && funcEntry == g_fakeBase + 140 && arg1 && Readable(arg1, 16)) {
         DWORD inst = 0;
-        if (ReadDword(arg1 + 12, &inst)) {
+        if (ReadDword(arg1 + 12, &inst) && inst) {
             g_s7Inst = inst;
-            g_widgetOwnerFixed = true;
             FixRadialWidgetOwners(inst);
         }
     }

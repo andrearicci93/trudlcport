@@ -40,6 +40,7 @@ sound. Start it again.
   Windows does not know cannot write into Documents. Add the `tru.exe` of your game folder under "Allow an app through Controlled
   folder access".
 - Another antivirus can have a similar protection.
+- Look at the properties of `Autosave.TRUSave`: "Read-only" must be off.
 - Try to create a text file in the save folder yourself, above all when Documents is in OneDrive.
 
 Then start the game again: after "No" it saves nothing until the next start.

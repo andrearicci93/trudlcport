@@ -34,7 +34,7 @@ sound. Start it again.
 ## The pistols make strange sounds
 
 This happens in RC1 and RC2 when you go from Lara's Shadow to the main game or to Beneath the Ashes without closing the game. Start the
-game again. Your save is not affected.
+game again. Your save is not affected. The next release corrects it.
 
 ## The game cannot save
 

@@ -160,8 +160,8 @@ Both chapters were played to their end credits during the development. What was 
 **Known issues**
 
 - Now and then the sound system of the PC game does not start. The game then runs without sound. Start it again.
-- After playing Lara's Shadow, start the game again before you go on with the main game or Beneath the Ashes. Otherwise the pistols
-  make wrong sounds.
+- RC1 and RC2: after playing Lara's Shadow, start the game again before you go on with the main game or Beneath the Ashes. Otherwise
+  the pistols make wrong sounds. This is corrected for the next release.
 - Ceremony room of Lara's Shadow: some extra goo effects are switched off, because they drew wrong shapes.
 
 The full list is in [docs/STATUS.md](docs/STATUS.md).

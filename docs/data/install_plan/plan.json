@@ -1,7 +1,7 @@
 {
  "what": "how the installer makes the DLC files from the files of the player; what the parts are: tools/install_plan.py",
  "format": 5,
- "build": "B363_dutchtexts",
+ "build": "B364_wavenumbers",
  "exe": {
   "rel": "tru.exe",
   "md5": "074981bd0556ba1fc59d1fbfc68cb049",
@@ -41,19 +41,19 @@
  },
  "parts": {
   "files.json": {
-   "md5": "2c4b72e622b5968b6c30e733a735380b",
+   "md5": "3ea22245e1d1cf15755676835ffb4c02",
    "entries": 489
   },
   "corrections.json": {
-   "md5": "c75ba1a2bdcdb321835246376121d46b",
+   "md5": "3ac1c44b764f61bee0e6249185dafa16",
    "entries": 489
   },
   "places.json.xz": {
-   "md5": "eea08e1d8b3977b7b82c9ac147674853",
+   "md5": "a74ec15e70663a884ea5caad5e8257bc",
    "entries": 287
   },
   "sounds.json.xz": {
-   "md5": "125cc6a6cf2337bce04d568775ba44f5",
+   "md5": "0a3ed32a663d066108d811adc1bd2b65",
    "entries": 223
   },
   "shaders.json.xz": {

@@ -1,10 +1,10 @@
 # Status
 
-Release candidate RC2: data `B363_dutchtexts`, exe chain stage 62 `notify` (`074981bd0556ba1fc59d1fbfc68cb049`), build id
-`8e51e86e`. 66 files differ from RC1 (`B334_menuquit`, stage 57, build id `e4a80f45`).
+Release candidate RC2: data `B364_wavenumbers`, exe chain stage 62 `notify` (`074981bd0556ba1fc59d1fbfc68cb049`), build id
+`fc5b4059`. 76 files differ from RC1 (`B334_menuquit`, stage 57, build id `e4a80f45`).
 
-The repository is one step ahead of RC2: its build plan makes `B364_wavenumbers` (build id `fc5b4059`, the same exe). 15 files of
-Lara's Shadow differ, for the sound of the pistols (#276).
+RC2 was updated on 2026-12-29, some hours after it came out. The first version was `B363_dutchtexts` (build id `8e51e86e`, the same
+exe). 15 files of Lara's Shadow differ, for the sound of the pistols (#276).
 
 **In game** = seen in the game, on the state the line or its section names. **Earlier** = played on an earlier state of the same
 data or exe. **Offline** = checked by tools only.
@@ -30,6 +30,7 @@ Lara's Shadow. A play of RC2 from start to end is not recorded.
 | Shadow meter of Lara's Shadow in white, yellow to orange and red | in game |
 | Camera at normal speed while the shadow power slows the world | in game |
 | Corkscrews of the machine room stop when Lara stops | in game on one of seven |
+| The pistols of the base game and of Beneath the Ashes sound right after Lara's Shadow; before, they fired with a sound of the doppelganger until a restart (#276) | in game to the base game; to Beneath the Ashes offline |
 | When the sound system does not start, the game runs without sound | in game with the error set by hand (Proton); not seen with a real driver error or on Windows |
 | The diagnostic loggers of the port are no longer called | in game, no visible change |
 
@@ -75,7 +76,6 @@ This section and the next two were played on RC1 or shortly before it, and not a
 |---|---|
 | Lara's Shadow, ceremony room | the extra goo effects are switched off, because they drew wrong shapes. The goo itself is there |
 | Start of the game | now and then the sound system of the PC game does not start. RC1 crashed then, now the game runs without sound. Start it again to have sound |
-| From Lara's Shadow to the base game or Beneath the Ashes without a restart | the pistols fire with a sound of the doppelganger (#276). RC1 and RC2: start the game again. Corrected after RC2 (`B364_wavenumbers`), in game from Lara's Shadow to the base game |
 | Everywhere | physics and camera depend on the frame rate (as in the PC game): keep it at 60 fps |
 
 Found in the data, not seen as a fault in play on this build: the guillotine of DLC 1 (`dlc1_uo_guillotine`: pixel shaders 738 /

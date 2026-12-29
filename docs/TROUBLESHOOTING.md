@@ -42,6 +42,7 @@ sound. Start it again.
 - Another antivirus can have a similar protection.
 - Look at the properties of `Autosave.TRUSave`: "Read-only" must be off.
 - Try to create a text file in the save folder yourself, above all when Documents is in OneDrive.
+- If the save folder is not there, create it yourself, with exactly this name.
 
 Then start the game again: after "No" it saves nothing until the next start.
 

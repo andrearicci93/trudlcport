@@ -31,6 +31,21 @@ Do not trust the Steam overlay for this: it showed 60 while the game drew 30.
 The sound system of the game sometimes fails to start. The original game and RC1 can crash then, since RC2 the game runs without
 sound. Start it again.
 
+## The game cannot save
+
+"Failed to create autosave file. Retry?" means that the game may not write into its save folder
+`Documents\Eidos\Tomb Raider - Underworld`. The original `tru.exe` says the same then, and the folder of the game does not matter.
+
+- **Windows Security → Virus & threat protection → Ransomware protection:** when "Controlled folder access" is on, a program that
+  Windows does not know cannot write into Documents. Add the `tru.exe` of your game folder under "Allow an app through Controlled
+  folder access".
+- Another antivirus can have a similar protection.
+- Look at the properties of `Autosave.TRUSave`: "Read-only" must be off.
+- Try to create a text file in the save folder yourself, above all when Documents is in OneDrive.
+- If the save folder is not there, create it yourself, with exactly this name.
+
+Then start the game again: after "No" it saves nothing until the next start.
+
 ## "A problem has occurred with your display driver"
 
 Some graphics drivers refuse shaders that others accept. The shaders of this port are checked for the known forms, and it was
@@ -84,7 +99,8 @@ folder; the last lines show where. It lists:
 
 - Windows, processor, memory, graphics card and driver;
 - the game folder, which `tru.exe` and which build of the port are installed, wrappers and plugins;
-- names, sizes and dates of your saves (it does not open them), crash dumps and crash events of the game.
+- names, sizes and dates of your saves (it does not open them), and whether Windows keeps the game from saving;
+- crash dumps and crash events of the game.
 
 **Stutters:** start the game, load a level, then run the command with `-FpsSeconds 60` at the end. Switch to the game within 5
 seconds and move the camera the whole time. The report then also shows the real frame rate and the longest gaps between two

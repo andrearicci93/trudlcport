@@ -166,6 +166,7 @@ out, remove `ModLoader.asi` and `binkw32.dll` and give `binkw32.dll.before_trudl
 | Black screen after a final cutscene | the credits movie is missing: start the installer again (step 3) |
 | Linux: a folder `movies` beside `Movies`, the movies of the main game do not play | start the installer again: it moves the credits movies into `Movies` and removes the second folder when it is empty. If other files are in it, it names them: move them into `Movies` yourself |
 | No sound at all, now and then | the sound system of the game failed to start. Start the game again |
+| "Failed to create autosave file" | Windows or an antivirus keeps the game from writing into Documents, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#the-game-cannot-save) |
 | Boxes, ragdolls or the camera behave strangely | keep the game at 60 fps |
 | "A problem has occurred with your display driver" | use DXVK, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | The DLC stopped loading after Steam verified or moved the game | Steam put back its own files: install again |

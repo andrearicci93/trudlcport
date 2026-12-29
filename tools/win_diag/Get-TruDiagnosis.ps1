@@ -9,7 +9,7 @@
       Game     game folder (found in the Steam libraries or GOG, or -GameDir), tru.exe md5 = original exe or exe chain
                stage, installed build of the port (from the install record), whether 32 or more logical CPUs are a problem
                for this exe, d3d9.dll wrapper, plugin loader and .asi plugins with version and md5, mods folder size, save
-               folder (names, sizes, dates only - files are not opened)
+               folder (names, sizes, dates only - files are not opened), whether Windows keeps the game from saving
       Crashes  crash dumps of tru.exe (list; copies with -IncludeDumps), Windows events for tru.exe (application error /
                hang) and display driver resets of the last -Days days, whether Windows writes full dumps for tru.exe
       Frames   bonus while the game runs and ffmpeg is there (PATH, or the one the installer keeps in build\tools):
@@ -28,6 +28,12 @@
     powershell -ExecutionPolicy Bypass -File Get-TruDiagnosis.ps1 -FpsSeconds 60
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File Get-TruDiagnosis.ps1 -EnableCrashDumps -Apply
+.NOTES
+    2026-12-29  Saves: what keeps the game from saving (#272)
+    2026-12-27  finds the ffmpeg of the installer
+    2026-12-26  stutters, installed build of the port, original exe by name
+    2026-12-17  finds the game when a Steam library is on a missing drive (#133)
+    2026-12-13  first version
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -77,7 +83,7 @@ $KnownExe = @{
     '318e5595aa0bcb578ffb219e033621ca' = 'exe chain stage 61 (nodiag)'
     '074981bd0556ba1fc59d1fbfc68cb049' = 'exe chain stage 62 (notify)'
 }
-# the first stage that starts on PCs with 32 or more logical CPUs (threadcap, #126); every later stage keeps it
+# the first stage that starts on PCs with 32 or more logical CPUs (threadcap); every later stage keeps it
 $ThreadFixStage = 51
 # first 8 characters of the build id in the install record -> what it is; only published states. A state between two
 # releases gets a text that stays true when it becomes one; then its row can take the name of the release
@@ -357,7 +363,7 @@ function Write-FreeSpaceLine {
 
 function Write-ExeLine {
     param([string]$Md5)
-    $What = 'unknown (not in the list; pass -HashList with the exe hash list of #119)'
+    $What = 'unknown (not in the list; newer list: docs\data\exe_hash_list.tsv of the port on GitHub, pass it with -HashList)'
     if ($KnownExe.ContainsKey($Md5)) {
         $What = $KnownExe[$Md5]
     }
@@ -473,13 +479,68 @@ function Write-SavesSection {
     $Dir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Eidos\Tomb Raider - Underworld'
     if (!(Test-Path -LiteralPath $Dir)) {
         Add-Line "  no save folder at $Dir"
+        Write-SaveBlockLines -Dir $Dir
         return
     }
     Add-Line "  folder       $Dir"
     # names, sizes and dates only: never open the files (cloud placeholders would be downloaded)
     foreach ($File in @(Get-ChildItem -LiteralPath $Dir -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)) {
-        Add-Line ('  {0,-28} {1,10:N0} B  {2}{3}' -f $File.Name, $File.Length, $File.LastWriteTime.ToString('yyyy-MM-dd HH:mm'), (Get-CloudNote $File))
+        $ReadOnlyNote = ''
+        if ($File.IsReadOnly) {
+            $ReadOnlyNote = '  (write-protected)'
+        }
+        Add-Line ('  {0,-28} {1,10:N0} B  {2}{3}{4}' -f $File.Name, $File.Length, $File.LastWriteTime.ToString('yyyy-MM-dd HH:mm'), $ReadOnlyNote,
+            (Get-CloudNote $File))
+        # the game writes this one by itself; another write-protected save only cannot be saved over
+        if ($File.IsReadOnly -and $File.Name -eq 'Autosave.TRUSave') {
+            Add-Warning 'Autosave.TRUSave is write-protected, the game cannot save: Properties > take the tick off "Read-only"'
+        }
     }
+    Write-SaveBlockLines -Dir $Dir
+}
+
+function Write-SaveBlockLines {
+    # what can keep the game from writing its saves; nothing is written to try it
+    param([string]$Dir)
+    if ($env:OneDrive -and $Dir.StartsWith($env:OneDrive + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+        Add-Line '  the documents folder is in OneDrive'
+    }
+    $OtherAntivirus = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction SilentlyContinue |
+        Where-Object { $_.displayName -notmatch '^(Windows|Microsoft) Defender' } | ForEach-Object { $_.displayName } | Select-Object -Unique)
+    if ($OtherAntivirus.Count) {
+        Add-Line ('  other antivirus: {0} (it may protect the documents folder, too)' -f ($OtherAntivirus -join ', '))
+    }
+    $State = Get-FolderProtection
+    Add-Line ('  Windows "Controlled folder access": {0}' -f $State)
+    $Blocked = @(Get-BlockedWrites)
+    if ($Blocked.Count) {
+        Add-Warning ('Windows kept tru.exe from writing {0} time(s) in {1} days, last {2}: allow tru.exe under Controlled folder access' -f
+            $Blocked.Count, $Days, $Blocked[0].TimeCreated.ToString('yyyy-MM-dd HH:mm'))
+    } elseif ($State -eq 'on') {
+        Add-Warning 'Controlled folder access is on: when the game cannot save, allow tru.exe there'
+    }
+    Add-Line '  This report cannot see every write protection. When the game cannot save: try to create a text file in the save folder'
+}
+
+function Get-FolderProtection {
+    # with another antivirus Defender may be off, then the call fails or has no value
+    try {
+        $Value = [int](Get-MpPreference -ErrorAction Stop).EnableControlledFolderAccess
+    } catch {
+        return 'not known (Windows Defender gives no answer)'
+    }
+    $Names = @{ 0 = 'off'; 1 = 'on'; 2 = 'only recorded, blocks nothing'; 3 = 'only for disk sectors'; 4 = 'only recorded, blocks nothing' }
+    if ($Names.ContainsKey($Value)) {
+        return $Names[$Value]
+    }
+    return "value $Value"
+}
+
+function Get-BlockedWrites {
+    # Defender event 1123 = a program was stopped by Controlled folder access; its field 8 is the program
+    $Filter = @{ LogName = 'Microsoft-Windows-Windows Defender/Operational'; Id = 1123; StartTime = (Get-Date).AddDays(-$Days) }
+    return @(Get-WinEvent -FilterHashtable $Filter -ErrorAction SilentlyContinue |
+        Where-Object { $_.Properties.Count -gt 7 -and [string]$_.Properties[7].Value -match '(^|\\)tru\.exe$' })
 }
 
 function Get-CloudNote {

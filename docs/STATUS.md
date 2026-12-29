@@ -9,7 +9,9 @@ data or exe. **Offline** = checked by tools only.
 ## New since RC1
 
 "In game" in this table = seen by LukasKurthRocks on a Steam Machine or Steam Deck (2026-12-25 to 2026-12-27) with their own builds
-of the same steps. RC2 as a whole was not played from start to end.
+of the same steps. andrearicci93 also played the changes on other PCs and found no fault (reported 2026-12-29): low obstacles,
+water, walls and hair in Beneath the Ashes; goo, hair and face, switches, hints, mission screen, shadow meter and machine room in
+Lara's Shadow. A play of RC2 from start to end is not recorded.
 
 | What | Level |
 |---|---|
@@ -17,7 +19,7 @@ of the same steps. RC2 as a whole was not played from start to end.
 | DLC mission screen: dark box behind the text, titles and texts as on the Xbox | in game in German; the other five languages offline |
 | Light inside the switches of Lara's Shadow goes out after use | in game |
 | Camera shake of the doppelganger | in game when started by hand; not seen started by her movements |
-| Two sounds of the machine room (second bridge, music) | offline, not heard yet |
+| Two sounds of the machine room (second bridge, music) | offline; no fault reported in play |
 | DLC materials with the shaders of the Xbox: machine room, thralls, doppelganger, objects of Lara's Shadow, water and walls of Beneath the Ashes. The goo fall at the start of Lara's Shadow is much brighter, as on the Xbox | in game in parts; the yeti, the falling rune blocks, the bridges and the treasure room offline |
 | Hair of Lara, the doppelganger and the Natla thrall with the hair light of the Xbox, in the DLC files only | in game; not tried on a computer with weak graphics |
 | Dutch game: the DLC texts are there. In RC1 their table has the name of another language and a Dutch game shows no DLC text | in game on the mission screen; other Dutch texts not looked at |

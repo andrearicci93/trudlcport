@@ -352,3 +352,46 @@ pre-existing story state (e.g. `l4_pool` goo lowered, `L1_kraken_entrance` light
 small state synthesis step; measuring that split is the point of the experiment. A separate cheap lever for
 the background side is to load the environment-block extra unit records and pass the real unit id to stream
 create.
+
+## 24. TruCinematics: fresh `040_med_ruin` scene start is unresolved (in game + offline, 2026-12-30/31)
+
+This records negative results for starting `040_med_ruin` from the gallery **without a snapshot sidecar**, so
+the same tests are not repeated. All in-game runs were on Steam 1.1, core exe stage 62 (`074981bd`), with the
+test redirect in `mods\generalbank.drm`. The scene setup actions (early `5369`/`5370` and controller `5365`,
+uid 752/753/748) ran before the cutscene in every run below; the failure is in the cutscene start/camera state.
+
+**What was tested (in game):**
+- **Starter `5322 f0` then direct `Cine_Start`:** the cutscene stream played and the screen was not black, but
+  the camera stayed on the gameplay POV for the whole cutscene instead of the cutscene camera. The starter's
+  `PlayCinematic` returned `state 0 -> 1` after ~2.35 s and invoked its internal calls.
+- **Skip `5322`, call `PlayCinematic` directly on the cutscene object:** the screen was black from the start of
+  the cutscene through its end; the stream reached state 4, played ~29 s and returned to the menu cleanly.
+- **Skip `5322`, direct stream create/activate only:** same black screen, stream state 4 armed and clean
+  return to the menu.
+- **Run `5322 f0` with its `PlayCinematic` suppressed, then the direct stream fallback:** same black screen,
+  stream created, armed and played to the end. This was meant to reproduce an earlier run whose log showed
+  `5322` returning `state 0 -> 0` in 11 ms followed by a direct stream create that appeared to render. Running
+  the same sequence in a fresh process was black.
+- **Setup actions:** the gate probe `5362 f0` ran, but dumped `cdata` words were unchanged; a real light/torch
+  visibility effect of the gate/setup actions is not proven.
+
+**Facts (offline):**
+- `5322 f0` (scene reveal object 702) is: line 0 guard on persistent globals `3586` (`+0x3c`, `+0x898`);
+  line 1 fade-out `3579 f5`; line 2 a wait (`51 f7` / `op7e 0x14c9`) then `PlayCinematic` (`3523 f0` via
+  proto `0x2410`) on cutscene object 696; line 3 stop/hide; line 4 another wait then `5392 entry 0x2e4`;
+  line 5 return. `3523` calls fade-in `3579 f6` in the Cine_Start path (strings "post cine fadeOUT" /
+  "post cine fadeIN").
+- The suppressed-`PlayCinematic` variant still ran `3579 f5` and the `51 f7` wait before the suppressed call,
+  so a missing fade-out or pre-call delay alone did not explain the black screen.
+- At 16:37 the log showed `5322` returning `state 0 -> 0` in 11 ms then fallback direct stream create after an
+  earlier same-process gallery attempt; the 00:07 fresh-process run of the same sequence was black.
+  **Hypothesis:** the 16:37 visible render depended on state left over from the earlier same-process attempt,
+  not on `5322`'s pre-call side effects.
+
+**Open questions:**
+- Which state does the working snapshot path restore that makes the cutscene camera/render work, and which
+  part of it is set before a fresh `PlayCinematic` can take over (camera mode, cinematic flag, room stream
+  active, cutscene object state)? Comparing the live engine/camera state of a snapshot-loaded entry against a
+  fresh entry is the next offline-supported comparison; no fresh path is being attempted in game until then.
+- Whether `5362 f0` / the setup actions actually change gate parts or lighting in the loaded scene.
+- The earlier note about script 3507 as 040's cutscene-end handler still needs re-checking (see section 23).

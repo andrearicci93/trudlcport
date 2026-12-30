@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""patch_shadowcam.py IN.exe OUT.exe  -- stage 65 `shadowcam` (number provisional): while the shadow power runs in a fight,
-the fight camera uses its slow-motion mode, as the title update. IN = stage 64 `shadowshot` (patch_shadowshot.py), md5
+"""patch_shadowcam.py IN.exe OUT.exe  -- stage 65 `shadowcam` (number provisional): while the shadow power runs, the combat
+camera uses its slow-motion mode, as the title update; the player sees it when the doppelganger aims. IN = stage 64 `shadowshot` (patch_shadowshot.py), md5
 e711d27e40da9c44751def1575585a67. New code goes behind the stage 63 code in .tuclb (no new section, the PE header is not
 touched); outside it one .text site. No mask bit.
 
@@ -8,8 +8,9 @@ The camera manager picks one of four modes while the fight camera runs: 0x33 (a 
 a target) or 1. Slow motion means
   retail Xbox / PC 0x5e80a9: Lara's adrenaline (Lara +0x1fc bit 27)
   title update 0x822acdd0:   in doppelganger mode the shadow power (game +0x508, its flags +4 bit 6), else Lara's bit
-The doppelganger has no adrenaline, so on the PC a fight with the shadow power stayed in mode 0x30. The settings of the two
-modes differ (DTP 21238, per-mode table): 0x34 has three curve sets, 0x30 one and a zeroed factor (+0x178).
+The doppelganger has no adrenaline, so on the PC the shadow power never chose mode 0x34. Seen in game: aiming with the power on
+stayed in mode 1, far away from her; the title update and this stage go to 0x34, close to her. The shadow strikes have modes
+of their own (0x3b, 0x22, 0x20), the same without this stage and on the Xbox. The settings of 0x34 and 0x30 differ (DTP 21238, per-mode table): 0x34 has three curve sets, 0x30 one and a zeroed factor (+0x178).
 
 MODE     0x5e80a9 (`mov eax, [ecx+0x1fc]; mov ecx, eax; shr ecx, 0x1b`, 11 B, ecx = Lara) -> `call sc65_slow` + 6 x nop:
          eax = Lara's flags as before (the code behind reads bit 10 of them), ecx = answer of the predicate 0x765600

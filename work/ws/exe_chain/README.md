@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 62 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 65 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`. The MD5 of every exe the chain
@@ -37,7 +37,10 @@ produced over the git history (stage branches and mask variants included) is in 
 | B348 (number provisional, colours played 2026-12-25): three questions of the title update's HUD script about the DLC 2 shadow power (strike ready, can start, refill delay) get real answers, in `.tuext`; the script comes with the data step B349_shadowhud | `628efba8a08a7fcea0c4522d683eb177` | 59 `shadowbar` |
 | B356 (number provisional, played 2026-12-26): the game starts without sound when the sound system does not start, instead of crashing, in `.tuclb` | `9d12a21dca2d0637cf2832ad54c4e3e6` | 60 `startguard` |
 | B357 (number provisional, played 2026-12-26): the diagnostic loggers of the stages 20 `log` and 22 `logf` are no longer called, four sites in `.text` back to the code before them | `318e5595aa0bcb578ffb219e033621ca` | 61 `nodiag` |
-| current (B350, number provisional, played 2026-12-26 at a corkscrew): Lara's chart also sends the notification 0 to the unit scripts, as the title update, so the corkscrews of the DLC 2 machine room stop when she stops, in `.tucmb` | `074981bd0556ba1fc59d1fbfc68cb049` | 62 `notify` |
+| B350 (number provisional, played 2026-12-26 at a corkscrew): Lara's chart also sends the notification 0 to the unit scripts, as the title update, so the corkscrews of the DLC 2 machine room stop when she stops, in `.tucmb` | `074981bd0556ba1fc59d1fbfc68cb049` | 62 `notify` |
+| B365 (number provisional, its bytes played 2026-12-30 in the current exe): in a jump to a rock vein of DLC 2 the doppelganger reaches out with her hands, as the title update, in `.tuclb` | `71ec42c5bb51b752e9beb8f283b796eb` | 63 `veinreach` |
+| B366 (number provisional, its bytes played 2026-12-30 in the current exe): the pistols fire their slow-motion bullet while the shadow power runs, as the title update, so thralls shot dead with it burst, one site in `.text` | `e711d27e40da9c44751def1575585a67` | 64 `shadowshot` |
+| current (B367, number provisional, played 2026-12-30): the camera goes close to the doppelganger when she aims with the shadow power, as the title update, in `.tuclb` | `96c66d2cae9450538407da10d0eacbe8` | 65 `shadowcam` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -171,6 +174,12 @@ Stage 62 `notify` has a static gate `check_notify.py IN61.exe NEW.exe NEW.json` 
 or on the converted DLC 2 player's; GATES `notify` / `notifyemu`; the gates with `62` at the end of their name run the
 earlier gates on the stage 62 output; detail: `work/ws/stage_notify/README_notify.md`). Its script assembles with clang
 (`asmx.py`).
+The stages 63 `veinreach`, 64 `shadowshot` and 65 `shadowcam` each have a static gate `check_<stage>.py IN.exe NEW.exe NEW.json`
+and a unicorn gate `emu_<stage>.py IN.exe NEW.exe`, which compares the function with the rules of the retail game and of the title
+update (GATES with the stage name, and with `emu` at the end). `emu_veinreach.py --script <doppelganger_casual.drm>` also runs the
+animation script itself, `emu_shadowshot.py --mods <mods folder>` the converted gun and thralls. The gates with `65` at the end of
+their name run the earlier gates on the stage 65 output. Detail: `README_<stage>.md` in the stage folders. 63 and 65 assemble with
+clang (`asmx.py`).
 
 ## Stage scripts
 

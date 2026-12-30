@@ -581,6 +581,19 @@ corkscrew 11674 on 2026-12-26 (Steam Deck, Proton): it stops when she stops, in 
 * The game's own code run in an emulator on the DLC 2 player's chart: without the stage the corkscrew goes on turning in 20 of
   the 24 records the two moves can go to, with it in none.
 
+## Three questions about the shadow power (stages 63 `veinreach`, 64 `shadowshot`, 65 `shadowcam`, Dec 2026)
+Detail: `docs/ENGINE.md` 12.6, 13.18, 22.3, `docs/EXE_PATCHES.md`, the READMEs in `work/ws/stage_veinreach`, `stage_shadowshot`,
+`stage_shadowcam`. Played by LukasKurthRocks on 2026-12-30 (Steam Machine, Proton, stage 62 against stage 65); for 64 and 65 also
+the Xbox version with the title update in Xenia. Not tested on Windows yet.
+* In a jump to a rock vein she reaches out with her hands. Before, she flew at it feet first: the script that picks the
+  animation asks the exe for something to hold on to, and only the title update counts a vein.
+* A gun has a second bullet for slow motion. The PC picks it by Lara's adrenaline, the title update by the shadow power when the
+  doppelganger is played. With the right bullet the damage is 11 instead of 5, and a thrall shot dead bursts instead of getting up
+  again, as on the Xbox.
+* The camera has a mode for slow motion with the same difference. It shows when she aims with the power on: close to her (mode
+  0x34) as on the Xbox, before far away (mode 1).
+* The camera that swings behind her at the shadow strikes X and Y is the same on the Xbox. It was reported as a fault and is none.
+
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and

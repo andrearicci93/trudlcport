@@ -39,6 +39,7 @@ NOTIFY = WS + 'stage_notify/62_notify.exe'  # stage 62 on stage 61
 VEINREACH = WS + 'stage_veinreach/63_veinreach.exe'  # stage 63 on stage 62
 SHADOWSHOT = WS + 'stage_shadowshot/64_shadowshot.exe'  # stage 64 on stage 63
 SHADOWCAM = WS + 'stage_shadowcam/65_shadowcam.exe'  # stage 65 on stage 64
+LIGHTORDER = WS + 'stage_lightorder/66_lightorder.exe'  # stage 66 on stage 65
 LOGF = WS + 'b234/tru_s8n_logf_cs.exe'; ATT = WS + 'b236/tru_s8n_att_cs.exe'; G0 = WS + 'b236/tru_s8n_g0_cs.exe'; FX = WS + 'b236/tru_s8n_fx_cs.exe'
 FX2 = WS + 'b236/tru_s8n_fx2_cs.exe'; KEEP = WS + 'b236/tru_s8n_keep_cs.exe'; GP7 = WS + 'b245_fx/tru_s8n_gp7_cs.exe'; DMG = WS + 'b245_qe/tru_s8n_dmg_cs.exe'
 B245 = WS + 'b245_all/tru_s8n_b245_cs.exe'; FIN = WS + 'b245_fin/tru_s8n_fin_cs.exe'; DTPG = WS + 'b246_crash/tru_s8n_dtpg_cs.exe'
@@ -212,6 +213,24 @@ GATES = [
  ('missionemu65', 'stage_combat/emu_mission.py', HIT, SHADOWCAM, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 65
  ('veincamemu65', 'stage_veincam/emu_veincam.py', THREADCAP, SHADOWCAM, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 65
  ('climbemu65', 'stage_climb/emu_climb.py', MELEE, SHADOWCAM, None, []),  # unicorn: the climbing fixes still as stage 46 on stage 65
+ ('lightorder', 'stage_lightorder/check_lightorder.py', SHADOWCAM, LIGHTORDER, WS + 'stage_lightorder/66_lightorder.json', []),  # static (capstone); input = stage 65
+ ('lightorderemu', 'stage_lightorder/emu_lightorder.py', SHADOWCAM, LIGHTORDER, None, []),  # unicorn: set builder and slot distributor on stage 65 and 66
+ ('shadowcamemu66', 'stage_shadowcam/emu_shadowcam.py', SHADOWSHOT, LIGHTORDER, None, []),  # unicorn: the mode choice still as stage 65 on stage 66
+ ('shadowshotemu66', 'stage_shadowshot/emu_shadowshot.py', VEINREACH, LIGHTORDER, None, []),  # unicorn: the bullet choice still as stage 64 on stage 66
+ ('veinreachemu66', 'stage_veinreach/emu_veinreach.py', NOTIFY, LIGHTORDER, None, []),  # unicorn: the script function still as stage 63 on stage 66
+ ('notifyemu66', 'stage_notify/emu_notify.py', NODIAG, LIGHTORDER, None, []),  # unicorn: the handler 0x768a20 still as stage 62 on stage 66
+ ('nodiagemu66', 'stage_nodiag/emu_nodiag.py', STARTGUARD, LIGHTORDER, None, []),  # unicorn: conditions, wall test and animation start still as stage 61 on stage 66
+ ('startguardemu66', 'stage_startguard/emu_startguard.py', SHADOWBAR, LIGHTORDER, None, []),  # unicorn: the sound start still as stage 60 on stage 66
+ ('shadowbaremu66', 'stage_shadowbar/emu_shadowbar.py', SLOWCAM, LIGHTORDER, None, []),  # unicorn: the shadow meter functions still as stage 59 on stage 66
+ ('slowcamemu66', 'stage_slowcam/emu_slowcam.py', GRENADE, LIGHTORDER, None, []),  # unicorn: the cameras still as stage 58 on stage 66
+ ('grenadeemu66', 'stage_grenade/emu_grenade.py', APPROACH, LIGHTORDER, None, []),  # unicorn: the projectile filter still as stage 57 on stage 66
+ ('approachemu66', 'stage_approach/emu_approach.py', RELEASEWALK, LIGHTORDER, None, []),  # unicorn: the melee approach still as stage 56 on stage 66
+ ('releasewalkemu66', 'stage_releasewalk/emu_releasewalk.py', ANIMCAP, LIGHTORDER, None, []),  # unicorn: the release list still as stage 55 on stage 66
+ ('animcapemu66', 'stage_animcap/emu_animcap.py', HEAP512, LIGHTORDER, None, []),  # unicorn: the animation table still as stage 54 on stage 66
+ ('heap512emu66', 'stage_heap512/emu_heap512.py', VEINCAM, LIGHTORDER, None, []),  # unicorn: the stage 53 heap still as stage 53 on stage 66
+ ('missionemu66', 'stage_combat/emu_mission.py', HIT, LIGHTORDER, None, []),  # unicorn: the stage 49 places still as stage 49 on stage 66
+ ('veincamemu66', 'stage_veincam/emu_veincam.py', THREADCAP, LIGHTORDER, None, []),  # unicorn: the stage 52 places still as stage 52 on stage 66
+ ('climbemu66', 'stage_climb/emu_climb.py', MELEE, LIGHTORDER, None, []),  # unicorn: the climbing fixes still as stage 46 on stage 66
 ]
 SINGLE = [  # single-exe gates (patched exe)
  ('sap',  'b265_sap/emu_sapctor.py', SAP),
@@ -258,6 +277,8 @@ SINGLE = [  # single-exe gates (patched exe)
  ('fin1008emu62', 'b293_finisher/emu_fin1008.py', NOTIFY),  # unicorn: the stage 39 finisher handlers still run on stage 62
  ('k2fix65', 'stage_k2fix/check_k2fix.py', SHADOWCAM),  # static (capstone), NEW only: the same on stage 65
  ('fin1008emu65', 'b293_finisher/emu_fin1008.py', SHADOWCAM),  # unicorn: the stage 39 finisher handlers still run on stage 65
+ ('k2fix66', 'stage_k2fix/check_k2fix.py', LIGHTORDER),  # static (capstone), NEW only: the same on stage 66
+ ('fin1008emu66', 'b293_finisher/emu_fin1008.py', LIGHTORDER),  # unicorn: the stage 39 finisher handlers still run on stage 66
 ]
 
 

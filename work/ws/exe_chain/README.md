@@ -1,6 +1,6 @@
 # Exe chain: how the shipped `tru.exe` is built
 
-The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 65 patch stages. Each
+The port's `tru.exe` is the Steamless output of the Steam exe v1.1 (`56d1ce2d…`) run through 66 patch stages. Each
 stage is a standalone script that asserts the MD5 of its input and output, so the chain either reproduces the
 reference exe byte for byte or stops. Stage list and expected MD5s: `tools/chain.py`. Detailed notes:
 `CATENA.md`. The bytes each stage writes are catalogued in `docs/EXE_PATCHES.md`. The MD5 of every exe the chain
@@ -40,7 +40,8 @@ produced over the git history (stage branches and mask variants included) is in 
 | B350 (number provisional, played 2026-12-26 at a corkscrew): Lara's chart also sends the notification 0 to the unit scripts, as the title update, so the corkscrews of the DLC 2 machine room stop when she stops, in `.tucmb` | `074981bd0556ba1fc59d1fbfc68cb049` | 62 `notify` |
 | B365 (number provisional, its bytes played 2026-12-30 in the current exe): in a jump to a rock vein of DLC 2 the doppelganger reaches out with her hands, as the title update, in `.tuclb` | `71ec42c5bb51b752e9beb8f283b796eb` | 63 `veinreach` |
 | B366 (number provisional, its bytes played 2026-12-30 in the current exe): the pistols fire their slow-motion bullet while the shadow power runs, as the title update, so thralls shot dead with it burst, one site in `.text` | `e711d27e40da9c44751def1575585a67` | 64 `shadowshot` |
-| current (B367, number provisional, played 2026-12-30): the camera goes close to the doppelganger when she aims with the shadow power, as the title update, in `.tuclb` | `96c66d2cae9450538407da10d0eacbe8` | 65 `shadowcam` |
+| B367 (number provisional, played 2026-12-30): the camera goes close to the doppelganger when she aims with the shadow power, as the title update, in `.tuclb` | `96c66d2cae9450538407da10d0eacbe8` | 65 `shadowcam` |
+| current (B368, number provisional, not played): a model that gets more shadow lights than the PC shaders take keeps the same lights in every frame, and the fourth shadow light is drawn without a shadow, against the flicker in the throne room of DLC 2, in `.tuclb` | `4ccbee9f10308d04c47b2910863d63e6` | 66 `lightorder` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.
@@ -180,6 +181,11 @@ update (GATES with the stage name, and with `emu` at the end). `emu_veinreach.py
 animation script itself, `emu_shadowshot.py --mods <mods folder>` the converted gun and thralls. The gates with `65` at the end of
 their name run the earlier gates on the stage 65 output. Detail: `README_<stage>.md` in the stage folders. 63 and 65 assemble with
 clang (`asmx.py`).
+Stage 66 `lightorder` has a static gate `check_lightorder.py IN65.exe NEW.exe NEW.json` and a unicorn gate `emu_lightorder.py
+IN65.exe NEW.exe [--cases N] [--seed N]` (the game's set builder, set table and slot distributor with the lights of the throne
+room in every order and with random draws; GATES `lightorder` / `lightorderemu`; the gates with `66` at the end of their name run
+the earlier gates on the stage 66 output; detail: `work/ws/stage_lightorder/README_lightorder.md`). Its script assembles with clang
+(`asmx.py`).
 
 ## Stage scripts
 

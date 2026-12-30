@@ -95,4 +95,7 @@ Added 2026-12-26: the proposed stage 62 `notify` (`074981bd`) with its 29 mask v
 bits cleared). The list then had 366 rows, 365 distinct MD5s.
 
 Added 2026-12-30: the proposed stages 63 `veinreach` (`71ec42c5`), 64 `shadowshot` (`e711d27e`) and 65 `shadowcam` (`96c66d2c`), the
-outputs their stage scripts expect. They have no mask bit of their own. The list now has 369 rows, 368 distinct MD5s.
+outputs their stage scripts expect. They have no mask bit of their own. The list then had 369 rows, 368 distinct MD5s.
+
+Added 2026-12-30: the proposed stage 66 `lightorder` (`4ccbee9f`), the output its stage script expects. It has no mask bit. The list
+now has 370 rows, 369 distinct MD5s.

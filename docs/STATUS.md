@@ -89,7 +89,7 @@ This section and the next two were played on RC1 or shortly before it, and not a
 | Where | What |
 |---|---|
 | Lara's Shadow, ceremony room | the extra goo effects are switched off, because they drew wrong shapes. The goo itself is there |
-| Lara's Shadow, cutscene in the throne room | a flickering light on Natla's chair and on the doppelganger (reported on RC1). The cause is not known |
+| Lara's Shadow, cutscene in the throne room | a flickering light on Natla's chair and on the doppelganger (reported on RC1). Four shadow lights reach them, the PC shaders take three, and another one is left out in every frame. Exe stage 66 `lightorder` keeps the choice fixed and draws the fourth without a shadow; it is not in the build plan yet and not tested in game |
 | Start of the game | now and then the sound system of the PC game does not start. RC1 crashed then, now the game runs without sound. Start it again to have sound |
 | Everywhere | physics and camera depend on the frame rate (as in the PC game): keep it at 60 fps |
 

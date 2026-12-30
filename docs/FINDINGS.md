@@ -594,6 +594,16 @@ the Xbox version with the title update in Xenia. Not tested on Windows yet.
   0x34) as on the Xbox, before far away (mode 1).
 * The camera that swings behind her at the shadow strikes X and Y is the same on the Xbox. It was reported as a fault and is none.
 
+## The flickering light in the throne room (stage 66 `lightorder`, Dec 2026)
+Detail: `docs/ENGINE.md` 17.6, `docs/EXE_PATCHES.md`, `work/ws/stage_lightorder/README_lightorder.md`. The cause was measured in the
+game on 2026-11-09, the fix is not played yet.
+* A PC shader takes three shadow lights, three plain lights and the sun, an Xbox shader seven lights of any kind. Four shadow
+  lights reach Natla's chair; the PC leaves one out, and the order of the list, which changes from frame to frame, decides which.
+* The stage sorts the list of a model that would lose a light and draws the fourth shadow light without a shadow in a plain
+  place that is free. All six lights of the scene then light the chair, as on the Xbox.
+* It works in every level. A draw where every light has a place keeps the same bytes; a model that lost a light before can now
+  show another choice than before, and the same one in every frame.
+
 ## Mesh tables of the converter (`tools/mesh_tables_build.py`, #106 step 3, offline, Dec 2026)
 Detail: `docs/ENGINE.md` 16.1, `docs/data/mesh_tables.json`.
 * `tools/mesh_convert.py` reads `work/render/pc_vdecl_hash.pkl` (vertex format element list -> the PC's 8-byte hash) and

@@ -44,8 +44,8 @@ set table `0x504700` tells sets apart by exactly that. No mask bit.
 - A draw where every light has a place is byte-equal, in the base game too.
 - A model that already lost a light gets a fixed choice, and it can be another one than before.
 - Level geometry never loses a light it had; it can get one more.
-- Cost: about 1300 more instructions for a model that loses a light, 6 for a draw that does not. In the throne room 5 models of
-  96 draws were concerned.
+- Cost: about 1300 more instructions for a model that loses a light, 6 for a draw that does not. In the throne room that were 5 of
+  the 96 light sets of a frame. Five more belong to level geometry; there no plain place is free, so nothing changes.
 
 ## Limits
 

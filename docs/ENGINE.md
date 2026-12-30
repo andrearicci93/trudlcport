@@ -618,6 +618,15 @@ beta thumbnails, but stock code never opens it and its unlockable class has no m
 | Open | four words: `+0xd8`, `+0x36800` (60, on the PC 64, meaning not known), the value of activity 1102 in two lists that have one entry more on the PC. The converter writes all four as a u32 | offline |
 | In game | with such a chart the game stops when the outfit is put on (`a` and `k`, 2026-12-26). Which kind of record does it is not known | in game |
 
+### 12.6 Which in-air animation a jump gets (stage 63 `veinreach`)
+
+| Item | PC / TU | Level |
+|---|---|---|
+| Who chooses | an animation script: state 0x137 of the doppelganger's chart (base twin 0x12b, "jump_inair_to_ledge") starts blend entry 140 = DTP 22428. It asks the exe about the jump target and plays node 0x47a `inair_hand_*` (arms out) or 0x47d `NG_InAir_Feet_Forward_*` (nothing to hold on to) | offline (code, data) |
+| Its questions | 102 script functions, table `0x8abf90`. The title update changed one, number 0x31: retail `0x823ee1e0` = PC `0x6e9e00` answers bit 22 of the target's flags (game `+0xa6c`); TU `0x823f08c8`: that bit, or the jump target (game `+0xa64`) is a markup of type 22, a rock vein | offline (code) |
+| Effect | a vein has none of the flags, so on the PC she flew at it feet first until she stuck to it; with the title update's answer she reaches out | in game (stage 62 and 65, 2026-12-30) |
+| Fix | stage 63 `veinreach` (`ours.veinreach`, B365 provisional, on stage 62): site `0x6e9e05` -> `jmp 0x1244550`. Gates `check_veinreach.py` 33 / 33, `emu_veinreach.py` 3 / 3 (17990 cases) | in game 2026-12-30 (ledge 2527 to vein 2569, `dlc2_goo_room`) |
+
 ## 13. Enemies
 
 ### 13.1 Instance -> brain
@@ -889,6 +898,17 @@ P = projectile part of the instance = `[[inst+0x2d0]]+0x2ec`; S = the values of 
 | Other ways to `0x6b6e80` | `0x6c5fe0` and `0x6c61cb` (world contact): no joint. `0x6c91a3` (0x3c, an enemy): sets P+0x54 bit 1 and P+0x90. `0x6c8920` -> `0x6c6020`: joint point (0, 0, 0). The grenade in the air had a joint with first body 0, its point 14.8 units from the grenade, bit 1 clear and P+0x90 = 0: only the 0x3b contact with an instance without a body fits | the same four places (`0x823a1ae8`, `0x823a21fc`, `0x823a1fd8`, `0x823a1aa0`) | offline + the values read in game |
 | Which projectiles | with a body: grenade (sticks to world, instance and target), spear and dart (S+0x54 / +0x58 / +0x5c = 2 / 2 / 3), Natla's fireball (2 / 2 / 2, under water 3 / 3 / 3). `pr_thorbolt` has no body id, bullets have no such record: they never reach the filter | the values are from the Xbox originals | offline |
 | Fix | exe chain stage 57 `grenade` (`ours.grenade`, B332 provisional, on stage 56; own protection, nothing to translate): site `0x48d1bf` in the filter -> `0x1243e80` (60 B, `.tucmb`), bit 26 of the mask `0x1243000` (default 0x3fffffc -> 0x7fffffc): the partner is the projectile's thrower (+0x54) or hangs on it (partner +0x54) -> return 0. Refusing only the stick in `0x6c6020` would leave a grenade that bounces off the equipment. Diagnostics `0x1243fe8` count, `0x1243fec` last partner. Gates `check_grenade.py` 42 / 42, `emu_grenade.py` 15579 / 15579 | - | in game 2026-12-24 (stage 57 exe, two throws, both 14.2 m) and 2026-12-23 with the same 66 bytes on another exe (`211701a5` = stage 53 + `grenade`), DLC 1 `dlc_caverns`, golden shotgun on the back: 9.1 m after 1 s, 13.9 m after 2 s, `0x1243fec` = the golden shotgun; the same exe with bit 26 off: the grenade stays 1.7 m from Lara; a throw at an enemy sticks and kills it. The stage 57 exe itself: offline |
+
+### 13.18 The two bullets of a gun, and thralls that burst (stage 64 `shadowshot`)
+
+| Item | PC / TU | Level |
+|---|---|---|
+| Two bullets | the mode record of a gun names one bullet for normal time (`+6`) and one for slow motion (`+8`); weapon query 0x38 (`0x6c1cf0`) picks one | offline (code) |
+| Slow motion means | retail and PC `0x6c1e01`: Lara's adrenaline (Lara `+0x1fc` bit 27). TU `0x823beb40`: in doppelganger mode the shadow power (game `+0x508`, its flags `+4` bit 6), else Lara's bit | offline (code) |
+| `wp_dlc_handgun` (DTP 25345) | 965 `pr_dlc_handgunbullet`: damage 5 / 3, type 0; 966 `pr_dlc_handgunbullet_concentrated`: damage 11 / 5, type 1 | offline (data) |
+| Thralls | type 0 is on their regeneration list, type 1 is not. A thrall whose last hit is the second bullet gets death kind 7 and bursts (13.12, T5); after the first one it lies down and gets up again | offline (code, data) |
+| Seen | viking thralls, damage per hit without / with the power: Xbox 5 / 11, stage 65 5 / 11, stage 62 with it 5. Shot to 0 health with the power they burst on the Xbox and with stage 65, and get up again with stage 62 | in game 2026-12-30 (Xbox version in Xenia) |
+| Fix | stage 64 `shadowshot` (`ours.shadowshot`, B366 provisional, on stage 63): the site calls the predicate 1047 (`0x765600` -> `0x123e073`). Gates `check_shadowshot.py` 24 / 24, `emu_shadowshot.py` 5 / 5 (5328 cases), 13 / 13 with the converted files | in game 2026-12-30 |
 
 ## 14. Markup, maps
 
@@ -1304,6 +1324,16 @@ units of 1/30 s; gt+0x118 (PC `0xe7f1a0`) = the world time scale. The game multi
 | Camera manager bit 1 | the TU's power start `0x823d7f14` calls manager vtable +0xa4 (PC `0x5eb200`: +0x80 \|= 2) and never clears it. Its only reader `0x5e5e8e` (TU `0x822a9a7c`) is in the class CombatCamera, camera slot 2 of the manager; every mode change turns mode 2 into slot 12 = LaraCombatCamera (`0x5edf0e`, `0x5ee0bc`). No visible effect, not translated | offline (code) |
 | Messages 0x1f4 / 0x1f5 | the TU's power start / stop posts them to every instance that answers query 0x172. The only receiver is the uber object `0x823c7e58` (PC `0x6d5ac0`, whose table ends at 0x186): `0x823c74e0` takes a transition of the current node with condition **24** (power on) / **25** (power off), both unknown to the PC. In all DLC packs two objects have such transitions: `dlc2_uo_punch_switch` (`disableTarget` <-> `old`) and `dlc2_uo_capsuleadren_switch` (`disableTarget` <-> `bad_spot`). No transition and no command leads to `disableTarget`, and the two other nodes have no action. No effect with the shipped data, not translated | offline (code + data: 64 uber objects of the DLC packs) |
 | Fix | stage 58 `slowcam` (`ours.slowcam`, B347 provisional, on stage 57): bit 27 the five sites -> `call 0x1243ec0`, bit 28 the GlobalParams[7] call `0x1241b7e` -> `jmp 0x1243ee8`; counts `0x1243fe0` / `0x1243fe4`. Gates `check_slowcam.py` 67 / 67, `emu_slowcam.py` 13362 / 13362 | bit 27 in game 2026-12-25; bit 28 offline |
+
+### 22.3 The camera while the doppelganger aims with the shadow power (stage 65 `shadowcam`)
+
+| Item | PC / TU | Level |
+|---|---|---|
+| Mode choice | `0x5e7fe0` of the camera manager stores one of four modes (`+0x58`) while the combat camera runs: 0x33 (a grapple), 0x34 (slow motion), 0x30 (locked on a target, Lara `+0x1fc` bit 10) or 1 | offline (code) |
+| Slow motion means | retail and PC `0x5e80a9`: Lara's adrenaline (bit 27). TU `0x822acdd0`: the shadow power in doppelganger mode, else Lara's bit | offline (code) |
+| Aiming with the power on | Xbox and stage 65: mode 0x34, the camera is close to her. Stage 62: mode 1, it stays far away | in game 2026-12-30 (Xbox version in Xenia) |
+| Shadow strikes | X: modes 0x3b and 0x22, Y: mode 0x20; the camera swings behind her. The same on the Xbox, with stage 62 and with stage 65: it is how the game works, no fault of the port | in game 2026-12-30 |
+| Fix | stage 65 `shadowcam` (`ours.shadowcam`, B367 provisional, on stage 64): site `0x5e80a9` -> `call 0x1244580`, which asks the predicate 1047 and keeps Lara's flags in eax. Gates `check_shadowcam.py` 34 / 34, `emu_shadowcam.py` 5 / 5 (4156 cases) | in game 2026-12-30 |
 
 ## How to keep this file current
 

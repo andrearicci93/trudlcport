@@ -82,6 +82,9 @@ $KnownExe = @{
     '9d12a21dca2d0637cf2832ad54c4e3e6' = 'exe chain stage 60 (startguard)'
     '318e5595aa0bcb578ffb219e033621ca' = 'exe chain stage 61 (nodiag)'
     '074981bd0556ba1fc59d1fbfc68cb049' = 'exe chain stage 62 (notify)'
+    '71ec42c5bb51b752e9beb8f283b796eb' = 'exe chain stage 63 (veinreach, proposed)'
+    'e711d27e40da9c44751def1575585a67' = 'exe chain stage 64 (shadowshot, proposed)'
+    '96c66d2cae9450538407da10d0eacbe8' = 'exe chain stage 65 (shadowcam, proposed)'
 }
 # the first stage that starts on PCs with 32 or more logical CPUs (threadcap); every later stage keeps it
 $ThreadFixStage = 51

@@ -287,3 +287,68 @@ and return to the menu.
 **Open:** entries with no captured snapshot still use the new-game default; state the engine save arena does
 not contain (non-sticky script members, some scripted object states) may still differ on other entries. The
 opening-cell preload adds 2.5 s of black cover per entry while the layers load.
+
+## 23. TruCinematics: what the fresh gallery path skips besides the opening cell (offline, 2026-12-30)
+
+The question is how a gallery entry can be story-accurate without a save snapshot. Offline reading of the unit
+DRMs, the scene scripts and the exe shows three separate layers that the current fresh path (new-game action 8,
+then direct stream create/activate) does not reproduce. Repro: `work/ws/cine/cine_env.py UNIT.drm ...`.
+
+**Facts (offline):**
+- **The unit environment block lists its cutscene names and extra units.** `Level + 0x70` points to the unit
+  environment block. The cutscene count is at `+0x1dc`, and `+0x288` points to an array of name pointers. The
+  engine's native cutscene stream request (`0x4a4d10`) reads exactly these: the request holds a cutscene index
+  and a unit id, tests the index against `env + 0x1dc`, takes the name from `env[0x288][index]`, calls stream
+  create `0x5b2460(name, unitId)` (the unit id is the second argument; the plugin passes 0) and `0x4adb50`
+  activates the handle with `0x5b2520`. Examples: `l4_pool` (unit 20) names `[0] 210_mex_belt`,
+  `[1] 198_mex_thralls`; `L1_kraken_entrance` (unit 38) names `[0] 040_med_ruin`; `l4_ballcourt` (unit 17) names
+  `[0] 185_mex_calendar`, `[1] 190_mex_mayan`, `[2] 220_mex_exit`, `[3] 186_mex_calendar_mirror`.
+- **The same block has a second list of extra unit names.** `+0x1d4` is a count and `+0x1d8` (also pointed to
+  by `+0x284`) points to 16-byte records `{u16 flags, u16 id, u32, u32, char* unit}`. `l4_pool` has one record
+  (`l4_ragnarok_room`), `L1_kraken_entrance` two (`l1_norse_hallway_a`, `l1_krakenstairs_a`) and `l4_ballcourt`
+  three (`l4_templepath`, `l4_trailtube`, `l4_staircase_upper`). What the engine does with these records is not
+  yet traced; the names are neighbouring units, so they are a candidate for the "stream the correct units /
+  layers" part of a cutscene background.
+- **Placed cutscene objects are script subclasses with per-cutscene hooks.** Every `cinematic_object` (object
+  113) or `fx_cinematics` (object 133) intro carries its script id at intro `+0x7c`. The cutscene object
+  scripts descend from `Cinematic_Object` (script 3523): a `unitref` member at `+0x04` (initialised as
+  `{cutscene index, unit id}`) ties the object to one entry of the unit's environment-block cutscene list.
+  Examples: `l4_pool` 14031 = (1, 20) = 198 and 14032 = (0, 20) = 210; `L1_kraken_entrance` 5321 = (0, 38) =
+  040; `l4_ballcourt` 15531 = (1, 17) = 190 (intro 6389). Base 3523's message handler (`f10`) runs the
+  Cine_Start / Cine_End sequence and calls the subclass overrides at vtIndex 58 (`f2` -> subclass `f0`, start
+  hook) and vtIndex 60 (`f4` -> subclass `f1`, end hook). Those hooks contain the per-cutscene scene work: e.g.
+  `14032 f1` logs `forcing checkpoint 90011` and changes several objects; `5321 f1` calls the unit script 5273
+  `f3`/`f2`, restores sound groups/music and uses instance 748; `14032 f0` / `14031 f0` play music stingers.
+- **The scene triggers set cutscene-local props before calling PlayCinematic.** `l4_pool` trigger volume 5566
+  (script 14038 `f1`) resolves instances 5660, `ca_pu_thor_pillar` (5610), `ca_pu_thor_debris` (5609) and
+  `co_belt` (5567), calls their scripts (`14173`, `14159`, `14158` `f0` -> `3592+0x90`; `3+0x19c` on the belt),
+  then calls `PlayCinematic` (3523+0x2410) on `cinematic_object` 5548 (script 14032). Trigger 5623 (script
+  14094) calls `PlayCinematic` on 5547 (script 14031). `L1_kraken_entrance` reveal object 702 (script 5322)
+  calls it on 696 (script 5321). `l4_ballcourt` trigger plane 6410 (script 15545, string `ON CROSS the
+  triggerplane_cine190 for cinematic`) calls `PlayCinematic` and then sets post-cutscene exit state. The
+  current plugin never runs these trigger scripts (and suppresses `PlayCinematic` and room stream creation).
+- **Prior story progress is not recreated by any of the cutscene code.** Goo lowered / kill volume off in
+  `l4_pool`, the puzzle door lights and story costume in `L1_kraken_entrance` are state from gameplay before the
+  cutscene (sticky variables, terrain groups, instance state, game block), kept in the save arena. The fresh
+  action-8 load starts from new-game defaults; starting the cutscene (even through its own object/trigger) only
+  addresses cutscene-local props and the hooks' end-state changes, not earlier puzzle progress.
+- **Caveat on the 040 end-handler note above:** in `L1_kraken_entrance.drm`, script 3507 (super 3523) is also
+  present, but its `+0x04` reference is not a unitref to unit 38 like 5321's; the earlier statement that 3507
+  `f1` is 040's cutscene-end handler should be re-checked before it is relied on.
+
+**Next one-lever experiment (proposed):** stop creating/activating the gallery stream directly for the fresh
+path; instead, after the scene has loaded, start the cutscene through the scene's own `cinematic_object` for
+the selected stream: look up the stream name in the loaded unit's environment-block cutscene list (index), find
+the placed intro whose script's `+0x04` unitref has that (index, unit), and invoke its `PlayCinematic`
+(`3523 f0`, vtIndex 57) through the engine's script call path, with the plugin only watching `globalCine` and
+keeping the render gate/session cleanup. This replaces our `0x5b2460(name, 0)` + `0x5b2520` pair with the
+scene's own object lifecycle (engine request `0x4a4d10` with the real unit id, Cine_Start/Cine_End hooks and
+scene trigger effects if the trigger script is used). First offline check: resolve the instance's script object
+and the `PlayCinematic` Function entry, and assert the `(stream name) -> (unit, env index, subclass script,
+intro uid)` mapping for all 44 streams. First in-game check: `040_med_ruin` fresh (does the end hook change the
+gate/terrain/goo-style state vs the snapshot?) and `210_mex_belt` (do the belt / Thor props get prepared?).
+Expected boundary of this lever: it should fix the cutscene-object lifecycle and cutscene-local props, while
+pre-existing story state (e.g. `l4_pool` goo lowered, `L1_kraken_entrance` lights/outfit) will still need a
+small state synthesis step; measuring that split is the point of the experiment. A separate cheap lever for
+the background side is to load the environment-block extra unit records and pass the real unit id to stream
+create.

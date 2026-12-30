@@ -549,7 +549,7 @@ void __fastcall HookPack(DWORD self, DWORD edx, DWORD *outW, DWORD *outH) {
 }
 
 // Inline-hooks d3d9's CreatePixelShader, found through a throwaway device.
-DWORD WINAPI HookThread(LPVOID) {
+bool TryHookCreatePixelShader() {
     HMODULE m = LoadLibraryA("d3d9.dll");
     Create9_t create9 = m ? reinterpret_cast<Create9_t>(GetProcAddress(m, "Direct3DCreate9")) : nullptr;
     void *d3d = create9 ? create9(32) : nullptr;
@@ -562,12 +562,15 @@ DWORD WINAPI HookThread(LPVOID) {
     }
     if (!dev) {
         Log("ERROR: no probe device - shaders NOT rescaled, remove the plugin");
-        return 0;
+        if (d3d) reinterpret_cast<ULONG(__stdcall *)(void *)>((*static_cast<void ***>(d3d))[2])(d3d);
+        if (w) DestroyWindow(w);
+        return false;
     }
     BYTE *fn = static_cast<BYTE *>((*static_cast<void ***>(dev))[106]);
     const BYTE hot[5] = {0x8b, 0xff, 0x55, 0x8b, 0xec};
     const int len = !memcmp(fn, hot, 5) ? 5 : (fn[0] == 0x6a && fn[2] == 0xb8) ? 7 : 0;
     BYTE *tr = static_cast<BYTE *>(VirtualAlloc(nullptr, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    bool hooked = false;
     if (tr && len) {
         memcpy(tr, fn, len);
         tr[len] = 0xe9;
@@ -577,7 +580,8 @@ DWORD WINAPI HookThread(LPVOID) {
         BYTE jmp[5] = {0xe9};
         rel = reinterpret_cast<DWORD>(&HookPS) - reinterpret_cast<DWORD>(fn + 5);
         memcpy(jmp + 1, &rel, 4);
-        Log(Write(fn, jmp, 5) ? "CreatePixelShader hooked" : "ERROR: hook write failed - remove the plugin");
+        hooked = Write(fn, jmp, 5);
+        Log(hooked ? "CreatePixelShader hooked" : "ERROR: hook write failed - remove the plugin");
     } else {
         Log("ERROR: unexpected CreatePixelShader prologue - remove the plugin");
     }
@@ -585,39 +589,24 @@ DWORD WINAPI HookThread(LPVOID) {
     reinterpret_cast<Rel_t>((*static_cast<void ***>(dev))[2])(dev);
     reinterpret_cast<Rel_t>((*static_cast<void ***>(d3d))[2])(d3d);
     DestroyWindow(w);
-    return 0;
+    return hooked;
 }
 
-void Install(HMODULE self) {
-    GetModuleFileNameA(self, g_log, MAX_PATH);
-    char *dot = strrchr(g_log, '.');
-    if (!dot || strlen(dot) < 4) return;
-    memcpy(dot, ".ini", 5);
-    g_scale = GetPrivateProfileIntA("ShadowHD", "Scale", 4, g_log);
-    g_soften = GetPrivateProfileIntA("ShadowHD", "Soften", 1, g_log);
-    g_sunFirst = GetPrivateProfileIntA("ShadowHD", "SunFirst", 1, g_log);
-    g_sunBand = GetPrivateProfileIntA("ShadowHD", "SunBand", 4096, g_log);
-    g_sunBandOther = GetPrivateProfileIntA("ShadowHD", "SunBandOther", 2048, g_log);
-    g_spotScale = GetPrivateProfileIntA("ShadowHD", "SpotScale", 2, g_log);
-    g_flashScale = GetPrivateProfileIntA("ShadowHD", "FlashScale", 1, g_log);
-    g_flashDiv = GetPrivateProfileIntA("ShadowHD", "FlashDiv", 1, g_log);
-    g_keys = GetPrivateProfileIntA("ShadowHD", "Keys", 0, g_log);
-    memcpy(dot, ".log", 5);
-    if (g_scale == 1) {
-        Log("Scale=1: stock shadows, nothing patched");
-        return;
-    }
-    if (g_scale != 2 && g_scale != 3) g_scale = 4;
+DWORD WINAPI HookThread(LPVOID) {
     const BYTE w0[] = {0xbb, 0, 0x10, 0, 0}, h0[] = {0xbd, 0, 0x0c, 0, 0}, p0[] = {0x81, 0xec, 0x0c, 0x08, 0, 0};
     if (memcmp(reinterpret_cast<void *>(kAtlasW), w0, 5) || memcmp(reinterpret_cast<void *>(kAtlasH), h0, 5) ||
         memcmp(reinterpret_cast<void *>(kPacker), p0, 6)) {
         Log("refused: unknown exe or another plugin already patched the atlas");
-        return;
+        return 0;
+    }
+    if (!TryHookCreatePixelShader()) {
+        Log("stock path unchanged: CreatePixelShader hook unavailable");
+        return 0;
     }
     BYTE *tr = static_cast<BYTE *>(VirtualAlloc(nullptr, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
     if (!tr) {
         Log("refused: no memory");
-        return;
+        return 0;
     }
     memcpy(tr, p0, 6);
     tr[6] = 0xe9;
@@ -645,6 +634,29 @@ void Install(HMODULE self) {
         }
     }
     Log("TruShadowHD 0.19e installed: atlas %ldx%ld (0.16e fallback: refused patched shaders -> rescaled only -> stock)", w, h);
+    return 0;
+}
+
+void Install(HMODULE self) {
+    GetModuleFileNameA(self, g_log, MAX_PATH);
+    char *dot = strrchr(g_log, '.');
+    if (!dot || strlen(dot) < 4) return;
+    memcpy(dot, ".ini", 5);
+    g_scale = GetPrivateProfileIntA("ShadowHD", "Scale", 4, g_log);
+    g_soften = GetPrivateProfileIntA("ShadowHD", "Soften", 1, g_log);
+    g_sunFirst = GetPrivateProfileIntA("ShadowHD", "SunFirst", 1, g_log);
+    g_sunBand = GetPrivateProfileIntA("ShadowHD", "SunBand", 4096, g_log);
+    g_sunBandOther = GetPrivateProfileIntA("ShadowHD", "SunBandOther", 2048, g_log);
+    g_spotScale = GetPrivateProfileIntA("ShadowHD", "SpotScale", 2, g_log);
+    g_flashScale = GetPrivateProfileIntA("ShadowHD", "FlashScale", 1, g_log);
+    g_flashDiv = GetPrivateProfileIntA("ShadowHD", "FlashDiv", 1, g_log);
+    g_keys = GetPrivateProfileIntA("ShadowHD", "Keys", 0, g_log);
+    memcpy(dot, ".log", 5);
+    if (g_scale == 1) {
+        Log("Scale=1: stock shadows, nothing patched");
+        return;
+    }
+    if (g_scale != 2 && g_scale != 3) g_scale = 4;
     CreateThread(nullptr, 0, HookThread, nullptr, 0, nullptr);
 }
 }  // namespace

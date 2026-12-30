@@ -9,6 +9,6 @@ if not exist "%VCVARS%" (
     exit /b 1
 )
 call "%VCVARS%" amd64_x86 >nul || exit /b 1
-cl /nologo /LD /O2 /MT /W4 /WX /std:c++17 /D_CRT_SECURE_NO_WARNINGS /Fo"%SRC%TruXboxGamma.obj" /Fe"%SRC%TruXboxGamma.asi" "%SRC%TruXboxGamma.cpp" /link /NOLOGO kernel32.lib user32.lib || exit /b 1
+cl /nologo /LD /O2 /MT /W4 /WX /std:c++17 /D_CRT_SECURE_NO_WARNINGS /Fo"%SRC%TruXboxGamma.obj" /Fe"%SRC%TruXboxGamma.asi" "%SRC%TruXboxGamma.cpp" /link /NOLOGO kernel32.lib user32.lib gdi32.lib || exit /b 1
 del "%SRC%TruXboxGamma.obj" "%SRC%TruXboxGamma.exp" "%SRC%TruXboxGamma.lib" 2>nul
 echo built %SRC%TruXboxGamma.asi

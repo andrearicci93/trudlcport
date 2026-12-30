@@ -238,8 +238,8 @@ item index/name/scene, stream create/activate, active scene cutscene, return to 
 
 ## Tested in game (0.2 / 0.3, Steam, core exe stage 62 `074981bd`, 2026-12-28/29)
 
-Test build had the existing test redirect in `mods\generalbank.drm`; the test machine is the project's Windows
-VM with dgVoodoo2.
+Test build had the existing test redirect in `mods\generalbank.drm`; the test machine uses the Windows system
+`d3d9.dll` (native Direct3D 9, no dgVoodoo/DXVK wrapper in the game folder).
 
 - `01 My God!` (`001_pro_corridor`, scene `L3_main_bedroom`, injected stream): plays and returns to the main
   menu; stream end is detected from `globalCine == 0`.

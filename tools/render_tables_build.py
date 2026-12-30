@@ -20,7 +20,7 @@ Checked (2026-12-14, Mac M5, Steam PC files, TU-patched Xbox layers): shader_map
 material_validate 2099 / 2228 base materials data-exact, material_dlc 839 materials (252 base, 587 new, 0
 failed), pc_shader_sections 619 / 619 found, mesh tables md5 gates ok; and the end-to-end oracle: dlc_costume_b..o
 converted again with tools/convert_dlc.py equal the core files (baseline B320) in every Material, ShaderLib, Mesh and
-Texture section (see PR #148, extras/costumes/README.md on extras-base).
+Texture section (see extras/costumes/README.md).
 
 Usage (repository root; tools/rend_extract.py starts 8 processes, about 2.4 GB peak in the parent):
   python -I tools/render_tables_build.py [--from STEP]   STEP = names | x2p | pairs | dlc | shader_map | rules | validate

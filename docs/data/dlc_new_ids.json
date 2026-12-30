@@ -1,0 +1,7 @@
+{
+ "rule": "Section ids of the Xbox DLC files that the PC game already uses for something else: section type -> {Xbox id: PC id}. The files of the build have these twelve numbers. tools/dlc_generic.py takes them from here, so files made on another PC, for example the outfits, get the same numbers and never one the build already uses. Every other new id stays the Xbox id; an id that needs a new number and is not here gets one above the largest one in use. Types: 5 texture, 7 data table.",
+ "ids": {
+  "5": {"997": 7915, "2078": 7916, "6435": 7911, "6436": 7912, "6437": 7913, "6438": 7914},
+  "7": {"20079": 26887, "20080": 26888, "20081": 26889, "20086": 26890, "20087": 26891, "20088": 26892}
+ }
+}

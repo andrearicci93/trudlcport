@@ -17,6 +17,13 @@
 //    level music/ambience stream creators during the gallery session so no level music loop is left behind.
 //  - f13's first bytecode word is replaced by a return while the gallery session is active so the warning is
 //    not drawn (and restored when the session ends).
+//  - Fresh-path entries are started through the scene's own placed Cinematic_Object instance (a table maps
+//    each stream to its intro uid, script id, unit env cutscene index and unit id; the object's PlayCinematic
+//    is called through the engine's C++-to-script call helper 0x57b380). That lets the scene object's own
+//    state machine and engine request create the stream with the real unit id and run the object's
+//    Cine_Start/Cine_End hooks. The plugin only allows that one stream create, watches the request handle and
+//    globalCine, and leaves the stream to the engine lifecycle. Entries without a mapped object, or when the
+//    object cannot be validated, fall back to the direct stream create below; snapshot launches keep it.
 //  - Story state snapshots (0.3): when a gallery cinstream name starts during normal gameplay (stream create),
 //    the next frame tick calls SAVE_SaveGame(0), writes the snapshot arena (0x140004 bytes) to a sidecar under
 //    TruCinematics.states\<name>.sav, and restores both live/snapshot arenas so the player's checkpoint snapshot
@@ -122,6 +129,9 @@ const DWORD kSaveGame = 0x005570f0;    // void (arg): snapshot instances + game 
 const DWORD kSaveRestoreGame = 0x00557130; // bool (arg): snapshot arena -> live arena, stickies, game block
 const DWORD kStartLevelFromSave = 0x007743c0; // bool (chapter, unitName): restore then start a save-load level load
 const DWORD kGlobalInfo = 0x00e7ee50;  // GlobalInfo* (chapter/level table at +0x10, count at +0xc)
+const DWORD kInstanceFind = 0x005b3950; // instance* (uid); uid < 0x4000 uses the small table, else the 1024-entry map
+const DWORD kScriptCall = 0x0057b380;   // C++ -> script call: this = ScriptObject, (function entry, arg1..arg3)
+const WORD kCinePlayVt = 57;            // Cinematic_Object.PlayCinematic (Script 3523 f0, prototype +0x2410)
 
 // save arenas (0x140000 bytes + 4-byte 0xdeadbeef trailer each)
 const DWORD kSaveArenaSnapPtr = 0x00c5925c;
@@ -240,6 +250,66 @@ const StartPos kStartPos[] = {
     {"340_hel_endgame", -15708.01f, 1328.83f, 7247.19f},
 };
 
+// Scene cutscene object of each gallery entry, read offline from the unit DRMs: unit id and cutscene index in
+// the unit environment block, the placed Cinematic_Object subclass script and the uid of its intro instance
+// (object type 113, cinematic_object). A fresh-path entry is started through this instance's own PlayCinematic
+// instead of creating the stream directly, so the engine's request (unit id), the object's state machine and
+// its Cine_Start / Cine_End hooks run as in story play.
+struct SceneCine {
+    const char *stream;
+    const char *scene;
+    int unit;
+    int index;
+    int scriptId;
+    int introUid;
+};
+const SceneCine kSceneCines[] = {
+    {"001_pro_corridor", "L3_main_bedroom", 1, 0, 12097, 4483},
+    {"010_pro_surprise", "l3_main_hall", 2, 3, 11568, 4106},
+    {"030_med_yacht", "L1_seatop", 3, 0, 5790, 997},
+    {"040_med_ruin", "L1_kraken_entrance", 38, 0, 5321, 696},
+    {"045_med_kraken", "L1_Kraken_Room", 4, 0, 3593, 84},
+    {"050_med_thor", "L1_baldrs_tomb", 5, 1, 3863, 160},
+    {"051_med_thor2", "L1_baldrs_tomb", 5, 0, 3507, 42},
+    {"052_med_shipapproach", "L1_CineSeaTop", 6, 0, 8003, 1780},
+    {"055_med_merc", "L1_ship_upper_hallway", 47, 0, 7428, 1453},
+    {"060_med_natla", "l1_ship_natla_room", 44, 0, 6556, 1288},
+    {"070_med_dive", "l1_cine_ship_sinking", 41, 0, 6003, 1005},
+    {"080_tha_yacht", "L2_cliffclimb", 9, 0, 9512, 2562},
+    {"090_tha_ruins", "l2_puzzleroom", 10, 0, 10091, 2936},
+    {"092_tha_arch", "L2_norsehall", 53, 0, 9081, 2485},
+    {"095_tha_powerup", "L2_maproom", 12, 0, 9622, 2624},
+    {"100_tha_thor", "L2_maproom", 12, 1, 9623, 2625},
+    {"105_tha_powerdown", "l2_maproom", 12, 2, 9624, 2626},
+    {"110_tha_yachtexit", "L2_Cliffclimb", 9, 1, 9515, 2565},
+    {"120_man_vault", "L3_caverns_start", 62, 0, 11751, 4318},
+    {"130_man_study", "L3_secretchamber", 14, 0, 12371, 4654},
+    {"145_man_powerdown", "L3_secretchamber", 14, 1, 12372, 4655},
+    {"150_man_pinned", "L3_main_hall", 2, 1, 11569, 4107},
+    {"160_man_shot", "L3_main_hall", 2, 2, 11570, 4108},
+    {"170_man_exit", "l3_mansion_exterior_afterburn", 15, 0, 11393, 4070},
+    {"180_mex_intro", "L4_trailstart", 16, 0, 13926, 5484},
+    {"185_mex_calendar", "l4_ballcourt", 17, 0, 15530, 6388},
+    {"190_mex_mayan", "l4_ballcourt", 17, 1, 15531, 6389},
+    {"195_mex_lords", "l4_traprooms", 18, 0, 14801, 5703},
+    {"200_mex_serpent", "L4_ragnarok_room", 19, 0, 14616, 5675},
+    {"210_mex_belt", "l4_pool", 20, 0, 14032, 5548},
+    {"220_mex_exit", "l4_ballcourt", 17, 2, 13923, 5483},
+    {"230_val_intro", "L5_StartSnow", 21, 0, 17780, 7530},
+    {"235_val_shaft", "L5_valgrind", 22, 1, 17412, 7403},
+    {"240_val_gate", "l5_valgrind", 22, 0, 17465, 7464},
+    {"245_val_yeti", "L5_valaskjalf", 23, 1, 16273, 6845},
+    {"250_val_hammer", "L5_valaskjalf", 23, 0, 16274, 6846},
+    {"270_shp_escape", "L6_ship_natla_room", 25, 0, 7017, 1387},
+    {"275_hel_explosion", "L7_thin_ice", 26, 0, 19599, 9071},
+    {"280_hel_intro", "L7_helheim01", 27, 0, 19515, 8950},
+    {"290_hel_gate", "L7_helheim01", 27, 1, 19516, 8951},
+    {"300_hel_mother", "L7_yggdrasil", 28, 0, 19315, 8773},
+    {"320_hel_boss", "L7_yggdrasil_end", 29, 0, 18667, 8261},
+    {"330_hel_thralls", "L7_yggdrasil_end", 29, 1, 18668, 8262},
+    {"340_hel_endgame", "L7_yggdrasil_end", 29, 2, 18669, 8263},
+};
+
 typedef DWORD (__cdecl *SlotFindFn)(DWORD handle);
 typedef DWORD (__cdecl *StreamOfFn)(DWORD handle);
 typedef DWORD (__cdecl *StreamCreateFn)(const char *name, DWORD word);
@@ -251,6 +321,8 @@ typedef BYTE (__thiscall *CineReadyFn)(void *self);
 typedef void (__cdecl *SaveGameFn)(DWORD arg);
 typedef BYTE (__cdecl *SaveRestoreGameFn)(DWORD arg);
 typedef BYTE (__cdecl *StartLevelFromSaveFn)(int chapter, const char *unitName);
+typedef DWORD (__cdecl *InstanceFindFn)(DWORD uid);
+typedef void (__thiscall *ScriptCallFn)(void *scriptObj, DWORD funcEntry, DWORD a1, DWORD a2, DWORD a3);
 
 char g_logPath[MAX_PATH];
 bool g_enabled = false;
@@ -312,6 +384,16 @@ bool g_cutsceneActive = false;
 bool g_otherCutsceneSeen = false;
 bool g_sceneCineSuppressed = false;
 volatile LONG g_allowStreamCreate = 0;
+// Fresh path: start the cutscene through the scene's own placed cinematic_object (kSceneCines) instead of
+// calling the stream create ourselves. g_nativeStart is 1 while the scene object owns the start; 0 for the
+// snapshot path, for entries without a mapped object, and after a fallback to the direct stream create.
+volatile LONG g_nativeStart = 0;
+volatile LONG g_allowOwnPlay = 0;   // window around our own PlayCinematic call (the call hook must not suppress it)
+bool g_nativeCalled = false;
+bool g_nativeCreateSeen = false;
+DWORD g_nativeReq = 0;
+DWORD g_nativeStartTick = 0;
+bool g_nativeWaitLogged = false;
 volatile LONG g_cellOverride = 0;
 __declspec(align(16)) float g_cellOverridePos[4];
 float g_preloadSpawn[3];
@@ -534,6 +616,12 @@ void CloseStream() {
     DWORD stream = g_streamPtr;
     g_handle = 0;
     g_streamPtr = 0;
+    if (g_nativeStart) {
+        // The scene's own cinematic object / engine lifecycle owns this stream (as in story play).
+        Log("play: leaving native-start stream handle=0x%lx stream=0x%08lx to engine cleanup",
+            (unsigned long)handle, (unsigned long)stream);
+        return;
+    }
     StreamCloseFn closeStream = reinterpret_cast<StreamCloseFn>(kStreamClose);
     Log("play: closing cutscene stream handle=0x%lx stream=0x%08lx", (unsigned long)handle, (unsigned long)stream);
     closeStream(handle);
@@ -619,6 +707,13 @@ void CleanupSession(const char *reason) {
     g_otherCutsceneSeen = false;
     g_sceneCineSuppressed = false;
     InterlockedExchange(&g_allowStreamCreate, 0);
+    InterlockedExchange(&g_allowOwnPlay, 0);
+    InterlockedExchange(&g_nativeStart, 0);
+    g_nativeCalled = false;
+    g_nativeCreateSeen = false;
+    g_nativeReq = 0;
+    g_nativeStartTick = 0;
+    g_nativeWaitLogged = false;
     InterlockedExchange(&g_cellOverride, 0);
     g_preloadSpawnValid = false;
     g_preloadTick = 0;
@@ -1210,6 +1305,13 @@ bool TryLaunchSelected() {
     g_otherCutsceneSeen = false;
     g_sceneCineSuppressed = false;
     InterlockedExchange(&g_allowStreamCreate, 0);
+    InterlockedExchange(&g_allowOwnPlay, 0);
+    InterlockedExchange(&g_nativeStart, snapshot ? 0 : 1);
+    g_nativeCalled = false;
+    g_nativeCreateSeen = false;
+    g_nativeReq = 0;
+    g_nativeStartTick = 0;
+    g_nativeWaitLogged = false;
     InterlockedExchange(&g_cellOverride, 0);
     g_preloadSpawnValid = false;
     g_preloadTick = 0;
@@ -1290,7 +1392,7 @@ void __cdecl OnCallFunction(DWORD arg1, DWORD funcEntry) {
         }
     }
     if (ok && kind == 2) HandleGalleryConfirm(funcEntry);
-    if (ok && kind == 4 && g_sessionActive) {
+    if (ok && kind == 4 && g_sessionActive && !g_allowOwnPlay) {
         DWORD code = 0, w0 = 0;
         if (ReadDword(funcEntry + 0x18, &code) && Readable(code, 4) && ReadDword(code, &w0) &&
             w0 != kReturnWord) {
@@ -1307,6 +1409,167 @@ void __cdecl OnCallFunction(DWORD arg1, DWORD funcEntry) {
 void __cdecl OnAction8Forced() {
     InterlockedExchange(&g_actionArmed, 0);
     Log("play: forced front-end action 8 (new game path)");
+}
+
+const SceneCine *FindSceneCine(const char *name) {
+    if (!name || !name[0]) return nullptr;
+    for (size_t i = 0; i < sizeof(kSceneCines) / sizeof(kSceneCines[0]); ++i) {
+        if (strcmp(kSceneCines[i].stream, name) == 0) return &kSceneCines[i];
+    }
+    return nullptr;
+}
+
+// Fresh path: start the selected stream through the scene's own placed Cinematic_Object instance.
+// Returns 1 when our PlayCinematic call was issued, 0 while the scene object is not ready yet, -1 when this
+// entry has no usable scene object (the caller then falls back to the direct stream create).
+int TrySceneCutsceneStart() {
+    const SceneCine *sc = FindSceneCine(g_streamName);
+    if (!sc) {
+        Log("play: no scene cutscene object mapped for '%s' - using direct stream create", g_streamName);
+        return -1;
+    }
+    DWORD now = GetTickCount();
+    if (!g_nativeStartTick) {
+        g_nativeStartTick = now;
+        Log("play: starting '%s' through scene cutscene object (scene '%s' unit %d index %d script %d intro %d)",
+            g_streamName, sc->scene, sc->unit, sc->index, sc->scriptId, sc->introUid);
+    }
+    bool timeout = (now - g_nativeStartTick) > 4000;
+    InstanceFindFn findInstance = reinterpret_cast<InstanceFindFn>(kInstanceFind);
+    DWORD inst = findInstance(static_cast<DWORD>(sc->introUid));
+    if (!inst) {
+        if (!g_nativeWaitLogged) {
+            g_nativeWaitLogged = true;
+            Log("play: cutscene object instance uid %d not loaded yet - waiting", sc->introUid);
+        }
+        if (timeout) {
+            Log("play: cutscene object instance uid %d not found (timeout)", sc->introUid);
+            return -1;
+        }
+        return 0;
+    }
+    DWORD scriptObj = 0, cdata = 0;
+    if (!ReadDword(inst + 0x60, &scriptObj) || !scriptObj ||
+        !ReadDword(scriptObj + 0xc, &cdata) || !cdata) {
+        if (!g_nativeWaitLogged) {
+            g_nativeWaitLogged = true;
+            Log("play: cutscene object instance 0x%08lx has no script object/data yet - waiting",
+                (unsigned long)inst);
+        }
+        if (timeout) {
+            Log("play: cutscene object instance 0x%08lx has no script object/data (timeout)",
+                (unsigned long)inst);
+            return -1;
+        }
+        return 0;
+    }
+    DWORD req = 0;
+    if (!ReadDword(cdata + 4, &req) || !req) {
+        if (!g_nativeWaitLogged) {
+            g_nativeWaitLogged = true;
+            Log("play: cutscene object instance 0x%08lx native cinematic member not ready yet - waiting",
+                (unsigned long)inst);
+        }
+        if (timeout) {
+            Log("play: cutscene object instance 0x%08lx native cinematic member not ready (timeout)",
+                (unsigned long)inst);
+            return -1;
+        }
+        return 0;
+    }
+    DWORD reqIndex = 0;
+    WORD reqUnit = 0;
+    if (!ReadDword(req, &reqIndex) || !ReadWord(req + 8, &reqUnit)) {
+        Log("play: cutscene object request 0x%08lx unreadable", (unsigned long)req);
+        return -1;
+    }
+    if (static_cast<int>(reqIndex) != sc->index || static_cast<int>(reqUnit) != sc->unit) {
+        Log("play: cutscene object request mismatch (index %lu unit %u, expected %d/%d) - not used",
+            (unsigned long)reqIndex, (unsigned)reqUnit, sc->index, sc->unit);
+        return -1;
+    }
+    BYTE stateByte = 0;
+    if (Readable(cdata, 1)) stateByte = *reinterpret_cast<const volatile BYTE *>(cdata);
+    if (stateByte != 0) {
+        Log("play: cutscene object instance 0x%08lx state byte is %u (expected 0) - not used",
+            (unsigned long)inst, (unsigned)stateByte);
+        return -1;
+    }
+    // ScriptObject + 0x08 -> class, class + 0x08 -> type data (root layout), type + 0x44 -> vtable of VTE
+    // pointers indexed by vtIndex; VTE = {u32 variant count, Function* variants[]}.
+    DWORD cls = 0, type = 0, vtable = 0;
+    if (!ReadDword(scriptObj + 8, &cls) || !cls || !ReadDword(cls + 8, &type) || !type) {
+        Log("play: cutscene object script 0x%08lx has no class/type data", (unsigned long)scriptObj);
+        return -1;
+    }
+    WORD vtableSize = 0;
+    if (!ReadWord(type + 0x3c, &vtableSize) || kCinePlayVt >= vtableSize ||
+        !ReadDword(type + 0x44, &vtable) || !vtable) {
+        Log("play: cutscene object script type 0x%08lx has no usable vtable (size %u, table 0x%08lx)",
+            (unsigned long)type, (unsigned)vtableSize, (unsigned long)vtable);
+        return -1;
+    }
+    DWORD vte = 0;
+    if (!ReadDword(vtable + static_cast<DWORD>(kCinePlayVt) * 4, &vte) || !vte) {
+        Log("play: cutscene object vtable slot %u is empty", (unsigned)kCinePlayVt);
+        return -1;
+    }
+    DWORD variants = 0, entry = 0;
+    if (!ReadDword(vte, &variants) || variants == 0 || variants > 64) {
+        Log("play: cutscene object vtable entry 0x%08lx has bad variant count %lu",
+            (unsigned long)vte, (unsigned long)variants);
+        return -1;
+    }
+    DWORD variant = (stateByte < variants) ? stateByte : 0;
+    if (!ReadDword(vte + 4 + variant * 4, &entry) || !entry) {
+        Log("play: cutscene object PlayCinematic entry missing (vte=0x%08lx variant=%lu)",
+            (unsigned long)vte, (unsigned long)variant);
+        return -1;
+    }
+    if (!IsPlayCinematicFunc(entry)) {
+        Log("play: cutscene object vtable slot %u entry 0x%08lx is not PlayCinematic - not called",
+            (unsigned)kCinePlayVt, (unsigned long)entry);
+        return -1;
+    }
+    DWORD code = 0, w0 = 0;
+    if (!ReadDword(entry + 0x18, &code) || !Readable(code, 4) || !ReadDword(code, &w0)) {
+        Log("play: PlayCinematic entry 0x%08lx has no readable code", (unsigned long)entry);
+        return -1;
+    }
+    bool restored = false;
+    if (w0 == kReturnWord) {
+        // A room trigger already made PlayCinematic a return during this session; re-enable it only for our call.
+        DWORD zero = 0;
+        if (!WriteBytes(code, &zero, sizeof(zero))) {
+            Log("play: could not restore PlayCinematic first word for the scene object call");
+            return -1;
+        }
+        restored = true;
+    } else if (w0 != 0) {
+        Log("play: PlayCinematic first word is 0x%08lx (unexpected) - not called", (unsigned long)w0);
+        return -1;
+    }
+    g_nativeReq = req;
+    g_nativeCalled = true;
+    InterlockedExchange(&g_allowOwnPlay, 1);
+    ScriptCallFn scriptCall = reinterpret_cast<ScriptCallFn>(kScriptCall);
+    Log("play: calling scene object PlayCinematic (instance 0x%08lx script 0x%08lx entry 0x%08lx restored=%d)",
+        (unsigned long)inst, (unsigned long)scriptObj, (unsigned long)entry, restored ? 1 : 0);
+    scriptCall(reinterpret_cast<void *>(scriptObj), entry, 0, 0, 0);
+    InterlockedExchange(&g_allowOwnPlay, 0);
+    // Keep the scene's own room entry triggers from calling PlayCinematic over our started cutscene.
+    DWORD ret = kReturnWord;
+    if (WriteBytes(code, &ret, sizeof(ret))) g_sceneCineSuppressed = true;
+    BYTE after = stateByte;
+    if (Readable(cdata, 1)) after = *reinterpret_cast<const volatile BYTE *>(cdata);
+    Log("play: scene object PlayCinematic returned - state %u -> %u", (unsigned)stateByte, (unsigned)after);
+    if (after == stateByte) {
+        Log("play: scene object PlayCinematic did not start (already played?) - falling back to direct stream create");
+        return -1;
+    }
+    g_streamCreated = true;
+    Log("play: waiting for engine stream create by the scene cutscene object");
+    return 1;
 }
 
 void StartStreamIfLoaded() {
@@ -1345,6 +1608,13 @@ void StartStreamIfLoaded() {
                 g_streamName, g_cellOverridePos[0], g_cellOverridePos[1], g_cellOverridePos[2]);
         }
         if (GetTickCount() - g_preloadTick < 2500) return;
+    }
+    if (g_nativeStart) {
+        int nativeResult = TrySceneCutsceneStart();
+        if (nativeResult > 0) return;   // our scene object call is issued; the engine creates the stream
+        if (nativeResult == 0) return;  // scene object instance still loading - retry next frame
+        InterlockedExchange(&g_nativeStart, 0);
+        Log("play: scene cutscene object start unavailable - falling back to direct stream create");
     }
     g_streamCreated = true;
     StreamCreateFn streamCreate = reinterpret_cast<StreamCreateFn>(kStreamCreate);
@@ -1528,7 +1798,14 @@ DWORD __cdecl OnStreamCreate(const char *name, DWORD caller) {
     if (g_sessionActive) {
         if (g_allowStreamCreate) return 1;
         char diagName[96];
-        if (ReadName(reinterpret_cast<DWORD>(name), diagName, sizeof(diagName)))
+        bool named = ReadName(reinterpret_cast<DWORD>(name), diagName, sizeof(diagName));
+        if (g_nativeStart && !g_nativeCreateSeen && named && strcmp(diagName, g_streamName) == 0) {
+            g_nativeCreateSeen = true;
+            Log("play: scene cutscene object stream create '%s' allowed (caller=0x%08lx)",
+                diagName, (unsigned long)caller);
+            return 1;
+        }
+        if (named)
             Log("play: blocked room cutscene stream create '%s' caller=0x%08lx while gallery stream is active",
                 diagName, (unsigned long)caller);
         return 0;
@@ -1694,6 +1971,21 @@ void OnFrameTick(DWORD caller) {
     }
     if (g_transitionPending) return;
 
+    if (g_nativeStart && !g_handle && g_nativeReq) {
+        DWORD newHandle = 0;
+        if (ReadDword(g_nativeReq + 4, &newHandle) && newHandle) {
+            StreamOfFn streamOf = reinterpret_cast<StreamOfFn>(kStreamOf);
+            DWORD stream = streamOf(newHandle);
+            if (stream) {
+                g_handle = newHandle;
+                g_streamPtr = stream;
+                InterlockedExchange(&g_activated, 1);
+                Log("play: scene cutscene object created stream handle=0x%lx stream=0x%08lx",
+                    (unsigned long)g_handle, (unsigned long)g_streamPtr);
+            }
+        }
+    }
+
     DWORD myCine = 0;
     if (g_handle && g_streamPtr) {
         SlotFindFn slotFind = reinterpret_cast<SlotFindFn>(kSlotFind);
@@ -1756,7 +2048,7 @@ void OnFrameTick(DWORD caller) {
     }
 
     if (!g_streamCreated) StartStreamIfLoaded();
-    if (!g_activated && g_handle) ActivateStreamIfReady();
+    if (!g_nativeStart && !g_activated && g_handle) ActivateStreamIfReady();
     else if (g_streamCreated && !g_handle && !g_cutsceneActive) {
         DWORD now = GetTickCount();
         if (!g_streamLostTick) g_streamLostTick = now;

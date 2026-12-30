@@ -58,14 +58,23 @@ All engine facts below are **offline** (read from the exe, the scripts or the da
    (`0x4a12b0` temporarily returns 0) and forces front-end action 8 (new game path) once. The engine loads
    that scene with its normal loading screen; the scene string and movie bytes are restored as soon as the
    front-end is left / on return.
-4. **Plays the cutscene stream.** Once the scene and player are loaded (`mainState == 1`, player non-null),
-   the plugin opens `cinstream\<name>` with `5b2460(name, 0)`. It waits for the stream to reach state 2, for
-   the cutscene readiness check `454490`, and for the audio object/track data to be present (`audio+0x18`
-   count > 0, `audio+0x14` array pointer non-null, track 0 field `+0x0c` non-null), then activates it with
-   `5b2520(handle)`. The engine's own start routine (`585ce0` -> `585d37` -> `595f70`) builds the per-track
-   players during activation and then checks the last track's player; waiting for that player before calling
-   `5b2520` is circular and never triggers. Activating before the audio data is loaded made the engine stop
-   some streams on the spot.
+4. **Plays the cutscene stream.** On the **fresh path** the selected entry is started through the scene's own
+   placed `Cinematic_Object` instance (offline mapping from the unit DRMs: `cinstream` name -> scene unit id,
+   env-block cutscene index, subclass script id and the `cinematic_object` intro uid). The plugin finds the
+   instance (`0x5b3950`), validates its script object and native `cinematic` request (`index`, `unit`), resolves
+   vtIndex 57 in the runtime vtable and calls `PlayCinematic` (script 3523 f0) through the engine's C++-to-script
+   call helper `0x57b380`. The object's own state handler then creates the stream through `0x4a4d10` with the
+   real unit id and activates it, and its `Cine_Start` / `Cine_End` hooks run as in story play. The plugin
+   allows that one stream create, reads the request handle to follow the stream, and leaves the stream itself
+   to the engine lifecycle (it does not call `5b2550` on it). If the object cannot be found or validated, the
+   plugin falls back to the direct path below; snapshot launches still use the direct path.
+   On the **direct path** the plugin opens `cinstream\<name>` with `5b2460(name, 0)`. It waits for the stream to
+   reach state 2, for the cutscene readiness check `454490`, and for the audio object/track data to be present
+   (`audio+0x18` count > 0, `audio+0x14` array pointer non-null, track 0 field `+0x0c` non-null), then
+   activates it with `5b2520(handle)`. The engine's own start routine (`585ce0` -> `585d37` -> `595f70`) builds
+   the per-track players during activation and then checks the last track's player; waiting for that player
+   before calling `5b2520` is circular and never triggers. Activating before the audio data is loaded made the
+   engine stop some streams on the spot.
 5. **Follows the active cutscene back to the menu, and suppresses room-owned cutscenes (0.3).** Some scenes
    try to start their own scripted cutscene after load (for example `L1_Kraken_Room` script 4563 calls
    `Cinematic_Object.PlayCinematic`; `L1_seatop` did the same before the suppression). The room scripts reach
@@ -110,8 +119,8 @@ All engine facts below are **offline** (read from the exe, the scripts or the da
    front-end loop returns and main state 2 can run; these are restored on cleanup. Entries without a sidecar
    use the fresh new-game load path. Sidecars are local player files; delete `TruCinematics.states` to reset.
    For `040_med_ruin` the snapshot is taken 1.5 s **after the cutscene ends**: the tomb gate's persistent open
-   state is written by the scene's cutscene-end handler (script 3507 f1 sets the unit sticky bool and terrain
-   group), so a start-of-cutscene snapshot would restore it closed.
+   state is written by the scene's cutscene-end script work (the scene cutscene object is script 5321; script
+   3507 is the separate `051_med_thor2` object), so a start-of-cutscene snapshot would restore it closed.
 8. **No gameplay glimpse before the cutscene.** The scene still loads into normal state 1 gameplay, which
    lets the cutscene stream load and arm normally, but the state 1 render/present call (`0x5da1c0`, called at
    `0x5e000e` inside `0x5dffe0`) is skipped while a gallery launch is waiting: each skipped frame draws a black

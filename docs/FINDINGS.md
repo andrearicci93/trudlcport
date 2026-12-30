@@ -935,10 +935,9 @@ Detail: `docs/ENGINE.md` 7.14; check `work/ws/cinematics_gallery/check.py`; test
   menu. `210_mex_belt` (`l4_pool`) played its first shot and then stayed black while the audio and the 16 s
   stream continued: health stayed 1600 and the LP-damage/instant-death hooks were not hit; the scene's goo
   kill-volume put Lara straight into `DeathState` (class vtable `0x85e0c0`, per-frame handler `0x75aa50`), whose
-  update calls the fade slot setter `0x52e8b0(10, 100, 90)` (caller `0x75aee3`; 90 frames). The plugin now
-  returns early from LP damage `0x6f4f70` and instant death `0x6f55a0`, and the `0x52e8b0` hook skips exactly
-  `slot 10 / target 100 / duration 90` while a gallery session is active (the cutscene end fade `slot 10 / 100 /
-  1` and loading fades are untouched). In game `210_mex_belt` then played both shots (belt grab, fade, second
-  shot) to the menu; a brief death sound is still heard at the start because the goo volume itself runs.
+  update calls the fade slot setter `0x52e8b0(10, 100, 90)` (caller `0x75aee3`; 90 frames) and plays the death
+  grunt. The plugin now returns early from the `DeathState` frame handler `0x75aa50`, LP damage `0x6f4f70` and
+  instant death `0x6f55a0` while a gallery session is active. In game `210_mex_belt` then played both shots
+  (belt grab, fade, second shot) to the menu with no death grunt at the start.
 * **In game (Dec 2026):** Steam PC build `B361_hair` (`f25e1ab3`), core exe stage 62
   (`074981bd0556ba1fc59d1fbfc68cb049`, unchanged), test redirect in `mods\generalbank.drm` only.

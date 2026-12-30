@@ -123,13 +123,12 @@ All engine facts below are **offline** (read from the exe, the scripts or the da
 9. **Cutscene hazard/death guards.** A fresh scene load still has its gameplay hazards active while the gallery
    cutscene plays. In `210_mex_belt` (`l4_pool`) the goo volumes are still up (the story puzzle lowers them) and
    put Lara straight into the `DeathState` kill-volume path (her health stays at 1600 and neither damage hook is
-   hit). `DeathState`'s update handler `0x75aa50` then calls the fade slot setter `0x52e8b0(10, 100, 90)`, which
-   fades the screen to black while the cutscene audio and stream continue. While a gallery session is active the
-   plugin now: returns early from the player LP-damage function `0x6f4f70` and the instant-death request
-   `0x6f55a0`, and skips only the death fade signature `slot 10 / target 100 / duration 90` in the `0x52e8b0`
-   hook (the cutscene's own end fade `slot 10 / target 100 / duration 1` and the loading fades run normally).
-   In game `210_mex_belt` then played both shots (belt grab, fade, second shot with the belt on) and returned to
-   the menu; a brief death sound is still audible at the very start because the goo kill volume itself runs.
+   hit). `DeathState`'s frame handler `0x75aa50` then sets up the death cleanup and the fade to black
+   (`0x52e8b0(10, 100, 90)`) while the cutscene audio and stream continue. While a gallery session is active the
+   plugin returns early from the player LP-damage function `0x6f4f70`, the instant-death request `0x6f55a0`,
+   and the `DeathState` frame handler `0x75aa50`, so the scene hazard cannot fade out, play the death grunt or
+   restart the scene. In game `210_mex_belt` then played both shots (belt grab, fade, second shot with the belt
+   on) to the menu with no death sound.
 
 If the stream cannot be created the word is left alone and the stock warning still appears. Entries 5
 (`049_med_krakendeath`) and 37 (`260_shp_intro`) have no `cinstream` stream at all on the PC data; selecting
@@ -155,9 +154,9 @@ them leaves the stock dead-end warning.
   has streamed in (the floor under Lara is briefly missing); it appears after about a second and the remaining
   shots are normal. This is a fresh-load world-streaming gap in the scene, not the cutscene stream or puzzle
   state.
-- **`210_mex_belt` brief death sound.** The `l4_pool` goo kill volume is still active on a fresh load, so a short
-  death sound is heard at the start; the death fade and restart request are blocked during the session and the
-  cutscene plays through. A story snapshot from after the goo puzzle would restore the lowered goo instead.
+- **`210_mex_belt` fresh-load hazard.** The `l4_pool` goo kill volume is still active on a fresh load and still
+  enters `DeathState`; its frame handler is skipped during the gallery session so neither the fade nor the death
+  sound occurs. A story snapshot from after the goo puzzle would restore the lowered goo instead.
 
 ## Exe sites (all 16 checked byte for byte before anything is written)
 
@@ -178,7 +177,7 @@ is confirmed.
 | `0x58ac60` | `a1 ac 9c cd 00` (5) | music stream creator prologue | returns 0 while a session is active |
 | `0x58ad60` | `a1 ac 9c cd 00` (5) | ambience stream creator prologue | returns 0 while a session is active |
 | `0x5e000e` | `e8 ad a1 ff ff` (5) | `call 0x5da1c0` in state 1 frame handler `0x5dffe0` | skipped while a gallery cutscene waits to start (black cover drawn); runs normally once the stream reaches state 4 and the cutscene object is armed |
-| `0x52e8b0` | `8b 54 24 0c 83 fa 01` (7) | fade slot setter (`slot, target, duration`) | while a session is active skips only the `DeathState` fade `slot 10 / target 100 / duration 90`; all other fades pass through |
+| `0x75aa50` | `55 8b ec 83 e4 f0` (6) | `DeathState` frame handler (starts death fade/cleanup) | returns immediately (`ret 8`) while a gallery session is active, so scene hazards cannot fade out or restart the cutscene |
 | `0x6f4f70` | `51 f7 05 74 da fa 00 00 00 02 00` (11) | player LP damage (`0x6f5030` / `0x6f5140` call it) | returns early while a gallery session is active |
 | `0x6f55a0` | `a1 58 db fa 00` (5) | instant-death request | returns early while a gallery session is active |
 | `0x4a12b0` | `8b 4c 24 04` (4) | movie start prologue | overwritten with `xor eax,eax; ret; nop` during launch, restored on return |
@@ -296,7 +295,7 @@ VM with dgVoodoo2.
   `195_mex_lords` ("The Lords of Xibalba") plays and returns to the menu; `230_val_intro` ("I'll Take it From
   Here") and `275_hel_explosion` ("Breaking Through") play perfectly and return to the menu. `210_mex_belt`
   ("Godlike Power") faded to black mid-cutscene (`slot 10 -> 100` over 90 frames from `DeathState` caller
-  `0x0075aee3`; health stayed at 1600 because the goo kill-volume enters `DeathState` directly); with the
-  death guards above, in game it played both shots through to the menu (a brief death sound remains at the
-  start). The diagnostic trace found the fade by logging `0x52e8b0` calls; those diagnostics were removed
-  before the final build.
+  `0x0075aee3`; health stayed at 1600 because the goo kill-volume enters `DeathState` directly). With the
+  `DeathState` frame handler `0x75aa50` skipped during a gallery session (plus the LP-damage and instant-death
+  guards), in game it played both shots through to the menu with no death grunt at the start. The diagnostic
+  trace found the fade by logging `0x52e8b0` calls; those diagnostics were removed before the final build.

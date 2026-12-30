@@ -4,9 +4,9 @@
  "build": "B364_wavenumbers",
  "exe": {
   "rel": "tru.exe",
-  "md5": "074981bd0556ba1fc59d1fbfc68cb049",
+  "md5": "96c66d2cae9450538407da10d0eacbe8",
   "size": 6483968,
-  "profile": "b350"
+  "profile": "b367"
  },
  "pc_original": [
   {

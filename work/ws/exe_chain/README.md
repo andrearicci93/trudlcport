@@ -41,7 +41,7 @@ produced over the git history (stage branches and mask variants included) is in 
 | B365 (number provisional, its bytes played 2026-12-30 in the current exe): in a jump to a rock vein of DLC 2 the doppelganger reaches out with her hands, as the title update, in `.tuclb` | `71ec42c5bb51b752e9beb8f283b796eb` | 63 `veinreach` |
 | B366 (number provisional, its bytes played 2026-12-30 in the current exe): the pistols fire their slow-motion bullet while the shadow power runs, as the title update, so thralls shot dead with it burst, one site in `.text` | `e711d27e40da9c44751def1575585a67` | 64 `shadowshot` |
 | B367 (number provisional, played 2026-12-30): the camera goes close to the doppelganger when she aims with the shadow power, as the title update, in `.tuclb` | `96c66d2cae9450538407da10d0eacbe8` | 65 `shadowcam` |
-| current (B368, number provisional, not played): a model that gets more shadow lights than the PC shaders take keeps the same lights in every frame, and the fourth shadow light is drawn without a shadow, against the flicker in the throne room of DLC 2, in `.tuclb` | `4ccbee9f10308d04c47b2910863d63e6` | 66 `lightorder` |
+| current (B368, number provisional, played 2026-12-30): a model that gets more shadow lights than the PC shaders take keeps the same lights in every frame, and the fourth shadow light is drawn without a shadow, against the flicker in the throne room of DLC 2, in `.tuclb` | `4ccbee9f10308d04c47b2910863d63e6` | 66 `lightorder` |
 
 The GOG `tru.exe` normalised with `work/ws/gog/tools/gog_exe_normalize.py` is the Steamless output, so the chain runs on
 it unchanged.

@@ -63,4 +63,30 @@ set table `0x504700` tells sets apart by exactly that. No mask bit.
 
 ## Tested in game
 
-Not yet.
+2026-12-30, LukasKurthRocks: Steam Machine, Proton, this exe against stage 65. Throne room cutscene (`dlc2_ceremony_room`, first visit),
+held.
+
+| | stage 65 | this stage |
+|---|---|---|
+| Throne at 9.28 s, 6 s of video at 60 frames/s: mean brightness (0 to 255) | 64.1 to 79.6 | 78.3 to 79.8 |
+| The same, frame changes above 1.0 | 213 of 359 | 0 of 359 |
+| Lights kept for the models at the throne, 6 frames | 5 of 6; missing in turn #90, #94, #93, #90, #91, #90 | 6 of 6, the same in every frame |
+| Doppelganger and Natla at 18.5 s, 4 s of video, whole picture: frame changes above 0.3 | 186 of 239, largest 6.34 | 0 of 239, largest 0.02 |
+
+The shadow lights: #90 bright warm, #91 white and far away, #93 cool from the side, #94 warm from above.
+
+At 18.5 s Natla has warm hair and a cool face at the same time, as in the Xbox version (Xenia, recorded 2026-11-09). At 34 s and 39 s
+both exes are steady and look the same. The torches on the wall still flicker, as they should.
+
+Light sets at the start point of three rooms, 3 frames each:
+
+| Room | Light sets | that lose a light, stage 65 / 66 |
+|---|---|---|
+| `l4_traprooms` | 137 | 0 / 0 |
+| `l1_ship_sinking_hall` | 32 | 0 / 0 |
+| `dlc_dungeon` | 136 | 3 / 3 |
+
+In `dlc_dungeon` 135 of the 136 sets are the same. In the other one light #10 is left out instead of #33; no difference seen in the
+picture. Frames per second, stage 65 / 66: `l1_ship_sinking_hall` 60.0 / 59.9, `dlc_dungeon` 60.0 / 60.0.
+
+Not tested: Windows, other rooms, Lara's flashlight while she moves.

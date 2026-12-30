@@ -3521,8 +3521,8 @@
    "aliases": "work/ws/stage_lightorder/patch_lightorder.py",
    "known_since": "2026-11-09 (cause measured in game, fork)",
    "where": "upstream chain stage 66 lightorder (on stage 65 shadowcam)",
-   "in_game": "not played yet. The cause is measured in game (test plugin, 2026-11-09, cutscene of the throne room held): the shadow light left out changes from frame to frame. Offline: check_lightorder.py 40 / 40, emu_lightorder.py 14 / 14 (the game's own builder, set table and distributor)",
-   "status": "offline / to test (exe)",
+   "in_game": "this exe (4ccbee9f) played (LukasKurthRocks, Steam Machine, Proton, 2026-12-30), cutscene of the throne room held, against stage 65: the throne jumps in 0 instead of 213 of 359 frame changes, 6 of 6 lights in every frame instead of 5 of 6 with another one missing. Offline: check_lightorder.py 40 / 40, emu_lightorder.py 14 / 14 (the game's own builder, set table and distributor)",
+   "status": "tested in game 2026-12-30 (throne room, no flicker)",
    "stage_evidence": "VA named in CATENA.md / chain.py stage",
    "requires": [
     "ours.climb",

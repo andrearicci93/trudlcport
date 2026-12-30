@@ -48,6 +48,13 @@ Three changes for the doppelganger in Lara's Shadow, all in the exe (stages 63 t
 | Thralls shot dead with the shadow power burst, and the pistols do more damage while it runs | in game with viking thralls |
 | The camera goes close to her when she aims with the shadow power | in game |
 
+One more change is in the exe chain (stage 66 `lightorder`), but not in the build plan, which still makes stage 65. Seen by
+LukasKurthRocks on a Steam Machine (Proton, 2026-12-30), not tested on Windows.
+
+| What | Level |
+|---|---|
+| Throne room cutscene: the light on Natla's chair, on Natla and on the doppelganger no longer flickers | in game, colours compared with the Xbox version |
+
 ## Beneath the Ashes (DLC 1)
 
 This section and the next two were played on RC1 or shortly before it, and not again on RC2.
@@ -89,7 +96,7 @@ This section and the next two were played on RC1 or shortly before it, and not a
 | Where | What |
 |---|---|
 | Lara's Shadow, ceremony room | the extra goo effects are switched off, because they drew wrong shapes. The goo itself is there |
-| Lara's Shadow, cutscene in the throne room | a flickering light on Natla's chair and on the doppelganger (reported on RC1). Four shadow lights reach them, the PC shaders take three, and another one is left out in every frame. Exe stage 66 `lightorder` keeps the choice fixed and draws the fourth without a shadow; it is not in the build plan yet and not tested in game |
+| Lara's Shadow, cutscene in the throne room | a flickering light on Natla's chair and on the doppelganger (reported on RC1). Four shadow lights reach them, the PC shaders take three, and another one is left out from frame to frame. Fixed in exe stage 66 `lightorder` (in game); the build plan still makes stage 65, which has the fault |
 | Start of the game | now and then the sound system of the PC game does not start. RC1 crashed then, now the game runs without sound. Start it again to have sound |
 | Everywhere | physics and camera depend on the frame rate (as in the PC game): keep it at 60 fps |
 

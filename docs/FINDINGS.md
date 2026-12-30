@@ -938,6 +938,15 @@ Detail: `docs/ENGINE.md` 7.14; check `work/ws/cinematics_gallery/check.py`; test
   update calls the fade slot setter `0x52e8b0(10, 100, 90)` (caller `0x75aee3`; 90 frames) and plays the death
   grunt. The plugin now returns early from the `DeathState` frame handler `0x75aa50`, LP damage `0x6f4f70` and
   instant death `0x6f55a0` while a gallery session is active. In game `210_mex_belt` then played both shots
-  (belt grab, fade, second shot) to the menu with no death grunt at the start.
+  (belt grab, fade, second shot) to the menu with no death grunt at the start. **Opening-cell streaming (0.3,
+  offline + in game, 2026-12-30):** the `190` opening shot lives in `l4_ballcourt`'s `underground` /
+  `center_trail` cell (player position 816.2, 5070.7, -17164.9), while the fresh spawn streams `entrance` /
+  `BC_to_entrance` / `trailtube`; the cell streaming call `0x5b8fc0(entry, pos)` selected the late groups. The
+  first actor position of each cinstream's first CINE data frame (44 streams, local scene-unit coordinates) is
+  tabled in the plugin; before stream creation it is converted with `Level + 0x80` and fed to `0x5b8fc0`
+  through a hook for 2.5 s while the player stays at spawn (teleporting the player fixed 190 but triggered
+  `210`'s room scripts and left its background unloaded). The override is released once the cutscene moves the
+  player more than 1000 units (spawn idle drift is about 107 units). In game `190_mex_mayan` then showed the
+  ramp/bridge from the first shot, and `190`, `210`, `230`, `275` all played and returned to the menu.
 * **In game (Dec 2026):** Steam PC build `B361_hair` (`f25e1ab3`), core exe stage 62
   (`074981bd0556ba1fc59d1fbfc68cb049`, unchanged), test redirect in `mods\generalbank.drm` only.

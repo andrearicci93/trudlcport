@@ -84,6 +84,8 @@ const DWORD kDamageLpSite = 0x006f4f70; // push ecx; test dword ptr [0xfada74], 
 const BYTE kDamageLpBytes[11] = {0x51, 0xf7, 0x05, 0x74, 0xda, 0xfa, 0x00, 0x00, 0x00, 0x02, 0x00};
 const DWORD kInstantDeathSite = 0x006f55a0; // mov eax,[0xfadb58] (player instant death)
 const BYTE kInstantDeathBytes[5] = {0xa1, 0x58, 0xdb, 0xfa, 0x00};
+const DWORD kCellSetSite = 0x005b8fc0; // sub esp,8; push ebp; mov ebp,[esp+0x10] (cell streaming set)
+const BYTE kCellSetBytes[8] = {0x83, 0xec, 0x08, 0x55, 0x8b, 0x6c, 0x24, 0x10};
 const DWORD kMovieSite = 0x004a12b0;    // mov ecx,[esp+4]; mov al,[esp+8] (introduction movie start)
 const BYTE kMovieOrig[4] = {0x8b, 0x4c, 0x24, 0x04};
 const BYTE kMovieStub[4] = {0x31, 0xc0, 0xc3, 0x90}; // xor eax,eax; ret; nop
@@ -184,6 +186,60 @@ const char *const kSceneNames[46] = {
     "L7_yggdrasil_end"
 };
 
+// First actor position of each cinstream's first data frame (CINE frame blocks, local to the scene unit):
+// coach the engine's cell streaming to that cell before playback so its stream groups are loaded from the first shot
+// (e.g. 190_mex_mayan's opening shot lives in l4_ballcourt's underground/center_trail cell, not the spawn cell).
+struct StartPos {
+    const char *name;
+    float x, y, z;
+};
+const StartPos kStartPos[] = {
+    {"001_pro_corridor", -4279.34f, 5749.67f, 374.79f},
+    {"010_pro_surprise", -4582.00f, -547.44f, 464.67f},
+    {"030_med_yacht", -10208.47f, -4429.16f, 1430.69f},
+    {"040_med_ruin", 963.70f, -606.43f, 322.84f},
+    {"045_med_kraken", -165.12f, 2384.41f, 2335.84f},
+    {"050_med_thor", 1459.82f, -3402.52f, 321.56f},
+    {"051_med_thor2", 198.55f, 211.27f, 154.62f},
+    {"052_med_shipapproach", 4858.36f, 2876.87f, -1317.26f},
+    {"055_med_merc", 2094.95f, -16987.90f, 376.29f},
+    {"060_med_natla", -473.05f, -235.83f, 2134.36f},
+    {"070_med_dive", 5732.58f, 5592.05f, -7814.67f},
+    {"080_tha_yacht", 704.85f, -3536.57f, 319.37f},
+    {"090_tha_ruins", 364.47f, 1014.01f, 324.19f},
+    {"092_tha_arch", -436.41f, -2975.09f, -196.32f},
+    {"095_tha_powerup", -20440.80f, 54880.02f, -8453.42f},
+    {"100_tha_thor", -1809.27f, 684.95f, -1082.21f},
+    {"105_tha_powerdown", -20087.47f, 32226.88f, -8546.33f},
+    {"110_tha_yachtexit", 928.30f, -2974.12f, 307.77f},
+    {"120_man_vault", -425.38f, -4648.03f, 253.24f},
+    {"130_man_study", 1429.60f, -3336.64f, 315.15f},
+    {"145_man_powerdown", -28883.07f, -3154.03f, 571.71f},
+    {"150_man_pinned", -4581.99f, -547.43f, 464.67f},
+    {"160_man_shot", 1126.80f, -4805.10f, 807.52f},
+    {"170_man_exit", 3041.34f, 825.82f, 146.99f},
+    {"180_mex_intro", 40065.26f, -52704.78f, 1885.01f},
+    {"185_mex_calendar", -16510.48f, 10803.73f, 3818.21f},
+    {"190_mex_mayan", -5008.12f, 15776.84f, -1436.17f},
+    {"195_mex_lords", 8013.71f, -32286.12f, 4702.93f},
+    {"200_mex_serpent", -1170.61f, -2138.25f, 309.20f},
+    {"210_mex_belt", 2774.08f, -107.06f, 289.63f},
+    {"220_mex_exit", -753.15f, 8230.77f, 3899.51f},
+    {"230_val_intro", 12110.14f, 13285.39f, -153.12f},
+    {"235_val_shaft", -4426.44f, 5556.36f, 24162.82f},
+    {"240_val_gate", 430.69f, -3659.20f, 408.80f},
+    {"245_val_yeti", -11108.38f, -85812.00f, -11082.84f},
+    {"250_val_hammer", 5373.06f, -99182.66f, -6938.15f},
+    {"270_shp_escape", 2041.15f, -786.08f, 286.86f},
+    {"275_hel_explosion", 6517.10f, -8152.24f, 3761.25f},
+    {"280_hel_intro", 1626.98f, 1650.14f, 1503.79f},
+    {"290_hel_gate", -1379.75f, -1253.48f, 742.82f},
+    {"300_hel_mother", -171.65f, 1195.14f, 500.93f},
+    {"320_hel_boss", 1559.93f, 2403.80f, 290.36f},
+    {"330_hel_thralls", -31105.52f, -179.87f, 7719.09f},
+    {"340_hel_endgame", -15708.01f, 1328.83f, 7247.19f},
+};
+
 typedef DWORD (__cdecl *SlotFindFn)(DWORD handle);
 typedef DWORD (__cdecl *StreamOfFn)(DWORD handle);
 typedef DWORD (__cdecl *StreamCreateFn)(const char *name, DWORD word);
@@ -214,6 +270,7 @@ DWORD g_renderGateTramp = 0;
 DWORD g_deathStateTickTramp = 0;
 DWORD g_damageLpTramp = 0;
 DWORD g_instantDeathTramp = 0;
+DWORD g_cellSetTramp = 0;
 volatile LONG g_hideGameplay = 0;
 DWORD g_hideStartTick = 0;
 volatile LONG g_hideSkips = 0;
@@ -255,6 +312,11 @@ bool g_cutsceneActive = false;
 bool g_otherCutsceneSeen = false;
 bool g_sceneCineSuppressed = false;
 volatile LONG g_allowStreamCreate = 0;
+volatile LONG g_cellOverride = 0;
+__declspec(align(16)) float g_cellOverridePos[4];
+float g_preloadSpawn[3];
+bool g_preloadSpawnValid = false;
+DWORD g_preloadTick = 0;
 DWORD g_streamLostTick = 0;
 
 BYTE g_sceneBackup[kSceneLen];
@@ -557,6 +619,9 @@ void CleanupSession(const char *reason) {
     g_otherCutsceneSeen = false;
     g_sceneCineSuppressed = false;
     InterlockedExchange(&g_allowStreamCreate, 0);
+    InterlockedExchange(&g_cellOverride, 0);
+    g_preloadSpawnValid = false;
+    g_preloadTick = 0;
     g_streamLostTick = 0;
     InterlockedExchange(&g_actionArmed, 0);
     InterlockedExchange(&g_musicBlocked, 0);
@@ -1145,6 +1210,9 @@ bool TryLaunchSelected() {
     g_otherCutsceneSeen = false;
     g_sceneCineSuppressed = false;
     InterlockedExchange(&g_allowStreamCreate, 0);
+    InterlockedExchange(&g_cellOverride, 0);
+    g_preloadSpawnValid = false;
+    g_preloadTick = 0;
     g_streamLostTick = 0;
     InterlockedExchange(&g_capturePending, 0);
     g_captureName[0] = 0;
@@ -1249,6 +1317,35 @@ void StartStreamIfLoaded() {
     ReadDword(kCurUnit, &curUnit);
     ReadDword(kPlayer, &player);
     if (!(ms == 1 && curLevel && static_cast<LONG>(curUnit) >= 0 && player)) return;
+    const StartPos *sp = nullptr;
+    for (size_t i = 0; i < sizeof(kStartPos) / sizeof(kStartPos[0]); ++i) {
+        if (strcmp(kStartPos[i].name, g_streamName) == 0) { sp = &kStartPos[i]; break; }
+    }
+    if (sp) {
+        if (!g_preloadTick) {
+            g_preloadTick = GetTickCount();
+            DWORD originBits[3] = {0, 0, 0};
+            if (Readable(curLevel + 0x80, 12)) {
+                ReadDword(curLevel + 0x80, &originBits[0]);
+                ReadDword(curLevel + 0x84, &originBits[1]);
+                ReadDword(curLevel + 0x88, &originBits[2]);
+            }
+            float origin[3];
+            memcpy(origin, originBits, sizeof(origin));
+            g_cellOverridePos[0] = sp->x - origin[0];
+            g_cellOverridePos[1] = sp->y - origin[1];
+            g_cellOverridePos[2] = sp->z - origin[2];
+            g_cellOverridePos[3] = 0.0f;
+            if (Readable(player + 0x20, 12)) {
+                memcpy(g_preloadSpawn, reinterpret_cast<const void *>(player + 0x20), sizeof(g_preloadSpawn));
+                g_preloadSpawnValid = true;
+            }
+            InterlockedExchange(&g_cellOverride, 1);
+            Log("play: pre-streaming '%s' cell at %.1f,%.1f,%.1f (player stays at spawn)",
+                g_streamName, g_cellOverridePos[0], g_cellOverridePos[1], g_cellOverridePos[2]);
+        }
+        if (GetTickCount() - g_preloadTick < 2500) return;
+    }
     g_streamCreated = true;
     StreamCreateFn streamCreate = reinterpret_cast<StreamCreateFn>(kStreamCreate);
     StreamOfFn streamOf = reinterpret_cast<StreamOfFn>(kStreamOf);
@@ -1545,6 +1642,21 @@ void OnFrameTick(DWORD caller) {
         return;
     }
     ClearAutosaveCountdown();
+    if (g_cellOverride && g_preloadSpawnValid) {
+        DWORD player = 0;
+        if (ReadDword(kPlayer, &player) && player && Readable(player + 0x20, 12)) {
+            float cur[3];
+            memcpy(cur, reinterpret_cast<const void *>(player + 0x20), sizeof(cur));
+            float dx = cur[0] - g_preloadSpawn[0];
+            float dy = cur[1] - g_preloadSpawn[1];
+            float dz = cur[2] - g_preloadSpawn[2];
+            if (dx * dx + dy * dy + dz * dz > 1000000.0f) {
+                InterlockedExchange(&g_cellOverride, 0);
+                Log("play: cutscene moved player (%.1f,%.1f,%.1f) - cell streaming returned to player position",
+                    cur[0], cur[1], cur[2]);
+            }
+        }
+    }
     DWORD ms = 0;
     ReadDword(kMainState, &ms);
     if (g_snapshotPendingLaunch) {
@@ -1861,6 +1973,24 @@ __declspec(naked) void InstantDeathStub() {
     }
 }
 
+// Feeds the engine's cell streaming (0x5b8fc0(entry, pos)) the cutscene's opening cell position while the gallery
+// preloads that cell's stream groups; the player itself stays at spawn so no room triggers fire. The override is
+// released once the cutscene relocates the player (beyond 1000 units, well above the idle drift at spawn).
+__declspec(naked) void CellSetStub() {
+    __asm {
+        pushad
+        pushfd
+        cmp dword ptr [g_cellOverride], 0
+        je cell_pass
+        mov eax, offset g_cellOverridePos
+        mov dword ptr [esp + 44], eax
+    cell_pass:
+        popfd
+        popad
+        jmp dword ptr [g_cellSetTramp]
+    }
+}
+
 // Replaces the call 0x5da1c0 at 0x5e000e inside the state 1 frame handler 0x5dffe0. While a gallery cutscene is
 // still loading its stream, the render/UI-present call is skipped (the last presented loading-screen frame stays
 // on screen); once the cutscene is activated the call runs normally. The pushed argument is cleaned by the
@@ -1911,6 +2041,7 @@ bool ValidateSites() {
         {kDeathStateTickSite, kDeathStateTickBytes, sizeof(kDeathStateTickBytes), "DeathState frame handler"},
         {kDamageLpSite, kDamageLpBytes, sizeof(kDamageLpBytes), "player LP damage"},
         {kInstantDeathSite, kInstantDeathBytes, sizeof(kInstantDeathBytes), "player instant death"},
+        {kCellSetSite, kCellSetBytes, sizeof(kCellSetBytes), "cell streaming set"},
         {kMovieSite, kMovieOrig, sizeof(kMovieOrig), "movie start"},
         {kSceneSite, kSceneOrig, kSceneLen, "initial scene string"},
     };
@@ -1958,12 +2089,13 @@ void Install(HMODULE self) {
     if (!HookJump(kDeathStateTickSite, kDeathStateTickBytes, sizeof(kDeathStateTickBytes), reinterpret_cast<void *>(&DeathStateTickStub), &g_deathStateTickTramp)) ok = false;
     if (!HookJump(kDamageLpSite, kDamageLpBytes, sizeof(kDamageLpBytes), reinterpret_cast<void *>(&DamageLpStub), &g_damageLpTramp)) ok = false;
     if (!HookJump(kInstantDeathSite, kInstantDeathBytes, sizeof(kInstantDeathBytes), reinterpret_cast<void *>(&InstantDeathStub), &g_instantDeathTramp)) ok = false;
+    if (!HookJump(kCellSetSite, kCellSetBytes, sizeof(kCellSetBytes), reinterpret_cast<void *>(&CellSetStub), &g_cellSetTramp)) ok = false;
     if (!ok) {
         Log("refused: hook installation failed (%lu)", GetLastError());
         return;
     }
     g_enabled = true;
-    Log("on: 14 guarded hooks installed (f0, 3 script calls, action8, frame tick, stream create, done type, music A/B, render gate, gallery death guards); movie/scene sites guarded");
+    Log("on: 15 guarded hooks installed (f0, 3 script calls, action8, frame tick, stream create, done type, music A/B, render gate, cell streaming, gallery death guards); movie/scene sites guarded");
 }
 
 }  // namespace

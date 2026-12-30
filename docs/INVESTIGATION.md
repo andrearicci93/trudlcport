@@ -273,11 +273,17 @@ its per-frame handler `0x75aa50` called `0x52e8b0(10, 100, 90)` (fade to black o
 `0x75aee3`) and played the death grunt, while health stayed 1600. The plugin now returns early from the
 `DeathState` frame handler `0x75aa50`, player LP damage `0x6f4f70` and instant death `0x6f55a0` during an active
 gallery session. In game `210_mex_belt` plays both shots to the menu with no death grunt. `230_val_intro` and
-`275_hel_explosion` play properly; `190_mex_mayan` plays with a fresh-load opening shot where the
-bike-ramp/bridge geometry streams in after about a second; `195_mex_lords` plays properly.
+`275_hel_explosion` play properly; `195_mex_lords` plays properly.
+
+**Fixed (0.3 opening-cell pre-stream, offline + in game 2026-12-30):** `190_mex_mayan`'s opening shot needed
+`l4_ballcourt_group_underground` and `center_trail`, which a fresh spawn (`entrance`/`BC_to_entrance`) loads only
+after playback starts. The plugin now feeds the first-frame actor position from the cinstream `.mul` (44-stream
+table, converted with `Level + 0x80`) into the engine cell streaming call `0x5b8fc0` for 2.5 s while the player
+stays at spawn (the hook substitutes the aligned position vector; teleporting the player was rejected because
+it fired room scripts and broke `210`'s background). The override releases when the cutscene moves the player
+over 1000 units. In game `190` shows the ramp/bridge from the first shot, and `190`/`210`/`230`/`275` all play
+and return to the menu.
 
 **Open:** entries with no captured snapshot still use the new-game default; state the engine save arena does
-not contain (non-sticky script members, some scripted object states) may still differ on other entries.
-`190_mex_mayan`'s fresh-load opening-shot streaming gap remains a cosmetic caveat (its `l4_ballcourt` scene
-has nine stream layers/cells; a fresh load starts in the default spawn cell, so the opening cutscene cell's
-ramp/bridge layer streams in ~1 s late).
+not contain (non-sticky script members, some scripted object states) may still differ on other entries. The
+opening-cell preload adds 2.5 s of black cover per entry while the layers load.

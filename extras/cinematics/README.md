@@ -129,6 +129,15 @@ All engine facts below are **offline** (read from the exe, the scripts or the da
    and the `DeathState` frame handler `0x75aa50`, so the scene hazard cannot fade out, play the death grunt or
    restart the scene. In game `210_mex_belt` then played both shots (belt grab, fade, second shot with the belt
    on) to the menu with no death sound.
+10. **Stream the cutscene's opening cell before playback.** A fresh scene load streams only the default spawn
+    cell's layers. Each cinstream `.mul`'s first data frame carries actor positions in scene-unit coordinates;
+    the plugin has a 44-entry table of the first actor position per stream, converts it with the current unit
+    origin (`Level + 0x80`) and feeds it to the engine's cell streaming call `0x5b8fc0(entry, pos)` through a
+    small hook, while the player stays at spawn. This keeps the correct stream groups (`l4_ballcourt`'s
+    `underground`, `center_trail`, etc. for `190_mex_mayan`) loading under the black cover for 2.5 s before the
+    stream starts; it avoids teleporting the player, which triggered room scripts (with a teleport test `210`'s
+    background was unloaded). The override is released once the cutscene moves the player more than 1000 units
+    (above the ~107-unit idle drift at spawn). Tested in game with `190`, `210`, `230` and `275`.
 
 If the stream cannot be created the word is left alone and the stock warning still appears. Entries 5
 (`049_med_krakendeath`) and 37 (`260_shp_intro`) have no `cinstream` stream at all on the PC data; selecting
@@ -150,18 +159,17 @@ them leaves the stock dead-end warning.
   project's `mods\generalbank.drm` (B334 + test redirect `0x10000b54`). The stock `0x10000b58` select word and
   the same Script 7 offsets are checked offline against stock `generalbank.drm`; the stock-DRM select rewrite
   itself has not been played in game with the radial patch.
-- **`190_mex_mayan` opening shot.** On a fresh load the first shot starts before the bike-ramp/bridge geometry
-  has streamed in (the floor under Lara is briefly missing); it appears after about a second and the remaining
-  shots are normal. This is a fresh-load world-streaming gap in the scene, not the cutscene stream or puzzle
-  state.
-- **`210_mex_belt` fresh-load hazard.** The `l4_pool` goo kill volume is still active on a fresh load and still
-  enters `DeathState`; its frame handler is skipped during the gallery session so neither the fade nor the death
-  sound occurs. A story snapshot from after the goo puzzle would restore the lowered goo instead.
+- **2.5 s extra black cover.** The opening-cell preload holds the render gate for 2.5 s after the scene reaches
+  gameplay state before the stream starts (needed for large multi-cell units such as `l4_ballcourt`).
+- **`210_mex_belt` fresh-load hazard.** The `l4_pool` goo kill volume is still active on a fresh load (player
+  stays at spawn for the preload; the cutscene itself still enters `DeathState`), but its frame handler is
+  skipped during the gallery session so neither the fade nor the death sound occurs. A story snapshot from
+  after the goo puzzle would restore the lowered goo instead.
 
-## Exe sites (all 16 checked byte for byte before anything is written)
+## Exe sites (all 17 checked byte for byte before anything is written)
 
 `Enabled=1` validates every site below first; any differing byte refuses the whole plugin (no hook, no write).
-The first fourteen are jmp detours installed at startup; the last two are data patches written only when an entry
+The first fifteen are jmp detours installed at startup; the last two are data patches written only when an entry
 is confirmed.
 
 | VA | Bytes | What | Uses |
@@ -180,6 +188,7 @@ is confirmed.
 | `0x75aa50` | `55 8b ec 83 e4 f0` (6) | `DeathState` frame handler (starts death fade/cleanup) | returns immediately (`ret 8`) while a gallery session is active, so scene hazards cannot fade out or restart the cutscene |
 | `0x6f4f70` | `51 f7 05 74 da fa 00 00 00 02 00` (11) | player LP damage (`0x6f5030` / `0x6f5140` call it) | returns early while a gallery session is active |
 | `0x6f55a0` | `a1 58 db fa 00` (5) | instant-death request | returns early while a gallery session is active |
+| `0x5b8fc0` | `83 ec 08 55 8b 6c 24 10` (8) | cell streaming set `(entry, pos)` | replaces the position pointer with the aligned cutscene opening-cell vector while the preload override is active; normal player-driven streaming runs otherwise |
 | `0x4a12b0` | `8b 4c 24 04` (4) | movie start prologue | overwritten with `xor eax,eax; ret; nop` during launch, restored on return |
 | `0x855298` | 30 bytes (`L3_main_bedroom`, `medsea_loop`) | initial scene string | overwritten with the entry's scene name, restored when leaving the front-end |
 
@@ -207,11 +216,11 @@ item index/name/scene, stream create/activate, active scene cutscene, return to 
 
 ## Checked offline (0.3)
 
-- `tools/extras_check.py` on the stage-62 core exe (`074981bd`): all 16 sites match, no overlap with the core
+- `tools/extras_check.py` on the stage-62 core exe (`074981bd`): all 17 sites match, no overlap with the core
   patch catalogue, no clash with the other extras.
 - MSVC x86 `/W4 /WX` build clean (`TruCinematics.asi`).
 - `test/hook_check.cmd tru.exe` over a mapped `tru.exe` image (no exe code runs): `RESULT PASS` - with
-  `Enabled=1` all fourteen hook sites become `jmp` into the ASI and the two data sites stay unchanged; with
+  `Enabled=1` all fifteen hook sites become `jmp` into the ASI and the two data sites stay unchanged; with
   `Enabled=0` nothing changes; a changed late hook byte or a changed scene byte makes the plugin refuse and
   write nothing.
 - Static reading of the stock `generalbank.drm` (Script 7 f8 word `0x10000b58`; Script 116 f13 words
@@ -291,11 +300,15 @@ VM with dgVoodoo2.
   again ~30 s later when Extras was reopened, and the labels/disc/hover were correct. `Autosave.TRUSave` stayed
   unchanged (`61d3672c2576e99c8878cc690b0d8db7`, timestamp `2026-12-29 02:15:58`).
 - **0.3 reported scene-cutoff entries (in game, 2026-12-30):** `190_mex_mayan` ("Xibalba, the Mayan Land of the
-  Dead") plays and returns to the menu, with the fresh-load opening-shot streaming gap described above;
-  `195_mex_lords` ("The Lords of Xibalba") plays and returns to the menu; `230_val_intro` ("I'll Take it From
-  Here") and `275_hel_explosion` ("Breaking Through") play perfectly and return to the menu. `210_mex_belt`
-  ("Godlike Power") faded to black mid-cutscene (`slot 10 -> 100` over 90 frames from `DeathState` caller
-  `0x0075aee3`; health stayed at 1600 because the goo kill-volume enters `DeathState` directly). With the
-  `DeathState` frame handler `0x75aa50` skipped during a gallery session (plus the LP-damage and instant-death
-  guards), in game it played both shots through to the menu with no death grunt at the start. The diagnostic
-  trace found the fade by logging `0x52e8b0` calls; those diagnostics were removed before the final build.
+  Dead") originally missed its bike-ramp/bridge geometry for ~1 s because the opening shot lives in
+  `l4_ballcourt`'s `underground`/`center_trail` cell while the fresh spawn streams `entrance`/`BC_to_entrance`;
+  with the opening-cell preload it plays from the first shot with the geometry present and returns to the
+  menu. `195_mex_lords` ("The Lords of Xibalba") plays and returns to the menu; `230_val_intro` ("I'll Take it
+  From Here") and `275_hel_explosion` ("Breaking Through") play perfectly and return to the menu (also with the
+  generic preload). `210_mex_belt` ("Godlike Power") faded to black mid-cutscene (`slot 10 -> 100` over 90
+  frames from `DeathState` caller `0x0075aee3`; health stayed at 1600 because the goo kill-volume enters
+  `DeathState` directly); with the `DeathState` frame handler `0x75aa50` skipped during a gallery session (plus
+  the LP-damage and instant-death guards) it played both shots through to the menu with no death grunt. A
+  teleport-based preload made `210`'s background look unloaded by firing room scripts; the direct cell-streaming
+  override fixed that, and both `190` and `210` were verified in game (`17F2CDAD…` test build). Diagnostic group
+  tracing and fade/health logs were removed before the final build.

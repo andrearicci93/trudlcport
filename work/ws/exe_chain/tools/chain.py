@@ -70,4 +70,5 @@ CHAIN = [
  ('veinreach', '71ec42c5bb51b752e9beb8f283b796eb', 'ws/stage_veinreach/63_veinreach.exe', 'work/ws/stage_veinreach/patch_veinreach.py', []),
  ('shadowshot', 'e711d27e40da9c44751def1575585a67', 'ws/stage_shadowshot/64_shadowshot.exe', 'work/ws/stage_shadowshot/patch_shadowshot.py', []),
  ('shadowcam', '96c66d2cae9450538407da10d0eacbe8', 'ws/stage_shadowcam/65_shadowcam.exe', 'work/ws/stage_shadowcam/patch_shadowcam.py', []),
+ ('lightorder', '4ccbee9f10308d04c47b2910863d63e6', 'ws/stage_lightorder/66_lightorder.exe', 'work/ws/stage_lightorder/patch_lightorder.py', []),
 ]

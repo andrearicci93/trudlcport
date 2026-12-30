@@ -29,7 +29,7 @@ if not exist "%OUT%" mkdir "%OUT%"
 call "%VCVARS%" amd64_x86 >nul
 if errorlevel 1 exit /b %errorlevel%
 
-cl /nologo /LD /O2 /MT /W4 /EHsc /std:c++17 /Fo"%OUT%\%NAME%.obj" /Fe"%OUT%\%NAME%.asi" "%PLUGIN%\%NAME%.cpp" /link /NOLOGO user32.lib kernel32.lib
+cl /nologo /LD /O2 /MT /W4 /EHsc /std:c++17 /Fo"%OUT%\%NAME%.obj" /Fe"%OUT%\%NAME%.asi" "%PLUGIN%\%NAME%.cpp" /link /NOLOGO user32.lib kernel32.lib ole32.lib windowscodecs.lib
 if errorlevel 1 exit /b %errorlevel%
 copy /y "%PLUGIN%\%NAME%.ini" "%OUT%\%NAME%.ini" >nul
 if errorlevel 1 exit /b %errorlevel%

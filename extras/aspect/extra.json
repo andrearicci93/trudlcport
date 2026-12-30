@@ -16,6 +16,7 @@
  "source": {
   "repo": "https://github.com/Sevastopol2269/trudefinitiveedition",
   "commit": "082dff8e64b43fb921dde5a32c88029339a896d6",
+  "tag": "truaspect-082dff8e",
   "sites_path": "plugins/TruAspect/sites.json",
   "path": "plugins/TruAspect",
   "asset": {"name": "TruAspect-082dff8e-msvc.zip", "sha256": "8c01e3abb86feda5945af9d444cc09caf8832e0efcd63c8dcf8d1ce4de3ae582"},

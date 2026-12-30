@@ -855,6 +855,123 @@ Detail: `docs/ENGINE.md` 7.14; check `work/ws/cinematics_gallery/check.py`; test
   `pc-w\image\<name>.raw` in `bigfile.000`; all 46 are 570x320 32-bpp `!WAR` images (format 3,
   729,728 bytes) and 46 distinct blobs. The redirected screen shows the beta thumbnails in game.
 * **Scope:** this is unfinished pre-release data left in retail/TU generalbank, not a disabled working
-  feature. No playback behaviour is added here; a custom playback mod would be new work.
+  feature. The optional extra `extras/cinematics` (TruCinematics 0.2) adds playback from the gallery; the
+  stock game has none.
+* **Playback path (extra TruCinematics 0.2, offline + in game, 2026-12-28):** Script 7 f8 word
+  `0x10000b58` -> `0x10000b54`; `unlockablecinematic` f0 call `0x79d8f4` records the wrapper index into the
+  record table (`0x5d6670`, name `+0x14`); Script 116 f13 starts `0x000000c5` / `0x0f0001a4` and is hidden with
+  `0x7b000000`; front-end action 8 with the scene string at `0x855298` loads the entry's scene; stream
+  `5b2460(name, 0)` is ready for `5b2520` when stream state is 2, `454490` is true and the audio tracks are
+  present (`audio+0x18` count, `audio+0x14` array, track 0 `+0x0c` non-null); the start routine `585ce0` ->
+  `585d37` calls `595f70` to build the track players and then checks `tracks[(count - 1) * 0x44 + 0x10]`
+  (waiting for that player before `5b2520` deadlocks; activating before the audio data loads makes the engine
+  stop the stream itself); the engine clears `globalCine` (`0xe7f1c0`) through `0x57ffe0` at cutscene end and `5df760(2)`
+  returns to state 10; blocking the music/ambience stream creators `0x58ac60` / `0x58ad60` during the session
+  stops the leftover `l3_bedroom_mus_01` loop. The white Eidos / Crystal Dynamics "Present" loading screen
+  on a repeated entry comes from `uigamedata` byte `0xfae8db`: the `l3_main_hall` end-of-prologue script
+  sets it before its `l1_seatop` request, our doneType 4 -> 2 redirect skipped that load, and the loading
+  screen (generalbank Script 6 f2) consumed the stale flag on the next entry; the plugin now clears it on the
+  redirect and on launch. **Scene-state snapshots (0.3, offline + in game 2026-12-29):** normal story play of
+  a gallery cinstream is caught at stream create `0x5b2460`; the next frame tick with `globalCine != 0`
+  calls `SAVE_SaveGame(0)` (`0x5570f0`), writes the 0x140004-byte snapshot arena to
+  `TruCinematics.states\<stream>.sav`, and restores the backed-up live/snapshot arenas so the real checkpoint
+  snapshot is untouched. Gallery launch with a sidecar writes it into the snapshot arena, calls
+  `SAVE_RestoreGame(1)` (`0x557130`), restores the previous snapshot arena, and starts the scene with the
+  save-load path `0x7743c0` (chapter from the restored game block, scene name); the front end runs inside the
+  `0x4a12b0` loop, so the snapshot path also sets `0xa039b8` = 1, action byte `0xfae8da` = 4 and temporarily
+  stubs `0x4a12b0` (without these the front-end loop never returns to the main loop / action loop). In game:
+  entries 01–04 captured in story play; gallery `02` with a snapshot (first a test sidecar from
+  `Autosave.TRUSave`, then the story one) loads, plays and returns to the menu twice; `04` restores the
+  puzzle lights, outfit and open tomb gate (its snapshot is taken 1.5 s after cutscene end because the gate's
+  persistent open state is written by the scene cutscene-end handler, script 3507 f1 setting the unit sticky
+  bool and terrain group). In game (Steam, core exe stage 62, test redirect in
+  `mods\generalbank.drm`): entries 0 (`001_pro_corridor`), 1 (`010_pro_surprise`), 2 (`030_med_yacht`; the
+  `L1_seatop` scene script plays its own 84 s cutscene and the plugin follows it), 3 (`040_med_ruin`) and 38
+  (`270_shp_escape`) play and return to the 60 FPS menu. Entry 3 shows the new-game default puzzle lights and
+  outfit because the scene is loaded fresh (not from a save). Entry 1 viewed twice in a row after the
+  `0xfae8db` clear shows the normal mansion loading background both times (no white Present screen; verified
+  in game 2026-12-29; log shows the byte cleared after each cutscene end). Entries 5 and 37 have no cinstream
+  files. The radial Extras rewrite (below) runs in memory in game; the base f8 `0x10000b58 -> 0x10000b54`
+  rewrite is checked against stock `generalbank.drm` offline, while the in-game runs used the test-redirect
+  file (`0x10000b54`). **No gameplay glimpse before the cutscene (0.3 render gate, offline + in game
+  2026-12-29):** the scene still
+  loads into state 1 so the stream loads/arms normally, but the state 1 frame handler's render/present call
+  (`call 0x5da1c0` at `0x5e000e` inside `0x5dffe0`) is hooked: while a gallery launch waits, each frame draws
+  a black cover (`0x5cebc0(0)` + `0x5c5a30(1)`) instead. Rendering resumes only when the stream reaches state
+  4 and its cutscene object is armed (`cine + 0xdd != 0`, set by `0x454480` from the state 3 stream path), when
+  a scene-owned cutscene takes over (`globalCine` differs from the stream's cutscene), or after a 10 s timeout.
+  Before this gate entries 02 and 04 showed 1–2 s of controllable gameplay after the loading screen (the
+  stream went state 2 -> 4 and armed about 0.8 s after `5b2520`, not immediately); with the gate both went
+  from the loading screen (brief black cover, 27 / 28 hidden frames, ~1.1 s) into the cutscene with no
+  gameplay visible and returned to the menu; fresh-path entry 11 (`070_med_dive`) showed the same 27-frame
+  hide and returned to the menu (log, 2026-12-29).
+* **Restored Extras radial slot (0.3, offline + in game, 2026-12-29):** the PC Extras ring has five items in
+  positions 8–12 (Environment, Character, Gear, Storyboards, Trailers & Credits); Script 7 f20's Extras branch
+  locks position 13 (`m0xa90[12] = 1`) and hides its disc `0x6a8`, and the unused gadgets `0x888` (camera) /
+  `0x4ec` (`CINEMATICS`, text 150) sit under the screen root instead of a ring item. The extra patches Script 7
+  in memory from the game heap (fake function entries copied from existing 0/1/4-arg functions, retargeted
+  call sites `op68 -> op66`; no DRM edits): f8 slot-12 select -> member `0xb54` (Script 116) and slot-13 hit
+  area `0x168` (empty branch) -> fake click opening member `0xb58` (Script 110); f20 unlocks position 13 and
+  shows disc `0x6a8`; f27/f29 link and position icon `0x888` at slot 12 / timeline `0x974`, `0x894` at slot 13
+  / timeline `0x96c`; f43 shows `0x888`/`0x4ec` and moves label `0x4f8` to (4.70, 5.15, 22); f8's three hide
+  lists also hide `0x888`/`0x4ec`. The ring menu's hit tests run through the `uimenuitem` child lists, so the
+  moved widgets are reparented: `0x888`/`0x4ec` from screen root to item `0x160`, `0x894`/`0x4f8` from item
+  `0x160` to item `0x168` (list nodes removed and reinserted; missing nodes are game-heap allocated because the
+  engine frees them on teardown — static nodes crashed in the heap free at `0x598520`). In game both buttons
+  appear with the disc, labels and hover behaviour aligned, camera opens Script 116 and filmstrip opens Script
+  110; entry 0 (`001_pro_corridor`) then played and returned to the menu. The reparenting runs on every Extras
+  sub-ring menu instance (ownership-checked, idempotent): returning from a gallery scene rebuilds Script 7 and
+  its widgets, and a one-time guard left the new instance with the old misaligned labels/hit areas/disc (seen
+  after `030_med_yacht`; fixed 2026-12-29, after which `030_med_yacht` returned to the menu and the reopened
+  Extras logged `Extras widget groups moved to positions 12 and 13` again with correct labels/disc/hover).
+  **Session save protection (0.3,
+  offline + in game, 2026-12-29):** at gallery confirm the plugin backs up the player's live/snapshot save
+  arenas and save-arena misc word `0xc59260`, clears the autosave countdown `[0xe7ee5c]` on entry and every
+  active frame (checkpoint handler `0x6a1a70` sets it to 5; frame code `0x5d48e8` counts down to `0x789e40` ->
+  `Autosave.TRUSave`), and restores the backed-up arenas/misc on cleanup; in game entry 1 (`010_pro_surprise`)
+  returned to the menu with `session: player save arenas restored` and `Autosave.TRUSave` unchanged (same MD5
+  `61d3672c2576e99c8878cc690b0d8db7` and mtime before/after). **Scene cutscene suppression (0.3, offline + in
+  game, 2026-12-29):** some room entry triggers start their own cutscene after the gallery stream is already
+  playing (for example `L1_Kraken_Room` script 4563 logs `about to play cinematic 45!` and calls
+  `Cinematic_Object.PlayCinematic`). The class is Script 3523 in the room DRM: function f0 at `+0xb4`, prototype
+  `+0x2410` vtIndex 57, 41 code words (first words `00000000 09000000 0f000040 65000000 ... 08000000 5d000000
+  04000000 46000000 6400000e`), reached through the VM call helper `0x57ad10`. While a gallery session is active
+  the plugin recognises that function in `OnCallFunction` and overwrites its first code word with `0x7b000000`
+  (return), so the trigger is a no-op and the gallery stream is not stopped; the patched code is level-local and
+  discarded with the level. Before the fix entry 4 (`045_med_kraken`) showed the stream go state 4 -> 5 at
+  +1.9 s, `scene cutscene active` and `stream slot lost`, then a few seconds of gameplay before the room's own
+  cutscene restarted and ran to the menu. With the suppression the same entry logged `scene PlayCinematic
+  suppressed - gallery stream keeps playing` at +0.25 s, stayed in stream state 4 until `globalCine=0` (~36 s),
+  closed the stream and returned to the menu with no `scene cutscene active` / `stream slot lost`; the save
+  protection log and `Autosave.TRUSave` hash/mtime were unchanged. Offline, the same `PlayCinematic` signature
+  was checked in all 11 extracted scene DRMs. **Room stream-create block (0.3, offline + in game, 2026-12-29):**
+  in `L2_maproom`, `105_tha_powerdown` reached the native cinematic stream starter by another path near the end
+  of the gallery stream and tried to create `095_tha_powerup` through `0x5b2460` (caller `0x4a4d49` inside
+  `0x4adb50` -> `0x4a4d10`: it reads the room stream name table at `+0x288` and calls stream create, then
+  activates the handle). That new stream took over `globalCine` and left the player in gameplay instead of
+  returning to the menu. The `0x5b2460` hook now returns 0 for any stream create during an active session unless
+  a short `g_allowStreamCreate` flag is set around the plugin's own gallery create. In game
+  `105_tha_powerdown` logged three blocked `095_tha_powerup` creates (`caller=0x004a4d49`), stayed in stream
+  state 4 until `globalCine=0`, and returned smoothly to the menu; `095_tha_powerup` also played and returned
+  normally. (A temporary per-call `VirtualQuery` diagnostic caused severe cutscene stutter and was removed
+  before the final run.) **Scene hazards and the `210_mex_belt` black mid-cutscene (0.3, offline + in game,
+  2026-12-30):** `190_mex_mayan` plays with only a fresh-load gap in its first shot (bike-ramp/bridge geometry
+  streams in after about 1 s), `195_mex_lords`, `230_val_intro` and `275_hel_explosion` play and return to the
+  menu. `210_mex_belt` (`l4_pool`) played its first shot and then stayed black while the audio and the 16 s
+  stream continued: health stayed 1600 and the LP-damage/instant-death hooks were not hit; the scene's goo
+  kill-volume put Lara straight into `DeathState` (class vtable `0x85e0c0`, per-frame handler `0x75aa50`), whose
+  update calls the fade slot setter `0x52e8b0(10, 100, 90)` (caller `0x75aee3`; 90 frames) and plays the death
+  grunt. The plugin now returns early from the `DeathState` frame handler `0x75aa50`, LP damage `0x6f4f70` and
+  instant death `0x6f55a0` while a gallery session is active. In game `210_mex_belt` then played both shots
+  (belt grab, fade, second shot) to the menu with no death grunt at the start. **Opening-cell streaming (0.3,
+  offline + in game, 2026-12-30):** the `190` opening shot lives in `l4_ballcourt`'s `underground` /
+  `center_trail` cell (player position 816.2, 5070.7, -17164.9), while the fresh spawn streams `entrance` /
+  `BC_to_entrance` / `trailtube`; the cell streaming call `0x5b8fc0(entry, pos)` selected the late groups. The
+  first actor position of each cinstream's first CINE data frame (44 streams, local scene-unit coordinates) is
+  tabled in the plugin; before stream creation it is converted with `Level + 0x80` and fed to `0x5b8fc0`
+  through a hook for 2.5 s while the player stays at spawn (teleporting the player fixed 190 but triggered
+  `210`'s room scripts and left its background unloaded). The override is released once the cutscene moves the
+  player more than 1000 units (spawn idle drift is about 107 units). In game `190_mex_mayan` then showed the
+  ramp/bridge from the first shot, and `190`, `210`, `230`, `275` all played and returned to the menu.
 * **In game (Dec 2026):** Steam PC build `B361_hair` (`f25e1ab3`), core exe stage 62
   (`074981bd0556ba1fc59d1fbfc68cb049`, unchanged), test redirect in `mods\generalbank.drm` only.

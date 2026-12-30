@@ -1,0 +1,327 @@
+{
+ "id": "cinematics",
+ "name": "TruCinematics",
+ "title": "Play the CINEMATICS gallery",
+ "description": "Opens the orphaned CINEMATICS gallery from Extras and plays unlocked entries as in-game cutscenes. Story-seen entries restore a local save-state snapshot; older/unsaved state can differ. Off by default; changes game code in memory only.",
+ "options": [
+  {
+   "id": "enabled",
+   "title": "Play the CINEMATICS gallery",
+   "type": "bool",
+   "default": false,
+   "ini": {
+    "file": "TruCinematics.ini",
+    "section": "Cinematics",
+    "key": "Enabled"
+   }
+  }
+ ],
+ "version": "0.3",
+ "category": "enhancement",
+ "default": "off",
+ "authors": [
+  {
+   "name": "joeyxo-rgb",
+   "github": "joeyxo-rgb",
+   "role": "plugin and engine analysis"
+  }
+ ],
+ "license": "MIT",
+ "source": {
+  "repo": "https://github.com/joeyxo-rgb/trudlcport",
+  "commit": "a5d7b35f93346dd0686b3597c526ca5c3ebde0ac",
+  "path": "extras/cinematics/src",
+  "asset": null,
+  "note": "this repository; the installer builds the .asi from that commit (extras/build_plugin.cmd cinematics TruCinematics)"
+ },
+ "exe": "steamless-56d1ce2d (sites match the stage-62 core exe 074981bd)",
+ "tested": [
+  {
+   "build": "steam",
+   "core": "exe chain stage 62 (074981bd)",
+   "level": "offline",
+   "note": "0.3: tools/extras_check.py on the stage-62 core exe - 17 sites match, no core overlap/clash; MSVC x86 /W4 /WX build clean; test/hook_check.cmd over a mapped tru.exe - Enabled=1 installs the 15 jmp hooks and leaves the movie/scene data sites unchanged, Enabled=0 writes nothing, a changed late hook byte or scene byte refuses everything; stock generalbank bytecode read for the Script 7 f8 word 0x10000b58 and Script 116 f13 words 0x000000c5 / 0x0f0001a4; 44 of 46 gallery records have matching cinstream drm+mul files and scene names (records 5 and 37 have no stream); save-arena capture/restore path read from 0x5570f0 / 0x557130 and 0x7743c0; render gate call site 0x5e000e -> 0x5da1c0 in the state 1 frame handler 0x5dffe0; cutscene death guards: DeathState frame handler 0x75aa50 (which calls fade slot setter 0x52e8b0(10,100,90)), player LP damage 0x6f4f70 and instant death 0x6f55a0; opening-cell pre-stream: cell streaming 0x5b8fc0 hook and 44-stream first-frame actor position table from cinstream .mul files (the position vector is 16-byte aligned for the engine's movaps); Script 7 radial Extras patch validated against stock and B334-modified generalbank.drm offsets (f8/f20/f27/f29/f43 code sites, 0x10000b58 or 0x10000b54 select word, widget ownership reparenting)"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 62 (074981bd)",
+   "level": "in game",
+   "note": "0.2, 2026-12-28/29, with the existing test redirect in mods\\generalbank.drm (plugin saw 0x10000b54 already; the in-memory 0x10000b58 -> 0x10000b54 rewrite is offline-only so far): entries 0 (001_pro_corridor), 1 (010_pro_surprise), 2 (030_med_yacht, played by the level script itself) and 38 (270_shp_escape) play and return to the 60 FPS menu; menu/cutscene stutter gone after the script-call cache fix; no crash across repeated sessions; entry 1 viewed twice in a row after clearing the uigamedata byte 0xfae8db shows the normal mansion loading background both times (no white Eidos/Crystal Present screen; log shows the byte cleared after each cutscene end)"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 62 (074981bd)",
+   "level": "in game",
+   "note": "0.3 snapshots, 2026-12-29: normal story play of entries 01-04 logged capture of 001_pro_corridor / 010_pro_surprise / 030_med_yacht / 040_med_ruin and wrote TruCinematics.states\\<name>.sav; gallery 02 with a snapshot (test sidecar from Autosave.TRUSave, then the story capture) loaded via save path, played and returned to the 60 FPS menu twice; gallery 04 with its post-cutscene story snapshot restored the puzzle lights, outfit and open tomb gate and returned to the menu (040_med_ruin is captured 1.5 s after cutscene end because script 3507 f1 writes the persistent gate-open sticky/terrain state at cutscene end)"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 62 (074981bd)",
+   "level": "in game",
+   "note": "0.3 render gate, 2026-12-29: with the state 1 render/present call skipped (black cover) until the cutscene stream reached state 4 and the cutscene object was armed, entries 02 and 04 went from the loading screen into the cutscene with no controllable gameplay visible and returned to the menu (27 / 28 hidden frames, ~1.1 s; stream armed ~0.8 s after the activation request); log shows fresh-path entry 11 (070_med_dive) with the same hidden-frame flow returning to the menu"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 62 (074981bd)",
+   "level": "in game",
+   "note": "0.3 radial Extras menu, 2026-12-29: Script 7 in-memory patch (fake game-heap functions, f20 position 13 unlock/show disc, f27/f29 icon swap, f43 show/move labels, f8 click select) + widget-group reparenting; both Extras entries show in order with camera icon + CINEMATICS label before filmstrip icon + TRAILERS & CREDITS label, disc behind Trailers, labels/hover/hit boxes aligned; camera opens Script 116, filmstrip opens Script 110; gallery entry 0 (001_pro_corridor, snapshot path) loaded, played and returned to the menu"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 62 (074981bd)",
+   "level": "in game",
+   "note": "0.3 session save protection + cleaned build, 2026-12-29: with the temporary probes removed and the player save arenas backed up/restored and autosave countdown cleared during the session, Extras still opened and moved the widget groups; gallery entry 1 (010_pro_surprise, snapshot path, scene l3_main_hall) loaded, played and returned to the menu (log: session: player save arenas restored); Documents\\Eidos\\Tomb Raider - Underworld\\Autosave.TRUSave kept the same MD5 61d3672c2576e99c8878cc690b0d8db7 and timestamp (2026-12-29 02:15:58) before/after"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 62 (074981bd)",
+   "level": "in game",
+   "note": "0.3 scene-cutscene suppression, 2026-12-29: before the fix gallery entry 4 (045_med_kraken, scene L1_Kraken_Room) stopped at +1.9 s when the room trigger started its own cutscene (stream state=5, scene cutscene active, stream slot lost), showed gameplay for a few seconds and then restarted the scene cutscene; with Cinematic_Object.PlayCinematic (Script 3523 f0, vtIndex 57) suppressed while the gallery stream is active, the log shows 'play: scene PlayCinematic suppressed - gallery stream keeps playing', the stream stays in state 4 until globalCine=0 (~36 s), closes and returns to the menu with no scene cutscene active / stream slot lost; Autosave.TRUSave kept MD5 61d3672c2576e99c8878cc690b0d8db7 and timestamp (2026-12-29 02:15:58). Offline: the 41-word PlayCinematic signature is the same in all 11 extracted scene DRMs checked"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 62 (074981bd)",
+   "level": "in game",
+   "note": "0.3 per-menu-instance radial widget reparenting + 030_med_yacht, 2026-12-29: the reparenting was first guarded to run once; after a gallery scene returned to the front end the rebuilt Script 7 menu showed the old mismatch again (no labels, offset entry, no disc behind Trailers). With the guard removed it runs for every menu instance; gallery entry 2 (030_med_yacht, scene L1_seatop) played through the gallery stream (log: scene PlayCinematic suppressed - gallery stream keeps playing, stream state 4 for ~84.7 s, no restart) and returned to the menu; the log then shows 'Script 7 radial menu: Extras widget groups moved to positions 12 and 13' again when Extras was reopened and labels/disc/hover were correct; Autosave.TRUSave kept MD5 61d3672c2576e99c8878cc690b0d8db7 and timestamp (2026-12-29 02:15:58)"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 62 (074981bd)",
+   "level": "in game",
+   "note": "0.3 scene 095/105 and room stream-create block, 2026-12-29: 095_tha_powerup played smoothly and returned to the menu. 105_tha_powerdown reached the native cinematic stream starter (caller 0x004a4d49 inside 0x4adb50 -> 0x4a4d10) near the end and tried to create the room stream 095_tha_powerup even with PlayCinematic suppressed; the new stream took over globalCine and left the player in gameplay. With stream creation during an active session blocked except for the plugin's own gallery create (g_allowStreamCreate), the log shows three 'blocked room cutscene stream create 095_tha_powerup caller=0x004a4d49 while gallery stream is active' lines, the gallery stream stays in state 4 until globalCine=0 and returns smoothly to the menu (a temporary per-call VirtualQuery diagnostic caused stutter and was removed before the final run)"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 62 (074981bd)",
+   "level": "in game",
+   "note": "0.3 reported scene-cutoff entries and death guards, 2026-12-29/30: 190_mex_mayan plays and returns to the menu; 195_mex_lords plays; 230_val_intro and 275_hel_explosion play perfectly and return to the menu. 210_mex_belt faded to black mid-cutscene: the l4_pool goo kill-volume put Lara straight into DeathState (health stayed 1600; LP-damage/instant-death hooks not hit) whose frame handler 0x75aa50 called 0x52e8b0(10,100,90) and played the death grunt. Blocking only the fade still left the grunt; returning early from 0x75aa50 (plus 0x6f4f70 and 0x6f55a0) while a gallery session is active made 210_mex_belt play both shots to the menu with no death grunt. Opening-cell pre-stream (2026-12-30): teleporting the player to 190's opening cell fixed 190's missing ramp/bridge but made 210's background look unloaded (room scripts fired); feeding the same opening position to the engine cell streaming call 0x5b8fc0 through a hook while the player stays at spawn fixed 190 with geometry from the first shot and kept 210's background normal (verified in game: 190, 210, 230, 275; an unaligned override vector crashed in the engine's movaps and was fixed with a 16-byte-aligned vector). Diagnostic group/fade/health logs were removed before the final source commit"
+  }
+ ],
+ "files": [
+  "TruCinematics.asi",
+  "TruCinematics.ini"
+ ],
+ "registry": [],
+ "profile": "TruCinematics.ini [Cinematics]: Enabled=0 off by default; 1 = validate 17 guarded exe sites, install 15 guarded hooks, at run time patch Script 7 in memory to restore the CINEMATICS slot at Extras position 12 before TRAILERS & CREDITS at position 13 (fake game-heap functions, f8 hit areas 0x160 -> Script 116 / 0x168 -> Script 110, f20 unlock + disc, f27/f29 icons, f43 show/move labels, widget groups reparented under the position items for every Extras menu instance) and redirect f8 0x10000b58 -> 0x10000b54 on stock DRM, capture the selected unlockablecinematic record, suppress Script 116 f13 with a return word, snapshot the engine save arena when a gallery cinstream starts in normal story play (TruCinematics.states\\<name>.sav) and restore it at gallery launch through the save-load path (or use the forced front-end action 8 for entries without a snapshot), pre-stream the cutscene's opening cell before playback by feeding its .mul first-frame actor position to cell streaming 0x5b8fc0 (aligned override vector, player stays at spawn, 2.5 s hidden preload, override released once the cutscene moves the player over 1000 units), keep the state 1 render/present call hidden (black cover frame) until the cutscene stream reaches state 4 and the cutscene object is armed so no controllable gameplay is visible first, play the cinstream stream, suppress a room's own Cinematic_Object.PlayCinematic call (Script 3523 f0, vtIndex 57) with a return word while the gallery stream is active and block any other stream create (room cinematic native starter included) so room triggers cannot stop or replace it, block the DeathState frame handler 0x75aa50 (death fade/grunt/cleanup), player LP damage (0x6f4f70) and instant death (0x6f55a0) during an active gallery session so scene hazards (e.g. l4_pool goo kill volumes) cannot black out or kill the cutscene, block level music/ambience creation for the session, back up and restore the player's live/snapshot save arenas and clear the autosave countdown during the session so scene checkpoints do not overwrite the checkpoint snapshot or Autosave.TRUSave, and request the front-end transition when the cutscene ends",
+ "sites": [
+  {
+   "va": "0x79d8f4",
+   "len": 5,
+   "orig": "e8a7b1fdff",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "call 0x778aa0 inside the native unlockablecinematic f0 handler 0x79d8f0 (unlocked check) -> jmp F0Stub, which records the selected record index and then calls 0x778aa0 itself",
+   "calls": [
+    "0x778aa0"
+   ]
+  },
+  {
+   "va": "0x57ad10",
+   "len": 6,
+   "orig": "5153558d4110",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "VM script call helper prologue (push ecx; push ebx; push ebp; lea eax,[ecx+10h]) -> jmp CallFunctionStub, which inspects the function entry (Script 7 f8 redirect, Script 116 f13 gallery confirm) and replays the prologue",
+   "calls": [
+    "0x57ad16"
+   ]
+  },
+  {
+   "va": "0x57af00",
+   "len": 5,
+   "orig": "5355568bd9",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "VM leave-loop script call helper prologue (push ebx; push ebp; push esi; mov ebx,ecx) -> jmp CallLeaveStub, same inspection as 0x57ad10",
+   "calls": [
+    "0x57af05"
+   ]
+  },
+  {
+   "va": "0x57b380",
+   "len": 6,
+   "orig": "55568b74240c",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "C++ to script call helper prologue (push ebp; push esi; mov esi,[esp+0ch]) -> jmp ScriptCallStub, same inspection as 0x57ad10",
+   "calls": [
+    "0x57b386"
+   ]
+  },
+  {
+   "va": "0x5dae69",
+   "len": 7,
+   "orig": "0fb60ddae8fa00",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "front-end action dispatch (movzx ecx, byte ptr [0xfae8da]) -> jmp Action8Stub, which one-shot forces action 8 (new game path) while a gallery entry starts",
+   "calls": [
+    "0x5dae70"
+   ]
+  },
+  {
+   "va": "0x47afd0",
+   "len": 5,
+   "orig": "d944240451",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "global frame tick prologue (fld dword ptr [esp+4]; push ecx) -> jmp FrameTickStub, which drives stream creation, activation, cutscene-end detection and story-cutscene snapshot capture",
+   "calls": [
+    "0x47afd5"
+   ]
+  },
+  {
+   "va": "0x5b2460",
+   "len": 7,
+   "orig": "33c9b84050da00",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "stream create prologue (xor ecx,ecx; mov eax,0xda5040) -> jmp StreamCreateStub, which records gallery cinstream names started during normal gameplay so their scene state can be snapshotted; during an active session it allows only the plugin's own gallery stream create and returns 0 for room cutscene stream creates (e.g. L2_maproom 105's 095_tha_powerup attempt)",
+   "calls": [
+    "0x5b2467"
+   ]
+  },
+  {
+   "va": "0x5df811",
+   "len": 5,
+   "orig": "538b5c2408",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "transition request 0x5df760 prologue (push ebx; mov ebx,[esp+8]) -> jmp DoneTypeStub, which closes the cutscene stream and directs the transition to doneType 2 (front-end) while a gallery cutscene is active",
+   "calls": [
+    "0x5df816"
+   ]
+  },
+  {
+   "va": "0x58ac60",
+   "len": 5,
+   "orig": "a1ac9ccd00",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "music stream creator prologue -> jmp BlockMusicAStub, which returns 0 while a gallery session is active",
+   "calls": [
+    "0x58ac65"
+   ]
+  },
+  {
+   "va": "0x58ad60",
+   "len": 5,
+   "orig": "a1ac9ccd00",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "ambience stream creator prologue -> jmp BlockMusicBStub, which returns 0 while a gallery session is active",
+   "calls": [
+    "0x58ad65"
+   ]
+  },
+  {
+   "va": "0x5e000e",
+   "len": 5,
+   "orig": "e8ada1ffff",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "call 0x5da1c0 (state 1 frame render/UI present) inside 0x5dffe0 -> jmp RenderGateStub, which draws a black cover frame (0x5cebc0(0) + 0x5c5a30(1)) while a gallery cutscene waits to start and runs the original call once the stream reaches state 4 and the cutscene object is armed (cine + 0xdd), or a scene-owned cutscene starts, or after a 10 s timeout",
+   "calls": [
+    "0x5da1c0",
+    "0x5e0013"
+   ]
+  },
+  {
+   "va": "0x75aa50",
+   "len": 6,
+   "orig": "558bec83e4f0",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "DeathState frame handler prologue (push ebp; mov ebp,esp; and esp,-16) -> jmp DeathStateTickStub, which returns immediately (ret 8) while a gallery session is active so scene kill volumes cannot fade out, play the death grunt or restart the cutscene",
+   "calls": [
+    "0x75aa56"
+   ]
+  },
+  {
+   "va": "0x6f4f70",
+   "len": 11,
+   "orig": "51f70574dafa0000000200",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "player LP damage prologue (push ecx; test dword ptr [0xfada74], 0x20000) -> jmp DamageLpStub, which returns immediately while a gallery session is active",
+   "calls": [
+    "0x6f4f7b"
+   ]
+  },
+  {
+   "va": "0x6f55a0",
+   "len": 5,
+   "orig": "a158dbfa00",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "player instant-death request prologue (mov eax,[0xfadb58]) -> jmp InstantDeathStub, which returns immediately while a gallery session is active",
+   "calls": [
+    "0x6f55a5"
+   ]
+  },
+  {
+   "va": "0x5b8fc0",
+   "len": 8,
+   "orig": "83ec08558b6c2410",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "cell streaming set prologue (sub esp,8; push ebp; mov ebp,[esp+10h]) -> jmp CellSetStub, which substitutes the 16-byte-aligned opening-cell position vector while the gallery preload override is active",
+   "calls": [
+    "0x5b8fc8"
+   ]
+  },
+  {
+   "va": "0x4a12b0",
+   "len": 4,
+   "orig": "8b4c2404",
+   "writes": true,
+   "when": "gallery item confirmed",
+   "what": "movie start prologue (mov ecx,[esp+4]; mov al,[esp+8]) -> overwritten with xor eax,eax; ret; nop while a gallery entry starts, restored on return to the front-end"
+  },
+  {
+   "va": "0x855298",
+   "len": 30,
+   "orig": "4c335f6d61696e5f626564726f6f6d006d65647365615f6c6f6f70000000",
+   "writes": true,
+   "when": "gallery item confirmed",
+   "what": "initial scene string (L3_main_bedroom, followed by medsea_loop) -> overwritten with the selected entry's scene name (bytes actually needed) and restored when the game leaves the front-end"
+  }
+ ],
+ "runtime": [
+  {
+   "base": "byte at 0xa039b8 (BSS)",
+   "what": "set to 1 while a gallery entry starts (stop the front-end movie loop)",
+   "when": "gallery item confirmed"
+  },
+  {
+   "base": "byte at 0xfae8da (BSS)",
+   "what": "set to 4 to leave the menu loop; the 0x5dae69 hook forces the dispatched action to 8 once",
+   "when": "gallery item confirmed"
+  },
+  {
+   "base": "byte at 0xfae8db (BSS, uigamedata f17/f18)",
+   "what": "cleared to 0 so the loading screen (generalbank Script 6 f2) does not open the white Eidos/Crystal Present screen left queued by the l3_main_hall script's skipped l1_seatop load",
+   "when": "gallery item confirmed and when the doneType 4 -> 2 redirect skips the level change"
+  },
+  {
+   "base": "Script 7 f8 loaded code array (heap), word 0x10000b58",
+   "what": "rewritten in memory to 0x10000b54 (Script 116, CINEMATICS) after checking the stock word; stock generalbank.drm stays untouched",
+   "when": "first call of Script 7 f8"
+  },
+  {
+   "base": "Script 116 f13 loaded code array (heap), first bytecode word 0x000000c5",
+   "what": "rewritten to 0x7b000000 (return) while a gallery session is active, so the dead-end warning is not drawn; restored on return to the front-end",
+   "when": "gallery item confirmed"
+  },
+  {
+   "base": "save arenas at [0xc59258] (live) and [0xc5925c] (snapshot), 0x140004 bytes each",
+   "what": "during normal gameplay a gallery cinstream start schedules SAVE_SaveGame(0) (0x5570f0) on the next frame tick, writes the snapshot arena to TruCinematics.states\\<name>.sav, then restores both arenas; at gallery launch the sidecar is copied into the snapshot arena, SAVE_RestoreGame(1) (0x557130) restores live state, the player's previous snapshot arena is put back, and the level is loaded from the saved chapter/appearance through 0x7743c0 (doneType 10 save-load path)",
+   "when": "story cutscene playback (capture) and gallery launch when a sidecar exists"
+  },
+  {
+   "base": "Cinematic_Object Script 3523 f0 loaded code array in the level DRM (heap), first bytecode word 0x00000000 at function entry +0xb4 (prototype +0x2410, vtIndex 57, 41 code words)",
+   "what": "recognised on its script call from OnCallFunction (vtIndex 57, code length 41 and fixed opcode words) and rewritten in memory to 0x7b000000 (return) while a gallery session is active, so room entry triggers (e.g. L1_Kraken_Room script 4563) cannot stop the gallery stream and start their own cutscene over it; the level-local script heap is discarded on return to the front-end",
+   "when": "gallery session active, when a room script calls PlayCinematic"
+  }
+ ]
+}

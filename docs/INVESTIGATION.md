@@ -222,3 +222,176 @@ PR pending. Base-game scope (18 files reported) awaits the maintainer decision; 
 DRM override or an exe/native shader substitution. Also `shader_role_check` still misses the 69 -> 56 hair pair in
 the current tree: its measured distance is 0.0017 to 0.0023 (above `SAME = 0.001`), but `s1` changes the colour by
 less than `REACH = 0.004`, the distance is below `FAR = 0.05`, and the missing slot [1] is in `KNOWN_SLOT`.
+
+## 22. TruCinematics: scene state for gallery playback (snapshots 0.3)
+
+**Facts (in game, Dec 2026):** TruCinematics 0.2 plays the gallery entries by loading the entry's scene through
+the front-end new-game action 8 (old test redirect in mods\\generalbank.drm; entry 03 plays the L1_seatop scene's own
+scripted cutscene). Entries that depend on story state showed the fresh new-game state: 040_med_ruin had the two
+puzzle door lights unlit and the default outfit instead of the saved progress.
+
+**0.3 snapshots (offline + in game 2026-12-29):** the plugin snapshots the engine save arena
+(`SAVE_SaveGame(0)` -> `TruCinematics.states\<stream>.sav`) when a gallery cinstream starts in normal story
+play (capture hook at `0x5b2460`, frame tick) and restores it at gallery launch (`SAVE_RestoreGame(1)`, then
+the save-load path `0x7743c0`; the front-end movie/action loop bytes are stopped too). `040_med_ruin` is
+snapshotted 1.5 s after its cutscene ends because the tomb gate's persistent open state (unit sticky bool and
+terrain group) is written by the scene's cutscene-end handler (script 3507 f1), not before the cutscene. In
+game entries 01–04 captured in story; gallery `02` with a snapshot plays and returns to the menu repeatedly;
+`04` restores lights, outfit and the open tomb gate and returns to the menu.
+
+**Fixed (0.3 render gate, offline + in game 2026-12-29):** the freshly loaded scene was visible as
+controllable gameplay for 1–2 s while the stream loaded/armed. The state 1 frame handler's render/present call
+(`call 0x5da1c0` at `0x5e000e`) is now skipped while a gallery launch waits, drawing a black cover frame
+(`0x5cebc0(0)` + `0x5c5a30(1)`) instead, until the stream reaches state 4 and the cutscene object is armed
+(`cine + 0xdd`); in game entries 02 and 04 then went from loading screen (27 / 28 hidden frames) into the
+cutscene with no gameplay visible and returned to the menu; fresh-path entry 11 (`070_med_dive`) showed the
+same flow.
+
+**Fixed (0.3 session save protection, offline + in game 2026-12-29):** watching a gallery scene could trigger a
+scene checkpoint: the checkpoint handler sets the autosave countdown `[0xe7ee5c]` and `SAVE_SaveGame(0)`
+overwrites the checkpoint snapshot arena, then the countdown writes `Autosave.TRUSave`. The plugin now backs up
+both save arenas and the arena misc word at gallery confirm, clears `[0xe7ee5c]` on entry and every active
+frame, and restores the backed-up arenas/misc on cleanup. In game entry 1 (`010_pro_surprise`) returned to the
+menu with `session: player save arenas restored` and the Autosave file hash/mtime unchanged.
+
+**Fixed (0.3 scene cutscene suppression, offline + in game 2026-12-29):** rooms whose entry trigger starts
+their own `Cinematic_Object.PlayCinematic` (Script 3523 f0, prototype `+0x2410` vtIndex 57, 41 code words) were
+stopping the gallery stream and playing the room cutscene over it. The plugin now replaces that function's
+first code word with a return while a gallery session is active. In game `045_med_kraken` (`L1_Kraken_Room`)
+logged `scene PlayCinematic suppressed - gallery stream keeps playing`, stayed in stream state 4 until
+`globalCine=0`, returned to the menu with no gameplay gap/restart, and left `Autosave.TRUSave` unchanged. The
+signature is identical in all 11 extracted scene DRMs checked offline. `030_med_yacht`, `095_tha_powerup` and
+`105_tha_powerdown` also play through the gallery stream and return to the menu. `105` exposed a second path:
+`L2_maproom` still called the native cinematic stream starter (`0x4a4d49` -> `0x5b2460`) near the end and tried
+to create `095_tha_powerup`; the stream-create hook now returns 0 for room stream creates during an active
+session (only the plugin's own gallery create is allowed), which kept the gallery stream alive and returned to
+the menu smoothly.
+
+**Fixed (0.3 cutscene hazard/death guards, offline + in game 2026-12-30):** `210_mex_belt` (`l4_pool`) stayed
+black after its first shot because the fresh-loaded scene's goo kill-volume put Lara straight into `DeathState`;
+its per-frame handler `0x75aa50` called `0x52e8b0(10, 100, 90)` (fade to black over 90 frames, caller
+`0x75aee3`) and played the death grunt, while health stayed 1600. The plugin now returns early from the
+`DeathState` frame handler `0x75aa50`, player LP damage `0x6f4f70` and instant death `0x6f55a0` during an active
+gallery session. In game `210_mex_belt` plays both shots to the menu with no death grunt. `230_val_intro` and
+`275_hel_explosion` play properly; `195_mex_lords` plays properly.
+
+**Fixed (0.3 opening-cell pre-stream, offline + in game 2026-12-30):** `190_mex_mayan`'s opening shot needed
+`l4_ballcourt_group_underground` and `center_trail`, which a fresh spawn (`entrance`/`BC_to_entrance`) loads only
+after playback starts. The plugin now feeds the first-frame actor position from the cinstream `.mul` (44-stream
+table, converted with `Level + 0x80`) into the engine cell streaming call `0x5b8fc0` for 2.5 s while the player
+stays at spawn (the hook substitutes the aligned position vector; teleporting the player was rejected because
+it fired room scripts and broke `210`'s background). The override releases when the cutscene moves the player
+over 1000 units. In game `190` shows the ramp/bridge from the first shot, and `190`/`210`/`230`/`275` all play
+and return to the menu.
+
+**Open:** entries with no captured snapshot still use the new-game default; state the engine save arena does
+not contain (non-sticky script members, some scripted object states) may still differ on other entries. The
+opening-cell preload adds 2.5 s of black cover per entry while the layers load.
+
+## 23. TruCinematics: what the fresh gallery path skips besides the opening cell (offline, 2026-12-30)
+
+The question is how a gallery entry can be story-accurate without a save snapshot. Offline reading of the unit
+DRMs, the scene scripts and the exe shows three separate layers that the current fresh path (new-game action 8,
+then direct stream create/activate) does not reproduce. Repro: `work/ws/cine/cine_env.py UNIT.drm ...`.
+
+**Facts (offline):**
+- **The unit environment block lists its cutscene names and extra units.** `Level + 0x70` points to the unit
+  environment block. The cutscene count is at `+0x1dc`, and `+0x288` points to an array of name pointers. The
+  engine's native cutscene stream request (`0x4a4d10`) reads exactly these: the request holds a cutscene index
+  and a unit id, tests the index against `env + 0x1dc`, takes the name from `env[0x288][index]`, calls stream
+  create `0x5b2460(name, unitId)` (the unit id is the second argument; the plugin passes 0) and `0x4adb50`
+  activates the handle with `0x5b2520`. Examples: `l4_pool` (unit 20) names `[0] 210_mex_belt`,
+  `[1] 198_mex_thralls`; `L1_kraken_entrance` (unit 38) names `[0] 040_med_ruin`; `l4_ballcourt` (unit 17) names
+  `[0] 185_mex_calendar`, `[1] 190_mex_mayan`, `[2] 220_mex_exit`, `[3] 186_mex_calendar_mirror`.
+- **The same block has a second list of extra unit names.** `+0x1d4` is a count and `+0x1d8` (also pointed to
+  by `+0x284`) points to 16-byte records `{u16 flags, u16 id, u32, u32, char* unit}`. `l4_pool` has one record
+  (`l4_ragnarok_room`), `L1_kraken_entrance` two (`l1_norse_hallway_a`, `l1_krakenstairs_a`) and `l4_ballcourt`
+  three (`l4_templepath`, `l4_trailtube`, `l4_staircase_upper`). What the engine does with these records is not
+  yet traced; the names are neighbouring units, so they are a candidate for the "stream the correct units /
+  layers" part of a cutscene background.
+- **Placed cutscene objects are script subclasses with per-cutscene hooks.** Every `cinematic_object` (object
+  113) or `fx_cinematics` (object 133) intro carries its script id at intro `+0x7c`. The cutscene object
+  scripts descend from `Cinematic_Object` (script 3523): a `unitref` member at `+0x04` (initialised as
+  `{cutscene index, unit id}`) ties the object to one entry of the unit's environment-block cutscene list.
+  Examples: `l4_pool` 14031 = (1, 20) = 198 and 14032 = (0, 20) = 210; `L1_kraken_entrance` 5321 = (0, 38) =
+  040; `l4_ballcourt` 15531 = (1, 17) = 190 (intro 6389). Base 3523's message handler (`f10`) runs the
+  Cine_Start / Cine_End sequence and calls the subclass overrides at vtIndex 58 (`f2` -> subclass `f0`, start
+  hook) and vtIndex 60 (`f4` -> subclass `f1`, end hook). Those hooks contain the per-cutscene scene work: e.g.
+  `14032 f1` logs `forcing checkpoint 90011` and changes several objects; `5321 f1` calls the unit script 5273
+  `f3`/`f2`, restores sound groups/music and uses instance 748; `14032 f0` / `14031 f0` play music stingers.
+- **The scene triggers set cutscene-local props before calling PlayCinematic.** `l4_pool` trigger volume 5566
+  (script 14038 `f1`) resolves instances 5660, `ca_pu_thor_pillar` (5610), `ca_pu_thor_debris` (5609) and
+  `co_belt` (5567), calls their scripts (`14173`, `14159`, `14158` `f0` -> `3592+0x90`; `3+0x19c` on the belt),
+  then calls `PlayCinematic` (3523+0x2410) on `cinematic_object` 5548 (script 14032). Trigger 5623 (script
+  14094) calls `PlayCinematic` on 5547 (script 14031). `L1_kraken_entrance` reveal object 702 (script 5322)
+  calls it on 696 (script 5321). `l4_ballcourt` trigger plane 6410 (script 15545, string `ON CROSS the
+  triggerplane_cine190 for cinematic`) calls `PlayCinematic` and then sets post-cutscene exit state. The
+  current plugin never runs these trigger scripts (and suppresses `PlayCinematic` and room stream creation).
+- **Prior story progress is not recreated by any of the cutscene code.** Goo lowered / kill volume off in
+  `l4_pool`, the puzzle door lights and story costume in `L1_kraken_entrance` are state from gameplay before the
+  cutscene (sticky variables, terrain groups, instance state, game block), kept in the save arena. The fresh
+  action-8 load starts from new-game defaults; starting the cutscene (even through its own object/trigger) only
+  addresses cutscene-local props and the hooks' end-state changes, not earlier puzzle progress.
+- **Caveat on the 040 end-handler note above:** in `L1_kraken_entrance.drm`, script 3507 (super 3523) is also
+  present, but its `+0x04` reference is not a unitref to unit 38 like 5321's; the earlier statement that 3507
+  `f1` is 040's cutscene-end handler should be re-checked before it is relied on.
+
+**Next one-lever experiment (proposed):** stop creating/activating the gallery stream directly for the fresh
+path; instead, after the scene has loaded, start the cutscene through the scene's own `cinematic_object` for
+the selected stream: look up the stream name in the loaded unit's environment-block cutscene list (index), find
+the placed intro whose script's `+0x04` unitref has that (index, unit), and invoke its `PlayCinematic`
+(`3523 f0`, vtIndex 57) through the engine's script call path, with the plugin only watching `globalCine` and
+keeping the render gate/session cleanup. This replaces our `0x5b2460(name, 0)` + `0x5b2520` pair with the
+scene's own object lifecycle (engine request `0x4a4d10` with the real unit id, Cine_Start/Cine_End hooks and
+scene trigger effects if the trigger script is used). First offline check: resolve the instance's script object
+and the `PlayCinematic` Function entry, and assert the `(stream name) -> (unit, env index, subclass script,
+intro uid)` mapping for all 44 streams. First in-game check: `040_med_ruin` fresh (does the end hook change the
+gate/terrain/goo-style state vs the snapshot?) and `210_mex_belt` (do the belt / Thor props get prepared?).
+Expected boundary of this lever: it should fix the cutscene-object lifecycle and cutscene-local props, while
+pre-existing story state (e.g. `l4_pool` goo lowered, `L1_kraken_entrance` lights/outfit) will still need a
+small state synthesis step; measuring that split is the point of the experiment. A separate cheap lever for
+the background side is to load the environment-block extra unit records and pass the real unit id to stream
+create.
+
+## 24. TruCinematics: fresh `040_med_ruin` scene start is unresolved (in game + offline, 2026-12-30/31)
+
+This records negative results for starting `040_med_ruin` from the gallery **without a snapshot sidecar**, so
+the same tests are not repeated. All in-game runs were on Steam 1.1, core exe stage 62 (`074981bd`), with the
+test redirect in `mods\generalbank.drm`. The scene setup actions (early `5369`/`5370` and controller `5365`,
+uid 752/753/748) ran before the cutscene in every run below; the failure is in the cutscene start/camera state.
+
+**What was tested (in game):**
+- **Starter `5322 f0` then direct `Cine_Start`:** the cutscene stream played and the screen was not black, but
+  the camera stayed on the gameplay POV for the whole cutscene instead of the cutscene camera. The starter's
+  `PlayCinematic` returned `state 0 -> 1` after ~2.35 s and invoked its internal calls.
+- **Skip `5322`, call `PlayCinematic` directly on the cutscene object:** the screen was black from the start of
+  the cutscene through its end; the stream reached state 4, played ~29 s and returned to the menu cleanly.
+- **Skip `5322`, direct stream create/activate only:** same black screen, stream state 4 armed and clean
+  return to the menu.
+- **Run `5322 f0` with its `PlayCinematic` suppressed, then the direct stream fallback:** same black screen,
+  stream created, armed and played to the end. This was meant to reproduce an earlier run whose log showed
+  `5322` returning `state 0 -> 0` in 11 ms followed by a direct stream create that appeared to render. Running
+  the same sequence in a fresh process was black.
+- **Setup actions:** the gate probe `5362 f0` ran, but dumped `cdata` words were unchanged; a real light/torch
+  visibility effect of the gate/setup actions is not proven.
+
+**Facts (offline):**
+- `5322 f0` (scene reveal object 702) is: line 0 guard on persistent globals `3586` (`+0x3c`, `+0x898`);
+  line 1 fade-out `3579 f5`; line 2 a wait (`51 f7` / `op7e 0x14c9`) then `PlayCinematic` (`3523 f0` via
+  proto `0x2410`) on cutscene object 696; line 3 stop/hide; line 4 another wait then `5392 entry 0x2e4`;
+  line 5 return. `3523` calls fade-in `3579 f6` in the Cine_Start path (strings "post cine fadeOUT" /
+  "post cine fadeIN").
+- The suppressed-`PlayCinematic` variant still ran `3579 f5` and the `51 f7` wait before the suppressed call,
+  so a missing fade-out or pre-call delay alone did not explain the black screen.
+- At 16:37 the log showed `5322` returning `state 0 -> 0` in 11 ms then fallback direct stream create after an
+  earlier same-process gallery attempt; the 00:07 fresh-process run of the same sequence was black.
+  **Hypothesis:** the 16:37 visible render depended on state left over from the earlier same-process attempt,
+  not on `5322`'s pre-call side effects.
+
+**Open questions:**
+- Which state does the working snapshot path restore that makes the cutscene camera/render work, and which
+  part of it is set before a fresh `PlayCinematic` can take over (camera mode, cinematic flag, room stream
+  active, cutscene object state)? Comparing the live engine/camera state of a snapshot-loaded entry against a
+  fresh entry is the next offline-supported comparison; no fresh path is being attempted in game until then.
+- Whether `5362 f0` / the setup actions actually change gate parts or lighting in the loaded scene.
+- The earlier note about script 3507 as 040's cutscene-end handler still needs re-checking (see section 23).

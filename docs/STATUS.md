@@ -6,8 +6,8 @@ Release candidate RC2: data `B364_wavenumbers`, exe chain stage 62 `notify` (`07
 RC2 was updated on 2026-12-29, some hours after it came out. The first version was `B363_dutchtexts` (build id `8e51e86e`, the same
 exe). 15 files of Lara's Shadow differ, for the sound of the pistols (#276).
 
-The repository is one step ahead of RC2: its build plan makes the exe of stage 65 `shadowcam` (`96c66d2cae9450538407da10d0eacbe8`,
-build id `4c7dcb99`, the same data).
+The repository is one step ahead of RC2: its build plan makes the exe of stage 66 `lightorder` (`4ccbee9f10308d04c47b2910863d63e6`,
+build id `1f221d33`, the same data).
 
 **In game** = seen in the game, on the state the line or its section names. **Earlier** = played on an earlier state of the same
 data or exe. **Offline** = checked by tools only.
@@ -39,21 +39,15 @@ Lara's Shadow. A play of RC2 from start to end is not recorded.
 
 ## New since RC2
 
-Three changes for the doppelganger in Lara's Shadow, all in the exe (stages 63 to 65). Seen by LukasKurthRocks on a Steam Machine
-(2026-12-30); the pistols and the camera also compared with the Xbox version. Not tested on Windows yet.
+Four changes for Lara's Shadow, all in the exe (stages 63 to 66). Seen by LukasKurthRocks on a Steam Machine (Proton, 2026-12-30);
+the pistols, the camera and the light also compared with the Xbox version. Not tested on Windows yet.
 
 | What | Level |
 |---|---|
 | In a jump to a rock vein she reaches out with her hands | in game on one vein |
 | Thralls shot dead with the shadow power burst, and the pistols do more damage while it runs | in game with viking thralls |
 | The camera goes close to her when she aims with the shadow power | in game |
-
-One more change is in the exe chain (stage 66 `lightorder`), but not in the build plan, which still makes stage 65. Seen by
-LukasKurthRocks on a Steam Machine (Proton, 2026-12-30), not tested on Windows.
-
-| What | Level |
-|---|---|
-| Throne room cutscene: the light on Natla's chair, on Natla and on the doppelganger no longer flickers | in game, colours compared with the Xbox version |
+| Throne room cutscene: the light on Natla's chair, on Natla and on the doppelganger no longer flickers. The same rule holds in every room where a model gets more lights than the PC shaders take | in game in the cutscene; other rooms measured at three start points |
 
 ## Beneath the Ashes (DLC 1)
 
@@ -96,7 +90,7 @@ This section and the next two were played on RC1 or shortly before it, and not a
 | Where | What |
 |---|---|
 | Lara's Shadow, ceremony room | the extra goo effects are switched off, because they drew wrong shapes. The goo itself is there |
-| Lara's Shadow, cutscene in the throne room | a flickering light on Natla's chair and on the doppelganger (reported on RC1). Four shadow lights reach them, the PC shaders take three, and another one is left out from frame to frame. Fixed in exe stage 66 `lightorder` (in game); the build plan still makes stage 65, which has the fault |
+| Lara's Shadow, cutscene in the throne room | a flickering light on Natla's chair and on the doppelganger (reported on RC1). Four shadow lights reach them, the PC shaders take three, and another one is left out from frame to frame. Fixed after RC2, in exe stage 66 `lightorder` (in game); RC2 still has the fault |
 | Start of the game | now and then the sound system of the PC game does not start. RC1 crashed then, now the game runs without sound. Start it again to have sound |
 | Everywhere | physics and camera depend on the frame rate (as in the PC game): keep it at 60 fps |
 

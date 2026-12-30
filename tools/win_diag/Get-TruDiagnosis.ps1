@@ -85,6 +85,7 @@ $KnownExe = @{
     '71ec42c5bb51b752e9beb8f283b796eb' = 'exe chain stage 63 (veinreach)'
     'e711d27e40da9c44751def1575585a67' = 'exe chain stage 64 (shadowshot)'
     '96c66d2cae9450538407da10d0eacbe8' = 'exe chain stage 65 (shadowcam)'
+    '4ccbee9f10308d04c47b2910863d63e6' = 'exe chain stage 66 (lightorder)'
 }
 # the first stage that starts on PCs with 32 or more logical CPUs (threadcap); every later stage keeps it
 $ThreadFixStage = 51
@@ -98,6 +99,7 @@ $KnownBuild = @{
     '8e51e86e' = 'release candidate RC2, first version (B363; the pistols sound wrong after Lara''s Shadow, #276)'
     'fc5b4059' = 'release candidate RC2'
     '4c7dcb99' = 'newer than release candidate RC2 (exe chain stage 65)'
+    '1f221d33' = 'newer than release candidate RC2 (exe chain stage 66)'
 }
 # a gap between two images longer than this counts as a stutter, a hole in the recording longer than this is no gap
 $GapLimitMs = 50

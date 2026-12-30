@@ -1,6 +1,6 @@
 @echo off
 rem Offline harness for TruCinematics.asi: the built ASI is loaded over a mapped tru.exe image (no exe code runs).
-rem Checks Enabled=1 installs eleven guarded jmp detours, Enabled=0 writes nothing, and a changed guard byte (hook or
+rem Checks Enabled=1 installs fourteen guarded jmp detours, Enabled=0 writes nothing, and a changed guard byte (hook or
 rem data site) makes the plugin refuse everything.
 rem Usage: extras\cinematics\test\hook_check.cmd C:\path\to\tru.exe    (exit 0 = PASS; writes only under build\)
 setlocal

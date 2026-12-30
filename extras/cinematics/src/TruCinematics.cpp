@@ -78,6 +78,12 @@ const DWORD kMusicBSite = 0x0058ad60;   // mov eax,[0xcd9cac] (ambience stream c
 const BYTE kMusicBytes[5] = {0xa1, 0xac, 0x9c, 0xcd, 0x00};
 const DWORD kRenderCallSite = 0x005e000e; // call 0x5da1c0 inside state 1 frame handler 0x5dffe0
 const BYTE kRenderCallBytes[5] = {0xe8, 0xad, 0xa1, 0xff, 0xff};
+const DWORD kFadeSetSite = 0x0052e8b0; // mov edx,[esp+0xc]; cmp edx,1 (fade slot setter)
+const BYTE kFadeSetBytes[7] = {0x8b, 0x54, 0x24, 0x0c, 0x83, 0xfa, 0x01};
+const DWORD kDamageLpSite = 0x006f4f70; // push ecx; test dword ptr [0xfada74], 0x20000 (player LP damage)
+const BYTE kDamageLpBytes[11] = {0x51, 0xf7, 0x05, 0x74, 0xda, 0xfa, 0x00, 0x00, 0x00, 0x02, 0x00};
+const DWORD kInstantDeathSite = 0x006f55a0; // mov eax,[0xfadb58] (player instant death)
+const BYTE kInstantDeathBytes[5] = {0xa1, 0x58, 0xdb, 0xfa, 0x00};
 const DWORD kMovieSite = 0x004a12b0;    // mov ecx,[esp+4]; mov al,[esp+8] (introduction movie start)
 const BYTE kMovieOrig[4] = {0x8b, 0x4c, 0x24, 0x04};
 const BYTE kMovieStub[4] = {0x31, 0xc0, 0xc3, 0x90}; // xor eax,eax; ret; nop
@@ -205,6 +211,9 @@ DWORD g_musicATramp = 0;
 DWORD g_musicBTramp = 0;
 DWORD g_streamCreateTramp = 0;
 DWORD g_renderGateTramp = 0;
+DWORD g_fadeTramp = 0;
+DWORD g_damageLpTramp = 0;
+DWORD g_instantDeathTramp = 0;
 volatile LONG g_hideGameplay = 0;
 DWORD g_hideStartTick = 0;
 volatile LONG g_hideSkips = 0;
@@ -246,6 +255,7 @@ bool g_cutsceneActive = false;
 bool g_otherCutsceneSeen = false;
 bool g_sceneCineSuppressed = false;
 volatile LONG g_allowStreamCreate = 0;
+DWORD g_fadeSkip = 0;
 DWORD g_streamLostTick = 0;
 
 BYTE g_sceneBackup[kSceneLen];
@@ -1819,6 +1829,55 @@ __declspec(naked) void BlockMusicBStub() {
     }
 }
 
+// While a gallery session is active the scene's own hazards are still live (for example l4_pool's goo volumes on
+// a fresh load). Its kill-volumes put the player straight into DeathState, whose update fades fade slot 10 to 100
+// over 90 frames; block only that death fade (and direct player damage / instant death) while the gallery stream plays.
+void __cdecl OnFadeSet(DWORD slot, DWORD target, DWORD duration) {
+    g_fadeSkip = (g_sessionActive && slot == 10 && target == 100 && duration == 90) ? 1 : 0;
+}
+
+__declspec(naked) void FadeSetStub() {
+    __asm {
+        push ebp
+        mov ebp, esp
+        pushad
+        pushfd
+        push dword ptr [ebp + 0x10]
+        push dword ptr [ebp + 0x0c]
+        push dword ptr [ebp + 8]
+        call OnFadeSet
+        add esp, 12
+        popfd
+        popad
+        pop ebp
+        cmp dword ptr [g_fadeSkip], 0
+        jne skip_fade
+        jmp dword ptr [g_fadeTramp]
+    skip_fade:
+        ret
+    }
+}
+
+__declspec(naked) void DamageLpStub() {
+    __asm {
+        cmp dword ptr [g_sessionActive], 0
+        je pass_damage
+        ret
+    pass_damage:
+        jmp dword ptr [g_damageLpTramp]
+    }
+}
+
+__declspec(naked) void InstantDeathStub() {
+    __asm {
+        cmp dword ptr [g_sessionActive], 0
+        je pass_death
+        ret
+    pass_death:
+        jmp dword ptr [g_instantDeathTramp]
+    }
+}
+
 // Replaces the call 0x5da1c0 at 0x5e000e inside the state 1 frame handler 0x5dffe0. While a gallery cutscene is
 // still loading its stream, the render/UI-present call is skipped (the last presented loading-screen frame stays
 // on screen); once the cutscene is activated the call runs normally. The pushed argument is cleaned by the
@@ -1866,6 +1925,9 @@ bool ValidateSites() {
         {kMusicASite, kMusicBytes, sizeof(kMusicBytes), "music stream creator"},
         {kMusicBSite, kMusicBytes, sizeof(kMusicBytes), "ambience stream creator"},
         {kRenderCallSite, kRenderCallBytes, sizeof(kRenderCallBytes), "state 1 render call"},
+        {kFadeSetSite, kFadeSetBytes, sizeof(kFadeSetBytes), "fade slot setter"},
+        {kDamageLpSite, kDamageLpBytes, sizeof(kDamageLpBytes), "player LP damage"},
+        {kInstantDeathSite, kInstantDeathBytes, sizeof(kInstantDeathBytes), "player instant death"},
         {kMovieSite, kMovieOrig, sizeof(kMovieOrig), "movie start"},
         {kSceneSite, kSceneOrig, kSceneLen, "initial scene string"},
     };
@@ -1910,12 +1972,15 @@ void Install(HMODULE self) {
     if (!HookJump(kMusicASite, kMusicBytes, sizeof(kMusicBytes), reinterpret_cast<void *>(&BlockMusicAStub), &g_musicATramp)) ok = false;
     if (!HookJump(kMusicBSite, kMusicBytes, sizeof(kMusicBytes), reinterpret_cast<void *>(&BlockMusicBStub), &g_musicBTramp)) ok = false;
     if (!HookJump(kRenderCallSite, kRenderCallBytes, sizeof(kRenderCallBytes), reinterpret_cast<void *>(&RenderGateStub), &g_renderGateTramp)) ok = false;
+    if (!HookJump(kFadeSetSite, kFadeSetBytes, sizeof(kFadeSetBytes), reinterpret_cast<void *>(&FadeSetStub), &g_fadeTramp)) ok = false;
+    if (!HookJump(kDamageLpSite, kDamageLpBytes, sizeof(kDamageLpBytes), reinterpret_cast<void *>(&DamageLpStub), &g_damageLpTramp)) ok = false;
+    if (!HookJump(kInstantDeathSite, kInstantDeathBytes, sizeof(kInstantDeathBytes), reinterpret_cast<void *>(&InstantDeathStub), &g_instantDeathTramp)) ok = false;
     if (!ok) {
         Log("refused: hook installation failed (%lu)", GetLastError());
         return;
     }
     g_enabled = true;
-    Log("on: 11 guarded hooks installed (f0, 3 script calls, action8, frame tick, stream create, done type, music A/B, render gate); movie/scene sites guarded");
+    Log("on: 14 guarded hooks installed (f0, 3 script calls, action8, frame tick, stream create, done type, music A/B, render gate, gallery death guards); movie/scene sites guarded");
 }
 
 }  // namespace

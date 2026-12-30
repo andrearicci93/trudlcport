@@ -929,6 +929,16 @@ Detail: `docs/ENGINE.md` 7.14; check `work/ws/cinematics_gallery/check.py`; test
   `105_tha_powerdown` logged three blocked `095_tha_powerup` creates (`caller=0x004a4d49`), stayed in stream
   state 4 until `globalCine=0`, and returned smoothly to the menu; `095_tha_powerup` also played and returned
   normally. (A temporary per-call `VirtualQuery` diagnostic caused severe cutscene stutter and was removed
-  before the final run.)
+  before the final run.) **Scene hazards and the `210_mex_belt` black mid-cutscene (0.3, offline + in game,
+  2026-12-30):** `190_mex_mayan` plays with only a fresh-load gap in its first shot (bike-ramp/bridge geometry
+  streams in after about 1 s), `195_mex_lords`, `230_val_intro` and `275_hel_explosion` play and return to the
+  menu. `210_mex_belt` (`l4_pool`) played its first shot and then stayed black while the audio and the 16 s
+  stream continued: health stayed 1600 and the LP-damage/instant-death hooks were not hit; the scene's goo
+  kill-volume put Lara straight into `DeathState` (class vtable `0x85e0c0`, per-frame handler `0x75aa50`), whose
+  update calls the fade slot setter `0x52e8b0(10, 100, 90)` (caller `0x75aee3`; 90 frames). The plugin now
+  returns early from LP damage `0x6f4f70` and instant death `0x6f55a0`, and the `0x52e8b0` hook skips exactly
+  `slot 10 / target 100 / duration 90` while a gallery session is active (the cutscene end fade `slot 10 / 100 /
+  1` and loading fades are untouched). In game `210_mex_belt` then played both shots (belt grab, fade, second
+  shot) to the menu; a brief death sound is still heard at the start because the goo volume itself runs.
 * **In game (Dec 2026):** Steam PC build `B361_hair` (`f25e1ab3`), core exe stage 62
   (`074981bd0556ba1fc59d1fbfc68cb049`, unchanged), test redirect in `mods\generalbank.drm` only.

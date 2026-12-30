@@ -40,7 +40,7 @@
    "build": "steam",
    "core": "exe chain stage 62 (074981bd)",
    "level": "offline",
-   "note": "0.3: tools/extras_check.py on the stage-62 core exe - 13 sites match, no core overlap/clash; MSVC x86 /W4 /WX build clean; test/hook_check.cmd over a mapped tru.exe - Enabled=1 installs the 11 jmp hooks and leaves the movie/scene data sites unchanged, Enabled=0 writes nothing, a changed late hook byte or scene byte refuses everything; stock generalbank bytecode read for the Script 7 f8 word 0x10000b58 and Script 116 f13 words 0x000000c5 / 0x0f0001a4; 44 of 46 gallery records have matching cinstream drm+mul files and scene names (records 5 and 37 have no stream); save-arena capture/restore path read from 0x5570f0 / 0x557130 and 0x7743c0; render gate call site 0x5e000e -> 0x5da1c0 in the state 1 frame handler 0x5dffe0; Script 7 radial Extras patch validated against stock and B334-modified generalbank.drm offsets (f8/f20/f27/f29/f43 code sites, 0x10000b58 or 0x10000b54 select word, widget ownership reparenting)"
+   "note": "0.3: tools/extras_check.py on the stage-62 core exe - 16 sites match, no core overlap/clash; MSVC x86 /W4 /WX build clean; test/hook_check.cmd over a mapped tru.exe - Enabled=1 installs the 14 jmp hooks and leaves the movie/scene data sites unchanged, Enabled=0 writes nothing, a changed late hook byte or scene byte refuses everything; stock generalbank bytecode read for the Script 7 f8 word 0x10000b58 and Script 116 f13 words 0x000000c5 / 0x0f0001a4; 44 of 46 gallery records have matching cinstream drm+mul files and scene names (records 5 and 37 have no stream); save-arena capture/restore path read from 0x5570f0 / 0x557130 and 0x7743c0; render gate call site 0x5e000e -> 0x5da1c0 in the state 1 frame handler 0x5dffe0; cutscene death guards read from DeathState handler 0x75aa50 -> fade slot setter 0x52e8b0(10,100,90), player LP damage 0x6f4f70 and instant death 0x6f55a0; Script 7 radial Extras patch validated against stock and B334-modified generalbank.drm offsets (f8/f20/f27/f29/f43 code sites, 0x10000b58 or 0x10000b54 select word, widget ownership reparenting)"
   },
   {
    "build": "steam",
@@ -89,6 +89,12 @@
    "core": "exe chain stage 62 (074981bd)",
    "level": "in game",
    "note": "0.3 scene 095/105 and room stream-create block, 2026-12-29: 095_tha_powerup played smoothly and returned to the menu. 105_tha_powerdown reached the native cinematic stream starter (caller 0x004a4d49 inside 0x4adb50 -> 0x4a4d10) near the end and tried to create the room stream 095_tha_powerup even with PlayCinematic suppressed; the new stream took over globalCine and left the player in gameplay. With stream creation during an active session blocked except for the plugin's own gallery create (g_allowStreamCreate), the log shows three 'blocked room cutscene stream create 095_tha_powerup caller=0x004a4d49 while gallery stream is active' lines, the gallery stream stays in state 4 until globalCine=0 and returns smoothly to the menu (a temporary per-call VirtualQuery diagnostic caused stutter and was removed before the final run)"
+  },
+  {
+   "build": "steam",
+   "core": "exe chain stage 62 (074981bd)",
+   "level": "in game",
+   "note": "0.3 reported scene-cutoff entries and death guards, 2026-12-29/30: 190_mex_mayan plays and returns to the menu, with a fresh-load opening-shot streaming gap (bike-ramp/bridge geometry streams in after ~1 s); 195_mex_lords plays; 230_val_intro and 275_hel_explosion play perfectly and return to the menu. 210_mex_belt faded to black mid-cutscene: the l4_pool goo kill-volume put Lara straight into DeathState (health stayed 1600; LP-damage/instant-death hooks not hit) whose handler 0x75aa50 called 0x52e8b0(10,100,90) (caller 0x75aee3). With 0x52e8b0 skipping exactly that death fade, plus 0x6f4f70 (LP damage) and 0x6f55a0 (instant death) returning early while a gallery session is active, 210_mex_belt played both shots and returned to the menu (a brief death sound remains at the start because the goo volume itself runs). Diagnostic fade/health logs were removed before the final source commit"
   }
  ],
  "files": [
@@ -96,7 +102,7 @@
   "TruCinematics.ini"
  ],
  "registry": [],
- "profile": "TruCinematics.ini [Cinematics]: Enabled=0 off by default; 1 = validate 13 guarded exe sites, install 11 guarded hooks, at run time patch Script 7 in memory to restore the CINEMATICS slot at Extras position 12 before TRAILERS & CREDITS at position 13 (fake game-heap functions, f8 hit areas 0x160 -> Script 116 / 0x168 -> Script 110, f20 unlock + disc, f27/f29 icons, f43 show/move labels, widget groups reparented under the position items for every Extras menu instance) and redirect f8 0x10000b58 -> 0x10000b54 on stock DRM, capture the selected unlockablecinematic record, suppress Script 116 f13 with a return word, snapshot the engine save arena when a gallery cinstream starts in normal story play (TruCinematics.states\\<name>.sav) and restore it at gallery launch through the save-load path (or use the forced front-end action 8 for entries without a snapshot), keep the state 1 render/present call hidden (black cover frame) until the cutscene stream reaches state 4 and the cutscene object is armed so no controllable gameplay is visible first, play the cinstream stream, suppress a room's own Cinematic_Object.PlayCinematic call (Script 3523 f0, vtIndex 57) with a return word while the gallery stream is active and block any other stream create (room cinematic native starter included) so room triggers cannot stop or replace it, block level music/ambience creation for the session, back up and restore the player's live/snapshot save arenas and clear the autosave countdown during the session so scene checkpoints do not overwrite the checkpoint snapshot or Autosave.TRUSave, and request the front-end transition when the cutscene ends",
+ "profile": "TruCinematics.ini [Cinematics]: Enabled=0 off by default; 1 = validate 16 guarded exe sites, install 14 guarded hooks, at run time patch Script 7 in memory to restore the CINEMATICS slot at Extras position 12 before TRAILERS & CREDITS at position 13 (fake game-heap functions, f8 hit areas 0x160 -> Script 116 / 0x168 -> Script 110, f20 unlock + disc, f27/f29 icons, f43 show/move labels, widget groups reparented under the position items for every Extras menu instance) and redirect f8 0x10000b58 -> 0x10000b54 on stock DRM, capture the selected unlockablecinematic record, suppress Script 116 f13 with a return word, snapshot the engine save arena when a gallery cinstream starts in normal story play (TruCinematics.states\\<name>.sav) and restore it at gallery launch through the save-load path (or use the forced front-end action 8 for entries without a snapshot), keep the state 1 render/present call hidden (black cover frame) until the cutscene stream reaches state 4 and the cutscene object is armed so no controllable gameplay is visible first, play the cinstream stream, suppress a room's own Cinematic_Object.PlayCinematic call (Script 3523 f0, vtIndex 57) with a return word while the gallery stream is active and block any other stream create (room cinematic native starter included) so room triggers cannot stop or replace it, block player LP damage (0x6f4f70), instant death (0x6f55a0) and the DeathState fade 0x52e8b0(10,100,90) during an active gallery session so scene hazards (e.g. l4_pool goo kill volumes) cannot black out or kill the cutscene, block level music/ambience creation for the session, back up and restore the player's live/snapshot save arenas and clear the autosave countdown during the session so scene checkpoints do not overwrite the checkpoint snapshot or Autosave.TRUSave, and request the front-end transition when the cutscene ends",
  "sites": [
   {
    "va": "0x79d8f4",
@@ -218,6 +224,39 @@
    "calls": [
     "0x5da1c0",
     "0x5e0013"
+   ]
+  },
+  {
+   "va": "0x52e8b0",
+   "len": 7,
+   "orig": "8b54240c83fa01",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "fade slot setter prologue (mov edx,[esp+0ch]; cmp edx,1) -> jmp FadeSetStub, which passes normal fades through but skips the DeathState fade (slot 10, target 100, duration 90) while a gallery session is active",
+   "calls": [
+    "0x52e8b7"
+   ]
+  },
+  {
+   "va": "0x6f4f70",
+   "len": 11,
+   "orig": "51f70574dafa0000000200",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "player LP damage prologue (push ecx; test dword ptr [0xfada74], 0x20000) -> jmp DamageLpStub, which returns immediately while a gallery session is active",
+   "calls": [
+    "0x6f4f7b"
+   ]
+  },
+  {
+   "va": "0x6f55a0",
+   "len": 5,
+   "orig": "a158dbfa00",
+   "writes": true,
+   "when": "Enabled=1",
+   "what": "player instant-death request prologue (mov eax,[0xfadb58]) -> jmp InstantDeathStub, which returns immediately while a gallery session is active",
+   "calls": [
+    "0x6f55a5"
    ]
   },
   {

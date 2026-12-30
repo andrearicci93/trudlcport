@@ -267,7 +267,16 @@ to create `095_tha_powerup`; the stream-create hook now returns 0 for room strea
 session (only the plugin's own gallery create is allowed), which kept the gallery stream alive and returned to
 the menu smoothly.
 
+**Fixed (0.3 cutscene hazard/death guards, offline + in game 2026-12-30):** `210_mex_belt` (`l4_pool`) stayed
+black after its first shot because the fresh-loaded scene's goo kill-volume put Lara straight into `DeathState`;
+its per-frame handler `0x75aa50` called `0x52e8b0(10, 100, 90)` (fade to black over 90 frames, caller
+`0x75aee3`) while health stayed 1600. The plugin now blocks player LP damage `0x6f4f70` and instant death
+`0x6f55a0`, and skips only the `slot 10 / target 100 / duration 90` death fade in the `0x52e8b0` hook during an
+active gallery session. In game `210_mex_belt` plays both shots to the menu (brief death sound remains at the
+start). `230_val_intro` and `275_hel_explosion` play properly; `190_mex_mayan` plays with a fresh-load opening
+shot where the bike-ramp/bridge geometry streams in after about a second; `195_mex_lords` plays properly.
+
 **Open:** entries with no captured snapshot still use the new-game default; state the engine save arena does
 not contain (non-sticky script members, some scripted object states) may still differ on other entries.
-Remaining reported scene-cutoff entries (`190_mex_mayan`, `210_mex_belt`, `230_val_intro`, `275_hel_explosion`)
-still need checking in game.
+`190_mex_mayan`'s fresh-load opening-shot streaming gap and the brief goo death sound in `210_mex_belt` remain
+cosmetic caveats.
